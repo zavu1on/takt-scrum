@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "singleQuote": true,
+  "semi": true,
+  "printWidth": 100,
+  "trailingComma": "all",
+  "ignorePatterns": [
+    "takt-prd.md",
+    "pnpm-lock.yaml",
+    "dist",
+    "coverage",
+    "**/generated/**",
+    "playwright-report",
+    "test-results",
+    "apps/frontend/src/shared/ui/**"
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "import", "oxc", "vitest"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+  "rules": {
+    "typescript/consistent-type-imports": "error"
+  },
+  "ignorePatterns": [
+    "dist",
+    "coverage",
+    "**/generated/**",
+    "playwright-report",
+    "test-results",
+    "apps/frontend/src/shared/ui/**"
+  ],
+  "overrides": [
+    {
+      "files": ["apps/frontend/**"],
+      "plugins": [
+        "typescript",
+        "unicorn",
+        "import",
+        "oxc",
+        "vitest",
+        "react",
+        "react-hooks",
+        "jsx-a11y"
+      ]
+    },
+    {
+      "files": ["apps/backend/**"],
+      "rules": {
+        "no-useless-constructor": "off",
+        "no-empty-function": "off",
+        "typescript/no-extraneous-class": "off",
+        "typescript/consistent-type-imports": "off"
+      }
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+name: takt
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: takt-postgres
+    ports:
+      - '5440:5432'
+    environment:
+      POSTGRES_USER: takt
+      POSTGRES_PASSWORD: takt
+      POSTGRES_DB: takt
+    volumes:
+      - takt-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U takt -d takt']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit
+    container_name: takt-mailpit
+    ports:
+      - '1025:1025'
+      - '8025:8025'
+    healthcheck:
+      test: ['CMD', '/mailpit', 'readyz']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  takt-pgdata:
+    name: takt-pgdata
