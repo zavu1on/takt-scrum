@@ -1,6 +1,7 @@
 # Takt
 
 Takt — инструмент для управления Scrum-проектами. Продукт описан в [takt-prd.md](./takt-prd.md).
+Архитектурные решения записаны в [docs/decisions](./docs/decisions/README.md).
 
 ## Структура репозитория
 

@@ -12,6 +12,15 @@
     "**/generated/**",
     "playwright-report",
     "test-results",
-    "apps/frontend/src/shared/ui/**"
+    "apps/frontend/src/shared/ui/**",
+    ".agents/skills/**"
+  ],
+  "overrides": [
+    {
+      "files": ["docs/decisions/0*.md"],
+      "options": {
+        "proseWrap": "never"
+      }
+    }
   ]
 }

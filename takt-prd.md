@@ -8,7 +8,7 @@
 | Документ | Product Requirements Document, MVP |
 | Продукт | Takt (рабочее название) |
 | Тип проекта | Pet-проект, без монетизации и биллинга |
-| Версия | 1.3 |
+| Версия | 1.4 |
 | Статус | Draft → на ревью у автора |
 | Дата | 02.12.2026 |
 | Стек | TypeScript: React + React Router / NestJS, монорепозиторий на pnpm workspaces (подробнее в [16.5](#165-технический-стек)) |
@@ -272,7 +272,7 @@ flowchart LR
 
 ### 8.1. Ключевой принцип мульти-тенантности
 
-- **`User`** — глобальная сущность. Не принадлежит ни одной организации. Хранит личные данные: email, пароль, имя, аватар, часовой пояс, язык, тему.
+- **`User`** — глобальная сущность. Не принадлежит ни одной организации. Хранит личные данные: email, имя, аватар, часовой пояс, язык, тему. Пароль и привязки к OAuth-провайдерам хранятся в отдельной сущности `Account`.
 - **`Organization`** — глобальная сущность-тенант.
 - **`Membership`** — связь «пользователь ↔ организация» с ролью. Пользователь может состоять в любом числе организаций.
 - **Все остальные сущности** содержат `org_id` (в том числе денормализованно, даже если его можно вывести через родителя). Это упрощает проверку доступа, индексы и защиту от утечек между тенантами.
@@ -281,6 +281,8 @@ flowchart LR
 
 ```mermaid
 erDiagram
+    USER ||--o{ ACCOUNT : "входит через"
+    USER ||--o{ SESSION : "имеет"
     USER ||--o{ MEMBERSHIP : "состоит в"
     ORGANIZATION ||--o{ MEMBERSHIP : "имеет"
     ORGANIZATION ||--o{ INVITATION : "выпускает"
@@ -305,22 +307,54 @@ erDiagram
 
 ### 8.3. Описание сущностей
 
-> Типы условные; `id` — UUID v7 (сортируемый по времени). Все таблицы, кроме `USER` и `ORGANIZATION`, содержат `org_id NOT NULL` с индексом.
+> Типы условные; `id` — UUID v7 (сортируемый по времени). Все таблицы, кроме `USER`, `ACCOUNT`, `SESSION`, `VERIFICATION` и `ORGANIZATION`, содержат `org_id NOT NULL` с индексом.
 
 #### USER — пользователь (глобальный)
 | Поле | Тип | Примечание |
 |---|---|---|
 | id | uuid | PK |
 | email | string | уникальный, в нижнем регистре |
-| password_hash | string | argon2id |
 | name | string | отображаемое имя |
 | avatar_url | string? | |
 | timezone | string | IANA, напр. `Europe/Moscow` |
 | locale | enum | `ru`, `en` |
 | theme | enum | `system`, `light`, `dark` |
 | last_org_id | uuid? | последняя открытая организация |
-| email_verified_at | timestamp? | |
+| email_verified | boolean | |
 | created_at, updated_at, deleted_at | timestamp | soft delete |
+
+> Таблицы `ACCOUNT`, `SESSION` и `VERIFICATION` ведёт библиотека аутентификации (см. [ADR 00](docs/decisions/00-repository-structure-and-tech-stack.md)). Пароль хранится в `ACCOUNT`, а не в `USER`.
+
+#### ACCOUNT — способ входа пользователя
+| Поле | Тип | Примечание |
+|---|---|---|
+| id | uuid | PK |
+| user_id | uuid → USER | |
+| provider_id | string | `credential` для email и пароля или идентификатор OAuth-провайдера |
+| account_id | string | id пользователя у провайдера |
+| password_hash | string? | argon2id, только для `credential` |
+| access_token, refresh_token, expires_at | string?, timestamp? | токены OAuth-провайдера |
+| created_at, updated_at | timestamp | |
+| | | UNIQUE (provider_id, account_id) |
+
+#### SESSION — сессия входа
+| Поле | Тип | Примечание |
+|---|---|---|
+| id | uuid | PK |
+| user_id | uuid → USER | |
+| token | string | уникальный, значение httpOnly-cookie |
+| expires_at | timestamp | +30 дней, продлевается при активности |
+| ip_address, user_agent | string? | |
+| created_at, updated_at | timestamp | |
+
+#### VERIFICATION — одноразовые токены
+| Поле | Тип | Примечание |
+|---|---|---|
+| id | uuid | PK |
+| identifier | string | хеш токена подтверждения email, сброса пароля или смены email |
+| value | string | |
+| expires_at | timestamp | |
+| created_at, updated_at | timestamp | |
 
 #### ORGANIZATION — организация (тенант)
 | Поле | Тип | Примечание |
@@ -502,10 +536,10 @@ Owner и Admin организации неявно имеют права Lead в
 | ID | Требование | Приоритет |
 |---|---|---|
 | AUTH-01 | Регистрация по email и паролю. Пароль ≥ 8 символов, проверка уникальности email, проверка по списку утёкших паролей (Could) | Must |
-| AUTH-02 | Вход и выход. Сессия в httpOnly-cookie или пара access/refresh-токенов. «Запомнить меня» на 30 дней | Must |
+| AUTH-02 | Вход и выход. Сессия в httpOnly-cookie, сессии хранятся в БД. «Запомнить меня» на 30 дней | Must |
 | AUTH-03 | Подтверждение email письмом со ссылкой. Без подтверждения можно работать, но нельзя приглашать других | Should |
 | AUTH-04 | Восстановление пароля по email (токен на 1 час, одноразовый) | Should |
-| AUTH-05 | Вход через Google / GitHub (OAuth) | Could |
+| AUTH-05 | Вход через внешнего OAuth-провайдера. Провайдер один, выбирается при реализации (кандидаты — GitHub и Google). Аккаунт связывается с существующим пользователем, только если провайдер подтвердил email | Could |
 | AUTH-06 | Профиль: имя, аватар (загрузка или сгенерированный по инициалам), часовой пояс, язык, тема | Must |
 | AUTH-07 | Смена email и пароля | Should |
 | AUTH-08 | Удаление аккаунта. Запрещено, если пользователь — единственный Owner организации, в которой есть другие участники | Should |
@@ -1165,9 +1199,9 @@ forecast_pct = min(100, forecast_SP / C × 100)
 | Язык и рантайм | TypeScript (strict), ESM во всех пакетах, Node.js 26 LTS |
 | Репозиторий | Монорепозиторий на pnpm workspaces: `apps/backend`, `apps/frontend`, `packages/contracts` (scope `@takt/*`); общие версии зависимостей задаются через pnpm catalogs |
 | Контракты | `@takt/contracts`: Zod-схемы, выведенные из них типы и общие enum'ы. Маршруты API описываются в контроллерах NestJS, а не в контрактах |
-| Бэкенд | NestJS (HTTP), PostgreSQL + Prisma, валидация Zod-схемами, Swagger UI с OpenAPI-схемой из Zod-схем. Аутентификация решается (Q11), Redis возможен позже (Q12) |
+| Бэкенд | NestJS (HTTP), PostgreSQL + Prisma, валидация Zod-схемами, Swagger UI с OpenAPI-схемой из Zod-схем. Аутентификация на Better Auth (сессии в PostgreSQL), Redis не используется (Q11, Q12) |
 | Фронтенд | React, React Router (data mode, без SSR), TanStack Query, Fetch API, React Hook Form + Zod, React Context. Zustand подключается, только если понадобится серьёзный state manager. Стили: Tailwind CSS + shadcn/ui, иконки Lucide |
-| Тесты | Vitest (unit и интеграционные тесты на бэкенде и фронтенде), Testcontainers (PostgreSQL в интеграционных тестах бэкенда), Playwright (e2e). Инструмент HTTP-тестов API решается (Q13) |
+| Тесты | Vitest (unit и интеграционные тесты на бэкенде и фронтенде), Testcontainers (PostgreSQL в интеграционных тестах бэкенда), Playwright (e2e). HTTP-тесты API на supertest внутри Vitest (Q13) |
 | Качество кода | oxlint и oxfmt для всех пакетов, git-хуки на pre-commit |
 | Окружение | `docker-compose.development.yaml`: PostgreSQL и перехватчик писем. Приложения запускаются нативно |
 
@@ -1259,9 +1293,9 @@ Pet-проект не про выручку и запускается тольк
 | Q8 | Название | Takt | По умолчанию |
 | Q9 | Структура репозитория | Монорепозиторий на pnpm workspaces: `apps/backend`, `apps/frontend`, `packages/contracts` | ✅ Решено автором |
 | Q10 | CI | Раннеров нет, все проверки запускаются локально (NFR-DEV-02) | ✅ Решено автором |
-| Q11 | Аутентификация | Кандидат — Better Auth (email + пароль и OAuth через GitHub); интеграция с NestJS обсуждается отдельно | 🟡 Обсуждается |
-| Q12 | Redis | Возможно, для сессий и кэша; решение откладывается до реализации аутентификации | 🟡 Отложено |
-| Q13 | HTTP-тесты API | supertest внутри Vitest или Playwright API testing | 🟡 Обсуждается |
+| Q11 | Аутентификация | Better Auth отвечает за идентификацию (email + пароль и один OAuth-провайдер), подключается к NestJS вручную. Организации, членства и приглашения — собственные модули. Подробности в [ADR 00](docs/decisions/00-repository-structure-and-tech-stack.md) | ✅ Решено автором |
+| Q12 | Redis | Не нужен в MVP: сессии хранятся в PostgreSQL | ✅ Решено автором |
+| Q13 | HTTP-тесты API | supertest внутри Vitest: поднимает приложение в процессе теста и позволяет подменять провайдеры. Подробности в [ADR 00](docs/decisions/00-repository-structure-and-tech-stack.md) | ✅ Решено автором |
 
 ### Журнал изменений
 | Версия | Изменения |
@@ -1270,6 +1304,7 @@ Pet-проект не про выручку и запускается тольк
 | 1.1 | Зафиксирован стек (React + React Router DOM, NestJS). Убран публичный стенд: окружение только локальное, письма уходят в локальный перехватчик, добавлено копирование ссылки-приглашения (MEM-11), метрики переведены на dogfooding и демо-сценарии |
 | 1.2 | Глава «Архитектура и стек» убрана из PRD, главы перенумерованы. Из остальных разделов убраны конкретные библиотеки и инструменты, кроме зафиксированных React + React Router и NestJS |
 | 1.3 | Добавлен раздел 16.5 «Технический стек». CI-раннеры убраны: проверки запускаются локально (NFR-DEV-02). Инфраструктура вынесена в `docker-compose.development.yaml`, бэкенд и фронтенд запускаются отдельными командами (NFR-DEV-01, G5, M0). Добавлены решения Q9–Q13. Исправлена нумерация подразделов главы 17 |
+| 1.4 | Решены Q11 (Better Auth), Q12 (Redis не нужен) и Q13 (supertest). Пароль перенесён из `USER` в новую сущность `ACCOUNT`, добавлены `SESSION` и `VERIFICATION`, `email_verified_at` заменён на `email_verified`. Уточнены AUTH-02 (только cookie-сессии) и AUTH-05 (один OAuth-провайдер, выбирается при реализации) |
 
 ---
 
