@@ -12,3 +12,4 @@ blob-report
 apps/backend/src/generated
 *.log
 .DS_Store
+.claude/settings.local.json

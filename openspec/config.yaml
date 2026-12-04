@@ -1,32 +1,33 @@
 schema: spec-driven
 
-# Project context (optional)
-# Add only constraints that should guide OpenSpec artifacts and workflows.
-# Include constraints an agent cannot infer by reading the code.
-# Keep general project documentation and discoverable codebase facts out.
-# Example:
-#   context: |
-#     Designs and tasks must cover Windows, macOS, and Linux
-#     Write all artifacts in Spanish
+# Constraints an agent cannot infer from the code. See docs/decisions/01-ai-sdlc-with-openspec-and-claude-code.md.
+context: |
+  Takt is a pnpm monorepo with four workspaces: packages/contracts (@takt/contracts, Zod API schemas),
+  apps/backend (@takt/backend, NestJS + Prisma, DDD layers), apps/frontend (@takt/frontend, React SPA,
+  Feature-Sliced Design) and e2e (@takt/e2e, Playwright). Each workspace has its own CLAUDE.md with its rules.
+  Development is test-driven: every behaviour is implemented through a red -> green loop at a seam that
+  design.md names in advance.
+  Contracts change before the backend and the frontend, because both apps consume the built contracts.
+  Implementation is done by workspace implementer subagents, one task group (batch) at a time, orchestrated
+  by the takt-apply skill.
 
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always state what is out of scope
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
+rules:
+  design:
+    - 'Always create design.md, because the apply phase takes the test seams from it.'
+    - 'Add a "Test seams" section. For every requirement in specs/, list the seams that cover it as a table with the requirement, the scenarios, the workspace, the public interface under test (domain aggregate method, use case, HTTP route, React component or page, e2e user flow) and the test level (domain unit, use case unit, backend integration, frontend component, e2e).'
+    - 'Choose seams at public boundaries only. Prefer domain unit tests for business rules, backend integration tests for HTTP routes and persistence, frontend component tests for UI behaviour, and e2e tests only for critical user journeys across the stack.'
+    - 'Name the bounded context and layers touched on the backend and the FSD layers and slices touched on the frontend.'
+    - 'When a contract schema is renamed or a field is removed, say so explicitly and list which backend and frontend places it breaks.'
+  tasks:
+    - 'Start every task description with exactly one workspace tag right after the number, `[contracts]`, `[backend]`, `[frontend]` or `[e2e]`, for example `- [ ] 2.1 [backend] ...`.'
+    - 'Make every task a vertical slice of behaviour inside its workspace (for example "a sprint cannot start while another is active"), not a horizontal layer (not "create all entities", not "write all tests").'
+    - 'In every task, reference the scenarios from specs/ it covers as `(covers <capability>: <scenario>)` and end it with the verification command in backticks, for example `verify: pnpm --filter @takt/backend test:unit sprint`.'
+    - 'A task group (## heading) is the batch handed to one implementer. Put only tasks of one workspace in a group, keep related tasks together, and put at most five tasks in a group.'
+    - 'Order groups contracts -> backend -> frontend -> e2e. Name each group after the behaviour it delivers and include the workspace in the heading, for example `## 2. [backend] Starting a sprint`.'
+    - 'Tests belong to the task that implements the behaviour. Do not create separate "write tests" tasks or groups.'
+    - 'Backend integration tests and e2e tests are slow, so their commands go into the verification of the tasks that need them, not into every task.'
 
-# Per-operation guidance (optional)
-# Add advisory guidance for how apply and archive work should be conducted.
-# This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing
+operations:
+  apply:
+    guidance:
+      - 'In this repository, implement changes with the takt-apply skill, which orchestrates workspace implementer subagents. If you are running openspec-apply-change directly, stop before writing code and invoke the takt-apply skill instead.'

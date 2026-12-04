@@ -1,0 +1,142 @@
+# @takt/backend
+
+NestJS 12 API на Express. Данные хранятся в PostgreSQL 16 через Prisma 7.10 с `@prisma/adapter-pg`. Аутентификацию обеспечивает Better Auth 1.7.29. Стек и ограничения описаны в [ADR 00](../../docs/decisions/00-repository-structure-and-tech-stack.md).
+
+## Команды
+
+| Команда                                   | Что делает                                               |
+| ----------------------------------------- | -------------------------------------------------------- |
+| `pnpm --filter @takt/backend typecheck`   | Проверка типов (перед ней выполняется `prisma generate`) |
+| `pnpm --filter @takt/backend test:unit`   | Unit-тесты `*.spec.ts`, Docker не нужен                  |
+| `pnpm --filter @takt/backend test:int`    | Integration-тесты `*.int-spec.ts`, нужен Docker          |
+| `pnpm --filter @takt/backend test`        | Оба проекта Vitest                                       |
+| `pnpm --filter @takt/backend db:migrate`  | Создаёт и применяет миграцию (`prisma migrate dev`)      |
+| `pnpm --filter @takt/backend db:generate` | Генерирует Prisma Client в `src/generated/prisma`        |
+
+Один тестовый файл запускается так: `pnpm --filter @takt/backend exec vitest run --project unit src/modules/sprints/domain/sprint.spec.ts`.
+
+## Архитектура
+
+Бэкенд построен по DDD. Каждый bounded context живёт в своём модуле и делится на четыре слоя:
+
+- **domain** содержит агрегаты, сущности, value objects, доменные сервисы, события и ошибки. Это чистый TypeScript: импорт NestJS, Prisma, Better Auth и `@takt/contracts` в нём запрещён. Бизнес-правила живут только здесь, и каждое правило описано документирующим unit-тестом.
+- **application** содержит порты и use case'ы. Порт описывает то, что нужно use case'у от внешнего мира (репозиторий, часы, отправка письма), и объявляется как `abstract class`, который одновременно служит DI-токеном. Use case является классом с одним публичным методом `execute(command)`. Он загружает агрегаты через порты, вызывает доменную логику и сохраняет результат. Из NestJS в этом слое допустимы только `@Injectable()` и `@Inject()`.
+- **infrastructure** содержит адаптеры портов: репозитории на Prisma, мапперы между строками БД и агрегатами, интеграции с Better Auth и почтой. Prisma Client импортируется только в этом слое.
+- **presentation** содержит HTTP-контроллеры. Контроллер валидирует вход Zod-схемой из `@takt/contracts`, вызывает use case и превращает результат в ответ по схеме контракта. Бизнес-логики в контроллере нет.
+
+Модуль контекста (`<context>.module.ts`) связывает порты с адаптерами через DI: `{ provide: SprintRepository, useClass: PrismaSprintRepository }`.
+
+Зависимости направлены внутрь: `presentation → application → domain`, а `infrastructure` реализует порты из `application` и использует `domain`. Домен ни от чего не зависит. Контексты общаются через use case'ы или доменные события другого контекста, но не импортируют его `infrastructure` и не читают его таблицы.
+
+```
+apps/backend/
+├── prisma/
+│   ├── schema.prisma                   # все модели, включая таблицы Better Auth
+│   └── migrations/
+├── src/
+│   ├── main.ts
+│   ├── app.module.ts                   # подключает платформу и модули контекстов
+│   ├── configure-app.ts                # общая HTTP-настройка для main.ts и тестов
+│   ├── config/                         # платформа: Zod-схема env и AppConfig
+│   ├── prisma/                         # платформа: PrismaModule и PrismaService
+│   ├── health/                         # платформа: /api/health на terminus
+│   ├── common/                         # платформа: фильтры, guards, декораторы, interceptors
+│   ├── shared/
+│   │   └── domain/                     # shared kernel: базовая доменная ошибка, UUID v7, общие value objects
+│   ├── generated/prisma/               # Prisma Client, генерируется и не коммитится
+│   └── modules/
+│       └── sprints/                    # bounded context (пример)
+│           ├── domain/
+│           │   ├── sprint.ts                          # агрегат: состояние и инварианты
+│           │   ├── sprint.spec.ts                     # документирующие unit-тесты правил
+│           │   ├── sprint-goal.ts                     # value object
+│           │   └── sprint.errors.ts                   # доменные ошибки
+│           ├── application/
+│           │   ├── ports/
+│           │   │   ├── sprint.repository.ts           # abstract class и DI-токен
+│           │   │   └── clock.ts
+│           │   └── use-cases/
+│           │       ├── start-sprint.use-case.ts
+│           │       └── start-sprint.use-case.spec.ts  # unit-тест на in-memory адаптерах
+│           ├── infrastructure/
+│           │   ├── prisma-sprint.repository.ts        # адаптер порта на Prisma
+│           │   ├── prisma-sprint.repository.int-spec.ts
+│           │   └── sprint.mapper.ts                   # строка БД ↔ агрегат
+│           ├── presentation/
+│           │   ├── sprints.controller.ts
+│           │   └── sprints.controller.int-spec.ts     # supertest через createTestApp
+│           ├── testing/
+│           │   └── in-memory-sprint.repository.ts     # fake порта для unit-тестов use case'ов
+│           └── sprints.module.ts                      # связывает порты с адаптерами
+└── test/
+    ├── create-test-app.ts              # приложение для integration-тестов
+    ├── global-setup.ts                 # PostgreSQL в Testcontainers и миграции
+    └── setup-env.ts
+```
+
+Модули `config`, `prisma`, `health` и `common` являются платформой, а не доменом, поэтому слоёв у них нет. Доменный код в них не добавляется.
+
+### Доменная модель
+
+- Агрегат защищает свои инварианты сам: состояние меняется только методами с доменными именами (`sprint.start(now)`, а не `sprint.status = 'active'`), и некорректный переход бросает доменную ошибку.
+- Value object неизменяем и проверяет себя при создании.
+- Агрегат создаётся фабричным методом (`Sprint.plan(...)`), а восстанавливается из БД отдельным методом (`Sprint.restore(...)`), который инварианты создания не проверяет.
+- Текущее время и идентификаторы передаются в домен параметрами или приходят через порты, чтобы тесты были детерминированными.
+- Доменные ошибки наследуют базовую ошибку из `shared/domain` и не знают об HTTP. В HTTP-статусы и формат `apiErrorSchema` их переводит фильтр исключений слоя presentation.
+- Термины в коде совпадают с глоссарием PRD.
+
+### Use case'ы и транзакции
+
+- Один use case соответствует одному действию пользователя или системы.
+- Use case принимает команду (простой объект) и возвращает доменный объект или примитив. В формат контракта результат переводит контроллер.
+- Если use case меняет несколько агрегатов атомарно, транзакция оформляется портом (например, `UnitOfWork`), а не вызовом Prisma внутри use case'а.
+- Проверку прав (членство в организации, роль в проекте) выполняют guards и use case через порты, а не контроллер вручную.
+
+## Соглашения NestJS
+
+- Пакет использует ESM, поэтому относительные импорты заканчиваются на `.js`.
+- Классы, которые внедряются через DI, импортируются обычным `import`, а не `import type`. Иначе TypeScript вырежет импорт и метаданные потеряют ссылку на класс. Поэтому правило `consistent-type-imports` для бэкенда выключено.
+- Вход валидируется Zod-схемами из `@takt/contracts`: `@Body({ schema: createSprintRequestSchema })`. Глобальный `StandardSchemaValidationPipe` подключён в `configure-app.ts`. class-validator и DTO-классы не используются.
+- Ответ описывается для Swagger через `@ApiOkResponse({ standardSchema: sprintResponseSchema })`.
+- Конфигурация читается только через `AppConfig`. Новая переменная окружения добавляется в Zod-схему `src/config/env.ts` и в `.env.example`. Прямое чтение `process.env` в коде запрещено.
+- Логи пишутся через `nestjs-pino`, `console.log` не используется.
+- Маршруты получают префикс `/api` глобально.
+
+## Prisma
+
+- Все модели, включая таблицы Better Auth, описываются в `prisma/schema.prisma`. Схема меняется только вместе с миграцией, созданной `db:migrate`. Готовые миграции не редактируются.
+- Идентификаторы генерируются как UUID v7 в коде, а не базой.
+- Prisma закреплена на 7.10.1. Тег `latest` указывает на релиз-кандидат 8.0, поэтому версию не поднимать. Скиллы `prisma-cli` и `prisma-client-api` описывают ту же линейку 7.x.
+
+## Better Auth
+
+Скиллы `better-auth-*` и `email-and-password-best-practices` установлены без правок и описывают последнюю версию библиотеки. Проект закреплён на 1.7.29, и при расхождении приоритет у документации этой версии и у ADR 00. Поправки к скиллам:
+
+- `session.cookieCache` и `secondaryStorage` не включаются, даже если скилл советует их для производительности. С ними отозванная сессия остаётся валидной до истечения кэша.
+- Модели Better Auth в `schema.prisma` правятся вручную. Вывод `auth generate` пишется во временный файл и только сверяется с ними: `--output prisma/schema.prisma` из скилла не используется. Команда `auth migrate` не используется, потому что миграции создаёт Prisma.
+- CLI Better Auth запускается закреплённой версией: `pnpm dlx auth@1.7.29 generate --output <временный файл>`, а не `npx auth@latest`.
+- Обязательные настройки (argon2id, `storeIdentifier: "hashed"`, UUID v7, лимиты и другие) перечислены в разделе «Аутентификация» ADR 00.
+
+## Тесты
+
+| Уровень  | Файл                           | Что проверяет                                                     |
+| -------- | ------------------------------ | ----------------------------------------------------------------- |
+| Домен    | `domain/*.spec.ts`             | Бизнес-правила агрегатов и value objects без моков                |
+| Use case | `use-cases/*.use-case.spec.ts` | Сценарий use case'а на in-memory адаптерах портов                 |
+| Адаптер  | `infrastructure/*.int-spec.ts` | Репозиторий на реальном PostgreSQL в Testcontainers               |
+| HTTP     | `presentation/*.int-spec.ts`   | Маршрут через `createTestApp()` и supertest: статус, тело, ошибки |
+
+**Документирующие тесты домена.** Тесты домена являются исполняемой документацией бизнес-правил, поэтому:
+
+- `describe` называет понятие из глоссария, а имя теста формулирует правило законченным предложением на английском: `it('does not start a sprint while another sprint in the project is active')`.
+- На каждый инвариант и каждый запрещённый переход есть отдельный тест.
+- Данные готовятся фабриками (`aSprint({ ... })`) с осмысленными значениями по умолчанию, чтобы в тесте были видны только значимые для правила поля.
+- Моков нет: домен тестируется напрямую.
+
+**Use case'ы** тестируются на in-memory адаптерах из `testing/`, а не на `vi.fn()`-моках репозиториев. Fake хранит состояние, поэтому тест проверяет результат, а не последовательность вызовов. Моки допустимы только для внешних систем (почта, OAuth-провайдер).
+
+**Integration-тесты** поднимают PostgreSQL в Testcontainers через `test/global-setup.ts`. Поправка к скиллу `tdd`: в integration-тестах адаптеров и HTTP разрешено проверять состояние PostgreSQL напрямую через Prisma, потому что сохранённые данные и есть наблюдаемое поведение репозитория.
+
+## Скиллы
+
+Скилл `nestjs-best-practices` является урезанным форком под этот стек. Если пример из скилла расходится с этим файлом (например, использует `vi.fn()`-мок репозитория вместо in-memory адаптера), правило этого файла важнее.

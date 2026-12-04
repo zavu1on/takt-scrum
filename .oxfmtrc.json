@@ -13,7 +13,9 @@
     "playwright-report",
     "test-results",
     "apps/frontend/src/shared/ui/**",
-    ".agents/skills/**"
+    ".agents/skills/**",
+    "**/.claude/skills/**",
+    "**/skills-lock.json"
   ],
   "overrides": [
     {
