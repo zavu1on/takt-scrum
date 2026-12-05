@@ -1,5 +1,6 @@
 import { hash, verify } from '@node-rs/argon2';
 import {
+  type AuthErrorCode,
   NAME_MAX_LENGTH,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
@@ -103,7 +104,10 @@ export function createAuth(deps: AuthDeps) {
           if (!allowed) {
             throw new APIError(
               'TOO_MANY_REQUESTS',
-              { code: 'TOO_MANY_ATTEMPTS', message: 'Too many failed sign-in attempts' },
+              {
+                code: 'TOO_MANY_ATTEMPTS' satisfies AuthErrorCode,
+                message: 'Too many failed sign-in attempts',
+              },
               { 'Retry-After': String(retryAfterSeconds) },
             );
           }
@@ -114,7 +118,7 @@ export function createAuth(deps: AuthDeps) {
         const name = userNameSchema.safeParse(body.name);
         if (!name.success) {
           throw new APIError('BAD_REQUEST', {
-            code: 'INVALID_NAME',
+            code: 'INVALID_NAME' satisfies AuthErrorCode,
             message: `Name must be 1 to ${NAME_MAX_LENGTH} characters`,
           });
         }

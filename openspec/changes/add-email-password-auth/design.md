@@ -147,7 +147,7 @@ IP берётся из адреса TCP-соединения. Better Auth чит
 | `signUpRequestSchema` | `name`, `email`, `password`, `timezone` |
 | `signInRequestSchema` | `email`, `password`, `rememberMe` |
 | `currentUserResponseSchema` | `id` (UUID), `email`, `name`, `emailVerified`, `avatarUrl` (nullable), `timezone`, `locale`, `theme` |
-| `authErrorCodeSchema` и `AUTH_ERROR_CODES` | `INVALID_EMAIL_OR_PASSWORD`, `USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL`, `TOO_MANY_ATTEMPTS`, `PASSWORD_TOO_SHORT`, `PASSWORD_TOO_LONG`, `INVALID_EMAIL` |
+| `authErrorCodeSchema` и `AUTH_ERROR_CODES` | `INVALID_EMAIL_OR_PASSWORD`, `USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL`, `TOO_MANY_ATTEMPTS`, `PASSWORD_TOO_SHORT`, `PASSWORD_TOO_LONG`, `INVALID_EMAIL`, `INVALID_NAME` (собственный код хука `/sign-up/email`, D3) |
 | `userAdditionalFields` | описание полей `timezone`, `locale`, `theme` для `inferAdditionalFields` в виде простого объекта без импорта Better Auth |
 
 Тест контрактов проверяет, что ключи `userAdditionalFields` входят в `currentUserResponseSchema`.

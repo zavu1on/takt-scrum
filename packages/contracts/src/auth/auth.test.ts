@@ -128,8 +128,10 @@ describe('authErrorCodeSchema', () => {
       'PASSWORD_TOO_SHORT',
       'PASSWORD_TOO_LONG',
       'INVALID_EMAIL',
+      'INVALID_NAME',
     ]);
     expect(authErrorCodeSchema.safeParse('TOO_MANY_ATTEMPTS').success).toBe(true);
+    expect(authErrorCodeSchema.safeParse('INVALID_NAME').success).toBe(true);
     expect(authErrorCodeSchema.safeParse('SOMETHING_ELSE').success).toBe(false);
   });
 });

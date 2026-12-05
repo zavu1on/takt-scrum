@@ -66,6 +66,7 @@ export const AUTH_ERROR_CODES = [
   'PASSWORD_TOO_SHORT',
   'PASSWORD_TOO_LONG',
   'INVALID_EMAIL',
+  'INVALID_NAME',
 ] as const;
 export const authErrorCodeSchema = z.enum(AUTH_ERROR_CODES);
 export type AuthErrorCode = z.infer<typeof authErrorCodeSchema>;

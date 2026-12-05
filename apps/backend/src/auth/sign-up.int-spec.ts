@@ -87,6 +87,14 @@ describe('POST /api/auth/sign-up/email (integration)', () => {
     expect(long.body.code).toBe('PASSWORD_TOO_LONG');
   });
 
+  it('reports the name error code', async () => {
+    const blank = await signUp(signUpBody({ name: '     ' }));
+    const long = await signUp(signUpBody({ name: 'a'.repeat(65) }));
+
+    expect(blank.body.code).toBe('INVALID_NAME');
+    expect(long.body.code).toBe('INVALID_NAME');
+  });
+
   it('accepts a name of 64 characters and trims spaces around the name', async () => {
     const email = uniqueEmail('trim');
 
