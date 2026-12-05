@@ -25,4 +25,13 @@ export class AppConfig {
   get throttleLimit() {
     return this.config.get('THROTTLE_LIMIT', { infer: true });
   }
+  get betterAuthSecret() {
+    return this.config.get('BETTER_AUTH_SECRET', { infer: true });
+  }
+  get betterAuthUrl() {
+    return this.config.get('BETTER_AUTH_URL', { infer: true });
+  }
+  get authRateLimitMax() {
+    return this.config.get('AUTH_RATE_LIMIT_MAX', { infer: true });
+  }
 }

@@ -1,14 +1,23 @@
 import { type INestApplication, StandardSchemaValidationPipe } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
+import { toNodeHandler } from 'better-auth/node';
 import { Logger } from 'nestjs-pino';
+import { AUTH } from './auth/auth.constants.js';
+import type { Auth } from './auth/create-auth.js';
+import { clientIpMiddleware } from './auth/client-ip.middleware.js';
 import { AllExceptionsFilter } from './common/all-exceptions.filter.js';
 
 /** Shared by main.ts and integration tests so both run the same HTTP setup. */
 export function configureApp(app: INestApplication) {
+  const expressApp = app as NestExpressApplication;
   app.useLogger(app.get(Logger));
   app.setGlobalPrefix('api');
   app.use(helmet());
+  // Better Auth reads the raw body itself, so its routes must come before the JSON parser.
+  app.use('/api/auth/*splat', clientIpMiddleware, toNodeHandler(app.get<Auth>(AUTH)));
+  expressApp.useBodyParser('json');
   app.useGlobalPipes(new StandardSchemaValidationPipe());
   app.useGlobalFilters(new AllExceptionsFilter());
   app.enableShutdownHooks();
