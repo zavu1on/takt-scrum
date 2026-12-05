@@ -1,31 +1,20 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
 import { server } from '@/test/server';
 import { renderWithProviders } from '@/test/render';
+import { makeUser, meAs, meAsGuest } from '@/test/users';
 
 describe('app', () => {
-  it('shows API status ok on the home page', async () => {
-    server.use(http.get('*/api/health', () => HttpResponse.json({ status: 'ok', details: {} })));
-    renderWithProviders('/');
-    expect(await screen.findByText('API: ok')).toBeInTheDocument();
-    expect(screen.getByTestId('api-status')).toBeInTheDocument();
-  });
-
-  it('shows the error state when health returns 500', async () => {
-    server.use(http.get('*/api/health', () => new HttpResponse(null, { status: 500 })));
-    renderWithProviders('/');
-    expect(await screen.findByText('API: недоступен')).toBeInTheDocument();
-  });
-
-  it('renders NotFoundPage for an unknown route', () => {
+  it('renders NotFoundPage for an unknown route', async () => {
+    server.use(meAsGuest());
     renderWithProviders('/no/such/page');
-    expect(screen.getByRole('heading', { name: 'Страница не найдена' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Страница не найдена' })).toBeInTheDocument();
   });
 
   it('ThemeToggle toggles the dark class on <html>', async () => {
-    server.use(http.get('*/api/health', () => HttpResponse.json({ status: 'ok', details: {} })));
-    renderWithProviders('/');
+    server.use(meAsGuest());
+    renderWithProviders('/login');
+    await screen.findByRole('heading', { name: 'Вход' });
     const html = document.documentElement;
     expect(html).not.toHaveClass('dark');
 
@@ -33,5 +22,63 @@ describe('app', () => {
     expect(html).not.toHaveClass('dark');
     await userEvent.click(screen.getByRole('button', { name: /тема/i }));
     expect(html).toHaveClass('dark');
+  });
+
+  describe('access to pages by session', () => {
+    it('sends a guest from a protected page to login with redirectTo', async () => {
+      server.use(meAsGuest());
+      const { router } = renderWithProviders('/onboarding');
+      expect(await screen.findByRole('heading', { name: 'Вход' })).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/login');
+      expect(router.state.location.search).toBe('?redirectTo=%2Fonboarding');
+    });
+
+    it('keeps the query string in redirectTo', async () => {
+      server.use(meAsGuest());
+      const { router } = renderWithProviders('/onboarding?step=2');
+      await screen.findByRole('heading', { name: 'Вход' });
+      expect(router.state.location.search).toBe('?redirectTo=%2Fonboarding%3Fstep%3D2');
+    });
+
+    it.each(['/login', '/signup'])('sends a signed-in user from %s to onboarding', async (path) => {
+      server.use(meAs(makeUser()));
+      const { router } = renderWithProviders(path);
+      expect(await screen.findByText('Вы вошли как Анна')).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/onboarding');
+    });
+
+    it('shows login and signup pages to a guest', async () => {
+      server.use(meAsGuest());
+      const { router } = renderWithProviders('/signup');
+      expect(await screen.findByRole('heading', { name: 'Регистрация' })).toBeInTheDocument();
+      await router.navigate('/login');
+      expect(await screen.findByRole('heading', { name: 'Вход' })).toBeInTheDocument();
+    });
+
+    it('sends a guest from the root to login', async () => {
+      server.use(meAsGuest());
+      const { router } = renderWithProviders('/');
+      expect(await screen.findByRole('heading', { name: 'Вход' })).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/login');
+    });
+
+    it('sends a signed-in user from the root to onboarding', async () => {
+      server.use(meAs(makeUser()));
+      const { router } = renderWithProviders('/');
+      expect(await screen.findByText('Вы вошли как Анна')).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/onboarding');
+    });
+
+    it('sends the user to login when the session has expired since the last visit', async () => {
+      server.use(meAs(makeUser()));
+      const { router } = renderWithProviders('/onboarding');
+      expect(await screen.findByText('Вы вошли как Анна')).toBeInTheDocument();
+
+      server.use(meAsGuest());
+      await router.navigate('/');
+      await router.navigate('/onboarding');
+      expect(await screen.findByRole('heading', { name: 'Вход' })).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/login');
+    });
   });
 });

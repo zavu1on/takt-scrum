@@ -1,0 +1,91 @@
+import { zodResolver } from '@hookform/resolvers/zod';
+import { PASSWORD_MIN_LENGTH } from '@takt/contracts';
+import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { useNavigate } from 'react-router';
+import { authErrorText, sessionKeys } from '@/entities/session';
+import { authClient } from '@/shared/api/auth-client';
+import { Button } from '@/shared/ui/button';
+import { Field, FieldError, FieldGroup, FieldLabel } from '@/shared/ui/field';
+import { Input } from '@/shared/ui/input';
+import { PasswordInput } from '@/shared/ui/password-input';
+import { signUpFormSchema, type SignUpFormValues } from '../model/sign-up-form';
+
+export function SignUpForm() {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const [serverError, setServerError] = useState<string | null>(null);
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<SignUpFormValues>({
+    resolver: zodResolver(signUpFormSchema),
+    defaultValues: { name: '', email: '', password: '' },
+  });
+
+  async function onSubmit(values: SignUpFormValues) {
+    setServerError(null);
+    const { error } = await authClient.signUp.email({
+      name: values.name.trim(),
+      email: values.email.trim().toLowerCase(),
+      password: values.password,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    });
+    if (error) {
+      setServerError(authErrorText(error.code));
+      return;
+    }
+    queryClient.removeQueries({ queryKey: sessionKeys.all });
+    await navigate('/onboarding');
+  }
+
+  return (
+    <form onSubmit={handleSubmit(onSubmit)} noValidate>
+      <FieldGroup>
+        <Field data-invalid={!!errors.name}>
+          <FieldLabel htmlFor="sign-up-name">Имя</FieldLabel>
+          <Input
+            id="sign-up-name"
+            autoComplete="name"
+            aria-invalid={!!errors.name}
+            aria-describedby={errors.name ? 'sign-up-name-error' : undefined}
+            {...register('name')}
+          />
+          {errors.name && <FieldError id="sign-up-name-error">{errors.name.message}</FieldError>}
+        </Field>
+        <Field data-invalid={!!errors.email}>
+          <FieldLabel htmlFor="sign-up-email">Email</FieldLabel>
+          <Input
+            id="sign-up-email"
+            type="email"
+            autoComplete="email"
+            aria-invalid={!!errors.email}
+            aria-describedby={errors.email ? 'sign-up-email-error' : undefined}
+            {...register('email')}
+          />
+          {errors.email && <FieldError id="sign-up-email-error">{errors.email.message}</FieldError>}
+        </Field>
+        <Field data-invalid={!!errors.password}>
+          <FieldLabel htmlFor="sign-up-password">Пароль</FieldLabel>
+          <PasswordInput
+            id="sign-up-password"
+            autoComplete="new-password"
+            placeholder={`Не короче ${PASSWORD_MIN_LENGTH} символов`}
+            aria-invalid={!!errors.password}
+            aria-describedby={errors.password ? 'sign-up-password-error' : undefined}
+            {...register('password')}
+          />
+          {errors.password && (
+            <FieldError id="sign-up-password-error">{errors.password.message}</FieldError>
+          )}
+        </Field>
+        {serverError && <FieldError role="alert">{serverError}</FieldError>}
+        <Button type="submit" disabled={isSubmitting}>
+          Зарегистрироваться
+        </Button>
+      </FieldGroup>
+    </form>
+  );
+}

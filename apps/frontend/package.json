@@ -16,6 +16,7 @@
     "@takt/contracts": "workspace:*",
     "@tanstack/react-query": "^5.108.4",
     "@tanstack/react-query-devtools": "^5.108.4",
+    "better-auth": "1.7.29",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "lucide-react": "^1.85.0",

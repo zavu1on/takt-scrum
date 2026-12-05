@@ -1,0 +1,129 @@
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { delay, http, HttpResponse } from 'msw';
+import { server } from '@/test/server';
+import { renderWithProviders } from '@/test/render';
+import { makeUser, meAs, meAsGuest } from '@/test/users';
+
+async function fillForm(password = 'password123') {
+  await userEvent.type(await screen.findByLabelText('Имя'), 'Анна');
+  await userEvent.type(screen.getByLabelText('Email'), 'Anna@Example.com');
+  await userEvent.type(screen.getByLabelText('Пароль'), password);
+}
+
+describe('SignupPage', () => {
+  it('submits name, email, password and browser time zone, then opens onboarding', async () => {
+    let body: unknown;
+    server.use(
+      meAsGuest(),
+      http.post('*/api/auth/sign-up/email', async ({ request }) => {
+        body = await request.json();
+        server.use(meAs(makeUser()));
+        return HttpResponse.json({ token: 't', user: makeUser() });
+      }),
+    );
+    const { router } = renderWithProviders('/signup');
+    await fillForm();
+    await userEvent.click(screen.getByRole('button', { name: 'Зарегистрироваться' }));
+
+    expect(await screen.findByText('Вы вошли как Анна')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/onboarding');
+    expect(body).toMatchObject({
+      name: 'Анна',
+      email: 'anna@example.com',
+      password: 'password123',
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    });
+  });
+
+  it('shows the password length error under the field and sends nothing', async () => {
+    let calls = 0;
+    server.use(
+      meAsGuest(),
+      http.post('*/api/auth/sign-up/email', () => {
+        calls += 1;
+        return HttpResponse.json({});
+      }),
+    );
+    renderWithProviders('/signup');
+    await fillForm('12345');
+    await userEvent.click(screen.getByRole('button', { name: 'Зарегистрироваться' }));
+
+    const password = screen.getByLabelText('Пароль');
+    const error = await screen.findByText('Пароль должен быть не короче 8 символов');
+    expect(password).toHaveAttribute('aria-invalid', 'true');
+    expect(password.getAttribute('aria-describedby')).toContain(error.id);
+    expect(calls).toBe(0);
+  });
+
+  it('puts the password length requirement in the placeholder', async () => {
+    server.use(meAsGuest());
+    renderWithProviders('/signup');
+    expect(await screen.findByLabelText('Пароль')).toHaveAttribute(
+      'placeholder',
+      'Не короче 8 символов',
+    );
+  });
+
+  it('shows a readable message when the email is taken', async () => {
+    server.use(
+      meAsGuest(),
+      http.post('*/api/auth/sign-up/email', () =>
+        HttpResponse.json(
+          { code: 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL', message: 'User already exists' },
+          { status: 422 },
+        ),
+      ),
+    );
+    renderWithProviders('/signup');
+    await fillForm();
+    await userEvent.click(screen.getByRole('button', { name: 'Зарегистрироваться' }));
+    expect(
+      await screen.findByText('Пользователь с таким email уже зарегистрирован'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows a generic message for other server errors', async () => {
+    server.use(
+      meAsGuest(),
+      http.post('*/api/auth/sign-up/email', () =>
+        HttpResponse.json({ code: 'INVALID_NAME', message: 'x' }, { status: 400 }),
+      ),
+    );
+    renderWithProviders('/signup');
+    await fillForm();
+    await userEvent.click(screen.getByRole('button', { name: 'Зарегистрироваться' }));
+    expect(
+      await screen.findByText('Не удалось выполнить запрос. Попробуйте ещё раз'),
+    ).toBeInTheDocument();
+  });
+
+  it('toggles password visibility', async () => {
+    server.use(meAsGuest());
+    renderWithProviders('/signup');
+    const password = await screen.findByLabelText('Пароль');
+    await userEvent.type(password, 'password123');
+    await userEvent.click(screen.getByRole('button', { name: 'Показать пароль' }));
+    expect(password).toHaveAttribute('type', 'text');
+    await userEvent.click(screen.getByRole('button', { name: 'Скрыть пароль' }));
+    expect(password).toHaveAttribute('type', 'password');
+  });
+
+  it('disables the submit button while the request is pending', async () => {
+    server.use(
+      meAsGuest(),
+      http.post('*/api/auth/sign-up/email', async () => {
+        await delay(300);
+        server.use(meAs(makeUser()));
+        return HttpResponse.json({ token: 't', user: makeUser() });
+      }),
+    );
+    renderWithProviders('/signup');
+    await fillForm();
+    await userEvent.click(screen.getByRole('button', { name: 'Зарегистрироваться' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Зарегистрироваться' })).toBeDisabled(),
+    );
+    expect(await screen.findByText('Вы вошли как Анна')).toBeInTheDocument();
+  });
+});

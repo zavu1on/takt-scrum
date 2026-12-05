@@ -24,3 +24,10 @@ Object.defineProperty(window, 'matchMedia', {
       removeEventListener: () => {},
     }) as unknown as MediaQueryList,
 });
+
+// jsdom does not implement ResizeObserver, and Radix controls use it.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
