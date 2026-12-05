@@ -57,15 +57,35 @@ For each group that still has unchecked tasks:
 
 Report progress after each group in one or two lines: the group, the tasks marked done, and what failed.
 
-## 5. Final check
+7. **Checkpoint.** If this group is the last group of its workspace, that is, the next group with unchecked tasks has a different tag, stop at a checkpoint (section 5) before you start the next group. After the last `[e2e]` group, run the final check (section 6) first. The hand-over in section 7 is the last checkpoint.
+
+## 5. Checkpoints
+
+The human reviews and commits the work of each workspace separately: contracts, backend, frontend, e2e. A workspace segment is a run of consecutive groups with the same tag. At the end of every segment:
+
+1. Run `pnpm check`. If it fails in the workspace you just finished, treat it like a failed verification and use the retry rules of step 5. If it fails only in a later workspace and `design.md` expects that break (for example a renamed contract schema), do not fix it. List it in the checkpoint report.
+2. Show a checkpoint report:
+   - the workspace and the groups and tasks marked done in this segment;
+   - the result of `pnpm check` and of the slow checks you ran;
+   - the changed files of this segment (`git status --short`);
+   - what the human must look at in review: deviations reported by the implementers, scenarios you think are covered weakly, and places where an implementer changed tests after they failed;
+   - for a `[frontend]` segment, the "Visual check" tables with the screenshot paths.
+3. Name the paths to stage: the workspace path and `openspec/changes/<name>/tasks.md`, plus any other file the segment changed. Ask the human to review, stage with `git add` and run `/git-commit`. Do not stage or commit yourself.
+4. End your turn. Do not start the next group in the same turn.
+
+If the human asks for changes at the checkpoint, hand them to the implementer of that workspace as a follow-up (SendMessage to the same agent if it is still available, otherwise a new one), verify the result as in step 3, and show the checkpoint report again.
+
+When the human asks to continue, in this session or with a new `/takt-apply <name>`, run `git status --short`. If the workspace of the last checkpoint still has uncommitted changes, ask whether to continue without a commit. Then go on with the next group.
+
+## 6. Final check
 
 When all tasks are checked:
 
 1. Run `pnpm check`.
 2. Run `pnpm test:e2e`. It needs Docker and `pnpm infra:up`. If the infrastructure is not running, ask the human to start it instead of skipping the step.
-3. If something fails, find the workspace it belongs to and hand the failure to the matching implementer as a follow-up batch, then rerun the failed check.
+3. If something fails, find the workspace it belongs to and hand the failure to the matching implementer as a follow-up batch, then rerun the failed check. If that workspace was already committed at an earlier checkpoint, list the fixed files separately in the hand-over, so the human can commit the fix on its own.
 
-## 6. Hand over to the human
+## 7. Hand over to the human
 
 Finish with the "Implementation Complete" summary from `openspec-apply-change`, then add:
 
@@ -74,4 +94,4 @@ Finish with the "Implementation Complete" summary from `openspec-apply-change`, 
 - the "Visual check" tables from the frontend batch reports with the screenshot paths, and a clear note for every page that was not checked visually;
 - anything the human must look at in review: deviations reported by the implementers, scenarios that you think are covered weakly, and places where an implementer changed tests after they failed.
 
-Do not commit. The human reviews the change and commits it with `/git-commit`, then archives it with `openspec-archive-change`.
+This is the checkpoint of the `[e2e]` segment, so also name the paths to stage as in section 5. Do not commit. The human reviews the last segment and commits it with `/git-commit`, then archives the change with `openspec-archive-change`.
