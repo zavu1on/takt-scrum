@@ -115,3 +115,4 @@ superseded_by: null
 | 00  | [Структура репозитория и технический стек](00-repository-structure-and-tech-stack.md) | accepted | 2026-12-03 |
 | 01  | [AI-SDLC на OpenSpec и Claude Code](01-ai-sdlc-with-openspec-and-claude-code.md)      | accepted | 2026-12-03 |
 | 02  | [CI на GitHub Actions](02-ci-with-github-actions.md)                                  | proposed | 2026-12-04 |
+| 03  | [Очередь фоновых задач на pg-boss](03-background-jobs-queue-on-pg-boss.md)            | proposed | 2026-12-05 |

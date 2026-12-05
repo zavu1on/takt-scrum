@@ -1,18 +1,22 @@
 import { Module } from '@nestjs/common';
+import { AuthProvidersController } from './auth-providers.controller.js';
 import { MeController } from './me.controller.js';
 import { AppConfig } from '../config/app-config.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AUTH } from './auth.constants.js';
+import { MailQueue } from '../mail/application/ports/mail-queue.js';
+import { MailModule } from '../mail/mail.module.js';
 import { createAuth } from './create-auth.js';
 import { LoginAttemptLimiter } from './login-attempts/login-attempt-limiter.js';
 
 @Module({
-  controllers: [MeController],
+  imports: [MailModule.register()],
+  controllers: [MeController, AuthProvidersController],
   providers: [
     {
       provide: AUTH,
-      inject: [PrismaService, AppConfig],
-      useFactory: (prisma: PrismaService, config: AppConfig) =>
+      inject: [PrismaService, AppConfig, MailQueue],
+      useFactory: (prisma: PrismaService, config: AppConfig, mailQueue: MailQueue) =>
         createAuth({
           prisma,
           nodeEnv: config.nodeEnv,
@@ -20,6 +24,9 @@ import { LoginAttemptLimiter } from './login-attempts/login-attempt-limiter.js';
           baseURL: config.betterAuthUrl,
           rateLimitMax: config.authRateLimitMax,
           loginAttempts: new LoginAttemptLimiter(),
+          recoveryAttempts: new LoginAttemptLimiter(),
+          mailQueue,
+          github: config.github,
         }),
     },
   ],

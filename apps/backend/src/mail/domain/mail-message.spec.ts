@@ -1,0 +1,187 @@
+import { describe, expect, it } from 'vitest';
+import {
+  ConfirmEmailChangeMessage,
+  InvalidMailMessageError,
+  MailMessage,
+  MessageTypes,
+  RenderedMail,
+  ResetPasswordMessage,
+  VerifyEmailMessage,
+} from './mail-message.js';
+
+const verifyEmail = () =>
+  new VerifyEmailMessage('anna@example.com', 'https://takt.local/verify?token=abc');
+const resetPassword = () =>
+  new ResetPasswordMessage('anna@example.com', 'https://takt.local/reset/abc123');
+const confirmEmailChange = () =>
+  new ConfirmEmailChangeMessage(
+    'old@example.com',
+    'new@example.com',
+    'https://takt.local/confirm?token=xyz',
+  );
+
+describe('Verification email', () => {
+  it('has the subject "Подтвердите email в Takt"', () => {
+    expect(verifyEmail().render().subject).toBe('Подтвердите email в Takt');
+  });
+
+  it('is addressed to the user', () => {
+    expect(verifyEmail().render().to).toBe('anna@example.com');
+  });
+
+  it('contains the link and says it is valid for 24 hours in both versions', () => {
+    const { text, html } = verifyEmail().render();
+
+    expect(text).toContain('https://takt.local/verify?token=abc');
+    expect(text).toContain('24 часа');
+    expect(html).toContain('href="https://takt.local/verify?token=abc"');
+    expect(html).toContain('24 часа');
+  });
+
+  it('is written in Russian in both versions', () => {
+    const { text, html } = verifyEmail().render();
+
+    expect(text).toMatch(/[а-яА-Я]{4,}/);
+    expect(html).toMatch(/[а-яА-Я]{4,}/);
+  });
+});
+
+describe('Password reset email', () => {
+  it('has the subject "Восстановление пароля в Takt"', () => {
+    expect(resetPassword().render().subject).toBe('Восстановление пароля в Takt');
+  });
+
+  it('contains the /reset/<token> link in both versions', () => {
+    const { text, html } = resetPassword().render();
+
+    expect(text).toContain('https://takt.local/reset/abc123');
+    expect(html).toContain('href="https://takt.local/reset/abc123"');
+  });
+
+  it('says the link is valid for 1 hour and works only once', () => {
+    const { text, html } = resetPassword().render();
+
+    for (const body of [text, html]) {
+      expect(body).toContain('1 час');
+      expect(body).toContain('один раз');
+    }
+  });
+});
+
+describe('Email change confirmation email', () => {
+  it('has the subject "Подтвердите смену email в Takt"', () => {
+    expect(confirmEmailChange().render().subject).toBe('Подтвердите смену email в Takt');
+  });
+
+  it('is sent to the old address', () => {
+    expect(confirmEmailChange().render().to).toBe('old@example.com');
+  });
+
+  it('names the new address and contains the confirmation link', () => {
+    const { text, html } = confirmEmailChange().render();
+
+    expect(text).toContain('new@example.com');
+    expect(text).toContain('https://takt.local/confirm?token=xyz');
+    expect(html).toContain('new@example.com');
+    expect(html).toContain('href="https://takt.local/confirm?token=xyz"');
+  });
+});
+
+describe('Mail HTML escaping', () => {
+  it('escapes the new address and the link in the HTML version', () => {
+    const { html } = new ConfirmEmailChangeMessage(
+      'old@example.com',
+      '<script>alert(1)</script>@example.com',
+      'https://takt.local/c?a=1&b="2"',
+    ).render();
+
+    expect(html).not.toContain('<script>');
+    expect(html).toContain('&lt;script&gt;');
+    expect(html).toContain('a=1&amp;b=&quot;2&quot;');
+  });
+
+  it('keeps the text version unescaped', () => {
+    const { text } = new VerifyEmailMessage(
+      'anna@example.com',
+      'https://takt.local/c?a=1&b=2',
+    ).render();
+
+    expect(text).toContain('https://takt.local/c?a=1&b=2');
+  });
+});
+
+describe('Rendered mail', () => {
+  it('cannot be changed after creation', () => {
+    const mail = verifyEmail().render();
+
+    expect(mail).toBeInstanceOf(RenderedMail);
+    expect(Object.isFrozen(mail)).toBe(true);
+  });
+});
+
+describe('Mail message validation', () => {
+  it.each([
+    ['a verification email without an address', () => new VerifyEmailMessage('', 'https://x.test')],
+    ['a verification email without a link', () => new VerifyEmailMessage('a@example.com', '')],
+    ['a password reset email without a link', () => new ResetPasswordMessage('a@example.com', '')],
+    [
+      'an email change confirmation without the new address',
+      () => new ConfirmEmailChangeMessage('a@example.com', '', 'https://x.test'),
+    ],
+  ])('rejects %s', (_name, create) => {
+    expect(create).toThrow(InvalidMailMessageError);
+  });
+});
+
+describe('Mail message payload', () => {
+  it.each([
+    ['verification email', verifyEmail, MessageTypes.VerifyEmail],
+    ['password reset email', resetPassword, MessageTypes.ResetPassword],
+    ['email change confirmation', confirmEmailChange, MessageTypes.ConfirmEmailChange],
+  ])('restores a %s from its payload', (_name, create, type) => {
+    const message = create();
+
+    const restored = MailMessage.fromPayload(message.toPayload());
+
+    expect(restored).toBeInstanceOf(message.constructor);
+    expect(restored.type).toBe(type);
+    expect(restored).toEqual(message);
+    expect(restored.render()).toEqual(message.render());
+  });
+
+  it('keeps the type values of the job payload format', () => {
+    expect(verifyEmail().toPayload()).toEqual({
+      type: 'verify-email',
+      to: 'anna@example.com',
+      url: 'https://takt.local/verify?token=abc',
+    });
+    expect(confirmEmailChange().toPayload()).toEqual({
+      type: 'confirm-email-change',
+      to: 'old@example.com',
+      newEmail: 'new@example.com',
+      url: 'https://takt.local/confirm?token=xyz',
+    });
+  });
+
+  it.each([
+    ['an unknown type', { type: 'newsletter', to: 'a@example.com', url: 'https://x.test' }],
+    ['a missing url', { type: 'verify-email', to: 'a@example.com' }],
+    ['a missing address', { type: 'reset-password', url: 'https://x.test' }],
+    [
+      'a missing new address',
+      { type: 'confirm-email-change', to: 'a@example.com', url: 'https://x.test' },
+    ],
+    ['an extra field', { type: 'verify-email', to: 'a@example.com', url: 'https://x.test', x: 1 }],
+    ['a field of a wrong type', { type: 'verify-email', to: 'a@example.com', url: 42 }],
+    ['a payload that is not an object', 'verify-email'],
+    ['a null payload', null],
+  ])('rejects %s', (_name, payload) => {
+    expect(() => MailMessage.fromPayload(payload)).toThrow(InvalidMailMessageError);
+  });
+
+  it('does not put the address or the link into the error', () => {
+    const payload = { type: 'verify-email', to: 'secret@example.com', url: 42 };
+
+    expect(() => MailMessage.fromPayload(payload)).toThrow(/^(?!.*secret@example\.com)/);
+  });
+});

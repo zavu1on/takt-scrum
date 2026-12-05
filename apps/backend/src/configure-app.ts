@@ -16,7 +16,9 @@ export function configureApp(app: INestApplication) {
   app.setGlobalPrefix('api');
   app.use(helmet());
   // Better Auth reads the raw body itself, so its routes must come before the JSON parser.
-  app.use('/api/auth/*splat', clientIpMiddleware, toNodeHandler(app.get<Auth>(AUTH)));
+  // Not a wildcard path: the Node adapter of Better Auth drops the query string when `req.baseUrl`
+  // holds the whole matched path, and the verification link needs its query.
+  app.use('/api/auth', clientIpMiddleware, toNodeHandler(app.get<Auth>(AUTH)));
   expressApp.useBodyParser('json');
   app.useGlobalPipes(new StandardSchemaValidationPipe());
   app.useGlobalFilters(new AllExceptionsFilter());

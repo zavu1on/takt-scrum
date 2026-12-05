@@ -39,6 +39,21 @@ export const signInRequestSchema = z.object({
 });
 export type SignInRequest = z.infer<typeof signInRequestSchema>;
 
+export const forgotPasswordRequestSchema = z.object({ email: emailSchema });
+export type ForgotPasswordRequest = z.infer<typeof forgotPasswordRequestSchema>;
+
+export const resetPasswordRequestSchema = z.object({ newPassword: passwordSchema });
+export type ResetPasswordRequest = z.infer<typeof resetPasswordRequestSchema>;
+
+export const changePasswordRequestSchema = z.object({
+  currentPassword: z.string().min(1).max(PASSWORD_MAX_LENGTH),
+  newPassword: passwordSchema,
+});
+export type ChangePasswordRequest = z.infer<typeof changePasswordRequestSchema>;
+
+export const changeEmailRequestSchema = z.object({ newEmail: emailSchema });
+export type ChangeEmailRequest = z.infer<typeof changeEmailRequestSchema>;
+
 export const LOCALES = ['ru', 'en'] as const;
 export const localeSchema = z.enum(LOCALES);
 export type Locale = z.infer<typeof localeSchema>;
@@ -67,9 +82,28 @@ export const AUTH_ERROR_CODES = [
   'PASSWORD_TOO_LONG',
   'INVALID_EMAIL',
   'INVALID_NAME',
+  'INVALID_TOKEN',
+  'INVALID_PASSWORD',
+  'EMAIL_ALREADY_VERIFIED',
+  'CREDENTIAL_ACCOUNT_NOT_FOUND',
 ] as const;
 export const authErrorCodeSchema = z.enum(AUTH_ERROR_CODES);
 export type AuthErrorCode = z.infer<typeof authErrorCodeSchema>;
+
+export const authProvidersResponseSchema = z.object({ github: z.boolean() });
+export type AuthProvidersResponse = z.infer<typeof authProvidersResponseSchema>;
+
+/** OAuth error codes in the `error` query parameter. Better Auth sends them in lower case. */
+export const OAUTH_ERROR_CODES = [
+  'account_not_linked',
+  'signup_disabled',
+  'email_not_found',
+  'email_not_verified',
+  'account_already_linked_to_different_user',
+  'unable_to_link_account',
+] as const;
+export const oauthErrorCodeSchema = z.enum(OAUTH_ERROR_CODES);
+export type OAuthErrorCode = z.infer<typeof oauthErrorCodeSchema>;
 
 /**
  * Extra user fields for Better Auth. The frontend passes it to `inferAdditionalFields`.

@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   AUTH_ERROR_CODES,
+  OAUTH_ERROR_CODES,
+  authProvidersResponseSchema,
+  oauthErrorCodeSchema,
   authErrorCodeSchema,
   currentUserResponseSchema,
+  changeEmailRequestSchema,
+  changePasswordRequestSchema,
+  forgotPasswordRequestSchema,
+  resetPasswordRequestSchema,
   signInRequestSchema,
   signUpRequestSchema,
   userAdditionalFields,
@@ -129,6 +136,10 @@ describe('authErrorCodeSchema', () => {
       'PASSWORD_TOO_LONG',
       'INVALID_EMAIL',
       'INVALID_NAME',
+      'INVALID_TOKEN',
+      'INVALID_PASSWORD',
+      'EMAIL_ALREADY_VERIFIED',
+      'CREDENTIAL_ACCOUNT_NOT_FOUND',
     ]);
     expect(authErrorCodeSchema.safeParse('TOO_MANY_ATTEMPTS').success).toBe(true);
     expect(authErrorCodeSchema.safeParse('INVALID_NAME').success).toBe(true);
@@ -142,5 +153,99 @@ describe('userAdditionalFields', () => {
       expect(Object.keys(currentUserResponseSchema.shape)).toContain(key);
     }
     expect(Object.keys(userAdditionalFields).toSorted()).toEqual(['locale', 'theme', 'timezone']);
+  });
+});
+
+describe('forgotPasswordRequestSchema', () => {
+  it('lower-cases and trims the email', () => {
+    const result = forgotPasswordRequestSchema.safeParse({ email: ' Anna@Example.com ' });
+    expect(result.success && result.data).toEqual({ email: 'anna@example.com' });
+  });
+
+  it.each(['anna@', '', `${'a'.repeat(250)}@example.com`])('rejects the email %#', (email) => {
+    expect(forgotPasswordRequestSchema.safeParse({ email }).success).toBe(false);
+  });
+});
+
+describe('resetPasswordRequestSchema', () => {
+  it('accepts passwords of 8 and 128 characters', () => {
+    expect(resetPasswordRequestSchema.safeParse({ newPassword: 'x'.repeat(8) }).success).toBe(true);
+    expect(resetPasswordRequestSchema.safeParse({ newPassword: 'x'.repeat(128) }).success).toBe(
+      true,
+    );
+  });
+
+  it.each(['x'.repeat(7), 'x'.repeat(129), ''])('rejects a new password %#', (newPassword) => {
+    expect(resetPasswordRequestSchema.safeParse({ newPassword }).success).toBe(false);
+  });
+});
+
+describe('changePasswordRequestSchema', () => {
+  const body = { currentPassword: 'old', newPassword: 'password2' };
+
+  it('accepts a valid request', () => {
+    expect(changePasswordRequestSchema.safeParse(body).data).toEqual(body);
+  });
+
+  it.each(['', 'x'.repeat(129)])('rejects the current password %#', (currentPassword) => {
+    expect(changePasswordRequestSchema.safeParse({ ...body, currentPassword }).success).toBe(false);
+  });
+
+  it('accepts a current password of 128 characters', () => {
+    expect(
+      changePasswordRequestSchema.safeParse({ ...body, currentPassword: 'x'.repeat(128) }).success,
+    ).toBe(true);
+  });
+
+  it.each(['x'.repeat(7), 'x'.repeat(129)])('rejects the new password %#', (newPassword) => {
+    expect(changePasswordRequestSchema.safeParse({ ...body, newPassword }).success).toBe(false);
+  });
+});
+
+describe('changeEmailRequestSchema', () => {
+  it('lower-cases and trims the new email', () => {
+    const result = changeEmailRequestSchema.safeParse({ newEmail: ' Anna.New@Example.com ' });
+    expect(result.success && result.data).toEqual({ newEmail: 'anna.new@example.com' });
+  });
+
+  it.each(['anna@', '', `${'a'.repeat(250)}@example.com`])('rejects the email %#', (newEmail) => {
+    expect(changeEmailRequestSchema.safeParse({ newEmail }).success).toBe(false);
+  });
+});
+
+describe('authProvidersResponseSchema', () => {
+  it('accepts both states of GitHub', () => {
+    expect(authProvidersResponseSchema.safeParse({ github: true }).data).toEqual({ github: true });
+    expect(authProvidersResponseSchema.safeParse({ github: false }).data).toEqual({
+      github: false,
+    });
+  });
+
+  it.each([{}, { github: 'yes' }, { github: null }])('rejects %j', (value) => {
+    expect(authProvidersResponseSchema.safeParse(value).success).toBe(false);
+  });
+});
+
+describe('oauthErrorCodeSchema', () => {
+  it('lists the lower-case Better Auth codes', () => {
+    expect(OAUTH_ERROR_CODES).toEqual([
+      'account_not_linked',
+      'signup_disabled',
+      'email_not_found',
+      'email_not_verified',
+      'account_already_linked_to_different_user',
+      'unable_to_link_account',
+    ]);
+  });
+
+  it.each(['account_not_linked', 'signup_disabled', 'unable_to_link_account'])(
+    'accepts %s',
+    (code) => {
+      expect(oauthErrorCodeSchema.safeParse(code).success).toBe(true);
+    },
+  );
+
+  it.each(['ACCOUNT_NOT_LINKED', 'access_denied', ''])('rejects %j', (code) => {
+    expect(oauthErrorCodeSchema.safeParse(code).success).toBe(false);
   });
 });

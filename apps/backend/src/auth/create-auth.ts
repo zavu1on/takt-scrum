@@ -1,6 +1,7 @@
 import { hash, verify } from '@node-rs/argon2';
 import {
   type AuthErrorCode,
+  type OAuthErrorCode,
   NAME_MAX_LENGTH,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
@@ -9,8 +10,14 @@ import {
 } from '@takt/contracts';
 import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
-import { APIError, createAuthMiddleware } from 'better-auth/api';
+import { APIError, createAuthMiddleware, getOAuthState } from 'better-auth/api';
 import { newId } from '../shared/domain/id.js';
+import type { MailQueue } from '../mail/application/ports/mail-queue.js';
+import {
+  ConfirmEmailChangeMessage,
+  ResetPasswordMessage,
+  VerifyEmailMessage,
+} from '../mail/domain/mail-message.js';
 import { LoginAttemptLimiter } from './login-attempts/login-attempt-limiter.js';
 
 const SESSION_EXPIRES_IN_SECONDS = 30 * 24 * 60 * 60;
@@ -29,7 +36,16 @@ export interface AuthDeps {
   rateLimitMax: number;
   /** Failed sign-in counter. One instance per app, so test apps do not share counters. */
   loginAttempts: LoginAttemptLimiter;
+  /** Counter of verification and password reset requests. Separate from `loginAttempts`. */
+  recoveryAttempts: LoginAttemptLimiter;
+  mailQueue: MailQueue;
+  /** GitHub OAuth keys. `null` turns GitHub sign-in off. */
+  github: { clientId: string; clientSecret: string } | null;
 }
+
+const EMAIL_VERIFICATION_EXPIRES_IN_SECONDS = 24 * 60 * 60;
+const RESET_PASSWORD_EXPIRES_IN_SECONDS = 60 * 60;
+const RECOVERY_PATHS = ['/send-verification-email', '/request-password-reset'];
 
 /** Builds the limiter key from the socket IP (set by `clientIpMiddleware`) and the email. */
 function loginAttemptKey(ctx: { headers?: Headers; body?: unknown }): string | undefined {
@@ -37,6 +53,14 @@ function loginAttemptKey(ctx: { headers?: Headers; body?: unknown }): string | u
   if (typeof email !== 'string') return undefined;
   const ip = ctx.headers?.get('x-forwarded-for') ?? 'unknown';
   return `${ip}|${email.trim().toLowerCase()}`;
+}
+
+function tooManyAttempts(message: string, retryAfterSeconds: number) {
+  return new APIError(
+    'TOO_MANY_REQUESTS',
+    { code: 'TOO_MANY_ATTEMPTS' satisfies AuthErrorCode, message },
+    { 'Retry-After': String(retryAfterSeconds) },
+  );
 }
 
 /** Creates the Better Auth instance. Services come in as `deps`, so hooks can use DI-managed objects. */
@@ -55,9 +79,57 @@ export function createAuth(deps: AuthDeps) {
       minPasswordLength: PASSWORD_MIN_LENGTH,
       maxPasswordLength: PASSWORD_MAX_LENGTH,
       revokeSessionsOnPasswordReset: true,
+      resetPasswordTokenExpiresIn: RESET_PASSWORD_EXPIRES_IN_SECONDS,
+      // The link is built here, because the app route is `/reset/:token` and not the Better Auth callback.
+      // Awaited on purpose: a failed insert into the queue must fail the request.
+      sendResetPassword: async ({ user, token }) => {
+        await deps.mailQueue.enqueue(
+          new ResetPasswordMessage(user.email, `${deps.baseURL}/reset/${token}`),
+        );
+      },
       password: {
         hash: (password) => hash(password, ARGON2_OPTIONS),
         verify: ({ password, hash: stored }) => verify(stored, password),
+      },
+    },
+    emailVerification: {
+      sendOnSignUp: true,
+      expiresIn: EMAIL_VERIFICATION_EXPIRES_IN_SECONDS,
+      autoSignInAfterVerification: false,
+      // Awaited on purpose: a failed insert into the queue must fail the request.
+      sendVerificationEmail: async ({ user, url }) => {
+        await deps.mailQueue.enqueue(new VerifyEmailMessage(user.email, url));
+      },
+    },
+    socialProviders: deps.github
+      ? {
+          github: {
+            clientId: deps.github.clientId,
+            clientSecret: deps.github.clientSecret,
+            // Sign-in from the login page must not create a user. Sign-up passes `requestSignUp: true`.
+            disableImplicitSignUp: true,
+            mapProfileToUser: async (profile) => {
+              // The state comes from the client, so the value is checked like a sign-up field.
+              const state = (await getOAuthState()) as { timezone?: unknown } | null;
+              const timezone = timezoneSchema.safeParse(state?.timezone);
+              return {
+                name: (profile.name?.trim() || profile.login).slice(0, NAME_MAX_LENGTH),
+                timezone: timezone.success ? timezone.data : 'UTC',
+              };
+            },
+          },
+        }
+      : {},
+    account: {
+      encryptOAuthTokens: true,
+      accountLinking: {
+        enabled: true,
+        // A user with an unverified email could be someone else's address, so linking is refused.
+        // Better Auth does not document this option and the default is `true`, so it is set on purpose.
+        requireLocalEmailVerified: true,
+        // Explicit linking from a session may use a GitHub email that differs from the Takt one.
+        // Implicit linking at sign-in still needs the same verified email on both sides.
+        allowDifferentEmails: true,
       },
     },
     verification: { storeIdentifier: 'hashed' },
@@ -66,6 +138,20 @@ export function createAuth(deps: AuthDeps) {
       updateAge: SESSION_UPDATE_AGE_SECONDS,
     },
     user: {
+      changeEmail: {
+        enabled: true,
+        // Verified emails need a confirmation from the old address first. Awaited on purpose.
+        sendChangeEmailConfirmation: async ({ user, newEmail, url }) => {
+          await deps.mailQueue.enqueue(new ConfirmEmailChangeMessage(user.email, newEmail, url));
+        },
+      },
+      // `emailVerified` of an OAuth user comes from the provider. Without it a user would be created
+      // first and only then rejected.
+      validateUserInfo: ({ user, source }) => {
+        if (source.method === 'oauth' && source.action === 'create-user' && !user.emailVerified) {
+          return { error: 'email_not_verified' satisfies OAuthErrorCode };
+        }
+      },
       fields: { image: 'avatarUrl' },
       additionalFields: {
         timezone: {
@@ -77,6 +163,19 @@ export function createAuth(deps: AuthDeps) {
         locale: { type: 'string', required: true, input: false, defaultValue: 'ru' },
         theme: { type: 'string', required: true, input: false, defaultValue: 'system' },
         deletedAt: { type: 'date', required: false, input: false, returned: false },
+      },
+    },
+    databaseHooks: {
+      user: {
+        update: {
+          // Following the link sent to a new address proves that address. Better Auth keeps the old
+          // `emailVerified` flag in the unverified flow, so it is set here. Only the `/verify-email`
+          // endpoint may do it: an OAuth sign-in can also update the email, and that email stays unverified.
+          before: async (data, context) => {
+            if (context?.path !== '/verify-email' || typeof data.email !== 'string') return;
+            return { data: { ...data, emailVerified: true } };
+          },
+        },
       },
     },
     advanced: {
@@ -93,6 +192,12 @@ export function createAuth(deps: AuthDeps) {
       customRules: {
         '/sign-in/email': rateLimitRule,
         '/sign-up/email': rateLimitRule,
+        '/sign-in/social': rateLimitRule,
+        '/link-social': rateLimitRule,
+        '/send-verification-email': rateLimitRule,
+        '/request-password-reset': rateLimitRule,
+        // Replaces the built-in limit of 3 requests per 10 seconds for sensitive paths.
+        '/change-email': rateLimitRule,
       },
     },
     hooks: {
@@ -102,16 +207,23 @@ export function createAuth(deps: AuthDeps) {
           if (key === undefined) return;
           const { allowed, retryAfterSeconds } = deps.loginAttempts.check(key);
           if (!allowed) {
-            throw new APIError(
-              'TOO_MANY_REQUESTS',
-              {
-                code: 'TOO_MANY_ATTEMPTS' satisfies AuthErrorCode,
-                message: 'Too many failed sign-in attempts',
-              },
-              { 'Retry-After': String(retryAfterSeconds) },
-            );
+            throw tooManyAttempts('Too many failed sign-in attempts', retryAfterSeconds);
           }
           return;
+        }
+        if (RECOVERY_PATHS.includes(ctx.path)) {
+          const key = loginAttemptKey(ctx);
+          if (key === undefined) return;
+          const { allowed, retryAfterSeconds } = deps.recoveryAttempts.check(key);
+          if (!allowed) throw tooManyAttempts('Too many requests', retryAfterSeconds);
+          // These requests are not split into failed and successful ones, so each one counts.
+          deps.recoveryAttempts.recordFailure(key);
+          return;
+        }
+        if (ctx.path === '/change-password') {
+          // Ends the other sessions whatever the client sent.
+          const body = (ctx.body ?? {}) as Record<string, unknown>;
+          return { context: { ...ctx, body: { ...body, revokeOtherSessions: true } } };
         }
         if (ctx.path !== '/sign-up/email') return;
         const body = ctx.body as { name?: unknown };

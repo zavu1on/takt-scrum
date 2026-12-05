@@ -8,7 +8,8 @@ export interface LoginAttemptCheck {
 }
 
 /**
- * Counts failed sign-ins in a sliding window, in process memory.
+ * Counts attempts per key in a sliding window, in process memory. It does not care what an
+ * attempt is: failed sign-ins and every verification or reset request use their own instance.
  * A key is `${ip}|${email.toLowerCase()}`. The counters reset when the process restarts.
  */
 export class LoginAttemptLimiter {

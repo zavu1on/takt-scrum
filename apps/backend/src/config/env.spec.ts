@@ -42,6 +42,57 @@ describe('envSchema', () => {
       THROTTLE_LIMIT: 100,
       BETTER_AUTH_URL: 'http://localhost:3000',
       AUTH_RATE_LIMIT_MAX: 20,
+      SMTP_HOST: 'localhost',
+      SMTP_PORT: 1025,
+      SMTP_SECURE: false,
+      MAIL_FROM: 'Takt <no-reply@takt.local>',
     });
+    expect(env.SMTP_USER).toBeUndefined();
+    expect(env.SMTP_PASS).toBeUndefined();
+  });
+
+  it('accepts SMTP_USER and SMTP_PASS together', () => {
+    expect(envSchema.safeParse({ ...validEnv, SMTP_USER: 'u', SMTP_PASS: 'p' }).success).toBe(true);
+  });
+
+  it('rejects SMTP_USER without SMTP_PASS', () => {
+    expect(envSchema.safeParse({ ...validEnv, SMTP_USER: 'u' }).success).toBe(false);
+  });
+
+  it('rejects SMTP_PASS without SMTP_USER', () => {
+    expect(envSchema.safeParse({ ...validEnv, SMTP_PASS: 'p' }).success).toBe(false);
+  });
+
+  it('accepts GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET together', () => {
+    expect(
+      envSchema.safeParse({ ...validEnv, GITHUB_CLIENT_ID: 'id', GITHUB_CLIENT_SECRET: 'secret' })
+        .success,
+    ).toBe(true);
+  });
+
+  it('accepts a config without GitHub keys', () => {
+    const env = envSchema.parse(validEnv);
+
+    expect(env.GITHUB_CLIENT_ID).toBeUndefined();
+    expect(env.GITHUB_CLIENT_SECRET).toBeUndefined();
+  });
+
+  it('rejects GITHUB_CLIENT_ID without GITHUB_CLIENT_SECRET', () => {
+    expect(envSchema.safeParse({ ...validEnv, GITHUB_CLIENT_ID: 'id' }).success).toBe(false);
+  });
+
+  it('rejects GITHUB_CLIENT_SECRET without GITHUB_CLIENT_ID', () => {
+    expect(envSchema.safeParse({ ...validEnv, GITHUB_CLIENT_SECRET: 'secret' }).success).toBe(
+      false,
+    );
+  });
+
+  it('parses SMTP_SECURE as a boolean', () => {
+    expect(envSchema.parse({ ...validEnv, SMTP_SECURE: 'true' }).SMTP_SECURE).toBe(true);
+    expect(envSchema.parse({ ...validEnv, SMTP_SECURE: 'false' }).SMTP_SECURE).toBe(false);
+  });
+
+  it('rejects an SMTP_PORT outside the port range', () => {
+    expect(envSchema.safeParse({ ...validEnv, SMTP_PORT: '70000' }).success).toBe(false);
   });
 });

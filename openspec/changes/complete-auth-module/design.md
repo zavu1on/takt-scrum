@@ -46,18 +46,17 @@
 ```
 src/mail/
 +-- domain/
-|   +-- mail-message.ts             # MailMessage: union of verify-email, reset-password, confirm-email-change
-|   +-- render-mail.ts              # renderMail(message): { to, subject, text, html }, pure
-|   +-- render-mail.spec.ts         # documenting tests of texts, links, expiry, HTML escaping
+|   +-- mail-message.ts             # MessageTypes enum, abstract MailMessage with fromPayload()/toPayload()/render(),
+|   |                               # VerifyEmailMessage, ResetPasswordMessage, ConfirmEmailChangeMessage, RenderedMail
+|   +-- mail-message.spec.ts        # documenting tests of validation, texts, links, expiry, HTML escaping
 +-- application/
 |   +-- ports/
 |   |   +-- mail-queue.ts           # abstract class MailQueue { enqueue(message) }
 |   |   +-- mail-transport.ts       # abstract class MailTransport { send(rendered) }
 |   +-- use-cases/
-|       +-- deliver-mail.use-case.ts       # render + transport.send
+|       +-- deliver-mail.use-case.ts       # message.render() + transport.send
 |       +-- deliver-mail.use-case.spec.ts
 +-- infrastructure/
-|   +-- mail-message.schema.ts      # Zod schema of the job payload
 |   +-- pg-boss-mail-queue.ts       # MailQueue adapter, also runs the worker
 |   +-- pg-boss-mail-queue.int-spec.ts
 |   +-- nodemailer-mail-transport.ts
@@ -67,7 +66,7 @@ src/mail/
 +-- mail.module.ts                  # binds ports, exports MailQueue
 ```
 
-`MailMessage` содержит тип письма, адрес и данные (`url`, а для смены email ещё `newEmail`), но не готовый HTML. Шаблоны принадлежат модулю, а payload задачи, описанный Zod-схемой в `mail-message.schema.ts`, становится его публичным форматом сообщения. Если модуль станет отдельным сервисом, схема переедет в `@takt/contracts`, а потребители не изменятся. `renderMail` экранирует подставляемые значения в HTML-версии.
+Доменные сущности и value objects являются классами с методами (правило `apps/backend/CLAUDE.md`). Абстрактный класс `MailMessage` хранит тип письма из `enum MessageTypes`, адрес и ссылку `url` и объявляет абстрактный метод `render(): RenderedMail`. Производные классы `VerifyEmailMessage`, `ResetPasswordMessage` и `ConfirmEmailChangeMessage` (с полем `newEmail`) проверяют свои данные в конструкторе и строят тему, текст и HTML-версию письма. `render()` экранирует подставляемые значения в HTML-версии. `RenderedMail` является неизменяемым value object. Статический метод `MailMessage.fromPayload(payload)` проверяет payload задачи и восстанавливает нужный производный класс, а `toPayload()` превращает письмо в простой объект для очереди. Эта пара методов задаёт публичный формат сообщения модуля. Если модуль станет отдельным сервисом, формат будет описан схемой в `@takt/contracts`, а потребители не изменятся.
 
 JSDoc порта `MailQueue` обязательно говорит, что текущий адаптер работает на pg-boss, а при необходимости, например если в проекте появится Redis как кэш, адаптер заменяется на связку BullMQ и Redis без изменения потребителей. Так попросил автор проекта.
 
@@ -78,7 +77,7 @@ JSDoc порта `MailQueue` обязательно говорит, что те�
 
 ### D2. Очередь на pg-boss
 
-`PgBossMailQueue` создаёт экземпляр pg-boss на `DATABASE_URL`, запускает его в `onApplicationBootstrap` и останавливает в `onApplicationShutdown`. Метод `enqueue` отправляет задачу в очередь `mail`, а обработчик очереди проверяет payload схемой и вызывает `DeliverMailUseCase`. Некорректный payload записывается в журнал и не повторяется. Worker живёт внутри адаптера, поэтому подмена `MailQueue` в тестах убирает pg-boss целиком.
+`PgBossMailQueue` создаёт экземпляр pg-boss на `DATABASE_URL`, запускает его в `onApplicationBootstrap` и останавливает в `onApplicationShutdown`. Метод `enqueue` отправляет задачу в очередь `mail`, а обработчик очереди восстанавливает письмо через `MailMessage.fromPayload` и вызывает `DeliverMailUseCase`. Некорректный payload записывается в журнал и не повторяется. Worker живёт внутри адаптера, поэтому подмена `MailQueue` в тестах убирает pg-boss целиком.
 
 Параметры очереди задаются объектом `MailQueueOptions` с DI-токеном, чтобы integration-тест мог сократить задержки:
 
@@ -138,7 +137,8 @@ pg-boss создаёт свою схему `pgboss` при первом запу
 | `account.accountLinking.trustedProviders` | не задаётся | ADR 00 |
 | `account.encryptOAuthTokens` | `true` | authentication: «Хранение токенов GitHub» |
 | `user.validateUserInfo` | отказ с кодом `email_not_verified`, если `source.method === "oauth"`, `source.action === "create-user"` и email не подтверждён | Регистрация через GitHub требует подтверждённого email. Встроенная `requireEmailVerification` провайдера сначала создаёт пользователя и только потом отказывает |
-| `rateLimit.customRules` | `/request-password-reset` и `/send-verification-email` с тем же правилом, что у входа | Встроенное правило по умолчанию срабатывает в тестах, а реальный лимит задаёт D6 |
+| `rateLimit.customRules` | `/request-password-reset`, `/send-verification-email`, `/change-email`, `/sign-in/social` и `/link-social` с тем же правилом, что у входа | Встроенное правило по умолчанию (для этих путей это 3 запроса за 10 секунд) срабатывает в тестах. Реальный лимит восстановления задаёт D6 |
+| `databaseHooks.user.update.before` | ставит `emailVerified: true`, если обновление меняет `email` и выполняется на пути `/verify-email` | account-credentials: «Смена неподтверждённого email» требует подтверждённый новый email, а Better Auth 1.7.29 сохраняет прежний флаг. Проверка пути не даёт подтвердить email при других обновлениях, например при OAuth-входе с `overrideUserInfoOnSignIn` |
 | `hooks.before` для `/change-password` | подставляет `revokeOtherSessions: true` в тело | account-credentials: «Смена пароля» требует завершать остальные сессии независимо от того, что прислал клиент |
 
 ### D6. Лимит запросов восстановления и повторной отправки
@@ -247,12 +247,13 @@ Callback URL подтверждения email задаётся при регис
 
 | Требование | Сценарии | Workspace | Публичный интерфейс | Уровень |
 | --- | --- | --- | --- | --- |
-| mail-delivery: Состав писем | Письмо подтверждения email, Письмо восстановления пароля, Письмо подтверждения смены email | backend | `renderMail(message)` | domain unit |
+| mail-delivery: Состав писем | Письмо подтверждения email, Письмо восстановления пароля, Письмо подтверждения смены email | backend | `render()` производных классов `MailMessage` | domain unit |
 | mail-delivery: Асинхронная отправка писем | Письмо доставляется после постановки в очередь | backend | `DeliverMailUseCase.execute` на `InMemoryMailTransport` | use case unit |
 | mail-delivery: Асинхронная отправка писем | Запрос не ждёт почтовый сервер | backend | `PgBossMailQueue.enqueue` при транспорте, который всегда падает | backend integration |
 | mail-delivery: Повтор доставки при сбое | все сценарии | backend | `PgBossMailQueue` с `InMemoryMailTransport`, который падает N раз | backend integration |
 | mail-delivery: Хранение писем в очереди | Доставленное письмо не остаётся в очереди | backend | `PgBossMailQueue`, проверка таблиц схемы `pgboss` | backend integration |
 | mail-delivery: Состав писем | Некорректная задача не отправляется | backend | задача с неверным payload в очереди `mail` | backend integration |
+| mail-delivery: Состав писем | Некорректная задача не отправляется | backend | `MailMessage.fromPayload(payload)` | domain unit |
 | mail-delivery: Письма в локальном окружении | Письмо видно в перехватчике | e2e | регистрация через API и поиск письма в Mailpit | e2e |
 | email-verification: Письмо подтверждения после регистрации по паролю | Регистрация отправляет письмо | backend | `POST /api/auth/sign-up/email`, `RecordingMailQueue`, `GET /api/me` | backend integration |
 | email-verification: Подтверждение email по ссылке | все сценарии | backend | `GET` ссылки из `RecordingMailQueue`, затем `GET /api/me` | backend integration |

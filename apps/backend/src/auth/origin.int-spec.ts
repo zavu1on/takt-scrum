@@ -1,11 +1,8 @@
 import { Controller, Get, type INestApplication, Module, Post } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createTestApp } from '../../test/create-test-app.js';
 import { ORIGIN, sessionCookie, signUpBody } from '../../test/auth-helpers.js';
-import { APP_OPTIONS } from '../app-options.js';
-import { AppModule } from '../app.module.js';
-import { configureApp } from '../configure-app.js';
 
 let executions = 0;
 
@@ -34,12 +31,7 @@ describe('OriginGuard (integration)', () => {
   const post = () => request(app.getHttpServer()).post('/api/origin-probe').set('Cookie', cookie);
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule, OriginProbeModule],
-    }).compile();
-    app = moduleRef.createNestApplication(APP_OPTIONS);
-    configureApp(app);
-    await app.init();
+    app = await createTestApp({ imports: [OriginProbeModule] });
 
     const res = await request(app.getHttpServer())
       .post('/api/auth/sign-up/email')
