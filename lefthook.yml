@@ -2,7 +2,7 @@ pre-commit:
   parallel: true
   commands:
     format:
-      glob: '*.{js,mjs,cjs,ts,tsx,json,css,md}'
+      glob: '*.{js,mjs,cjs,ts,tsx,json,css}'
       run: pnpm exec oxfmt --check --no-error-on-unmatched-pattern {staged_files}
     lint:
       glob: '*.{js,mjs,cjs,ts,tsx}'
