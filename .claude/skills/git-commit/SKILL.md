@@ -1,6 +1,6 @@
 ---
 name: git-commit
-description: Write a commit message in clear B2-level English from the staged diff and the chat context, show it, and create the commit. Run only when the user asks for it with /git-commit.
+description: Write a commit message in clear B2-level English from the staged diff and the chat context, get the user's approval (yes / no / edit), and create the commit. Run only when the user asks for it with /git-commit.
 disable-model-invocation: true
 argument-hint: '[optional hint about the change]'
 allowed-tools: Bash(git status *), Bash(git diff *), Bash(git log *), Bash(git commit *)
@@ -59,9 +59,30 @@ Write in English at the B2 level:
 - Take the facts from the diff. Describe only what the staged diff contains, not what was discussed but left out.
 - If the chat does not explain why, describe what changed and do not invent a reason.
 
-## 3. Commit
+## 3. Get approval
 
-Show the message to the user, then commit it with a heredoc so the formatting stays exact:
+Never commit without the user's explicit approval of the exact message.
+
+Show the full message in a fenced code block, then ask:
+
+> Commit with this message? Reply `yes`, `no` or `edit <changes>`.
+
+End your turn and wait for the reply. Do not run `git commit` in the same turn as the question.
+
+Handle the reply:
+
+- **`yes`**: go to step 4 with the message exactly as shown.
+- **`no`**: do not commit. Leave the staged changes as they are and stop.
+- **`edit <changes>`**: apply the requested changes to the message. The user may describe the change ("shorter subject", "mention the migration") or give new text; new text is used as written. Keep the rules from step 2 for everything the user did not change. Show the full new message and ask the same question again. Repeat until the reply is `yes` or `no`.
+- **Anything else** (a question, an unclear answer): answer it if needed, then ask the same question again. Do not treat it as approval.
+
+Approval applies only to the last message shown. After any edit, ask again.
+
+If the staged changes differ from the ones the message describes (for example, the user staged more files during the discussion), rewrite the message and ask again.
+
+## 4. Commit
+
+Commit the approved message with a heredoc so the formatting stays exact:
 
 ```bash
 git commit -F - <<'EOF'

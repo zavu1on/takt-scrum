@@ -1,6 +1,6 @@
 # @takt/e2e
 
-Сквозные тесты на Playwright. Они запускаются только локально и только в Chromium. Конфигурация лежит в `playwright.config.ts`, тесты лежат в `tests/`.
+Сквозные тесты на Playwright. Они запускаются только в Chromium, локально и в CI (джоба `e2e` в `.github/workflows/ci.yml`). Конфигурация лежит в `playwright.config.ts`, тесты лежат в `tests/`.
 
 ## Запуск
 

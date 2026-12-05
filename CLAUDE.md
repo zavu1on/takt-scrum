@@ -40,7 +40,7 @@ Takt — scrum-платформа, pet-проект одного разрабо�
 | `pnpm infra:up` / `infra:down`                           | PostgreSQL (порт 5440) и Mailpit (1025, UI 8025) в Docker |
 | `pnpm dev:backend` / `dev:frontend` / `dev:contracts`    | Бэкенд на 5000, фронтенд на 3000, пересборка контрактов   |
 
-Node.js закреплён в `.nvmrc` (26), pnpm закреплён в `packageManager` (12). CI в проекте нет, поэтому перед коммитом запускается `pnpm check`. Pre-commit-хук lefthook проверяет только формат и линтер staged-файлов.
+Node.js закреплён в `.nvmrc` (26), pnpm закреплён в `packageManager` (12). Перед коммитом запускается `pnpm check`. CI на GitHub Actions (`.github/workflows/ci.yml`) повторяет те же проверки и e2e-тесты при push и pull request в `main`. Pre-commit-хук lefthook проверяет только формат и линтер staged-файлов.
 
 ## Процесс разработки
 
