@@ -118,4 +118,63 @@ describe('LoginPage', () => {
       expect(router.state.location.search).toBe('');
     },
   );
+
+  describe('GitHub error in the query', () => {
+    it.each([
+      [
+        'account_not_linked',
+        'Аккаунт с этим email уже есть. Войдите по email и паролю, а затем привяжите GitHub на странице онбординга',
+      ],
+      [
+        'signup_disabled',
+        'Этот аккаунт GitHub не привязан к Takt. Зарегистрируйтесь через GitHub на странице регистрации',
+      ],
+    ])('shows the text for %s', async (code, text) => {
+      server.use(meAsGuest());
+      renderWithProviders(`/login?error=${code}`);
+      expect(await screen.findByRole('alert')).toHaveTextContent(text);
+    });
+
+    it('shows the general text for an unknown code', async () => {
+      server.use(meAsGuest());
+      renderWithProviders('/login?error=boom');
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Не удалось войти через GitHub. Попробуйте ещё раз',
+      );
+    });
+
+    it('shows no error without the parameter', async () => {
+      server.use(meAsGuest());
+      renderWithProviders('/login');
+      await screen.findByLabelText('Email');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+  });
+
+  it('opens the password recovery page from the forgot password link', async () => {
+    server.use(meAsGuest());
+    const { router } = renderWithProviders('/login');
+    await userEvent.click(await screen.findByRole('link', { name: 'Забыли пароль?' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Восстановление пароля' }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/forgot');
+  });
+
+  describe('after a password reset', () => {
+    it('shows the confirmation with passwordReset=1', async () => {
+      server.use(meAsGuest());
+      renderWithProviders('/login?passwordReset=1');
+      expect(await screen.findByRole('status')).toHaveTextContent(
+        'Пароль изменён. Войдите с новым паролем',
+      );
+    });
+
+    it('shows no confirmation without the parameter', async () => {
+      server.use(meAsGuest());
+      renderWithProviders('/login');
+      await screen.findByLabelText('Email');
+      expect(screen.queryByText('Пароль изменён. Войдите с новым паролем')).not.toBeInTheDocument();
+    });
+  });
 });

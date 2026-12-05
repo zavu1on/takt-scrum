@@ -33,6 +33,7 @@ describe('SignupPage', () => {
       email: 'anna@example.com',
       password: 'password123',
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      callbackURL: '/onboarding?emailVerified=true',
     });
   });
 
@@ -125,5 +126,37 @@ describe('SignupPage', () => {
       expect(screen.getByRole('button', { name: 'Зарегистрироваться' })).toBeDisabled(),
     );
     expect(await screen.findByText('Вы вошли как Анна')).toBeInTheDocument();
+  });
+
+  describe('GitHub error in the query', () => {
+    it.each([
+      [
+        'email_not_found',
+        'GitHub не передал подтверждённый email. Подтвердите email на GitHub и попробуйте снова',
+      ],
+      [
+        'email_not_verified',
+        'GitHub не передал подтверждённый email. Подтвердите email на GitHub и попробуйте снова',
+      ],
+    ])('shows the text for %s', async (code, text) => {
+      server.use(meAsGuest());
+      renderWithProviders(`/signup?error=${code}`);
+      expect(await screen.findByRole('alert')).toHaveTextContent(text);
+    });
+
+    it('shows the general text for an unknown code', async () => {
+      server.use(meAsGuest());
+      renderWithProviders('/signup?error=boom');
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Не удалось войти через GitHub. Попробуйте ещё раз',
+      );
+    });
+
+    it('shows no error without the parameter', async () => {
+      server.use(meAsGuest());
+      renderWithProviders('/signup');
+      await screen.findByLabelText('Email');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
   });
 });

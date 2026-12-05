@@ -31,6 +31,7 @@ export function SignUpForm() {
       name: values.name.trim(),
       email: values.email.trim().toLowerCase(),
       password: values.password,
+      callbackURL: '/onboarding?emailVerified=true',
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     });
     if (error) {

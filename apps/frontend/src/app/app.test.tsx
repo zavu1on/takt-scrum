@@ -80,5 +80,21 @@ describe('app', () => {
       expect(await screen.findByRole('heading', { name: 'Вход' })).toBeInTheDocument();
       expect(router.state.location.pathname).toBe('/login');
     });
+
+    it.each([
+      ['/forgot', 'Восстановление пароля'],
+      ['/reset/some-token', 'Новый пароль'],
+    ])('opens %s to a guest and to a signed-in user', async (path, heading) => {
+      server.use(meAsGuest());
+      const guest = renderWithProviders(path);
+      expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument();
+      expect(guest.router.state.location.pathname).toBe(path);
+      guest.unmount();
+
+      server.use(meAs(makeUser()));
+      const signedIn = renderWithProviders(path);
+      expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument();
+      expect(signedIn.router.state.location.pathname).toBe(path);
+    });
   });
 });
