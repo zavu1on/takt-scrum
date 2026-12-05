@@ -1,0 +1,19 @@
+{
+  "skills": {
+    "tdd": {
+      "commit": "fe3b143d813e0d9f0b22531e4e4c5f239745d643",
+      "computedHash": "e3e0f78ff1c2d52ffefa0378baa1e80e129d359288cf9a56f4e59afcd2aac86c",
+      "skillPath": "skills/engineering/tdd/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "vitest": {
+      "commit": "0ecc25a6dcc805074133f7315fb6965450c70990",
+      "computedHash": "bd95e41d66d76da9008893c9bc48c30f0a68f352cd2b00017767f5e4c129501d",
+      "skillPath": "skills/vitest/SKILL.md",
+      "source": "antfu/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

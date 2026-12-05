@@ -58,7 +58,7 @@ pnpm --filter @takt/backend db:migrate
 | `pnpm dev:backend` / `dev:frontend` | Запуск backend и frontend в режиме разработки                |
 | `pnpm dev:contracts`                | Пересборка `@takt/contracts` при изменениях                  |
 
-CI в проекте нет, поэтому проверки запускаются локально: `pnpm check` вручную и pre-commit-хук (lefthook), который проверяет формат и линтер для staged-файлов.
+Pre-commit-хук (lefthook) проверяет формат и линтер для staged-файлов. Остальные проверки запускаются локально командой `pnpm check`, а при push и pull request в `main` их повторяет CI на GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml), [ADR 02](docs/decisions/02-ci-with-github-actions.md)). CI дополнительно гоняет e2e-тесты.
 
 ## Тесты
 

@@ -14,7 +14,8 @@
     "**/generated/**",
     "playwright-report",
     "test-results",
-    "apps/frontend/src/shared/ui/**"
+    "apps/frontend/src/shared/ui/**",
+    "**/.claude/skills/**"
   ],
   "overrides": [
     {
