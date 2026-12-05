@@ -38,9 +38,9 @@
 
 ## 7. [e2e] Сквозные сценарии аутентификации
 
-- [ ] 7.1 [e2e] Добавить `BETTER_AUTH_SECRET` и `BETTER_AUTH_URL` в `env` джобы `e2e` в `.github/workflows/ci.yml` и обновить `tests/smoke.spec.ts`: удалить проверку статуса API на главной и перевести тест темы на `/login`. `verify: pnpm --filter @takt/e2e exec playwright test tests/smoke.spec.ts`
-- [ ] 7.2 [e2e] Добавить фикстуры в `fixtures/`: фабрику пользователя с уникальным email, которая регистрирует его через `POST /api/auth/sign-up/email`, и фикстуру вошедшей страницы на `storageState`; тесты импортируют `test` и `expect` из `../fixtures`. `verify: pnpm --filter @takt/e2e typecheck`
-- [ ] 7.3 [e2e] Написать `tests/auth.spec.ts` с тремя сценариями: регистрация через форму до страницы онбординга; гость открывает `/onboarding`, попадает на вход и после входа возвращается; Анна выходит, повторное открытие `/onboarding` ведёт на вход, а вошедший затем Борис не видит имени Анны (covers authentication: Успешная регистрация из формы, Выход из интерфейса; access-control: Гость на защищённой странице, Возврат на исходный адрес после входа, Следующий пользователь не видит данных предыдущего). `verify: pnpm --filter @takt/e2e exec playwright test tests/auth.spec.ts`
+- [x] 7.1 [e2e] Добавить `BETTER_AUTH_SECRET` и `BETTER_AUTH_URL` в `env` джобы `e2e` в `.github/workflows/ci.yml` и обновить `tests/smoke.spec.ts`: удалить проверку статуса API на главной и перевести тест темы на `/login`. `verify: pnpm --filter @takt/e2e exec playwright test tests/smoke.spec.ts`
+- [x] 7.2 [e2e] Добавить фикстуры в `fixtures/`: фабрику пользователя с уникальным email, которая регистрирует его через `POST /api/auth/sign-up/email`, и фикстуру вошедшей страницы на `storageState`; тесты импортируют `test` и `expect` из `../fixtures`. `verify: pnpm --filter @takt/e2e typecheck`
+- [x] 7.3 [e2e] Написать `tests/auth.spec.ts` с тремя сценариями: регистрация через форму до страницы онбординга; гость открывает `/onboarding`, попадает на вход и после входа возвращается; Анна выходит, повторное открытие `/onboarding` ведёт на вход, а вошедший затем Борис не видит имени Анны (covers authentication: Успешная регистрация из формы, Выход из интерфейса; access-control: Гость на защищённой странице, Возврат на исходный адрес после входа, Следующий пользователь не видит данных предыдущего). `verify: pnpm --filter @takt/e2e exec playwright test tests/auth.spec.ts`
 
 ## Workflow follow-up
 
