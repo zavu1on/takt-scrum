@@ -12,6 +12,13 @@ describe('apiErrorSchema', () => {
     expect(result.success).toBe(true);
   });
 
+  it('accepts an error with and without a code', () => {
+    const base = { statusCode: 400, error: 'Bad Request', message: 'oops' };
+    expect(apiErrorSchema.safeParse(base).success).toBe(true);
+    const withCode = apiErrorSchema.safeParse({ ...base, code: 'AVATAR_TOO_LARGE' });
+    expect(withCode.success && withCode.data.code).toBe('AVATAR_TOO_LARGE');
+  });
+
   it('rejects an error without statusCode', () => {
     const result = apiErrorSchema.safeParse({ error: 'Bad Request', message: 'oops' });
     expect(result.success).toBe(false);

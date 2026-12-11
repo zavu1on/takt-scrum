@@ -29,6 +29,17 @@ describe('signUpRequestSchema', () => {
   });
 });
 
+describe('signUpRequestSchema locale', () => {
+  it('accepts a known locale and works without one', () => {
+    expect(signUpRequestSchema.safeParse({ ...valid, locale: 'en' }).success).toBe(true);
+    expect(signUpRequestSchema.safeParse(valid).success).toBe(true);
+  });
+
+  it('rejects an unknown locale', () => {
+    expect(signUpRequestSchema.safeParse({ ...valid, locale: 'de' }).success).toBe(false);
+  });
+});
+
 describe('signUpRequestSchema constraints', () => {
   it('accepts a valid request, including the UTC time zone', () => {
     expect(signUpRequestSchema.safeParse(valid).success).toBe(true);
@@ -153,6 +164,12 @@ describe('userAdditionalFields', () => {
       expect(Object.keys(currentUserResponseSchema.shape)).toContain(key);
     }
     expect(Object.keys(userAdditionalFields).toSorted()).toEqual(['locale', 'theme', 'timezone']);
+  });
+
+  it('accepts locale and timezone as input but not theme', () => {
+    expect(userAdditionalFields.locale.input).toBe(true);
+    expect(userAdditionalFields.timezone.input).toBe(true);
+    expect(userAdditionalFields.theme.input).toBe(false);
   });
 });
 

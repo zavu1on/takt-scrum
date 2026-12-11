@@ -24,11 +24,16 @@ export const timezoneSchema = z.string().refine((value) => {
   }
 }, 'Unknown time zone');
 
+export const LOCALES = ['ru', 'en'] as const;
+export const localeSchema = z.enum(LOCALES);
+export type Locale = z.infer<typeof localeSchema>;
+
 export const signUpRequestSchema = z.object({
   name: userNameSchema,
   email: emailSchema,
   password: passwordSchema,
   timezone: timezoneSchema,
+  locale: localeSchema.optional(),
 });
 export type SignUpRequest = z.infer<typeof signUpRequestSchema>;
 
@@ -53,10 +58,6 @@ export type ChangePasswordRequest = z.infer<typeof changePasswordRequestSchema>;
 
 export const changeEmailRequestSchema = z.object({ newEmail: emailSchema });
 export type ChangeEmailRequest = z.infer<typeof changeEmailRequestSchema>;
-
-export const LOCALES = ['ru', 'en'] as const;
-export const localeSchema = z.enum(LOCALES);
-export type Locale = z.infer<typeof localeSchema>;
 
 export const THEMES = ['system', 'light', 'dark'] as const;
 export const themeSchema = z.enum(THEMES);
@@ -111,6 +112,6 @@ export type OAuthErrorCode = z.infer<typeof oauthErrorCodeSchema>;
  */
 export const userAdditionalFields = {
   timezone: { type: 'string', required: true, input: true },
-  locale: { type: 'string', required: true, input: false, defaultValue: 'ru' },
+  locale: { type: 'string', required: true, input: true, defaultValue: 'ru' },
   theme: { type: 'string', required: true, input: false, defaultValue: 'system' },
 } as const;
