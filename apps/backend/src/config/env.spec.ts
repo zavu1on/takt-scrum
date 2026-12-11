@@ -51,6 +51,20 @@ describe('envSchema', () => {
     expect(env.SMTP_PASS).toBeUndefined();
   });
 
+  it('defaults the S3 settings to the local RustFS', () => {
+    expect(envSchema.parse(validEnv)).toMatchObject({
+      S3_ENDPOINT: 'http://localhost:9000',
+      S3_REGION: 'us-east-1',
+      S3_ACCESS_KEY_ID: 'takt',
+      S3_SECRET_ACCESS_KEY: 'takt-secret',
+      S3_BUCKET: 'takt-files',
+    });
+  });
+
+  it('rejects an S3_ENDPOINT that is not a URL', () => {
+    expect(envSchema.safeParse({ ...validEnv, S3_ENDPOINT: 'rustfs' }).success).toBe(false);
+  });
+
   it('accepts SMTP_USER and SMTP_PASS together', () => {
     expect(envSchema.safeParse({ ...validEnv, SMTP_USER: 'u', SMTP_PASS: 'p' }).success).toBe(true);
   });

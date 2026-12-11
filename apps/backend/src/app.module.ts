@@ -9,6 +9,8 @@ import { AuthModule } from './auth/auth.module.js';
 import { AppConfigModule } from './config/app-config.module.js';
 import { AppConfig } from './config/app-config.service.js';
 import { HealthModule } from './health/health.module.js';
+import { ProfileModule } from './modules/profile/profile.module.js';
+import { StorageModule } from './storage/storage.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
 @Module({
@@ -37,7 +39,9 @@ import { PrismaModule } from './prisma/prisma.module.js';
       }),
     }),
     PrismaModule,
+    StorageModule,
     AuthModule,
+    ProfileModule,
     HealthModule,
   ],
   providers: [

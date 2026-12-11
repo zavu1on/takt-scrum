@@ -52,6 +52,22 @@ describe('email verification (integration)', () => {
   });
 
   describe('sign-up', () => {
+    it('writes the verification mail in English for a user with the locale en', async () => {
+      const email = uniqueEmail('verification');
+
+      await signUp(signUpBody({ email, locale: 'en' })).expect(200);
+
+      expect(mailQueue.lastTo(email)?.render().subject).toBe('Confirm your email in Takt');
+    });
+
+    it('writes the verification mail in Russian when the sign-up has no locale', async () => {
+      const email = uniqueEmail('verification');
+
+      await signUp(signUpBody({ email })).expect(200);
+
+      expect(mailQueue.lastTo(email)?.render().subject).toBe('Подтвердите email в Takt');
+    });
+
     it('queues a verification mail and leaves the email unverified', async () => {
       const email = uniqueEmail('verification');
       const res = await signUp(signUpBody({ email, callbackURL: CALLBACK_URL })).expect(200);

@@ -7,6 +7,8 @@ import { AppConfig } from '../src/config/app-config.service.js';
 import type { Env } from '../src/config/env.js';
 import { configureApp } from '../src/configure-app.js';
 import { MailQueue } from '../src/mail/application/ports/mail-queue.js';
+import { ObjectStorage } from '../src/storage/application/ports/object-storage.js';
+import { InMemoryObjectStorage } from '../src/storage/testing/in-memory-object-storage.js';
 import { RecordingMailQueue } from '../src/mail/testing/recording-mail-queue.js';
 
 export interface TestAppOptions {
@@ -23,7 +25,10 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<INest
   // Tests read mails from the recording queue, so pg-boss does not start.
   const builder = Test.createTestingModule({ imports: [AppModule, ...(options.imports ?? [])] })
     .overrideProvider(MailQueue)
-    .useValue(new RecordingMailQueue());
+    .useValue(new RecordingMailQueue())
+    // A real S3 server is needed only by the S3 adapter test.
+    .overrideProvider(ObjectStorage)
+    .useValue(new InMemoryObjectStorage());
   if (nodeEnv !== undefined) {
     // The env is validated once at import time, so the process env cannot be changed per app.
     class AppConfigWithNodeEnv extends AppConfig {

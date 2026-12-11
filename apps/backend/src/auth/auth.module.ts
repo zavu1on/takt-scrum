@@ -6,6 +6,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { AUTH } from './auth.constants.js';
 import { MailQueue } from '../mail/application/ports/mail-queue.js';
 import { MailModule } from '../mail/mail.module.js';
+import { createIsDeletedUser } from './deleted-user.js';
 import { createAuth } from './create-auth.js';
 import { LoginAttemptLimiter } from './login-attempts/login-attempt-limiter.js';
 
@@ -26,6 +27,7 @@ import { LoginAttemptLimiter } from './login-attempts/login-attempt-limiter.js';
           loginAttempts: new LoginAttemptLimiter(),
           recoveryAttempts: new LoginAttemptLimiter(),
           mailQueue,
+          isDeletedUser: createIsDeletedUser(prisma),
           github: config.github,
         }),
     },

@@ -11,12 +11,12 @@ describe('GitHub sign-up (integration)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
 
-  const signUpWithGithub = (timezone = 'Europe/Moscow') =>
+  const signUpWithGithub = (timezone = 'Europe/Moscow', locale?: string) =>
     runGithubFlow(newAgent(app), '/api/auth/sign-in/social', {
       requestSignUp: true,
       newUserCallbackURL: '/onboarding',
       errorCallbackURL: '/signup',
-      additionalData: { timezone },
+      additionalData: { timezone, ...(locale === undefined ? {} : { locale }) },
     });
 
   beforeAll(async () => {
@@ -35,7 +35,7 @@ describe('GitHub sign-up (integration)', () => {
     const profile = aGithubProfile({ name: 'Борис', email: null });
     githubOAuth.set(profile, [{ email, primary: true, verified: true }]);
 
-    const { callback } = await signUpWithGithub();
+    const { callback } = await signUpWithGithub('Europe/Moscow', 'en');
 
     expect(callback.status).toBe(302);
     expect(callback.headers.location).toBe('/onboarding');
@@ -49,7 +49,7 @@ describe('GitHub sign-up (integration)', () => {
       emailVerified: true,
       avatarUrl: profile.avatar_url,
       timezone: 'Europe/Moscow',
-      locale: 'ru',
+      locale: 'en',
       theme: 'system',
     });
     expect(user.accounts.map((a) => a.providerId)).toEqual(['github']);
@@ -91,6 +91,20 @@ describe('GitHub sign-up (integration)', () => {
 
     const user = await prisma.user.findUniqueOrThrow({ where: { email } });
     expect(user.timezone).toBe('UTC');
+  });
+
+  it.each([
+    ['an unknown', 'de'],
+    ['an empty', ''],
+    ['no', undefined],
+  ])('falls back to ru when the browser sends %s locale', async (_title, locale) => {
+    const email = uniqueEmail();
+    githubOAuth.set(aGithubProfile(), [{ email, primary: true, verified: true }]);
+
+    await signUpWithGithub('Europe/Moscow', locale);
+
+    const user = await prisma.user.findUniqueOrThrow({ where: { email } });
+    expect(user.locale).toBe('ru');
   });
 
   it('refuses to sign up when GitHub does not confirm the email', async () => {

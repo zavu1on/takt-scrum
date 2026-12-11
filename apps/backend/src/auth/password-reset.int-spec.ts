@@ -48,6 +48,20 @@ describe('password reset (integration)', () => {
       .expect(200);
     return { email, cookie: setCookies(res) };
   };
+
+  it('writes the reset mail in English for a user with the locale en', async () => {
+    const email = uniqueEmail('english');
+    await request(app.getHttpServer())
+      .post('/api/auth/sign-up/email')
+      .set('Origin', ORIGIN)
+      .send(signUpBody({ email, locale: 'en' }))
+      .expect(200);
+
+    await requestReset(email).expect(200);
+
+    expect(mailQueue.lastTo(email)?.render().subject).toBe('Reset your Takt password');
+  });
+
   /** A user who registered through GitHub: a `github` account and no password. */
   const githubUser = async () => {
     const email = uniqueEmail('boris');

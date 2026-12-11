@@ -8,6 +8,7 @@ import { AUTH } from './auth/auth.constants.js';
 import type { Auth } from './auth/create-auth.js';
 import { clientIpMiddleware } from './auth/client-ip.middleware.js';
 import { AllExceptionsFilter } from './common/all-exceptions.filter.js';
+import { PROFILE_ERROR_MAPPINGS } from './modules/profile/presentation/profile-error.mapping.js';
 
 /** Shared by main.ts and integration tests so both run the same HTTP setup. */
 export function configureApp(app: INestApplication) {
@@ -21,7 +22,7 @@ export function configureApp(app: INestApplication) {
   app.use('/api/auth', clientIpMiddleware, toNodeHandler(app.get<Auth>(AUTH)));
   expressApp.useBodyParser('json');
   app.useGlobalPipes(new StandardSchemaValidationPipe());
-  app.useGlobalFilters(new AllExceptionsFilter());
+  app.useGlobalFilters(new AllExceptionsFilter(PROFILE_ERROR_MAPPINGS));
   app.enableShutdownHooks();
 
   const config = new DocumentBuilder().setTitle('Takt API').setVersion('0.0.0').build();

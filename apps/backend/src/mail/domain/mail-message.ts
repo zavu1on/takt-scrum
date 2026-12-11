@@ -1,11 +1,8 @@
 import { DomainError } from '../../shared/domain/domain-error.js';
+import { MailLocales, MessageTypes } from './mail-enums.js';
+import { MAIL_TEXTS } from './mail-texts.js';
 
-/** Types of mail. The values are part of the job payload format, so they must not change. */
-export enum MessageTypes {
-  VerifyEmail = 'verify-email',
-  ResetPassword = 'reset-password',
-  ConfirmEmailChange = 'confirm-email-change',
-}
+export { MailLocales, MessageTypes };
 
 /** A mail has an unknown type or invalid fields. The message never contains the address or the link. */
 export class InvalidMailMessageError extends DomainError {}
@@ -29,6 +26,13 @@ function requireText(field: string, value: unknown): string {
   return value;
 }
 
+/** Reads the language of a payload. A job without a language was queued before it existed, so it is Russian. */
+function parseLocale(value: unknown): MailLocales {
+  if (value === undefined) return MailLocales.Ru;
+  if (value === MailLocales.Ru || value === MailLocales.En) return value;
+  throw new InvalidMailMessageError('Mail payload has an unknown locale');
+}
+
 /** A finished mail, ready for a transport. */
 export class RenderedMail {
   constructor(
@@ -41,13 +45,6 @@ export class RenderedMail {
   }
 }
 
-interface Content {
-  readonly subject: string;
-  readonly paragraphs: readonly string[];
-  readonly action: string;
-  readonly footer: string;
-}
-
 /** A mail to send. It holds the data only and builds its own text in `render()`. */
 export abstract class MailMessage {
   abstract readonly type: MessageTypes;
@@ -55,6 +52,7 @@ export abstract class MailMessage {
   protected constructor(
     readonly to: string,
     readonly url: string,
+    readonly locale: MailLocales,
   ) {
     requireText('to', to);
     requireText('url', url);
@@ -68,7 +66,7 @@ export abstract class MailMessage {
 
   /** Plain object for the queue. `fromPayload` reads it back. */
   toPayload(): Record<string, string> {
-    return { type: this.type, to: this.to, url: this.url };
+    return { type: this.type, to: this.to, url: this.url, locale: this.locale };
   }
 
   /**
@@ -80,6 +78,7 @@ export abstract class MailMessage {
       throw new InvalidMailMessageError('Mail payload must be an object');
     }
     const fields = payload as Record<string, unknown>;
+    const locale = parseLocale(fields.locale);
     const strict = (allowed: string[]) => {
       if (Object.keys(fields).some((key) => !allowed.includes(key))) {
         throw new InvalidMailMessageError('Mail payload has an unknown field');
@@ -87,27 +86,35 @@ export abstract class MailMessage {
     };
     switch (fields.type) {
       case MessageTypes.VerifyEmail:
-        strict(['type', 'to', 'url']);
-        return new VerifyEmailMessage(requireText('to', fields.to), requireText('url', fields.url));
+        strict(['type', 'to', 'url', 'locale']);
+        return new VerifyEmailMessage(
+          requireText('to', fields.to),
+          requireText('url', fields.url),
+          locale,
+        );
       case MessageTypes.ResetPassword:
-        strict(['type', 'to', 'url']);
+        strict(['type', 'to', 'url', 'locale']);
         return new ResetPasswordMessage(
           requireText('to', fields.to),
           requireText('url', fields.url),
+          locale,
         );
       case MessageTypes.ConfirmEmailChange:
-        strict(['type', 'to', 'url', 'newEmail']);
+        strict(['type', 'to', 'url', 'newEmail', 'locale']);
         return new ConfirmEmailChangeMessage(
           requireText('to', fields.to),
           requireText('newEmail', fields.newEmail),
           requireText('url', fields.url),
+          locale,
         );
       default:
         throw new InvalidMailMessageError('Mail payload has an unknown type');
     }
   }
 
-  protected build({ subject, paragraphs, action, footer }: Content): RenderedMail {
+  /** Builds the mail from the text of the message type in the message language. */
+  protected build(newEmail = ''): RenderedMail {
+    const { subject, paragraphs, action, footer } = MAIL_TEXTS[this.locale][this.type](newEmail);
     const text = [...paragraphs, `${action}: ${this.url}`, footer].join('\n\n');
     const html = [
       ...paragraphs.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`),
@@ -122,18 +129,12 @@ export abstract class MailMessage {
 export class VerifyEmailMessage extends MailMessage {
   readonly type = MessageTypes.VerifyEmail;
 
-  constructor(to: string, url: string) {
-    super(to, url);
+  constructor(to: string, url: string, locale: MailLocales = MailLocales.Ru) {
+    super(to, url, locale);
   }
 
   render(): RenderedMail {
-    return this.build({
-      subject: 'Подтвердите email в Takt',
-      paragraphs: ['Добро пожаловать в Takt! Подтвердите свой email, чтобы начать работу.'],
-      action: 'Подтвердить email',
-      footer:
-        'Ссылка действует 24 часа. Если вы не регистрировались в Takt, просто проигнорируйте это письмо.',
-    });
+    return this.build();
   }
 }
 
@@ -141,18 +142,12 @@ export class VerifyEmailMessage extends MailMessage {
 export class ResetPasswordMessage extends MailMessage {
   readonly type = MessageTypes.ResetPassword;
 
-  constructor(to: string, url: string) {
-    super(to, url);
+  constructor(to: string, url: string, locale: MailLocales = MailLocales.Ru) {
+    super(to, url, locale);
   }
 
   render(): RenderedMail {
-    return this.build({
-      subject: 'Восстановление пароля в Takt',
-      paragraphs: ['Мы получили запрос на восстановление пароля в Takt.'],
-      action: 'Задать новый пароль',
-      footer:
-        'Ссылка действует 1 час и срабатывает один раз. Если вы не запрашивали восстановление, просто проигнорируйте это письмо.',
-    });
+    return this.build();
   }
 }
 
@@ -164,8 +159,9 @@ export class ConfirmEmailChangeMessage extends MailMessage {
     to: string,
     readonly newEmail: string,
     url: string,
+    locale: MailLocales = MailLocales.Ru,
   ) {
-    super(to, url);
+    super(to, url, locale);
     requireText('newEmail', newEmail);
   }
 
@@ -174,14 +170,6 @@ export class ConfirmEmailChangeMessage extends MailMessage {
   }
 
   render(): RenderedMail {
-    return this.build({
-      subject: 'Подтвердите смену email в Takt',
-      paragraphs: [
-        `Вы запросили смену email в Takt. Новый адрес: ${this.newEmail}.`,
-        'Подтвердите смену по ссылке ниже.',
-      ],
-      action: 'Подтвердить смену email',
-      footer: 'Если вы не запрашивали смену email, просто проигнорируйте это письмо.',
-    });
+    return this.build(this.newEmail);
   }
 }

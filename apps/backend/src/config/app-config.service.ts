@@ -52,6 +52,21 @@ export class AppConfig {
   get mailFrom() {
     return this.config.get('MAIL_FROM', { infer: true });
   }
+  get s3Endpoint() {
+    return this.config.get('S3_ENDPOINT', { infer: true });
+  }
+  get s3Region() {
+    return this.config.get('S3_REGION', { infer: true });
+  }
+  get s3AccessKeyId() {
+    return this.config.get('S3_ACCESS_KEY_ID', { infer: true });
+  }
+  get s3SecretAccessKey() {
+    return this.config.get('S3_SECRET_ACCESS_KEY', { infer: true });
+  }
+  get s3Bucket() {
+    return this.config.get('S3_BUCKET', { infer: true });
+  }
   /** GitHub OAuth keys, or `null` when GitHub sign-in is off. The env schema guarantees both or none. */
   get github(): { clientId: string; clientSecret: string } | null {
     const clientId = this.config.get('GITHUB_CLIENT_ID', { infer: true });

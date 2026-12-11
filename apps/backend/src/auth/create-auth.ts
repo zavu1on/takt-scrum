@@ -2,6 +2,7 @@ import { hash, verify } from '@node-rs/argon2';
 import {
   type AuthErrorCode,
   type OAuthErrorCode,
+  localeSchema,
   NAME_MAX_LENGTH,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
@@ -15,17 +16,17 @@ import { newId } from '../shared/domain/id.js';
 import type { MailQueue } from '../mail/application/ports/mail-queue.js';
 import {
   ConfirmEmailChangeMessage,
+  MailLocales,
   ResetPasswordMessage,
   VerifyEmailMessage,
 } from '../mail/domain/mail-message.js';
+import { ARGON2_OPTIONS } from './argon2-options.js';
+import type { IsDeletedUser } from './deleted-user.js';
 import { LoginAttemptLimiter } from './login-attempts/login-attempt-limiter.js';
 
 const SESSION_EXPIRES_IN_SECONDS = 30 * 24 * 60 * 60;
 const SESSION_UPDATE_AGE_SECONDS = 24 * 60 * 60;
 const RATE_LIMIT_WINDOW_SECONDS = 60;
-
-// Argon2id with the OWASP minimum parameters. `algorithm: 2` is Argon2id.
-const ARGON2_OPTIONS = { algorithm: 2, memoryCost: 19_456, timeCost: 2, parallelism: 1 } as const;
 
 export interface AuthDeps {
   /** Prisma Client (or any object with the same delegates). */
@@ -39,6 +40,7 @@ export interface AuthDeps {
   /** Counter of verification and password reset requests. Separate from `loginAttempts`. */
   recoveryAttempts: LoginAttemptLimiter;
   mailQueue: MailQueue;
+  isDeletedUser: IsDeletedUser;
   /** GitHub OAuth keys. `null` turns GitHub sign-in off. */
   github: { clientId: string; clientSecret: string } | null;
 }
@@ -53,6 +55,11 @@ function loginAttemptKey(ctx: { headers?: Headers; body?: unknown }): string | u
   if (typeof email !== 'string') return undefined;
   const ip = ctx.headers?.get('x-forwarded-for') ?? 'unknown';
   return `${ip}|${email.trim().toLowerCase()}`;
+}
+
+/** The mail language of a user. `locale` is an additional field, so the type of `user` does not show it. */
+function mailLocale(user: object): MailLocales {
+  return (user as { locale?: unknown }).locale === 'en' ? MailLocales.En : MailLocales.Ru;
 }
 
 function tooManyAttempts(message: string, retryAfterSeconds: number) {
@@ -82,9 +89,11 @@ export function createAuth(deps: AuthDeps) {
       resetPasswordTokenExpiresIn: RESET_PASSWORD_EXPIRES_IN_SECONDS,
       // The link is built here, because the app route is `/reset/:token` and not the Better Auth callback.
       // Awaited on purpose: a failed insert into the queue must fail the request.
+      // A deleted user gets no mail, and the answer stays the same as for an unknown email.
       sendResetPassword: async ({ user, token }) => {
+        if (await deps.isDeletedUser({ userId: user.id })) return;
         await deps.mailQueue.enqueue(
-          new ResetPasswordMessage(user.email, `${deps.baseURL}/reset/${token}`),
+          new ResetPasswordMessage(user.email, `${deps.baseURL}/reset/${token}`, mailLocale(user)),
         );
       },
       password: {
@@ -98,7 +107,8 @@ export function createAuth(deps: AuthDeps) {
       autoSignInAfterVerification: false,
       // Awaited on purpose: a failed insert into the queue must fail the request.
       sendVerificationEmail: async ({ user, url }) => {
-        await deps.mailQueue.enqueue(new VerifyEmailMessage(user.email, url));
+        if (await deps.isDeletedUser({ userId: user.id })) return;
+        await deps.mailQueue.enqueue(new VerifyEmailMessage(user.email, url, mailLocale(user)));
       },
     },
     socialProviders: deps.github
@@ -110,11 +120,16 @@ export function createAuth(deps: AuthDeps) {
             disableImplicitSignUp: true,
             mapProfileToUser: async (profile) => {
               // The state comes from the client, so the value is checked like a sign-up field.
-              const state = (await getOAuthState()) as { timezone?: unknown } | null;
+              const state = (await getOAuthState()) as {
+                timezone?: unknown;
+                locale?: unknown;
+              } | null;
               const timezone = timezoneSchema.safeParse(state?.timezone);
+              const locale = localeSchema.safeParse(state?.locale);
               return {
                 name: (profile.name?.trim() || profile.login).slice(0, NAME_MAX_LENGTH),
                 timezone: timezone.success ? timezone.data : 'UTC',
+                locale: locale.success ? locale.data : 'ru',
               };
             },
           },
@@ -142,7 +157,9 @@ export function createAuth(deps: AuthDeps) {
         enabled: true,
         // Verified emails need a confirmation from the old address first. Awaited on purpose.
         sendChangeEmailConfirmation: async ({ user, newEmail, url }) => {
-          await deps.mailQueue.enqueue(new ConfirmEmailChangeMessage(user.email, newEmail, url));
+          await deps.mailQueue.enqueue(
+            new ConfirmEmailChangeMessage(user.email, newEmail, url, mailLocale(user)),
+          );
         },
       },
       // `emailVerified` of an OAuth user comes from the provider. Without it a user would be created
@@ -160,12 +177,26 @@ export function createAuth(deps: AuthDeps) {
           input: true,
           validator: { input: timezoneSchema },
         },
-        locale: { type: 'string', required: true, input: false, defaultValue: 'ru' },
+        locale: {
+          type: 'string',
+          required: true,
+          input: true,
+          defaultValue: 'ru',
+          validator: { input: localeSchema },
+        },
         theme: { type: 'string', required: true, input: false, defaultValue: 'system' },
         deletedAt: { type: 'date', required: false, input: false, returned: false },
       },
     },
     databaseHooks: {
+      session: {
+        create: {
+          // Second line of defence for GitHub and any future sign-in method: no session for a deleted user.
+          before: async (session) => {
+            if (await deps.isDeletedUser({ userId: session.userId })) return false;
+          },
+        },
+      },
       user: {
         update: {
           // Following the link sent to a new address proves that address. Better Auth keeps the old
@@ -208,6 +239,15 @@ export function createAuth(deps: AuthDeps) {
           const { allowed, retryAfterSeconds } = deps.loginAttempts.check(key);
           if (!allowed) {
             throw tooManyAttempts('Too many failed sign-in attempts', retryAfterSeconds);
+          }
+          const email = (ctx.body as { email: string }).email;
+          if (await deps.isDeletedUser({ email })) {
+            // Same answer and same counting as a wrong password, so the deletion is not revealed.
+            deps.loginAttempts.recordFailure(key);
+            throw new APIError('UNAUTHORIZED', {
+              code: 'INVALID_EMAIL_OR_PASSWORD' satisfies AuthErrorCode,
+              message: 'Invalid email or password',
+            });
           }
           return;
         }

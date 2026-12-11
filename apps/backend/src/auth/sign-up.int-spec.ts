@@ -113,10 +113,29 @@ describe('POST /api/auth/sign-up/email (integration)', () => {
     expect(user).toMatchObject({ timezone: 'Europe/Moscow', locale: 'ru', theme: 'system' });
   });
 
-  it('ignores locale and theme sent by the client', async () => {
+  it('takes the locale from the request', async () => {
+    const email = uniqueEmail('locale');
+
+    await signUp(signUpBody({ email, locale: 'en' })).expect(200);
+
+    const user = await prisma.user.findUniqueOrThrow({ where: { email } });
+    expect(user.locale).toBe('en');
+  });
+
+  it('rejects an unknown locale and creates no user', async () => {
+    const body = signUpBody({ locale: 'de' });
+
+    const res = await signUp(body);
+
+    expect(res.status).toBe(400);
+    expect(sessionCookie(res)).toBeUndefined();
+    expect(await prisma.user.count({ where: { email: body.email } })).toBe(0);
+  });
+
+  it('ignores the theme sent by the client', async () => {
     const email = uniqueEmail('input');
 
-    await signUp(signUpBody({ email, locale: 'en', theme: 'dark' })).expect(200);
+    await signUp(signUpBody({ email, theme: 'dark' })).expect(200);
 
     const user = await prisma.user.findUniqueOrThrow({ where: { email } });
     expect(user).toMatchObject({ locale: 'ru', theme: 'system' });

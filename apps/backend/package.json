@@ -23,6 +23,7 @@
     "db:studio": "prisma studio"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1188.0",
     "@nestjs/common": "^12.6.3",
     "@nestjs/config": "^12.1.1",
     "@nestjs/core": "^12.6.3",
@@ -44,6 +45,7 @@
     "pino-http": "^11.0.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
+    "sharp": "^0.35.6",
     "uuid": "^14.0.3",
     "zod": "catalog:"
   },
@@ -62,6 +64,7 @@
     "pino-pretty": "^13.2.0",
     "prisma": "7.10.1",
     "supertest": "^7.3.2",
+    "testcontainers": "^12.2.2",
     "typescript": "catalog:",
     "unplugin-swc": "^2.0.0",
     "vitest": "catalog:"

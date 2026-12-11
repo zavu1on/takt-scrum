@@ -9,12 +9,22 @@ import {
 } from '@nestjs/common';
 import type { ApiError } from '@takt/contracts';
 import type { Request, Response } from 'express';
+import { DomainError } from '../shared/domain/domain-error.js';
+
+/** Tells the filter which HTTP status and `code` a domain error gets. */
+export interface DomainErrorMapping {
+  error: abstract new (...args: never[]) => DomainError;
+  statusCode: number;
+  code?: string;
+}
 
 const REQUEST_ID_HEADER = 'x-request-id';
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name);
+
+  constructor(private readonly domainErrors: readonly DomainErrorMapping[] = []) {}
 
   catch(exception: unknown, host: ArgumentsHost) {
     const http = host.switchToHttp();
@@ -24,7 +34,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const body =
       exception instanceof HttpException
         ? this.fromHttpException(exception)
-        : this.fromUnknown(exception, req);
+        : (this.fromDomainError(exception) ?? this.fromUnknown(exception, req));
 
     const requestId = res.getHeader(REQUEST_ID_HEADER);
     res.status(body.statusCode).json({
@@ -57,6 +67,18 @@ export class AllExceptionsFilter implements ExceptionFilter {
     }
     // Bodies without a message (e.g. a failed terminus health check) are kept as details.
     return { statusCode, error: errorName, message: exception.message, details: response };
+  }
+
+  private fromDomainError(exception: unknown): ApiError | null {
+    if (!(exception instanceof DomainError)) return null;
+    const mapping = this.domainErrors.find((entry) => exception instanceof entry.error);
+    if (mapping === undefined) return null;
+    return {
+      statusCode: mapping.statusCode,
+      error: STATUS_CODES[mapping.statusCode] ?? 'Error',
+      message: exception.message,
+      ...(mapping.code === undefined ? {} : { code: mapping.code }),
+    };
   }
 
   private fromUnknown(exception: unknown, req: Request): ApiError {

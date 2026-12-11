@@ -21,3 +21,12 @@ export const CurrentUser = createParamDecorator((_data: unknown, ctx: ExecutionC
   }
   return user;
 });
+
+/** Injects the current session into a controller method. Not available on public routes. */
+export const CurrentSession = createParamDecorator((_data: unknown, ctx: ExecutionContext) => {
+  const session = ctx.switchToHttp().getRequest<RequestWithSession>().authSession;
+  if (session === undefined) {
+    throw new Error('@CurrentSession() was used on a route without SessionGuard');
+  }
+  return session;
+});

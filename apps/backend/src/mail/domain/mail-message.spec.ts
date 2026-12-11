@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ConfirmEmailChangeMessage,
   InvalidMailMessageError,
+  MailLocales,
   MailMessage,
   MessageTypes,
   RenderedMail,
@@ -154,13 +155,44 @@ describe('Mail message payload', () => {
       type: 'verify-email',
       to: 'anna@example.com',
       url: 'https://takt.local/verify?token=abc',
+      locale: 'ru',
     });
     expect(confirmEmailChange().toPayload()).toEqual({
       type: 'confirm-email-change',
       to: 'old@example.com',
       newEmail: 'new@example.com',
       url: 'https://takt.local/confirm?token=xyz',
+      locale: 'ru',
     });
+  });
+
+  it('writes the locale of the message to the payload and restores it', () => {
+    const message = new VerifyEmailMessage('a@example.com', 'https://x.test', MailLocales.En);
+
+    expect(message.toPayload().locale).toBe('en');
+    expect(MailMessage.fromPayload(message.toPayload())).toEqual(message);
+  });
+
+  it('reads a job queued before the locale was added as Russian', () => {
+    const restored = MailMessage.fromPayload({
+      type: 'reset-password',
+      to: 'a@example.com',
+      url: 'https://x.test/reset/1',
+    });
+
+    expect(restored.locale).toBe(MailLocales.Ru);
+    expect(restored.render().subject).toBe('Восстановление пароля в Takt');
+  });
+
+  it('rejects a job with a locale other than ru and en', () => {
+    const payload = {
+      type: 'verify-email',
+      to: 'a@example.com',
+      url: 'https://x.test',
+      locale: 'de',
+    };
+
+    expect(() => MailMessage.fromPayload(payload)).toThrow(InvalidMailMessageError);
   });
 
   it.each([
@@ -183,5 +215,52 @@ describe('Mail message payload', () => {
     const payload = { type: 'verify-email', to: 'secret@example.com', url: 42 };
 
     expect(() => MailMessage.fromPayload(payload)).toThrow(/^(?!.*secret@example\.com)/);
+  });
+});
+
+describe('English mail', () => {
+  const english = (create: (locale: MailLocales) => MailMessage) => create(MailLocales.En).render();
+
+  it('has the English subject of the verification email', () => {
+    const mail = english(
+      (locale) => new VerifyEmailMessage('a@example.com', 'https://x.test/v', locale),
+    );
+
+    expect(mail.subject).toBe('Confirm your email in Takt');
+    expect(mail.text).toContain('https://x.test/v');
+    expect(mail.text).toContain('24 hours');
+    expect(mail.html).toContain('24 hours');
+    expect(mail.text).not.toMatch(/[а-яА-Я]/);
+    expect(mail.html).not.toMatch(/[а-яА-Я]/);
+  });
+
+  it('has the English subject of the password reset email', () => {
+    const mail = english(
+      (locale) => new ResetPasswordMessage('a@example.com', 'https://x.test/reset/abc', locale),
+    );
+
+    expect(mail.subject).toBe('Reset your Takt password');
+    expect(mail.text).toContain('https://x.test/reset/abc');
+    expect(mail.text).toContain('1 hour');
+    expect(mail.text).toContain('only once');
+    expect(mail.text).not.toMatch(/[а-яА-Я]/);
+  });
+
+  it('has the English subject of the email change confirmation and names the new address', () => {
+    const mail = english(
+      (locale) =>
+        new ConfirmEmailChangeMessage(
+          'old@example.com',
+          'new@example.com',
+          'https://x.test/c',
+          locale,
+        ),
+    );
+
+    expect(mail.subject).toBe('Confirm your email change in Takt');
+    expect(mail.text).toContain('new@example.com');
+    expect(mail.text).toContain('https://x.test/c');
+    expect(mail.html).toContain('href="https://x.test/c"');
+    expect(mail.text).not.toMatch(/[а-яА-Я]/);
   });
 });
