@@ -5,13 +5,17 @@ import { invitationKeys } from '@/entities/invitation';
 import { organizationKeys } from '@/entities/organization';
 import { apiFetch } from '@/shared/api/http';
 
-/** After a reply the organization list and the incoming invitations are stale. */
+/**
+ * After a reply the organization list and the incoming invitations are stale.
+ * The invitation preview is left alone on purpose: refetching it would turn the page of the
+ * answered invitation into «недействительно» and unmount it before it navigates away.
+ */
 function useInvalidateAfterReply() {
   const queryClient = useQueryClient();
   return () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: organizationKeys.all }),
-      queryClient.invalidateQueries({ queryKey: invitationKeys.all }),
+      queryClient.invalidateQueries({ queryKey: invitationKeys.incoming() }),
     ]);
 }
 

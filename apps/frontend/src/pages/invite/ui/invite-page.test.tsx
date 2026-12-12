@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import { server } from '@/test/server';
 import { renderWithProviders } from '@/test/render';
 import {
@@ -47,6 +47,39 @@ describe('InvitePage', () => {
         }),
       ),
       organizationsAre([makeOrganizationItem({ name: 'Acme', slug: 'acme', role: 'member' })]),
+      http.put('*/api/organizations/:orgId/visit', () => new HttpResponse(null, { status: 204 })),
+    );
+    const { router } = renderWithProviders('/invite/tok-1');
+    await userEvent.click(await screen.findByRole('button', { name: 'Принять' }));
+
+    expect(await screen.findByRole('heading', { name: 'Acme' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/o/acme');
+  });
+
+  it('still opens the organization when the refetched invitation is already accepted', async () => {
+    let accepted = false;
+    const acme = makeOrganizationItem({ name: 'Acme', slug: 'acme', role: 'member' });
+    server.use(
+      meAs(makeUser({ email: 'vera@example.com' })),
+      http.get('*/api/invitations', () =>
+        HttpResponse.json(
+          makeInvitationPreview({ accountExists: true, status: accepted ? 'accepted' : 'pending' }),
+        ),
+      ),
+      http.post('*/api/invitations/tok-1/accept', () => {
+        accepted = true;
+        return HttpResponse.json({
+          ...acme,
+          timezone: 'Europe/Moscow',
+          workingDays: [1, 2, 3, 4, 5],
+          membersCanCreateProjects: true,
+        });
+      }),
+      http.get('*/api/organizations', async () => {
+        // The slower list lets the refetched preview land first.
+        await delay(100);
+        return HttpResponse.json(accepted ? [acme] : []);
+      }),
       http.put('*/api/organizations/:orgId/visit', () => new HttpResponse(null, { status: 204 })),
     );
     const { router } = renderWithProviders('/invite/tok-1');

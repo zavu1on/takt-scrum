@@ -205,6 +205,45 @@ describe('SignupPage', () => {
       expect(body).toMatchObject({ email: 'vera@example.com' });
     });
 
+    it('opens the organization even though the refetched invitation is already accepted', async () => {
+      let accepted = false;
+      const acme = makeOrganizationItem({ name: 'Acme', slug: 'acme', role: 'member' });
+      server.use(
+        meAsGuest(),
+        http.get('*/api/invitations', () =>
+          HttpResponse.json(
+            makeInvitationPreview({
+              email: 'vera@example.com',
+              status: accepted ? 'accepted' : 'pending',
+            }),
+          ),
+        ),
+        http.post('*/api/auth/sign-up/email', () => {
+          server.use(meAs(makeUser({ email: 'vera@example.com' })));
+          return HttpResponse.json({ token: 't', user: makeUser() });
+        }),
+        http.post('*/api/invitations/tok-1/accept', () => {
+          accepted = true;
+          return HttpResponse.json({
+            ...acme,
+            timezone: 'Europe/Moscow',
+            workingDays: [1, 2, 3, 4, 5],
+            membersCanCreateProjects: true,
+          });
+        }),
+        http.get('*/api/organizations', () => HttpResponse.json(accepted ? [acme] : [])),
+        visitsAccepted(),
+      );
+      const { router } = renderWithProviders('/signup?invite=tok-1');
+
+      await userEvent.type(await screen.findByLabelText('Имя'), 'Вера');
+      await userEvent.type(screen.getByLabelText('Пароль'), 'password123');
+      await userEvent.click(screen.getByRole('button', { name: 'Зарегистрироваться' }));
+
+      expect(await screen.findByRole('heading', { name: 'Acme' })).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/o/acme');
+    });
+
     it('opens the invitation page when the invitation cannot be accepted', async () => {
       server.use(
         meAsGuest(),
