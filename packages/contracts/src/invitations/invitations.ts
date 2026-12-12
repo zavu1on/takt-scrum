@@ -72,6 +72,9 @@ export const incomingInvitationResponseSchema = z.object({
 });
 export type IncomingInvitationResponse = z.infer<typeof incomingInvitationResponseSchema>;
 
+export const incomingInvitationsResponseSchema = z.array(incomingInvitationResponseSchema);
+export type IncomingInvitationsResponse = z.infer<typeof incomingInvitationsResponseSchema>;
+
 export const invitationPreviewResponseSchema = z.object({
   organizationName: z.string(),
   invitedByName: z.string(),

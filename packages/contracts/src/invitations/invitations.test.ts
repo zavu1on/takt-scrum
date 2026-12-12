@@ -6,6 +6,7 @@ import {
   INVITE_MAX_EMAILS,
   alreadyInvitedDetailsSchema,
   incomingInvitationResponseSchema,
+  incomingInvitationsResponseSchema,
   invitationLinkResponseSchema,
   invitationPreviewResponseSchema,
   invitationTokenQuerySchema,
@@ -135,6 +136,19 @@ describe('invitation responses', () => {
       incomingInvitationResponseSchema.safeParse({ ...incoming, organization: { name: 'Acme' } })
         .success,
     ).toBe(false);
+  });
+
+  it('parses a list of incoming invitations', () => {
+    const incoming = {
+      id,
+      organization: { name: 'Acme', slug: 'acme', logoUrl: null },
+      role: 'admin',
+      invitedByName: 'Anna',
+      expiresAt: '2026-01-08T00:00:00.000Z',
+    };
+    expect(incomingInvitationsResponseSchema.safeParse([]).success).toBe(true);
+    expect(incomingInvitationsResponseSchema.safeParse([incoming]).success).toBe(true);
+    expect(incomingInvitationsResponseSchema.safeParse(incoming).success).toBe(false);
   });
 
   it('parses a preview', () => {
