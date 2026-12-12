@@ -13,7 +13,7 @@ import { InvitationMessage } from '../../../mail/domain/mail-message.js';
 import type { RecordingMailQueue } from '../../../mail/testing/recording-mail-queue.js';
 import { InvitationTokens } from '../application/ports/invitation-tokens.js';
 import { uniqueEmail } from '../../../../test/auth-helpers.js';
-import { organizationTestKit } from './organization-test-helpers.js';
+import { organizationTestKit } from '../../../../test/organization-test-helpers.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 

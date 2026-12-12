@@ -5,7 +5,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ORIGIN } from '../../../../test/auth-helpers.js';
 import { createTestApp } from '../../../../test/create-test-app.js';
-import { organizationTestKit } from './organization-test-helpers.js';
+import { organizationTestKit } from '../../../../test/organization-test-helpers.js';
 
 const png = (width = 800, height = 600) =>
   sharp({ create: { width, height, channels: 3, background: '#4f3fe6' } })

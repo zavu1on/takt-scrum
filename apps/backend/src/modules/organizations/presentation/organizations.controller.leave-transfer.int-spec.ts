@@ -2,7 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import { apiErrorSchema, organizationResponseSchema } from '@takt/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp } from '../../../../test/create-test-app.js';
-import { organizationTestKit } from './organization-test-helpers.js';
+import { organizationTestKit } from '../../../../test/organization-test-helpers.js';
 
 describe('leaving and ownership transfer (integration)', () => {
   let app: INestApplication;

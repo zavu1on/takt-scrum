@@ -11,7 +11,7 @@ import { createTestApp } from '../../../../test/create-test-app.js';
 import { MailQueue } from '../../../mail/application/ports/mail-queue.js';
 import type { InvitationMessage } from '../../../mail/domain/mail-message.js';
 import type { RecordingMailQueue } from '../../../mail/testing/recording-mail-queue.js';
-import { organizationTestKit } from './organization-test-helpers.js';
+import { organizationTestKit } from '../../../../test/organization-test-helpers.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 

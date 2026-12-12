@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { ORIGIN, setCookies, signUpBody } from '../../../../test/auth-helpers.js';
-import { PrismaService } from '../../../prisma/prisma.service.js';
-import { newId } from '../../../shared/domain/id.js';
+import { ORIGIN, setCookies, signUpBody } from './auth-helpers.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
+import { newId } from '../src/shared/domain/id.js';
 
 export const uniqueSlug = () => `acme-${randomUUID().slice(0, 8)}`;
 

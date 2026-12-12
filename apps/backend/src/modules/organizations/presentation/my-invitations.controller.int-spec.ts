@@ -8,7 +8,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ORIGIN, uniqueEmail } from '../../../../test/auth-helpers.js';
 import { createTestApp } from '../../../../test/create-test-app.js';
-import { organizationTestKit } from './organization-test-helpers.js';
+import { organizationTestKit } from '../../../../test/organization-test-helpers.js';
 
 const incomingSchema = incomingInvitationsResponseSchema;
 

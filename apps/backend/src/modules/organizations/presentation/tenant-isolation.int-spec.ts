@@ -4,7 +4,7 @@ import { apiErrorSchema } from '@takt/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { uniqueEmail } from '../../../../test/auth-helpers.js';
 import { createTestApp } from '../../../../test/create-test-app.js';
-import { organizationTestKit } from './organization-test-helpers.js';
+import { organizationTestKit } from '../../../../test/organization-test-helpers.js';
 
 /** Every route with `:orgId`. Add new routes here: the guard must hide each of them. */
 const ROUTES: {

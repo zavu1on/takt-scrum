@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ORIGIN, setCookies, signUpBody } from '../../../../test/auth-helpers.js';
 import { createTestApp } from '../../../../test/create-test-app.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
-import { organizationTestKit, uniqueSlug } from './organization-test-helpers.js';
+import { organizationTestKit, uniqueSlug } from '../../../../test/organization-test-helpers.js';
 
 describe('organizations (integration)', () => {
   let app: INestApplication;

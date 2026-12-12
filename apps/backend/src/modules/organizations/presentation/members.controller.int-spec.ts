@@ -2,7 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import { apiErrorSchema, memberResponseSchema, membersResponseSchema } from '@takt/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp } from '../../../../test/create-test-app.js';
-import { organizationTestKit } from './organization-test-helpers.js';
+import { organizationTestKit } from '../../../../test/organization-test-helpers.js';
 
 describe('members (integration)', () => {
   let app: INestApplication;

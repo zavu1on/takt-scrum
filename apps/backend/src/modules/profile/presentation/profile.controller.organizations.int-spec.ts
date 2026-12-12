@@ -11,7 +11,7 @@ import { createTestApp } from '../../../../test/create-test-app.js';
 import { MailQueue } from '../../../mail/application/ports/mail-queue.js';
 import type { InvitationMessage } from '../../../mail/domain/mail-message.js';
 import type { RecordingMailQueue } from '../../../mail/testing/recording-mail-queue.js';
-import { organizationTestKit } from '../../organizations/presentation/organization-test-helpers.js';
+import { organizationTestKit } from '../../../../test/organization-test-helpers.js';
 
 describe('DELETE /api/me with organizations (integration)', () => {
   let app: INestApplication;
