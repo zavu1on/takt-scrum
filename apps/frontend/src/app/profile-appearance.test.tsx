@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
+import { organizationsAre } from '@/test/organizations';
 import { makeUser, meAs, meAsGuest } from '@/test/users';
 
 describe('appearance of a signed-in user', () => {
@@ -40,6 +41,7 @@ describe('appearance of a signed-in user', () => {
     localStorage.setItem('takt-theme', 'light');
     server.use(
       meAsGuest(),
+      organizationsAre([]),
       http.post('*/api/auth/sign-in/email', () => {
         server.use(meAs(makeUser({ theme: 'dark', locale: 'en' })));
         return HttpResponse.json({ token: 't', user: makeUser() });
@@ -51,7 +53,7 @@ describe('appearance of a signed-in user', () => {
     await userEvent.type(screen.getByLabelText(/^(Пароль|Password)$/), 'password123');
     await userEvent.click(screen.getByRole('button', { name: /^(Войти|Sign in)$/ }));
 
-    expect(await screen.findByRole('heading', { name: 'Hello, Анна!' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Welcome, Анна!' })).toBeInTheDocument();
     await waitFor(() => expect(document.documentElement).toHaveClass('dark'));
     expect(localStorage.getItem('takt-theme')).toBe('dark');
   });

@@ -1,10 +1,12 @@
+import type { ReactNode } from 'react';
 import { ChevronDown, Monitor, Moon, Settings, Sun } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { useCurrentUser } from '@/entities/session';
 import { UserAvatar } from '@/entities/user';
 import { SignOutMenuItem } from '@/features/sign-out';
 import { useChangeAppearance } from '@/features/change-appearance';
+import { cn } from '@/shared/lib/utils';
 import type { Theme } from '@/shared/lib/theme';
 import { Button } from '@/shared/ui/button';
 import {
@@ -83,17 +85,30 @@ function UserMenu() {
   );
 }
 
-/** Header of the signed-in pages: the logo that leads home and the user menu. */
-export function AppHeader() {
+/**
+ * Header of the signed-in pages: the logo that leads home and the user menu.
+ * @param leading Slot before the logo, for the menu button of the page sidebar.
+ */
+export function AppHeader({ leading }: { leading?: ReactNode }) {
+  // Organization pages have a sidebar on the left edge, so the header spans the full width above it.
+  const hasSidebar = Boolean(useParams().orgSlug);
   return (
     <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur">
-      <div className="mx-auto flex h-13 w-full max-w-5xl items-center justify-between px-4 md:h-14 md:px-6">
-        <Link
-          to="/onboarding"
-          className="rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-        >
-          <Logo />
-        </Link>
+      <div
+        className={cn(
+          'mx-auto flex h-13 w-full items-center justify-between px-4 md:h-14 md:px-6',
+          !hasSidebar && 'max-w-5xl',
+        )}
+      >
+        <div className="flex items-center gap-2">
+          {leading}
+          <Link
+            to="/"
+            className="rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            <Logo />
+          </Link>
+        </div>
         <UserMenu />
       </div>
     </header>

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/test/server';
 import { renderWithProviders } from '@/test/render';
+import { makeOrganizationItem, organizationsAre, visitsAccepted } from '@/test/organizations';
 import { makeUser, meAs, meAsGuest } from '@/test/users';
 
 interface SignInBody {
@@ -14,7 +15,7 @@ interface SignInBody {
 function signInHandler(onBody?: (body: SignInBody) => void) {
   return http.post('*/api/auth/sign-in/email', async ({ request }) => {
     onBody?.((await request.json()) as SignInBody);
-    server.use(meAs(makeUser()));
+    server.use(meAs(makeUser()), organizationsAre([]));
     return HttpResponse.json({ token: 't', user: makeUser() });
   });
 }
@@ -55,7 +56,9 @@ describe('LoginPage', () => {
     );
     renderWithProviders('/login');
     await submit();
-    expect(await screen.findByRole('heading', { name: 'Здравствуйте, Анна!' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Добро пожаловать, Анна!' }),
+    ).toBeInTheDocument();
     expect(body).toMatchObject({
       email: 'anna@example.com',
       password: 'password123',
@@ -72,7 +75,7 @@ describe('LoginPage', () => {
     renderWithProviders('/login');
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Запомнить меня' }));
     await submit();
-    await screen.findByRole('heading', { name: 'Здравствуйте, Анна!' });
+    await screen.findByRole('heading', { name: 'Добро пожаловать, Анна!' });
     expect(body?.rememberMe).toBe(true);
   });
 
@@ -160,9 +163,37 @@ describe('LoginPage', () => {
     server.use(meAsGuest(), signInHandler());
     const { router } = renderWithProviders('/login?redirectTo=%2Fonboarding%3Ftab%3Dinvites');
     await submit();
-    await screen.findByRole('heading', { name: 'Здравствуйте, Анна!' });
+    await screen.findByRole('heading', { name: 'Добро пожаловать, Анна!' });
     expect(router.state.location.pathname).toBe('/onboarding');
     expect(router.state.location.search).toBe('?tab=invites');
+  });
+
+  it('returns to a settings address inside an organization after sign-in', async () => {
+    server.use(meAsGuest(), signInHandler());
+    const { router } = renderWithProviders('/login?redirectTo=%2Fo%2Facme%2Fsettings%2Fmembers');
+    await submit();
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe('/o/acme/settings/members'));
+  });
+
+  it('opens the last organization after sign-in without a return address', async () => {
+    server.use(
+      meAsGuest(),
+      http.post('*/api/auth/sign-in/email', () => {
+        server.use(
+          meAs(makeUser()),
+          organizationsAre([
+            makeOrganizationItem({ name: 'Beta', slug: 'beta' }),
+            makeOrganizationItem({ name: 'Acme', slug: 'acme' }),
+          ]),
+          visitsAccepted(),
+        );
+        return HttpResponse.json({ token: 't', user: makeUser() });
+      }),
+    );
+    const { router } = renderWithProviders('/login');
+    await submit();
+    expect(await screen.findByRole('heading', { name: 'Beta' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/o/beta');
   });
 
   it.each(['//evil.example', 'https://evil.example', '/\\evil.example'])(
@@ -171,7 +202,7 @@ describe('LoginPage', () => {
       server.use(meAsGuest(), signInHandler());
       const { router } = renderWithProviders(`/login?redirectTo=${encodeURIComponent(target)}`);
       await submit();
-      await screen.findByRole('heading', { name: 'Здравствуйте, Анна!' });
+      await screen.findByRole('heading', { name: 'Добро пожаловать, Анна!' });
       expect(router.state.location.pathname).toBe('/onboarding');
       expect(router.state.location.search).toBe('');
     },

@@ -16,6 +16,7 @@
     "emailMismatch": "The email does not match the account address",
     "reauthRequired": "Sign in again to delete the account",
     "reauthAction": "Sign in again",
-    "fallback": "Could not delete the account. Try again"
+    "fallback": "Could not delete the account. Try again",
+    "soleOwner": "Transfer ownership of these organizations first"
   }
 }

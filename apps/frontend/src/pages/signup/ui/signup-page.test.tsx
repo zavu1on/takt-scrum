@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import { server } from '@/test/server';
 import { renderWithProviders } from '@/test/render';
+import { invitationPreviewIs, makeInvitationPreview } from '@/test/invitations';
+import { makeOrganizationItem, organizationsAre, visitsAccepted } from '@/test/organizations';
 import { makeUser, meAs, meAsGuest } from '@/test/users';
 
 async function fillForm(password = 'password123') {
@@ -10,6 +12,16 @@ async function fillForm(password = 'password123') {
   await userEvent.type(screen.getByLabelText('Email'), 'Anna@Example.com');
   await userEvent.type(screen.getByLabelText('Пароль'), password);
 }
+
+const acceptAs = (slug: string) =>
+  http.post('*/api/invitations/tok-1/accept', () =>
+    HttpResponse.json({
+      ...makeOrganizationItem({ name: 'Acme', slug, role: 'member' }),
+      timezone: 'Europe/Moscow',
+      workingDays: [1, 2, 3, 4, 5],
+      membersCanCreateProjects: true,
+    }),
+  );
 
 describe('SignupPage', () => {
   it('submits name, email, password and browser time zone, then opens onboarding', async () => {
@@ -26,7 +38,9 @@ describe('SignupPage', () => {
     await fillForm();
     await userEvent.click(screen.getByRole('button', { name: 'Зарегистрироваться' }));
 
-    expect(await screen.findByRole('heading', { name: 'Здравствуйте, Анна!' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Добро пожаловать, Анна!' }),
+    ).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/onboarding');
     expect(body).toMatchObject({
       name: 'Анна',
@@ -125,7 +139,9 @@ describe('SignupPage', () => {
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Зарегистрироваться' })).toBeDisabled(),
     );
-    expect(await screen.findByRole('heading', { name: 'Здравствуйте, Анна!' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Добро пожаловать, Анна!' }),
+    ).toBeInTheDocument();
   });
 
   describe('GitHub error in the query', () => {
@@ -157,6 +173,89 @@ describe('SignupPage', () => {
       renderWithProviders('/signup');
       await screen.findByLabelText('Email');
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('with an invitation', () => {
+    it('fills the invited email, locks it, then accepts the invitation and opens the organization', async () => {
+      let body: Record<string, unknown> | undefined;
+      server.use(
+        meAsGuest(),
+        invitationPreviewIs(makeInvitationPreview({ email: 'vera@example.com' })),
+        http.post('*/api/auth/sign-up/email', async ({ request }) => {
+          body = (await request.json()) as Record<string, unknown>;
+          server.use(meAs(makeUser({ email: 'vera@example.com' })));
+          return HttpResponse.json({ token: 't', user: makeUser() });
+        }),
+        acceptAs('acme'),
+        organizationsAre([makeOrganizationItem({ name: 'Acme', slug: 'acme', role: 'member' })]),
+        visitsAccepted(),
+      );
+      const { router } = renderWithProviders('/signup?invite=tok-1');
+
+      await userEvent.type(await screen.findByLabelText('Имя'), 'Вера');
+      const email = screen.getByLabelText('Email');
+      await waitFor(() => expect(email).toHaveValue('vera@example.com'));
+      expect(email).toHaveAttribute('readonly');
+      await userEvent.type(screen.getByLabelText('Пароль'), 'password123');
+      await userEvent.click(screen.getByRole('button', { name: 'Зарегистрироваться' }));
+
+      expect(await screen.findByRole('heading', { name: 'Acme' })).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/o/acme');
+      expect(body).toMatchObject({ email: 'vera@example.com' });
+    });
+
+    it('opens the invitation page when the invitation cannot be accepted', async () => {
+      server.use(
+        meAsGuest(),
+        invitationPreviewIs(makeInvitationPreview({ email: 'vera@example.com' })),
+        http.post('*/api/auth/sign-up/email', () => {
+          server.use(meAs(makeUser({ email: 'vera@example.com' })));
+          return HttpResponse.json({ token: 't', user: makeUser() });
+        }),
+        http.post('*/api/invitations/tok-1/accept', () =>
+          HttpResponse.json(
+            {
+              statusCode: 410,
+              error: 'Gone',
+              message: 'Expired',
+              code: 'INVITATION_EXPIRED',
+            },
+            { status: 410 },
+          ),
+        ),
+      );
+      const { router } = renderWithProviders('/signup?invite=tok-1');
+
+      await userEvent.type(await screen.findByLabelText('Имя'), 'Вера');
+      await userEvent.type(screen.getByLabelText('Пароль'), 'password123');
+      await userEvent.click(screen.getByRole('button', { name: 'Зарегистрироваться' }));
+
+      await waitFor(() => expect(router.state.location.pathname).toBe('/invite/tok-1'));
+    });
+
+    it('returns from GitHub sign-up to the invitation page', async () => {
+      let body: Record<string, unknown> | undefined;
+      server.use(
+        meAsGuest(),
+        invitationPreviewIs(makeInvitationPreview()),
+        http.get('*/api/auth-providers', () => HttpResponse.json({ github: true })),
+        http.post('*/api/auth/sign-in/social', async ({ request }) => {
+          body = (await request.json()) as Record<string, unknown>;
+          return HttpResponse.json({ url: 'http://localhost/github', redirect: false });
+        }),
+      );
+      renderWithProviders('/signup?invite=tok-1');
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Зарегистрироваться через GitHub' }),
+      );
+
+      await waitFor(() =>
+        expect(body).toMatchObject({
+          callbackURL: '/invite/tok-1',
+          newUserCallbackURL: '/invite/tok-1',
+        }),
+      );
     });
   });
 });

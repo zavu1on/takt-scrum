@@ -21,12 +21,14 @@
   },
   "signOut": "Sign out",
   "onboarding": {
-    "greeting": "Hello, {{name}}!",
-    "soon": "Organizations and projects will appear here soon",
-    "profileCard": {
-      "title": "Complete your profile",
-      "description": "Add a photo and check your time zone and language",
-      "action": "Go to settings"
+    "greeting": "Welcome, {{name}}!",
+    "create": {
+      "title": "Create an organization",
+      "description": "An organization brings a team and its projects together",
+      "action": "Create an organization"
+    },
+    "organizations": {
+      "title": "Your organizations"
     }
   },
   "notFound": {

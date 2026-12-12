@@ -135,4 +135,37 @@ describe('account deletion on the account page', () => {
       await within(dialog).findByText('Не удалось удалить аккаунт. Попробуйте ещё раз'),
     ).toBeInTheDocument();
   });
+
+  it('lists the organizations the user must hand over and keeps the dialog and the typed password', async () => {
+    server.use(
+      meAs(makeUser()),
+      accounts('credential'),
+      http.delete('*/api/me', () =>
+        HttpResponse.json(
+          {
+            statusCode: 409,
+            error: 'Conflict',
+            message: 'Transfer ownership first',
+            code: 'DELETION_SOLE_OWNER',
+            details: { organizations: [{ name: 'Acme', slug: 'acme' }] },
+          },
+          { status: 409 },
+        ),
+      ),
+    );
+    renderWithProviders('/me/account');
+    const dialog = await openDialog();
+    await userEvent.type(within(dialog).getByLabelText('Пароль'), 'secret-password');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Удалить аккаунт' }));
+
+    expect(
+      await within(dialog).findByText('Сначала передайте владение в организациях'),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole('link', { name: 'Acme' })).toHaveAttribute(
+      'href',
+      '/o/acme/settings/general',
+    );
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Пароль')).toHaveValue('secret-password');
+  });
 });

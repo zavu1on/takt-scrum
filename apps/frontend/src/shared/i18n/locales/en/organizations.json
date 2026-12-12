@@ -1,0 +1,165 @@
+{
+  "roles": {
+    "owner": "Owner",
+    "admin": "Admin",
+    "member": "Member"
+  },
+  "notFound": {
+    "title": "Organization not found",
+    "description": "This organization is not in your list.",
+    "action": "Back to home"
+  },
+  "home": {
+    "inviteHint": "You are the only member so far. Invite your colleagues to work together.",
+    "inviteAction": "Invite colleagues"
+  },
+  "sidebar": {
+    "navLabel": "Organization",
+    "menu": "Menu",
+    "title": "Organization navigation",
+    "home": "Home",
+    "settings": "Organization settings"
+  },
+  "switcher": {
+    "title": "Organizations",
+    "create": "Create organization"
+  },
+  "slug": {
+    "label": "Address",
+    "prefix": "takt.app/o/",
+    "checking": "Checking…",
+    "free": "Address is available",
+    "taken": "Address {{slug}} is taken",
+    "useSuggestion": "Use {{suggestion}}",
+    "format": "Lowercase Latin letters, digits and single hyphens inside, 3 to 40 characters"
+  },
+  "create": {
+    "step": "Step 1 of 2. Organization",
+    "name": "Name",
+    "submit": "Create",
+    "nameRequired": "Enter a name",
+    "nameMax": "The name must not be longer than 64 characters",
+    "failed": "Could not create the organization. Please try again",
+    "title": "New organization"
+  },
+  "colleagues": {
+    "step": "Step 2 of 2. Colleagues",
+    "title": "Invite colleagues",
+    "skip": "Skip",
+    "continue": "Continue"
+  },
+  "settings": {
+    "title": "Organization settings",
+    "navLabel": "Organization settings sections",
+    "sections": {
+      "general": "General",
+      "members": "Members",
+      "invitations": "Invitations"
+    },
+    "forbidden": {
+      "title": "Not enough permissions",
+      "description": "This section is available to the owners and admins of the organization.",
+      "action": "To general settings"
+    },
+    "general": {
+      "title": "General",
+      "name": "Name",
+      "timezone": "Time zone",
+      "workingDays": "Working days",
+      "workingDaysRequired": "Select at least one working day",
+      "membersCanCreateProjects": "Members can create projects",
+      "slugWarning": "Old links to the organization will stop working. New address: {{slug}}",
+      "saved": "Settings saved",
+      "failed": "Could not save the settings",
+      "forbidden": "You do not have permission to change the settings",
+      "unsaved": "You have unsaved changes",
+      "cancel": "Cancel",
+      "submit": "Save",
+      "days": {
+        "1": "Mon",
+        "2": "Tue",
+        "3": "Wed",
+        "4": "Thu",
+        "5": "Fri",
+        "6": "Sat",
+        "7": "Sun"
+      },
+      "leave": {
+        "title": "Leave without saving?",
+        "description": "Unsaved changes to the settings will be lost.",
+        "stay": "Stay",
+        "confirm": "Leave"
+      }
+    },
+    "logo": {
+      "title": "Logo",
+      "hint": "JPEG, PNG or WebP up to 5 MB",
+      "upload": "Upload logo",
+      "remove": "Remove logo",
+      "invalidFile": "Choose a JPEG, PNG or WebP up to 5 MB",
+      "tooLarge": "The file is too large. Choose a JPEG, PNG or WebP up to 5 MB",
+      "invalidImage": "Could not process the image. Try another file",
+      "failed": "Could not upload the logo. Try again",
+      "uploaded": "Logo updated",
+      "removeTitle": "Remove the logo?",
+      "removeDescription": "The initials will appear instead of the logo again.",
+      "removeCancel": "Cancel",
+      "removeConfirm": "Remove",
+      "removed": "Logo removed",
+      "removeFailed": "Could not remove the logo"
+    },
+    "danger": {
+      "title": "Danger zone",
+      "ownerHint": "To leave the organization, first transfer ownership to another member.",
+      "leaveHint": "You will lose access to the organization and its data.",
+      "leave": "Leave organization",
+      "leaveTitle": "Leave the organization “{{name}}”?",
+      "leaveDescription": "You will lose access to the organization. You can come back only with a new invitation.",
+      "leaveConfirm": "Leave",
+      "cancel": "Cancel",
+      "leaveFailed": "Could not leave the organization",
+      "transfer": "Transfer ownership",
+      "transferTitle": "Transfer ownership",
+      "transferDescription": "Choose an active member. You will become an admin, and the chosen member will become the owner.",
+      "transferTarget": "New owner",
+      "transferPlaceholder": "Choose a member",
+      "transferNoCandidates": "There are no other active members in the organization",
+      "transferConfirm": "Transfer",
+      "transferred": "Ownership transferred",
+      "transferFailed": "Could not transfer ownership"
+    },
+    "members": {
+      "title": "Members",
+      "searchLabel": "Search by name and email",
+      "searchPlaceholder": "Name or email",
+      "roleFilter": "Filter by role",
+      "allRoles": "All roles",
+      "tableLabel": "Organization members",
+      "columns": {
+        "member": "Member",
+        "email": "Email",
+        "role": "Role",
+        "joined": "Joined",
+        "actions": "Actions"
+      },
+      "you": "You",
+      "joined": "Joined {{date}}",
+      "empty": "No one found",
+      "resetFilters": "Reset filters",
+      "loadFailed": "Could not load the members",
+      "retry": "Retry",
+      "roleOf": "Role: {{name}}",
+      "roleFailed": "Could not change the role",
+      "roleForbidden": "You do not have permission to change the role",
+      "ownerLocked": "The role of the Owner cannot be changed here. Transfer the ownership in the general settings",
+      "remove": "Remove from organization",
+      "removeOf": "Remove from organization: {{name}}",
+      "removeTitle": "Remove {{name}} from the organization?",
+      "removeDescription": "The member loses access to the organization at once. They can come back only with a new invitation.",
+      "removeConfirm": "Remove",
+      "cancel": "Cancel",
+      "removed": "Member removed from the organization",
+      "removeFailed": "Could not remove the member"
+    }
+  }
+}

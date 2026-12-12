@@ -1,8 +1,13 @@
-import { type DeleteAccountRequest, profileErrorCodeSchema } from '@takt/contracts';
+import {
+  type DeleteAccountRequest,
+  type DeletionSoleOwnerDetails,
+  deletionSoleOwnerDetailsSchema,
+  profileErrorCodeSchema,
+} from '@takt/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { authClient } from '@/shared/api/auth-client';
 import { ApiRequestError } from '@/shared/api/http';
 import {
@@ -27,6 +32,15 @@ interface DeleteAccountButtonProps {
 }
 
 type DeletionError = 'passwordInvalid' | 'emailMismatch' | 'reauthRequired' | 'fallback';
+
+/** Organizations that block the deletion because the user is their only owner. */
+function soleOwnerOrganizations(error: Error): DeletionSoleOwnerDetails['organizations'] | null {
+  if (!(error instanceof ApiRequestError) || error.apiError.code !== 'DELETION_SOLE_OWNER') {
+    return null;
+  }
+  const parsed = deletionSoleOwnerDetailsSchema.safeParse(error.apiError.details);
+  return parsed.success ? parsed.data.organizations : null;
+}
 
 function toDeletionError(error: Error): DeletionError {
   const code = error instanceof ApiRequestError ? error.apiError.code : undefined;
@@ -55,6 +69,7 @@ export function DeleteAccountButton({ hasPassword }: DeleteAccountButtonProps) {
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState('');
   const [error, setError] = useState<DeletionError | null>(null);
+  const [blocking, setBlocking] = useState<DeletionSoleOwnerDetails['organizations'] | null>(null);
   const { mutateAsync, isPending } = useDeleteAccountMutation();
 
   function onOpenChange(next: boolean) {
@@ -63,17 +78,21 @@ export function DeleteAccountButton({ hasPassword }: DeleteAccountButtonProps) {
     if (!next) {
       setValue('');
       setError(null);
+      setBlocking(null);
     }
   }
 
   async function submit() {
     if (!value || isPending || error === 'reauthRequired') return;
     setError(null);
+    setBlocking(null);
     const proof: DeleteAccountRequest = hasPassword ? { password: value } : { email: value.trim() };
     try {
       await mutateAsync(proof);
     } catch (e) {
-      setError(toDeletionError(e as Error));
+      const organizations = soleOwnerOrganizations(e as Error);
+      if (organizations) setBlocking(organizations);
+      else setError(toDeletionError(e as Error));
       return;
     }
     // Forget every cached query so the next visitor never sees this user's data.
@@ -142,6 +161,24 @@ export function DeleteAccountButton({ hasPassword }: DeleteAccountButtonProps) {
                   aria-describedby={fieldError ? errorId : undefined}
                   onChange={(event) => setValue(event.target.value)}
                 />
+              )}
+              {blocking && (
+                <div role="alert" className="flex flex-col gap-1 text-sm animate-in fade-in">
+                  <p className="text-destructive">{t('errors.soleOwner')}</p>
+                  <ul className="flex flex-col gap-1">
+                    {blocking.map((organization) => (
+                      <li key={organization.slug}>
+                        <Link
+                          to={`/o/${organization.slug}/settings/general`}
+                          className="break-words underline underline-offset-4"
+                          onClick={() => setOpen(false)}
+                        >
+                          {organization.name}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
               {fieldError && (
                 <FieldError id={errorId} className="animate-in fade-in">

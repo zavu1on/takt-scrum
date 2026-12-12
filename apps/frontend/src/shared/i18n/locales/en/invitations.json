@@ -1,0 +1,79 @@
+{
+  "title": "Invitations",
+  "accept": "Accept",
+  "decline": "Decline",
+  "details": "{{role}}, invited by {{name}}",
+  "failed": "Could not reply to the invitation. Try again",
+  "status": {
+    "pending": "Pending",
+    "accepted": "Accepted",
+    "declined": "Declined",
+    "revoked": "Revoked",
+    "expired": "Expired"
+  },
+  "incoming": {
+    "empty": "No invitations yet. Ask a colleague to invite you at {{email}}",
+    "unverified": "Verify your email to see invitations"
+  },
+  "invite": {
+    "label": "Colleagues' emails",
+    "hint": "Separated by commas or new lines, up to 20 addresses",
+    "placeholder": "boris@example.com",
+    "role": "Role",
+    "submit": "Invite",
+    "empty": "Enter at least one address",
+    "tooMany": "You can invite at most 20 addresses at a time",
+    "invalidEmails": "Check the addresses: {{emails}}",
+    "alreadyMember": "Already members of the organization: {{emails}}",
+    "alreadyInvited": "Already invited: {{emails}}",
+    "unverified": "Verify your email to invite colleagues",
+    "failed": "Could not send the invitations. Please try again"
+  },
+  "sentTitle": "Invitations",
+  "formTitle": "Invite colleagues",
+  "sent": "Invitations sent: {{count}}",
+  "tableLabel": "Sent invitations",
+  "empty": "No invitations yet",
+  "loadFailed": "Could not load the invitations",
+  "retry": "Retry",
+  "columns": {
+    "email": "Email",
+    "role": "Role",
+    "status": "Status",
+    "invitedBy": "Invited by",
+    "expires": "Expires",
+    "actions": "Actions"
+  },
+  "invitedBy": "Invited by {{name}}",
+  "expiresOn": "until {{date}}",
+  "copyLink": "Copy link",
+  "copyLinkOf": "Copy link: {{email}}",
+  "linkCopied": "Link copied",
+  "linkFailed": "Could not copy the link",
+  "resend": "Resend",
+  "resendOf": "Resend: {{email}}",
+  "resent": "Invitation sent again",
+  "resendFailed": "Could not send the invitation again",
+  "revoke": "Revoke",
+  "revokeOf": "Revoke: {{email}}",
+  "revoked": "Invitation revoked",
+  "revokeFailed": "Could not revoke the invitation",
+  "verify": {
+    "resend": "Resend the email",
+    "sentTo": "Email sent to {{email}}"
+  },
+  "page": {
+    "heading": "{{name}} invites you to {{organization}}",
+    "role": "Role: {{role}}",
+    "addressedTo": "Invitation for {{email}}",
+    "signUp": "Sign up",
+    "signIn": "Sign in",
+    "mismatch": "This invitation is addressed to {{email}}, but you are signed in with another account.",
+    "switchAccount": "Sign out and switch account",
+    "expired": "The invitation has expired, ask for a new one",
+    "invalid": "The invitation is not valid",
+    "home": "Go home",
+    "loadFailed": "Could not load the invitation. Try again",
+    "retry": "Retry"
+  }
+}

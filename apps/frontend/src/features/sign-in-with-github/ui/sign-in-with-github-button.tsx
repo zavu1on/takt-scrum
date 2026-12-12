@@ -14,10 +14,12 @@ const LABEL_KEYS = {
 
 interface SignInWithGithubButtonProps {
   mode: keyof typeof LABEL_KEYS;
+  /** Where the browser goes after the sign-in or sign-up. It is an in-app path. */
+  callbackURL?: string;
 }
 
 /** Starts the GitHub OAuth flow. It renders nothing when GitHub sign-in is disabled. */
-export function SignInWithGithubButton({ mode }: SignInWithGithubButtonProps) {
+export function SignInWithGithubButton({ mode, callbackURL = '/' }: SignInWithGithubButtonProps) {
   const { t, i18n } = useTranslation('auth');
   const { data: providers } = useQuery(authProvidersQuery);
   const { pathname } = useLocation();
@@ -30,8 +32,8 @@ export function SignInWithGithubButton({ mode }: SignInWithGithubButtonProps) {
     // On success the client redirects the browser to GitHub, so the button stays disabled.
     const { error } = await authClient.signIn.social({
       provider: 'github',
-      callbackURL: '/onboarding',
-      newUserCallbackURL: '/onboarding',
+      callbackURL,
+      newUserCallbackURL: callbackURL,
       errorCallbackURL: pathname,
       // Only explicit sign-up may create an account (backend sets `disableImplicitSignUp`).
       ...(mode === 'sign-up' && { requestSignUp: true }),

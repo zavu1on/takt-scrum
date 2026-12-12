@@ -18,7 +18,7 @@ describe('email verification in the signed-in layout', () => {
   it('does not show the banner for a verified email', async () => {
     server.use(meAs(makeUser({ emailVerified: true })));
     renderWithProviders('/onboarding');
-    await screen.findByRole('heading', { name: 'Здравствуйте, Анна!' });
+    await screen.findByRole('heading', { name: 'Добро пожаловать, Анна!' });
     expect(screen.queryByText(BANNER)).not.toBeInTheDocument();
   });
 
@@ -83,7 +83,7 @@ describe('email verification in the signed-in layout', () => {
   it('shows no verification result without the emailVerified parameter', async () => {
     server.use(meAs(makeUser({ emailVerified: true })));
     renderWithProviders('/onboarding?error=account_already_linked_to_different_user');
-    await screen.findByRole('heading', { name: 'Здравствуйте, Анна!' });
+    await screen.findByRole('heading', { name: 'Добро пожаловать, Анна!' });
     expect(screen.queryByText('Email подтверждён')).not.toBeInTheDocument();
     expect(
       screen.queryByText('Ссылка подтверждения недействительна или устарела'),

@@ -68,3 +68,8 @@ function blobStream(this: Blob) {
   });
 }
 if (typeof Blob.prototype.stream !== 'function') Blob.prototype.stream = blobStream;
+
+// jsdom has no pointer capture, and Radix Select calls it when the user opens the list.
+Element.prototype.hasPointerCapture ??= () => false;
+Element.prototype.setPointerCapture ??= () => {};
+Element.prototype.releasePointerCapture ??= () => {};

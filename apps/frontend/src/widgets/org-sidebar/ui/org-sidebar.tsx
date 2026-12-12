@@ -1,0 +1,133 @@
+import { Home, Menu, Settings } from 'lucide-react';
+import { createContext, use, useMemo, useState, type ComponentType, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { NavLink, useLocation, useMatch } from 'react-router';
+import { useCurrentOrganization } from '@/entities/organization';
+import { cn } from '@/shared/lib/utils';
+import { useMediaQuery } from '@/shared/lib/use-media-query';
+import { Button } from '@/shared/ui/button';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/shared/ui/sheet';
+
+/** From this width the sidebar stays on the page, below it opens over the page. */
+const WIDE_SCREEN = '(min-width: 1024px)';
+
+interface SidebarState {
+  isOpen: boolean;
+  setOpen: (open: boolean) => void;
+}
+
+const SidebarContext = createContext<SidebarState | null>(null);
+
+function useSidebarState(): SidebarState {
+  const state = use(SidebarContext);
+  if (!state) throw new Error('OrgSidebar parts must be rendered inside OrgSidebarProvider');
+  return state;
+}
+
+/** Keeps the open state of the narrow-screen sidebar for the menu button and the sidebar itself. */
+export function OrgSidebarProvider({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  // The sheet is open for one address only, so any navigation closes it.
+  const [openPath, setOpenPath] = useState<string | null>(null);
+  const value = useMemo<SidebarState>(
+    () => ({
+      isOpen: openPath === pathname,
+      setOpen: (open) => setOpenPath(open ? pathname : null),
+    }),
+    [openPath, pathname],
+  );
+  return <SidebarContext value={value}>{children}</SidebarContext>;
+}
+
+/** The menu button of the header. It shows only on a narrow screen of an organization page. */
+export function OrgSidebarTrigger() {
+  const { t } = useTranslation('organizations');
+  const { organization } = useCurrentOrganization();
+  // `:orgSlug` also appears in wizard addresses, but only `/o/:orgSlug/*` pages have the sidebar.
+  const isOrganizationPage = useMatch('/o/:orgSlug/*') !== null;
+  const isWide = useMediaQuery(WIDE_SCREEN);
+  const { isOpen, setOpen } = useSidebarState();
+
+  if (!isOrganizationPage || !organization || isWide) return null;
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label={t('sidebar.menu')}
+      aria-expanded={isOpen}
+      onClick={() => setOpen(true)}
+    >
+      <Menu />
+    </Button>
+  );
+}
+
+const NAV_ITEMS: readonly {
+  to: string;
+  labelKey: 'sidebar.home' | 'sidebar.settings';
+  Icon: ComponentType;
+  end: boolean;
+}[] = [
+  { to: '', labelKey: 'sidebar.home', Icon: Home, end: true },
+  { to: '/settings', labelKey: 'sidebar.settings', Icon: Settings, end: false },
+];
+
+function SidebarContent({ slug, switcher }: { slug: string; switcher?: ReactNode }) {
+  const { t } = useTranslation('organizations');
+  return (
+    <div className="flex flex-col gap-4 p-2">
+      {switcher}
+      <nav aria-label={t('sidebar.navLabel')} className="flex flex-col gap-1">
+        {NAV_ITEMS.map(({ to, labelKey, Icon, end }) => (
+          <NavLink
+            key={labelKey}
+            to={`/o/${slug}${to}`}
+            end={end}
+            className={({ isActive }) =>
+              cn(
+                'flex h-9 items-center gap-2 rounded-md px-2.5 text-sm font-medium outline-none transition-colors duration-(--duration-micro) hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-4',
+                isActive ? 'bg-muted text-foreground' : 'text-muted-foreground',
+              )
+            }
+          >
+            <Icon />
+            {t(labelKey)}
+          </NavLink>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+/**
+ * The sidebar of an organization page: the switcher and the navigation.
+ * @param switcher The organization switcher, composed by the page layout.
+ */
+export function OrgSidebar({ switcher }: { switcher?: ReactNode }) {
+  const { t } = useTranslation('organizations');
+  const { organization } = useCurrentOrganization();
+  const isWide = useMediaQuery(WIDE_SCREEN);
+  const { isOpen, setOpen } = useSidebarState();
+
+  if (!organization) return null;
+  const content = <SidebarContent slug={organization.slug} switcher={switcher} />;
+
+  if (isWide) {
+    return (
+      <aside className="sticky top-13 h-[calc(100dvh-3.25rem)] w-60 shrink-0 overflow-y-auto border-r md:top-14 md:h-[calc(100dvh-3.5rem)]">
+        {content}
+      </aside>
+    );
+  }
+  return (
+    <Sheet open={isOpen} onOpenChange={setOpen}>
+      <SheetContent side="left" className="pt-10">
+        <SheetHeader className="sr-only">
+          <SheetTitle>{t('sidebar.title')}</SheetTitle>
+          <SheetDescription>{t('sidebar.title')}</SheetDescription>
+        </SheetHeader>
+        {content}
+      </SheetContent>
+    </Sheet>
+  );
+}

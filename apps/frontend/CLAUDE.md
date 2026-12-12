@@ -34,10 +34,15 @@ apps/frontend/src/
 │   ├── root-layout.tsx
 │   ├── app-layout.tsx              # шапка вошедшего пользователя, баннер, Outlet
 │   ├── guest-layout.tsx            # раскладка гостевых страниц
+│   ├── invite-layout.tsx           # страница приглашения: гостевая или вошедшего раскладка
+│   ├── organization-layout.tsx     # маршрут /o/:orgSlug: поиск организации, визит, «не найдена»
 │   ├── locale-sync.tsx             # язык: профиль пользователя или выбор гостя
 │   ├── theme-contrast.test.ts      # контраст токенов WCAG по styles.css
 │   └── styles.css                  # Tailwind и дизайн-токены (единственный источник)
 ├── pages/
+│   ├── org-home/                   # /o/:orgSlug
+│   ├── org-settings-general/       # /o/:orgSlug/settings/{general,members,invitations}
+│   ├── invite/                     # /invite/:token без guard'а
 │   └── settings-security/          # слайс страницы (пример)
 │       ├── ui/settings-security-page.tsx
 │       ├── api/…-loader.ts         # loader маршрута, если он нужен
@@ -53,6 +58,8 @@ apps/frontend/src/
 │       ├── model/…-form.ts         # схема и значения формы
 │       └── index.ts
 ├── entities/
+│   ├── organization/               # organizationsQuery, useCurrentOrganization(), canManage
+│   ├── member/ invitation/
 │   └── user/
 │       ├── model/initials.ts       # функции и типы поверх контрактов
 │       ├── ui/user-avatar.tsx
@@ -81,7 +88,7 @@ apps/frontend/src/
 - Серверное состояние хранится только в TanStack Query. Query-хуки и queryKey-фабрика сущности лежат в `entities/<entity>/api`, мутации лежат в `features/<feature>/api`.
 - Все запросы идут через `apiFetch` из `@/shared/api/http` со схемой ответа из `@takt/contracts`. Прямой `fetch` в компонентах запрещён.
 - После мутации инвалидируются ключи затронутых сущностей через их queryKey-фабрику.
-- Глобальное клиентское состояние (тема, текущая организация) хранится в React Context в `app` или `shared`. Локальное состояние живёт в `useState` компонента.
+- Глобальное клиентское состояние (например, тема) хранится в React Context в `app` или `shared`. Текущая организация не хранится в Context: хук `useCurrentOrganization()` из `entities/organization` читает slug из адреса `/o/:orgSlug/*` и находит организацию в кеше `organizationsQuery`. Локальное состояние живёт в `useState` компонента.
 - Формы строятся на React Hook Form с `zodResolver`. Схема формы берётся из `@takt/contracts` или строится на её основе в `model/` фичи.
 - Защищённые маршруты проверяют сессию в loader'ах React Router. Клиент Better Auth создаётся через `createAuthClient` из `better-auth/react`.
 

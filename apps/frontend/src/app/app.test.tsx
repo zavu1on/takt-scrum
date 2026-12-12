@@ -2,6 +2,8 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { server } from '@/test/server';
 import { renderWithProviders } from '@/test/render';
+import { invitationPreviewIs, makeInvitationPreview } from '@/test/invitations';
+import { makeOrganizationItem, organizationsAre, visitsAccepted } from '@/test/organizations';
 import { makeUser, meAs, meAsGuest } from '@/test/users';
 
 describe('app', () => {
@@ -77,13 +79,27 @@ describe('app', () => {
       expect(router.state.location.search).toBe('?redirectTo=%2Fonboarding%3Fstep%3D2');
     });
 
-    it.each(['/login', '/signup'])('sends a signed-in user from %s to onboarding', async (path) => {
-      server.use(meAs(makeUser()));
+    it.each(['/login', '/signup'])('sends a signed-in user from %s to the root', async (path) => {
+      server.use(meAs(makeUser()), organizationsAre([]));
       const { router } = renderWithProviders(path);
       expect(
-        await screen.findByRole('heading', { name: 'Здравствуйте, Анна!' }),
+        await screen.findByRole('heading', { name: 'Добро пожаловать, Анна!' }),
       ).toBeInTheDocument();
       expect(router.state.location.pathname).toBe('/onboarding');
+    });
+
+    it('sends a signed-in user from /login to the first organization of the list', async () => {
+      server.use(
+        meAs(makeUser()),
+        organizationsAre([
+          makeOrganizationItem({ name: 'Beta', slug: 'beta' }),
+          makeOrganizationItem({ name: 'Acme', slug: 'acme' }),
+        ]),
+        visitsAccepted(),
+      );
+      const { router } = renderWithProviders('/login');
+      expect(await screen.findByRole('heading', { name: 'Beta' })).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/o/beta');
     });
 
     it('shows login and signup pages to a guest', async () => {
@@ -101,20 +117,60 @@ describe('app', () => {
       expect(router.state.location.pathname).toBe('/login');
     });
 
-    it('sends a signed-in user from the root to onboarding', async () => {
-      server.use(meAs(makeUser()));
+    it('sends a signed-in user without organizations from the root to onboarding', async () => {
+      server.use(meAs(makeUser()), organizationsAre([]));
       const { router } = renderWithProviders('/');
       expect(
-        await screen.findByRole('heading', { name: 'Здравствуйте, Анна!' }),
+        await screen.findByRole('heading', { name: 'Добро пожаловать, Анна!' }),
       ).toBeInTheDocument();
       expect(router.state.location.pathname).toBe('/onboarding');
+    });
+
+    it('opens the first organization of the list from the root', async () => {
+      server.use(
+        meAs(makeUser()),
+        organizationsAre([
+          makeOrganizationItem({ name: 'Beta', slug: 'beta' }),
+          makeOrganizationItem({ name: 'Acme', slug: 'acme' }),
+        ]),
+        visitsAccepted(),
+      );
+      const { router } = renderWithProviders('/');
+      expect(await screen.findByRole('heading', { name: 'Beta' })).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/o/beta');
+    });
+
+    it('opens the remaining organization when the last visited one is gone', async () => {
+      server.use(
+        meAs(makeUser()),
+        organizationsAre([makeOrganizationItem({ name: 'Acme', slug: 'acme' })]),
+        visitsAccepted(),
+      );
+      const { router } = renderWithProviders('/');
+      expect(await screen.findByRole('heading', { name: 'Acme' })).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/o/acme');
+    });
+
+    it('opens an invitation link to a guest and to a signed-in user without redirecting', async () => {
+      server.use(invitationPreviewIs(makeInvitationPreview()));
+
+      server.use(meAsGuest());
+      const guest = renderWithProviders('/invite/some-token');
+      expect(await screen.findByText('Анна приглашает вас в Acme')).toBeInTheDocument();
+      expect(guest.router.state.location.pathname).toBe('/invite/some-token');
+      guest.unmount();
+
+      server.use(meAs(makeUser()));
+      const signedIn = renderWithProviders('/invite/some-token');
+      expect(await screen.findByText('Анна приглашает вас в Acme')).toBeInTheDocument();
+      expect(signedIn.router.state.location.pathname).toBe('/invite/some-token');
     });
 
     it('sends the user to login when the session has expired since the last visit', async () => {
       server.use(meAs(makeUser()));
       const { router } = renderWithProviders('/onboarding');
       expect(
-        await screen.findByRole('heading', { name: 'Здравствуйте, Анна!' }),
+        await screen.findByRole('heading', { name: 'Добро пожаловать, Анна!' }),
       ).toBeInTheDocument();
 
       server.use(meAsGuest());

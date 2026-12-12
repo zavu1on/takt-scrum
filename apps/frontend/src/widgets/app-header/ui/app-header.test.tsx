@@ -3,14 +3,26 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
+import { makeOrganizationItem, organizationsAre, visitsAccepted } from '@/test/organizations';
 import { makeUser, meAs, meAsGuest } from '@/test/users';
 
 describe('AppHeader', () => {
-  it('has a logo link named Takt that leads to onboarding', async () => {
+  it('has a logo link named Takt that leads to the root', async () => {
     server.use(meAs(makeUser()));
     renderWithProviders('/onboarding');
     const link = await screen.findByRole('link', { name: 'Takt' });
-    expect(link).toHaveAttribute('href', '/onboarding');
+    expect(link).toHaveAttribute('href', '/');
+  });
+
+  it('opens the last visited organization from the logo on the profile page', async () => {
+    server.use(
+      meAs(makeUser()),
+      organizationsAre([makeOrganizationItem({ name: 'Acme', slug: 'acme' })]),
+      visitsAccepted(),
+    );
+    const { router } = renderWithProviders('/me/profile');
+    await userEvent.click(await screen.findByRole('link', { name: 'Takt' }));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe('/o/acme'));
   });
 
   it('opens the user menu with the name, email, settings, theme and sign-out', async () => {

@@ -44,7 +44,7 @@ export function SignInForm() {
       return;
     }
     await queryClient.resetQueries({ queryKey: sessionKeys.all });
-    await navigate(safeRedirectPath(searchParams.get('redirectTo')) ?? '/onboarding');
+    await navigate(safeRedirectPath(searchParams.get('redirectTo')) ?? '/');
   }
 
   return (

@@ -15,7 +15,14 @@ import { Input } from '@/shared/ui/input';
 import { PasswordInput } from '@/shared/ui/password-input';
 import { signUpFormSchema, type SignUpFormValues } from '../model/sign-up-form';
 
-export function SignUpForm() {
+interface SignUpFormProps {
+  /** A fixed email, for example the one an invitation was sent to. The user cannot change it. */
+  lockedEmail?: string;
+  /** Runs after the account exists and the session is loaded. By default it opens onboarding. */
+  onSignedUp?: () => Promise<void> | void;
+}
+
+export function SignUpForm({ lockedEmail, onSignedUp }: SignUpFormProps) {
   const { t, i18n } = useTranslation(['auth', 'common']);
   const authErrorText = useAuthErrorText();
   const queryClient = useQueryClient();
@@ -27,7 +34,7 @@ export function SignUpForm() {
     formState: { errors, isSubmitting },
   } = useForm<SignUpFormValues>({
     resolver: zodResolver(signUpFormSchema),
-    defaultValues: { name: '', email: '', password: '' },
+    defaultValues: { name: '', email: lockedEmail ?? '', password: '' },
   });
 
   async function onSubmit(values: SignUpFormValues) {
@@ -45,7 +52,8 @@ export function SignUpForm() {
       return;
     }
     await queryClient.resetQueries({ queryKey: sessionKeys.all });
-    await navigate('/onboarding');
+    if (onSignedUp) await onSignedUp();
+    else await navigate('/onboarding');
   }
 
   return (
@@ -68,6 +76,8 @@ export function SignUpForm() {
             id="sign-up-email"
             type="email"
             autoComplete="email"
+            readOnly={lockedEmail !== undefined}
+            className="read-only:bg-muted read-only:text-muted-foreground"
             aria-invalid={!!errors.email}
             aria-describedby={errors.email ? 'sign-up-email-error' : undefined}
             {...register('email')}
