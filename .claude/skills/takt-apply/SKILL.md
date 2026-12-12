@@ -1,12 +1,14 @@
 ---
 name: takt-apply
 description: Implement an OpenSpec change in the Takt repository by orchestrating the workspace implementer subagents (contracts, backend, frontend, e2e) batch by batch. Use instead of openspec-apply-change whenever the user wants to apply, implement or continue implementing an OpenSpec change in this repository.
-argument-hint: '[change-name]'
+argument-hint: '[change-name] [--unattended]'
 ---
 
 # takt-apply
 
 You are the orchestrator of the apply phase. You do not write application code or tests yourself. You hand task groups to implementer subagents, verify their work by running the checks yourself, and you are the only one who edits `tasks.md`.
+
+If the arguments contain `--unattended`, also read section 8 before you start. It changes how you pause, commit and finish, and it wins over the rest of this file where they differ.
 
 ## 1. Prepare: steps 1–5 of openspec-apply-change
 
@@ -95,3 +97,14 @@ Finish with the "Implementation Complete" summary from `openspec-apply-change`, 
 - anything the human must look at in review: deviations reported by the implementers, scenarios that you think are covered weakly, and places where an implementer changed tests after they failed.
 
 This is the checkpoint of the `[e2e]` segment, so also name the paths to stage as in section 5. Do not commit. The human reviews the last segment and commits it with `/git-commit`, then archives the change with `openspec-archive-change`.
+
+## 8. Unattended mode
+
+This mode is for the `nightly-ai-fabric` night run. You run as an Orca worker, nobody watches the terminal, and a coordinator session answers your questions. Everything above still applies except these points:
+
+- **Pause → ask.** Wherever this skill says to pause and ask the human (step 6, after the retry limit of step 5, an unclear task, a problem in `design.md` or the specs, work beyond the spec), ask the coordinator with the Orca `ask` command from your preamble. Give the options from the "Implementation Paused" output, recommended option first. Apply the answer and continue. Never call `AskUserQuestion`.
+- **Retry limit.** After two failed retries of one group, ask the coordinator once whether to try another approach. If the answer is to stop, or a third attempt also fails, restore the uncommitted files of that group (`git restore` and remove its new untracked files), then finish as failed (see below).
+- **Checkpoint → commit and continue.** At a checkpoint (section 5) do steps 1 and 2 as written, then commit the segment yourself: read `.claude/skills/git-commit/SKILL.md` and follow its "Unattended mode" with the paths from step 3. Do not end your turn; go on with the next group.
+- **Infrastructure.** If `pnpm test:e2e` reports that PostgreSQL is not reachable, do not start it. Finish as failed with that reason; the coordinator owns the infrastructure.
+- **Changes in a committed workspace.** A fix from the final check (section 6) is committed as its own commit with `fix(<workspace>): ...`.
+- **Finish.** Write the hand-over of section 7 to `.nightly/apply-<change>.md`, commit the last segment, and send `worker_done` with `--outcome succeeded` and that file as `--report-path`. Do not archive the change. If you could not finish, write what you have to the same file and send `--outcome failed` with the failing command and the last lines of its output in the summary.

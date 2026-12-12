@@ -93,3 +93,13 @@ EOF
 - Never use `--no-verify`. If the lefthook pre-commit hook fails, show its output and stop. Do not fix the code and do not retry without the user.
 - Do not amend, push or change the git config.
 - After the commit, show `git log -1 --stat`.
+
+## Unattended mode
+
+Another skill or a worker contract of the `nightly-ai-fabric` night run may tell you to commit by following this file in unattended mode. Nobody approves the message then, so these rules replace the parts that need the user:
+
+- Stage exactly the paths the caller names with `git add <paths>`. Never stage anything else, and never `git add -A` or `git add .`.
+- Step 1 and step 2 apply as written. The intent comes from the caller (for example the OpenSpec change and the task group) instead of the chat.
+- Skip step 3. Commit the message right away with step 4.
+- If the staged diff contains files that look like secrets, unstage them, do not commit, and report the problem to the caller.
+- If the lefthook pre-commit hook fails, run `pnpm format` for formatting errors only, stage the same paths again and retry once. For any other failure, or a second failure, do not commit and report the hook output to the caller. Never use `--no-verify`.
