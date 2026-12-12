@@ -24,4 +24,11 @@ describe('apiFetch', () => {
     server.use(http.get('*/api/thing', () => HttpResponse.json({ id: 'nope' })));
     await expect(apiFetch('/thing', { schema })).rejects.toThrow(/does not match/);
   });
+
+  it('accepts a 204 answer without a body for a void schema', async () => {
+    server.use(http.delete('*/api/thing', () => new HttpResponse(null, { status: 204 })));
+    await expect(
+      apiFetch('/thing', { method: 'DELETE', schema: z.void() }),
+    ).resolves.toBeUndefined();
+  });
 });

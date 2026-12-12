@@ -1,12 +1,25 @@
-import { createContext, use, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 
 export type Theme = 'light' | 'dark' | 'system';
 
 const STORAGE_KEY = 'takt-theme';
 
+interface SetThemeOptions {
+  /** Turn off the crossfade, for a theme that was not picked by hand (for example the one from the profile). */
+  instant?: boolean;
+}
+
 interface ThemeContextValue {
   theme: Theme;
-  setTheme: (theme: Theme) => void;
+  setTheme: (theme: Theme, options?: SetThemeOptions) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -22,6 +35,15 @@ function applyTheme(theme: Theme) {
   document.documentElement.classList.toggle('dark', isDark);
 }
 
+/** Crossfades the root when the browser supports View Transitions, otherwise switches at once. */
+function applyWithTransition(theme: Theme) {
+  if (typeof document.startViewTransition === 'function') {
+    document.startViewTransition(() => applyTheme(theme));
+  } else {
+    applyTheme(theme);
+  }
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>(readStoredTheme);
 
@@ -34,16 +56,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return () => media.removeEventListener('change', onChange);
   }, [theme]);
 
-  const value = useMemo<ThemeContextValue>(
-    () => ({
-      theme,
-      setTheme: (next) => {
-        localStorage.setItem(STORAGE_KEY, next);
-        setThemeState(next);
-      },
-    }),
-    [theme],
-  );
+  // Stable, so effects that depend on it do not run again after every theme change.
+  const setTheme = useCallback<ThemeContextValue['setTheme']>((next, { instant = false } = {}) => {
+    localStorage.setItem(STORAGE_KEY, next);
+    if (instant) applyTheme(next);
+    else applyWithTransition(next);
+    setThemeState(next);
+  }, []);
+
+  const value = useMemo<ThemeContextValue>(() => ({ theme, setTheme }), [theme, setTheme]);
 
   return <ThemeContext value={value}>{children}</ThemeContext>;
 }

@@ -1,0 +1,58 @@
+{
+  "photo": {
+    "title": "Фото профиля",
+    "hint": "JPEG, PNG или WebP до 5 МБ",
+    "upload": "Загрузить фото",
+    "remove": "Удалить фото"
+  },
+  "details": {
+    "title": "Личные данные",
+    "name": "Имя",
+    "email": "Email",
+    "changeEmail": "Изменить",
+    "timezone": "Часовой пояс",
+    "timezoneSearch": "Поиск города или пояса",
+    "timezoneEmpty": "Ничего не найдено",
+    "timezoneAuto": "Определить автоматически"
+  },
+  "save": {
+    "unsaved": "Есть несохранённые изменения",
+    "cancel": "Отменить",
+    "submit": "Сохранить",
+    "saved": "Профиль сохранён",
+    "failed": "Не удалось сохранить профиль"
+  },
+  "leave": {
+    "title": "Уйти без сохранения?",
+    "description": "Несохранённые изменения профиля будут потеряны.",
+    "stay": "Остаться",
+    "confirm": "Уйти"
+  },
+  "avatar": {
+    "invalidFile": "Выберите JPEG, PNG или WebP до 5 МБ",
+    "invalidImage": "Не удалось обработать изображение. Попробуйте другой файл",
+    "tooLarge": "Файл слишком большой. Выберите JPEG, PNG или WebP до 5 МБ",
+    "failed": "Не удалось загрузить фото. Попробуйте ещё раз",
+    "uploaded": "Фото обновлено",
+    "cropTitle": "Новое фото",
+    "cropDescription": "Перетащите фото и выберите масштаб",
+    "zoom": "Масштаб",
+    "cancel": "Отмена",
+    "save": "Сохранить",
+    "removeTitle": "Удалить фото?",
+    "removeDescription": "Вместо фото снова появятся инициалы.",
+    "removeCancel": "Отмена",
+    "removeConfirm": "Удалить",
+    "removed": "Фото удалено",
+    "removeFailed": "Не удалось удалить фото"
+  },
+  "appearance": {
+    "themeTitle": "Тема",
+    "themeLight": "Светлая",
+    "themeDark": "Тёмная",
+    "themeSystem": "Как в системе",
+    "languageTitle": "Язык",
+    "languageHint": "Язык интерфейса и писем",
+    "failed": "Не удалось сохранить настройку"
+  }
+}

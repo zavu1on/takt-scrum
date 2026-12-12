@@ -1,0 +1,57 @@
+{
+  "theme": {
+    "light": "Light theme",
+    "dark": "Dark theme",
+    "system": "System theme",
+    "switch": "{{current}}. Switch"
+  },
+  "locale": {
+    "label": "Language",
+    "ru": "Русский",
+    "en": "English"
+  },
+  "fields": {
+    "email": "Email",
+    "password": "Password",
+    "name": "Name"
+  },
+  "password": {
+    "show": "Show password",
+    "hide": "Hide password"
+  },
+  "signOut": "Sign out",
+  "onboarding": {
+    "greeting": "Hello, {{name}}!",
+    "soon": "Organizations and projects will appear here soon",
+    "profileCard": {
+      "title": "Complete your profile",
+      "description": "Add a photo and check your time zone and language",
+      "action": "Go to settings"
+    }
+  },
+  "notFound": {
+    "title": "Page not found",
+    "description": "This address does not exist."
+  },
+  "error": {
+    "title": "Something went wrong",
+    "unknown": "Unknown error"
+  },
+  "brand": {
+    "tagline": "Your team's rhythm"
+  },
+  "userMenu": {
+    "settings": "Settings",
+    "theme": "Theme"
+  },
+  "settings": {
+    "title": "Settings",
+    "navLabel": "Settings sections",
+    "sections": {
+      "profile": "Profile",
+      "appearance": "Appearance",
+      "security": "Security",
+      "account": "Account"
+    }
+  }
+}

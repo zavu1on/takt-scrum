@@ -44,20 +44,23 @@ export async function apiFetch<S extends z.ZodType>(
 ): Promise<z.output<S>> {
   const headers = new Headers(initHeaders);
   headers.set('Accept', 'application/json');
-  if (body !== undefined) headers.set('Content-Type', 'application/json');
+  // FormData sets its own multipart header with the boundary, so it is sent as it is.
+  const isForm = body instanceof FormData;
+  if (body !== undefined && !isForm) headers.set('Content-Type', 'application/json');
 
   const response = await fetch(`${API_BASE}${path}`, {
     credentials: 'include',
     ...init,
     headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body === undefined || isForm ? (body as FormData | undefined) : JSON.stringify(body),
   });
 
   if (!response.ok) {
     throw new ApiRequestError(response.status, await toApiError(response));
   }
 
-  const parsed = schema.safeParse(await response.json());
+  // `204 No Content` has no body, so the schema (`z.void()`) is checked against `undefined`.
+  const parsed = schema.safeParse(response.status === 204 ? undefined : await response.json());
   if (!parsed.success) throw new ApiResponseError(path, { cause: parsed.error });
   return parsed.data;
 }

@@ -1,0 +1,21 @@
+{
+  "title": "Delete account",
+  "description": "The account will be deleted and you will not be able to sign in to Takt.",
+  "emailNote": "The address {{email}} cannot be used to register again.",
+  "open": "Delete account",
+  "dialog": {
+    "title": "Delete account?",
+    "description": "This action cannot be undone.",
+    "passwordPrompt": "Enter your password to confirm",
+    "emailPrompt": "Enter your email to confirm",
+    "cancel": "Cancel",
+    "confirm": "Delete account"
+  },
+  "errors": {
+    "passwordInvalid": "Wrong password",
+    "emailMismatch": "The email does not match the account address",
+    "reauthRequired": "Sign in again to delete the account",
+    "reauthAction": "Sign in again",
+    "fallback": "Could not delete the account. Try again"
+  }
+}

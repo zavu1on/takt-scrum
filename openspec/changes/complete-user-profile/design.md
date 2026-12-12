@@ -194,10 +194,12 @@ AVATAR_SIZE_PX = 256
 | `--muted` | `#ECEBE6` | `#1F1F29` | `n-100` / `surface-raised` |
 | `--muted-foreground` | **`#6B6A64`** | `#9A9AA8` | новый текстовый оттенок / `text-muted` |
 | `--border`, `--input` | `#DEDCD5` | `#2A2A36` | `n-200` / `border` |
+| `--border-strong` | **`#8C8A82`** | **`#6B6B7B`** | граница элементов управления, 3:1 на `card` |
 | `--primary` | `#4F3FE6` | `#7C70FF` | `takt-indigo` |
 | `--primary-foreground` | `#FFFFFF` | **`#0F0F14`** | белый на тёмном primary даёт 3.7:1 |
 | `--ring` | `#4F3FE6` | `#7C70FF` | фокус |
 | `--destructive` | **`#CE2C31`** | **`#FF6369`** | `#E5484D` как текст даёт 3.9:1 |
+| `--destructive-foreground` | `#FFFFFF` | **`#0F0F14`** | белый на тёмном destructive даёт 2.9:1 |
 | `--pulse` | `#22C79A` | `#2EE0AE` | только заливки и графика |
 | `--success` / `--success-text` | `#22C79A` / **`#167A52`** | `#2EE0AE` / `#2EE0AE` | `#1FA971` как текст даёт 3.0:1 |
 | `--warning` / `--warning-text` / `--warning-soft` | `#F5A524` / **`#8A5A00`** / `#FEF3DC` | `#F5A524` / `#F5C46B` / `#2A2214` | баннер подтверждения |
@@ -205,7 +207,7 @@ AVATAR_SIZE_PX = 256
 
 Жирным отмечены значения, которых нет в PRD. Они фиксируются в ADR 04 и в разделе 15.2 PRD как «текстовые оттенки».
 
-**Контраст.** Тест `src/app/theme-contrast.test.ts` импортирует `./styles.css?raw`, разбирает блоки `:root` и `.dark` и считает контраст WCAG 2.1 для списка пар: `foreground/background`, `foreground/card`, `muted-foreground/background`, `muted-foreground/card`, `muted-foreground/muted`, `primary-foreground/primary`, `primary/card` (ссылки), `destructive/card`, `white/destructive`, `success-text/card`, `warning-text/warning-soft`, `white/avatar-N`, а для UI-пар порог 3:1: `ring/background`, `border-strong/card`. Сообщение об ошибке называет тему, пару и полученный контраст.
+**Контраст.** Тест `src/app/theme-contrast.test.ts` импортирует `./styles.css?raw`, разбирает блоки `:root` и `.dark` и считает контраст WCAG 2.1 для списка пар: `foreground/background`, `foreground/card`, `muted-foreground/background`, `muted-foreground/card`, `muted-foreground/muted`, `primary-foreground/primary`, `primary/card` (ссылки), `destructive/card`, `destructive-foreground/destructive`, `success-text/card`, `warning-text/warning-soft`, `white/avatar-N`, а для UI-пар порог 3:1: `ring/background`, `border-strong/card`. Сообщение об ошибке называет тему, пару и полученный контраст.
 
 **Шрифты.** `@fontsource-variable/inter`, `@fontsource-variable/unbounded` и `@fontsource-variable/jetbrains-mono` (кириллица входит в пакеты) заменяют Geist. В `@theme`: `--font-sans: 'Inter Variable'`, `--font-display: 'Unbounded Variable'`, `--font-mono: 'JetBrains Mono Variable'`. Шкала PRD 15.3 совпадает с Tailwind (`text-xs` 12/16, `text-sm` 14/20, `text-base` 16/24, `text-xl` 20/28, `text-2xl` 24/32), а для Display 40/48 и Caption 11/16 добавляются утилиты `text-display` и `text-caption`. Цифры в интерфейсе получают `tabular-nums`.
 

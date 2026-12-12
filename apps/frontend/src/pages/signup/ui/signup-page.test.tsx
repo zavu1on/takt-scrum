@@ -26,14 +26,14 @@ describe('SignupPage', () => {
     await fillForm();
     await userEvent.click(screen.getByRole('button', { name: 'Зарегистрироваться' }));
 
-    expect(await screen.findByText('Вы вошли как Анна')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Здравствуйте, Анна!' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/onboarding');
     expect(body).toMatchObject({
       name: 'Анна',
       email: 'anna@example.com',
       password: 'password123',
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      callbackURL: '/onboarding?emailVerified=true',
+      callbackURL: '/me/profile?emailVerified=true',
     });
   });
 
@@ -125,7 +125,7 @@ describe('SignupPage', () => {
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Зарегистрироваться' })).toBeDisabled(),
     );
-    expect(await screen.findByText('Вы вошли как Анна')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Здравствуйте, Анна!' })).toBeInTheDocument();
   });
 
   describe('GitHub error in the query', () => {

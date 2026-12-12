@@ -29,35 +29,39 @@ React 19 SPA на Vite 8. Маршрутизацию обеспечивает Re
 apps/frontend/src/
 ├── main.tsx                        # точка входа
 ├── app/
-│   ├── providers.tsx               # QueryClient, тема, роутер
+│   ├── providers.tsx               # QueryClient, тема, i18n, Toaster, роутер
 │   ├── routes.tsx                  # дерево маршрутов, loaders и ErrorBoundary
 │   ├── root-layout.tsx
-│   └── styles.css                  # Tailwind и токены темы shadcn
+│   ├── app-layout.tsx              # шапка вошедшего пользователя, баннер, Outlet
+│   ├── guest-layout.tsx            # раскладка гостевых страниц
+│   ├── locale-sync.tsx             # язык: профиль пользователя или выбор гостя
+│   ├── theme-contrast.test.ts      # контраст токенов WCAG по styles.css
+│   └── styles.css                  # Tailwind и дизайн-токены (единственный источник)
 ├── pages/
-│   └── sprint-board/               # слайс страницы (пример)
-│       ├── ui/sprint-board-page.tsx
-│       ├── api/sprint-board-loader.ts   # loader маршрута, если он нужен
+│   └── settings-security/          # слайс страницы (пример)
+│       ├── ui/settings-security-page.tsx
+│       ├── api/…-loader.ts         # loader маршрута, если он нужен
 │       └── index.ts                # публичный API слайса
 ├── widgets/
-│   └── sprint-board/
-│       ├── ui/sprint-board.tsx
+│   └── security-settings/
+│       ├── ui/security-settings.tsx
 │       └── index.ts
 ├── features/
-│   └── start-sprint/
-│       ├── ui/start-sprint-dialog.tsx
-│       ├── api/use-start-sprint-mutation.ts
-│       ├── model/start-sprint-form.ts   # схема и значения формы
+│   └── delete-account/
+│       ├── ui/delete-account-button.tsx
+│       ├── api/use-delete-account-mutation.ts
+│       ├── model/…-form.ts         # схема и значения формы
 │       └── index.ts
 ├── entities/
-│   └── sprint/
-│       ├── api/sprint-queries.ts   # queryKey-фабрика и query-хуки
-│       ├── model/sprint-status.ts  # функции и типы поверх контрактов
-│       ├── ui/sprint-card.tsx
+│   └── user/
+│       ├── model/initials.ts       # функции и типы поверх контрактов
+│       ├── ui/user-avatar.tsx
 │       └── index.ts
 ├── shared/
 │   ├── api/http.ts                 # apiFetch: fetch и проверка ответа Zod-схемой
-│   ├── ui/                         # компоненты shadcn, генерирует CLI
-│   ├── lib/                        # утилиты, например cn
+│   ├── i18n/                       # экземпляр i18next, словари locales/{ru,en}/*.json
+│   ├── ui/                         # компоненты shadcn и свои (logo, expandable)
+│   ├── lib/                        # утилиты, например cn, theme, timezones
 │   ├── hooks/
 │   └── config/
 └── test/                           # renderWithProviders, MSW server, setup
@@ -84,8 +88,10 @@ apps/frontend/src/
 ## Интерфейс
 
 - Компоненты shadcn добавляются CLI в `src/shared/ui` и руками без необходимости не правятся. Вариации оформляются обёртками или `className`.
-- Стили задаются утилитами Tailwind и токенами темы из `app/styles.css`. Цвета литералами в компонентах не пишутся.
-- Тексты интерфейса пишутся на русском и берутся из PRD.
+- Стили задаются утилитами Tailwind и токенами темы из `app/styles.css`.
+- Строки интерфейса пишутся только через `t()` из `react-i18next`. Литералов в JSX, атрибутах `aria-*` и сообщениях Zod-схем форм нет: схема хранит ключ, а `FormFieldError` его переводит. Новый ключ добавляется сразу в оба словаря `shared/i18n/locales/{ru,en}`, иначе падает тест словарей. Русский текст берётся из PRD, а ключи и плюрализация описаны в [ADR 05](../../docs/decisions/05-i18n-with-react-i18next.md).
+- Движение только средствами CSS и только по таблице [ADR 04](../../docs/decisions/04-design-tokens-and-motion.md): длительности `--duration-micro` и `--duration-panel`, кривая `--ease-soft`. Библиотеки анимации не добавляются, а `prefers-reduced-motion` отключает движение глобальным правилом в `styles.css`.
+- Цвета берутся только из токенов `styles.css` через утилиты Tailwind (`text-muted-foreground`, `bg-card`, `border-border`). Литералы hex, rgb и палитра Tailwind (`text-red-500`) запрещены. Новый токен сначала появляется в `styles.css` и в списке пар `theme-contrast.test.ts`.
 - Интерактивные элементы должны быть доступны с клавиатуры и иметь доступное имя, потому что тесты ищут их по роли и имени.
 - Пока данные загружаются впервые (`isPending` у query), компонент показывает Skeleton из shadcn (`@/shared/ui/skeleton`, добавляется командой `shadcn add skeleton`). Скелетон повторяет форму итогового содержимого (строки, карточки, строки таблицы), чтобы макет не прыгал после загрузки. Контейнер в это время помечается `aria-busy="true"`, и по этому атрибуту тесты проверяют состояние загрузки.
 - Фоновое обновление (`isFetching` при уже загруженных данных) не заменяет данные скелетоном. Мутации тоже не используют Skeleton: кнопка на время отправки блокируется и показывает индикатор.

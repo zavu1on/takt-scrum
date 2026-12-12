@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/test/server';
@@ -7,7 +7,7 @@ import { makeUser, meAs } from '@/test/users';
 
 const BANNER = 'Email не подтверждён';
 
-describe('email verification on the onboarding page', () => {
+describe('email verification in the signed-in layout', () => {
   it('shows the banner with a resend button for an unverified email', async () => {
     server.use(meAs(makeUser({ emailVerified: false })));
     renderWithProviders('/onboarding');
@@ -18,11 +18,11 @@ describe('email verification on the onboarding page', () => {
   it('does not show the banner for a verified email', async () => {
     server.use(meAs(makeUser({ emailVerified: true })));
     renderWithProviders('/onboarding');
-    await screen.findByText('Вы вошли как Анна');
+    await screen.findByRole('heading', { name: 'Здравствуйте, Анна!' });
     expect(screen.queryByText(BANNER)).not.toBeInTheDocument();
   });
 
-  it('resends the letter with the onboarding callback and confirms it', async () => {
+  it('resends the letter with the profile callback and confirms it', async () => {
     let body: Record<string, unknown> | undefined;
     server.use(
       meAs(makeUser({ emailVerified: false })),
@@ -37,7 +37,7 @@ describe('email verification on the onboarding page', () => {
     expect(await screen.findByText('Письмо отправлено на anna@example.com')).toBeInTheDocument();
     expect(body).toMatchObject({
       email: 'anna@example.com',
-      callbackURL: '/onboarding?emailVerified=true',
+      callbackURL: '/me/profile?emailVerified=true',
     });
   });
 
@@ -55,25 +55,35 @@ describe('email verification on the onboarding page', () => {
     ).toBeInTheDocument();
   });
 
-  it('shows the success message after following the link', async () => {
+  it('shows the success toast after following the link', async () => {
     server.use(meAs(makeUser({ emailVerified: true })));
-    renderWithProviders('/onboarding?emailVerified=true');
+    const { router } = renderWithProviders('/onboarding?emailVerified=true');
     expect(await screen.findByText('Email подтверждён')).toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.search).toBe(''));
   });
 
-  it('shows the failure message instead of success when the link has an error', async () => {
+  it('shows the success toast once and clears the flag from the address', async () => {
+    server.use(meAs(makeUser({ emailVerified: true })));
+    const { router } = renderWithProviders('/onboarding?emailVerified=true&step=2');
+    await screen.findByText('Email подтверждён');
+    await waitFor(() => expect(router.state.location.search).toBe('?step=2'));
+    expect(screen.getAllByText('Email подтверждён')).toHaveLength(1);
+  });
+
+  it('shows the failure toast instead of success when the link has an error', async () => {
     server.use(meAs(makeUser({ emailVerified: false })));
-    renderWithProviders('/onboarding?emailVerified=true&error=invalid_token');
+    const { router } = renderWithProviders('/onboarding?emailVerified=true&error=invalid_token');
     expect(
       await screen.findByText('Ссылка подтверждения недействительна или устарела'),
     ).toBeInTheDocument();
     expect(screen.queryByText('Email подтверждён')).not.toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.search).toBe(''));
   });
 
   it('shows no verification result without the emailVerified parameter', async () => {
     server.use(meAs(makeUser({ emailVerified: true })));
     renderWithProviders('/onboarding?error=account_already_linked_to_different_user');
-    await screen.findByText('Вы вошли как Анна');
+    await screen.findByRole('heading', { name: 'Здравствуйте, Анна!' });
     expect(screen.queryByText('Email подтверждён')).not.toBeInTheDocument();
     expect(
       screen.queryByText('Ссылка подтверждения недействительна или устарела'),

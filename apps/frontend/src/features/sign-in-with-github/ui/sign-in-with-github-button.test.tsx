@@ -42,6 +42,27 @@ describe('sign in with GitHub on the sign-up page', () => {
     });
   });
 
+  it.each(['ru', 'en'] as const)(
+    'passes the interface language %s in additionalData of the sign-up',
+    async (locale) => {
+      let body: Record<string, unknown> | undefined;
+      server.use(
+        meAsGuest(),
+        providers(true),
+        socialHandler((b) => (body = b)),
+      );
+      renderWithProviders('/signup', { locale });
+      await userEvent.click(
+        await screen.findByRole('button', {
+          name: locale === 'ru' ? 'Зарегистрироваться через GitHub' : 'Sign up with GitHub',
+        }),
+      );
+
+      await vi.waitFor(() => expect(body).toBeDefined());
+      expect(body).toMatchObject({ additionalData: { timezone, locale } });
+    },
+  );
+
   it('hides the button when GitHub is disabled', async () => {
     server.use(meAsGuest(), providers(false));
     renderWithProviders('/signup');

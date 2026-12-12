@@ -216,10 +216,10 @@ Drizzle описывает схему на TypeScript и оставляет SQL 
 - **`session.cookieCache` и `secondaryStorage` не включаются без отдельного ADR.** С ними отозванная сессия остаётся валидной до истечения кэша.
 - **Сочетание `storeIdentifier: "hashed"` с OAuth покрывается integration-тестом.** Раньше хеширование идентификаторов ломало проверку OAuth state ([#8727](https://github.com/better-auth/better-auth/issues/8727)).
 
-**Открытые вопросы (решаются отдельными ADR):**
+**Ранее открытые вопросы, теперь закрытые отдельными ADR:**
 
-- Библиотека i18n (NFR-I18N-01), решается в ADR 05.
-- Перенос дизайн-токенов из раздела 15 PRD в тему shadcn/ui, решается в ADR 04.
+- Библиотека i18n (NFR-I18N-01): [ADR 05](05-i18n-with-react-i18next.md) выбирает react-i18next.
+- Перенос дизайн-токенов из раздела 15 PRD в тему shadcn/ui: [ADR 04](04-design-tokens-and-motion.md) выбирает `styles.css` как единый источник токенов.
 
 ## Ссылки
 

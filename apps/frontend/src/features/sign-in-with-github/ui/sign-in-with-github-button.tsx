@@ -1,21 +1,24 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router';
 import { authProvidersQuery } from '@/entities/session';
 import { authClient } from '@/shared/api/auth-client';
+import { toLocale } from '@/shared/i18n';
 import { Button } from '@/shared/ui/button';
 
-const LABELS = {
-  'sign-in': 'Войти через GitHub',
-  'sign-up': 'Зарегистрироваться через GitHub',
+const LABEL_KEYS = {
+  'sign-in': 'github.signIn',
+  'sign-up': 'github.signUp',
 } as const;
 
 interface SignInWithGithubButtonProps {
-  mode: keyof typeof LABELS;
+  mode: keyof typeof LABEL_KEYS;
 }
 
 /** Starts the GitHub OAuth flow. It renders nothing when GitHub sign-in is disabled. */
 export function SignInWithGithubButton({ mode }: SignInWithGithubButtonProps) {
+  const { t, i18n } = useTranslation('auth');
   const { data: providers } = useQuery(authProvidersQuery);
   const { pathname } = useLocation();
   const [pending, setPending] = useState(false);
@@ -32,14 +35,17 @@ export function SignInWithGithubButton({ mode }: SignInWithGithubButtonProps) {
       errorCallbackURL: pathname,
       // Only explicit sign-up may create an account (backend sets `disableImplicitSignUp`).
       ...(mode === 'sign-up' && { requestSignUp: true }),
-      additionalData: { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+      additionalData: {
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        locale: toLocale(i18n.language),
+      },
     });
     if (error) setPending(false);
   }
 
   return (
     <Button type="button" variant="outline" disabled={pending} onClick={start}>
-      {LABELS[mode]}
+      {t(LABEL_KEYS[mode])}
     </Button>
   );
 }

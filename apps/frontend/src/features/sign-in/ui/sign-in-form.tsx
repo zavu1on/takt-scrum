@@ -2,18 +2,22 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
+import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router';
-import { authErrorText, sessionKeys } from '@/entities/session';
+import { sessionKeys, useAuthErrorText } from '@/entities/session';
 import { authClient } from '@/shared/api/auth-client';
 import { safeRedirectPath } from '@/shared/lib/safe-redirect-path';
 import { Button } from '@/shared/ui/button';
 import { Checkbox } from '@/shared/ui/checkbox';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/shared/ui/field';
+import { FormFieldError } from '@/shared/ui/form-field-error';
 import { Input } from '@/shared/ui/input';
 import { PasswordInput } from '@/shared/ui/password-input';
 import { signInFormSchema, type SignInFormValues } from '../model/sign-in-form';
 
 export function SignInForm() {
+  const { t } = useTranslation(['auth', 'common']);
+  const authErrorText = useAuthErrorText();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -36,7 +40,7 @@ export function SignInForm() {
       rememberMe: values.rememberMe,
     });
     if (error) {
-      setServerError(authErrorText(error.code));
+      setServerError(authErrorText(error));
       return;
     }
     queryClient.removeQueries({ queryKey: sessionKeys.all });
@@ -47,7 +51,7 @@ export function SignInForm() {
     <form onSubmit={handleSubmit(onSubmit)} noValidate>
       <FieldGroup>
         <Field data-invalid={!!errors.email}>
-          <FieldLabel htmlFor="sign-in-email">Email</FieldLabel>
+          <FieldLabel htmlFor="sign-in-email">{t('common:fields.email')}</FieldLabel>
           <Input
             id="sign-in-email"
             type="email"
@@ -56,10 +60,12 @@ export function SignInForm() {
             aria-describedby={errors.email ? 'sign-in-email-error' : undefined}
             {...register('email')}
           />
-          {errors.email && <FieldError id="sign-in-email-error">{errors.email.message}</FieldError>}
+          {errors.email && (
+            <FormFieldError id="sign-in-email-error" message={errors.email.message} />
+          )}
         </Field>
         <Field data-invalid={!!errors.password}>
-          <FieldLabel htmlFor="sign-in-password">Пароль</FieldLabel>
+          <FieldLabel htmlFor="sign-in-password">{t('common:fields.password')}</FieldLabel>
           <PasswordInput
             id="sign-in-password"
             autoComplete="current-password"
@@ -68,7 +74,7 @@ export function SignInForm() {
             {...register('password')}
           />
           {errors.password && (
-            <FieldError id="sign-in-password-error">{errors.password.message}</FieldError>
+            <FormFieldError id="sign-in-password-error" message={errors.password.message} />
           )}
         </Field>
         <Field orientation="horizontal">
@@ -83,11 +89,11 @@ export function SignInForm() {
               />
             )}
           />
-          <FieldLabel htmlFor="sign-in-remember-me">Запомнить меня</FieldLabel>
+          <FieldLabel htmlFor="sign-in-remember-me">{t('signIn.rememberMe')}</FieldLabel>
         </Field>
         {serverError && <FieldError role="alert">{serverError}</FieldError>}
         <Button type="submit" disabled={isSubmitting}>
-          Войти
+          {t('signIn.submit')}
         </Button>
       </FieldGroup>
     </form>

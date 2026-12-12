@@ -25,7 +25,22 @@ async function submit(password = 'password123') {
   await userEvent.click(screen.getByRole('button', { name: 'Войти' }));
 }
 
+function limited(seconds: number) {
+  return http.post('*/api/auth/sign-in/email', () =>
+    HttpResponse.json(
+      { code: 'TOO_MANY_ATTEMPTS', message: 'x' },
+      { status: 429, headers: { 'Retry-After': String(seconds) } },
+    ),
+  );
+}
+
 describe('LoginPage', () => {
+  it('shows the notice after the account was deleted', async () => {
+    server.use(meAsGuest());
+    renderWithProviders('/login?accountDeleted=1');
+    expect(await screen.findByText('Аккаунт удалён')).toBeInTheDocument();
+  });
+
   it('has the remember me checkbox unchecked by default', async () => {
     server.use(meAsGuest());
     renderWithProviders('/login');
@@ -40,7 +55,7 @@ describe('LoginPage', () => {
     );
     renderWithProviders('/login');
     await submit();
-    expect(await screen.findByText('Вы вошли как Анна')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Здравствуйте, Анна!' })).toBeInTheDocument();
     expect(body).toMatchObject({
       email: 'anna@example.com',
       password: 'password123',
@@ -57,7 +72,7 @@ describe('LoginPage', () => {
     renderWithProviders('/login');
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Запомнить меня' }));
     await submit();
-    await screen.findByText('Вы вошли как Анна');
+    await screen.findByRole('heading', { name: 'Здравствуйте, Анна!' });
     expect(body?.rememberMe).toBe(true);
   });
 
@@ -90,6 +105,49 @@ describe('LoginPage', () => {
     ).toBeInTheDocument();
   });
 
+  it('shows the server error in English when the interface is English', async () => {
+    server.use(
+      meAsGuest(),
+      http.post('*/api/auth/sign-in/email', () =>
+        HttpResponse.json(
+          { code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid email or password' },
+          { status: 401 },
+        ),
+      ),
+    );
+    renderWithProviders('/login', { locale: 'en' });
+    await userEvent.type(await screen.findByLabelText('Email'), 'anna@example.com');
+    await userEvent.type(screen.getByLabelText('Password'), 'password123');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByText('Invalid email or password')).toBeInTheDocument();
+  });
+
+  describe('attempt limit with the Retry-After header', () => {
+    it.each([
+      [60, 'Слишком много попыток входа. Попробуйте через 1 минуту'],
+      [180, 'Слишком много попыток входа. Попробуйте через 3 минуты'],
+      [900, 'Слишком много попыток входа. Попробуйте через 15 минут'],
+      [61, 'Слишком много попыток входа. Попробуйте через 2 минуты'],
+    ])('shows the Russian text for %i seconds', async (seconds, text) => {
+      server.use(meAsGuest(), limited(seconds));
+      renderWithProviders('/login');
+      await submit();
+      expect(await screen.findByText(text)).toBeInTheDocument();
+    });
+
+    it.each([
+      [60, 'Too many sign-in attempts. Try again in 1 minute'],
+      [900, 'Too many sign-in attempts. Try again in 15 minutes'],
+    ])('shows the English text for %i seconds', async (seconds, text) => {
+      server.use(meAsGuest(), limited(seconds));
+      renderWithProviders('/login', { locale: 'en' });
+      await userEvent.type(await screen.findByLabelText('Email'), 'anna@example.com');
+      await userEvent.type(screen.getByLabelText('Password'), 'password123');
+      await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+      expect(await screen.findByText(text)).toBeInTheDocument();
+    });
+  });
+
   it('toggles password visibility', async () => {
     server.use(meAsGuest());
     renderWithProviders('/login');
@@ -102,7 +160,7 @@ describe('LoginPage', () => {
     server.use(meAsGuest(), signInHandler());
     const { router } = renderWithProviders('/login?redirectTo=%2Fonboarding%3Ftab%3Dinvites');
     await submit();
-    await screen.findByText('Вы вошли как Анна');
+    await screen.findByRole('heading', { name: 'Здравствуйте, Анна!' });
     expect(router.state.location.pathname).toBe('/onboarding');
     expect(router.state.location.search).toBe('?tab=invites');
   });
@@ -113,7 +171,7 @@ describe('LoginPage', () => {
       server.use(meAsGuest(), signInHandler());
       const { router } = renderWithProviders(`/login?redirectTo=${encodeURIComponent(target)}`);
       await submit();
-      await screen.findByText('Вы вошли как Анна');
+      await screen.findByRole('heading', { name: 'Здравствуйте, Анна!' });
       expect(router.state.location.pathname).toBe('/onboarding');
       expect(router.state.location.search).toBe('');
     },
@@ -123,7 +181,7 @@ describe('LoginPage', () => {
     it.each([
       [
         'account_not_linked',
-        'Аккаунт с этим email уже есть. Войдите по email и паролю, а затем привяжите GitHub на странице онбординга',
+        'Аккаунт с этим email уже есть. Войдите по email и паролю, а затем привяжите GitHub в настройках безопасности',
       ],
       [
         'signup_disabled',

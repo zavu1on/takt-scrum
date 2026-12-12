@@ -24,6 +24,43 @@ describe('app', () => {
     expect(html).toHaveClass('dark');
   });
 
+  it('keeps the guest theme after a reload of /login', async () => {
+    server.use(meAsGuest());
+    const first = renderWithProviders('/login');
+    await first.findByRole('heading', { name: 'Вход' });
+    await userEvent.click(screen.getByRole('button', { name: /тема/i }));
+    await userEvent.click(screen.getByRole('button', { name: /тема/i }));
+    expect(document.documentElement).toHaveClass('dark');
+
+    first.unmount();
+    document.documentElement.classList.remove('dark');
+    renderWithProviders('/login');
+    await screen.findByRole('heading', { name: 'Вход' });
+
+    expect(document.documentElement).toHaveClass('dark');
+  });
+
+  it.each([
+    ['/login', 'Sign in'],
+    ['/signup', 'Sign up'],
+    ['/forgot', 'Password recovery'],
+    ['/reset/some-token', 'New password'],
+    ['/no/such/page', 'Page not found'],
+  ])('shows %s in English', async (path, heading) => {
+    server.use(meAsGuest());
+    renderWithProviders(path, { locale: 'en' });
+    expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument();
+  });
+
+  it('shows form validation errors in the interface language', async () => {
+    server.use(meAsGuest());
+    renderWithProviders('/signup', { locale: 'en' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign up' }));
+    expect(await screen.findByText('Enter a name')).toBeInTheDocument();
+    expect(screen.getByText('Enter a valid email')).toBeInTheDocument();
+    expect(screen.getByText('The password must be at least 8 characters long')).toBeInTheDocument();
+  });
+
   describe('access to pages by session', () => {
     it('sends a guest from a protected page to login with redirectTo', async () => {
       server.use(meAsGuest());
@@ -43,7 +80,9 @@ describe('app', () => {
     it.each(['/login', '/signup'])('sends a signed-in user from %s to onboarding', async (path) => {
       server.use(meAs(makeUser()));
       const { router } = renderWithProviders(path);
-      expect(await screen.findByText('Вы вошли как Анна')).toBeInTheDocument();
+      expect(
+        await screen.findByRole('heading', { name: 'Здравствуйте, Анна!' }),
+      ).toBeInTheDocument();
       expect(router.state.location.pathname).toBe('/onboarding');
     });
 
@@ -65,14 +104,18 @@ describe('app', () => {
     it('sends a signed-in user from the root to onboarding', async () => {
       server.use(meAs(makeUser()));
       const { router } = renderWithProviders('/');
-      expect(await screen.findByText('Вы вошли как Анна')).toBeInTheDocument();
+      expect(
+        await screen.findByRole('heading', { name: 'Здравствуйте, Анна!' }),
+      ).toBeInTheDocument();
       expect(router.state.location.pathname).toBe('/onboarding');
     });
 
     it('sends the user to login when the session has expired since the last visit', async () => {
       server.use(meAs(makeUser()));
       const { router } = renderWithProviders('/onboarding');
-      expect(await screen.findByText('Вы вошли как Анна')).toBeInTheDocument();
+      expect(
+        await screen.findByRole('heading', { name: 'Здравствуйте, Анна!' }),
+      ).toBeInTheDocument();
 
       server.use(meAsGuest());
       await router.navigate('/');

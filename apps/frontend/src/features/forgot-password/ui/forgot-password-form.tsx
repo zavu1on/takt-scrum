@@ -1,20 +1,21 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { authErrorText } from '@/entities/session';
+import { useTranslation } from 'react-i18next';
+import { useAuthErrorText } from '@/entities/session';
 import { authClient } from '@/shared/api/auth-client';
 import { Button } from '@/shared/ui/button';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/shared/ui/field';
+import { FormFieldError } from '@/shared/ui/form-field-error';
 import { Input } from '@/shared/ui/input';
 import {
   forgotPasswordFormSchema,
   type ForgotPasswordFormValues,
 } from '../model/forgot-password-form';
 
-const SENT_TEXT =
-  'Если аккаунт с таким email существует, мы отправили на него ссылку для восстановления пароля';
-
 export function ForgotPasswordForm() {
+  const { t } = useTranslation(['auth', 'common']);
+  const authErrorText = useAuthErrorText();
   const [sent, setSent] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const {
@@ -34,7 +35,7 @@ export function ForgotPasswordForm() {
       redirectTo: '/reset',
     });
     if (error) {
-      setServerError(authErrorText(error.code));
+      setServerError(authErrorText(error));
       return;
     }
     setSent(true);
@@ -43,7 +44,7 @@ export function ForgotPasswordForm() {
   if (sent) {
     return (
       <p role="status" className="text-sm">
-        {SENT_TEXT}
+        {t('forgot.sent')}
       </p>
     );
   }
@@ -52,7 +53,7 @@ export function ForgotPasswordForm() {
     <form onSubmit={handleSubmit(onSubmit)} noValidate>
       <FieldGroup>
         <Field data-invalid={!!errors.email}>
-          <FieldLabel htmlFor="forgot-email">Email</FieldLabel>
+          <FieldLabel htmlFor="forgot-email">{t('common:fields.email')}</FieldLabel>
           <Input
             id="forgot-email"
             type="email"
@@ -61,11 +62,13 @@ export function ForgotPasswordForm() {
             aria-describedby={errors.email ? 'forgot-email-error' : undefined}
             {...register('email')}
           />
-          {errors.email && <FieldError id="forgot-email-error">{errors.email.message}</FieldError>}
+          {errors.email && (
+            <FormFieldError id="forgot-email-error" message={errors.email.message} />
+          )}
         </Field>
         {serverError && <FieldError role="alert">{serverError}</FieldError>}
         <Button type="submit" disabled={isSubmitting}>
-          Отправить ссылку
+          {t('forgot.submit')}
         </Button>
       </FieldGroup>
     </form>

@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/test/server';
@@ -11,6 +11,8 @@ const accounts = (...providerIds: string[]) =>
   );
 
 async function fill(current: string, next: string) {
+  const row = await screen.findByRole('group', { name: 'Пароль' });
+  await userEvent.click(await within(row).findByRole('button', { name: 'Изменить' }));
   await userEvent.type(await screen.findByLabelText('Текущий пароль'), current);
   await userEvent.type(screen.getByLabelText('Новый пароль'), next);
   await userEvent.click(screen.getByRole('button', { name: 'Сменить пароль' }));
@@ -27,11 +29,12 @@ describe('change password in the security block', () => {
         return HttpResponse.json({ token: 't', user: makeUser() });
       }),
     );
-    renderWithProviders('/onboarding');
+    renderWithProviders('/me/security');
     await fill('old-password', 'new-password-1');
 
     expect(await screen.findByText('Пароль изменён')).toBeInTheDocument();
     expect(body).toMatchObject({ currentPassword: 'old-password', newPassword: 'new-password-1' });
+    // The form collapses and forgets what was typed.
     expect(screen.getByLabelText('Текущий пароль')).toHaveValue('');
   });
 
@@ -43,7 +46,7 @@ describe('change password in the security block', () => {
         HttpResponse.json({ code: 'INVALID_PASSWORD', message: 'x' }, { status: 400 }),
       ),
     );
-    renderWithProviders('/onboarding');
+    renderWithProviders('/me/security');
     await fill('wrong-password', 'new-password-1');
     expect(await screen.findByText('Неверный текущий пароль')).toBeInTheDocument();
     expect(screen.queryByText('Пароль изменён')).not.toBeInTheDocument();
@@ -59,7 +62,7 @@ describe('change password in the security block', () => {
         return HttpResponse.json({});
       }),
     );
-    renderWithProviders('/onboarding');
+    renderWithProviders('/me/security');
     await fill('old-password', '123');
     expect(await screen.findByText('Пароль должен быть не короче 8 символов')).toBeInTheDocument();
     expect(calls).toBe(0);
@@ -75,7 +78,7 @@ describe('change password in the security block', () => {
         return HttpResponse.json({ status: true });
       }),
     );
-    renderWithProviders('/onboarding');
+    renderWithProviders('/me/security');
     await userEvent.click(await screen.findByRole('button', { name: 'Задать пароль' }));
 
     expect(await screen.findByText('Письмо отправлено на boris@example.com')).toBeInTheDocument();
@@ -91,7 +94,7 @@ describe('change password in the security block', () => {
         HttpResponse.json({ code: 'TOO_MANY_ATTEMPTS', message: 'x' }, { status: 429 }),
       ),
     );
-    renderWithProviders('/onboarding');
+    renderWithProviders('/me/security');
     await userEvent.click(await screen.findByRole('button', { name: 'Задать пароль' }));
     expect(
       await screen.findByText('Слишком много попыток входа. Попробуйте позже'),

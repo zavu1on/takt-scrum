@@ -7,22 +7,19 @@ import { z } from 'zod';
 
 const { currentPassword, newPassword } = changePasswordRequestSchema.shape;
 
-/** Form schema. The rules come from the contract, the messages are in Russian. */
+/** Form schema. The rules come from the contract, the messages are i18n keys. */
 export const changePasswordFormSchema = z.object({
   currentPassword: z
     .string()
-    .refine((value) => currentPassword.safeParse(value).success, 'Введите текущий пароль'),
+    .refine(
+      (value) => currentPassword.safeParse(value).success,
+      'errors:validation.currentPassword',
+    ),
   newPassword: z
     .string()
-    .refine(
-      (value) => value.length >= PASSWORD_MIN_LENGTH,
-      `Пароль должен быть не короче ${PASSWORD_MIN_LENGTH} символов`,
-    )
-    .refine(
-      (value) => value.length <= PASSWORD_MAX_LENGTH,
-      `Пароль должен быть не длиннее ${PASSWORD_MAX_LENGTH} символов`,
-    )
-    .refine((value) => newPassword.safeParse(value).success, 'Введите корректный пароль'),
+    .refine((value) => value.length >= PASSWORD_MIN_LENGTH, 'errors:validation.passwordMin')
+    .refine((value) => value.length <= PASSWORD_MAX_LENGTH, 'errors:validation.passwordMax')
+    .refine((value) => newPassword.safeParse(value).success, 'errors:validation.passwordInvalid'),
 });
 
 export type ChangePasswordFormValues = z.infer<typeof changePasswordFormSchema>;

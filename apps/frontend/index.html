@@ -3,7 +3,22 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // Runs before the bundle so the first paint already has the right theme and language.
+      (function () {
+        try {
+          var theme = localStorage.getItem('takt-theme');
+          var locale = localStorage.getItem('takt-locale');
+          var dark =
+            theme === 'dark' ||
+            (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.classList.toggle('dark', dark);
+          if (locale === 'ru' || locale === 'en') document.documentElement.lang = locale;
+        } catch (e) {}
+      })();
+    </script>
     <title>Takt</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   </head>
   <body>
     <div id="root"></div>

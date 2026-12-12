@@ -1,20 +1,20 @@
-const NOT_VERIFIED_EMAIL =
-  'GitHub не передал подтверждённый email. Подтвердите email на GitHub и попробуйте снова';
-const ALREADY_LINKED = 'Этот аккаунт GitHub уже привязан к другому пользователю';
+import type { ParseKeys } from 'i18next';
 
-const OAUTH_ERROR_TEXTS: Record<string, string> = {
-  account_not_linked:
-    'Аккаунт с этим email уже есть. Войдите по email и паролю, а затем привяжите GitHub на странице онбординга',
-  signup_disabled:
-    'Этот аккаунт GitHub не привязан к Takt. Зарегистрируйтесь через GitHub на странице регистрации',
-  email_not_found: NOT_VERIFIED_EMAIL,
-  email_not_verified: NOT_VERIFIED_EMAIL,
-  account_already_linked_to_different_user: ALREADY_LINKED,
-};
+const OAUTH_ERROR_KEYS = {
+  account_not_linked: 'errors:oauth.account_not_linked',
+  signup_disabled: 'errors:oauth.signup_disabled',
+  email_not_found: 'errors:oauth.email_not_verified',
+  email_not_verified: 'errors:oauth.email_not_verified',
+  account_already_linked_to_different_user: 'errors:oauth.account_already_linked_to_different_user',
+} as const satisfies Record<string, ParseKeys<['errors']>>;
 
-const FALLBACK_TEXT = 'Не удалось войти через GitHub. Попробуйте ещё раз';
+const FALLBACK_KEY = 'errors:oauth.FALLBACK' as const satisfies ParseKeys<['errors']>;
 
-/** Turns an OAuth error code from the `error` query parameter into a Russian text. */
-export function oauthErrorText(code: string | null | undefined): string {
-  return (code && OAUTH_ERROR_TEXTS[code]) || FALLBACK_TEXT;
+type OAuthErrorKey = (typeof OAUTH_ERROR_KEYS)[keyof typeof OAUTH_ERROR_KEYS] | typeof FALLBACK_KEY;
+
+/** Turns an OAuth error code from the `error` query parameter into an i18n key. */
+export function oauthErrorText(code: string | null | undefined): OAuthErrorKey {
+  if (code && code in OAUTH_ERROR_KEYS)
+    return OAUTH_ERROR_KEYS[code as keyof typeof OAUTH_ERROR_KEYS];
+  return FALLBACK_KEY;
 }

@@ -1,0 +1,38 @@
+{
+  "title": "Безопасность",
+  "methods": {
+    "title": "Способы входа",
+    "credential": "Пароль",
+    "github": "GitHub"
+  },
+  "linkGithub": "Привязать GitHub",
+  "changeEmail": {
+    "newEmail": "Новый email",
+    "submit": "Отправить ссылку",
+    "done": "Проверьте почту, чтобы подтвердить смену email",
+    "hint": "Мы отправим ссылку для подтверждения"
+  },
+  "changePassword": {
+    "current": "Текущий пароль",
+    "new": "Новый пароль",
+    "submit": "Сменить пароль",
+    "done": "Пароль изменён"
+  },
+  "setPassword": {
+    "button": "Задать пароль",
+    "sentTo": "Письмо отправлено на {{email}}"
+  },
+  "cancel": "Отмена",
+  "card": "Вход в аккаунт",
+  "change": "Изменить",
+  "email": {
+    "title": "Email",
+    "verified": "подтверждён",
+    "unverified": "не подтверждён"
+  },
+  "password": {
+    "title": "Пароль",
+    "masked": "••••••••",
+    "notSet": "Пароль не задан"
+  }
+}

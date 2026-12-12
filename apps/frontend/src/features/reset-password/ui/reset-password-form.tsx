@@ -2,11 +2,13 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { PASSWORD_MIN_LENGTH } from '@takt/contracts';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
-import { authErrorText } from '@/entities/session';
+import { useAuthErrorText } from '@/entities/session';
 import { authClient } from '@/shared/api/auth-client';
 import { Button } from '@/shared/ui/button';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/shared/ui/field';
+import { FormFieldError } from '@/shared/ui/form-field-error';
 import { PasswordInput } from '@/shared/ui/password-input';
 import {
   resetPasswordFormSchema,
@@ -18,6 +20,8 @@ interface ResetPasswordFormProps {
 }
 
 export function ResetPasswordForm({ token }: ResetPasswordFormProps) {
+  const { t } = useTranslation('auth');
+  const authErrorText = useAuthErrorText();
   const navigate = useNavigate();
   const [serverErrorCode, setServerErrorCode] = useState<string | null>(null);
   const {
@@ -43,31 +47,31 @@ export function ResetPasswordForm({ token }: ResetPasswordFormProps) {
     <form onSubmit={handleSubmit(onSubmit)} noValidate>
       <FieldGroup>
         <Field data-invalid={!!errors.newPassword}>
-          <FieldLabel htmlFor="reset-new-password">Новый пароль</FieldLabel>
+          <FieldLabel htmlFor="reset-new-password">{t('reset.newPassword')}</FieldLabel>
           <PasswordInput
             id="reset-new-password"
             autoComplete="new-password"
-            placeholder={`Не короче ${PASSWORD_MIN_LENGTH} символов`}
+            placeholder={t('passwordPlaceholder', { min: PASSWORD_MIN_LENGTH })}
             aria-invalid={!!errors.newPassword}
             aria-describedby={errors.newPassword ? 'reset-new-password-error' : undefined}
             {...register('newPassword')}
           />
           {errors.newPassword && (
-            <FieldError id="reset-new-password-error">{errors.newPassword.message}</FieldError>
+            <FormFieldError id="reset-new-password-error" message={errors.newPassword.message} />
           )}
         </Field>
         {serverErrorCode && (
           <FieldError role="alert">
-            {authErrorText(serverErrorCode)}
+            {authErrorText({ code: serverErrorCode })}
             {serverErrorCode === 'INVALID_TOKEN' && (
               <Link to="/forgot" className="mt-1 block underline underline-offset-4">
-                Запросить новую ссылку
+                {t('reset.requestNew')}
               </Link>
             )}
           </FieldError>
         )}
         <Button type="submit" disabled={isSubmitting}>
-          Сохранить пароль
+          {t('reset.submit')}
         </Button>
       </FieldGroup>
     </form>
