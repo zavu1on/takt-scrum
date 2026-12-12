@@ -1,6 +1,6 @@
 import { DomainError } from '../../shared/domain/domain-error.js';
 import { MailLocales, MessageTypes } from './mail-enums.js';
-import { MAIL_TEXTS } from './mail-texts.js';
+import { MAIL_TEXTS, type MailTextParams } from './mail-texts.js';
 
 export { MailLocales, MessageTypes };
 
@@ -107,14 +107,23 @@ export abstract class MailMessage {
           requireText('url', fields.url),
           locale,
         );
+      case MessageTypes.Invitation:
+        strict(['type', 'to', 'url', 'inviterName', 'organizationName', 'locale']);
+        return new InvitationMessage(
+          requireText('to', fields.to),
+          requireText('inviterName', fields.inviterName),
+          requireText('organizationName', fields.organizationName),
+          requireText('url', fields.url),
+          locale,
+        );
       default:
         throw new InvalidMailMessageError('Mail payload has an unknown type');
     }
   }
 
   /** Builds the mail from the text of the message type in the message language. */
-  protected build(newEmail = ''): RenderedMail {
-    const { subject, paragraphs, action, footer } = MAIL_TEXTS[this.locale][this.type](newEmail);
+  protected build(params: MailTextParams = {}): RenderedMail {
+    const { subject, paragraphs, action, footer } = MAIL_TEXTS[this.locale][this.type](params);
     const text = [...paragraphs, `${action}: ${this.url}`, footer].join('\n\n');
     const html = [
       ...paragraphs.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`),
@@ -170,6 +179,38 @@ export class ConfirmEmailChangeMessage extends MailMessage {
   }
 
   render(): RenderedMail {
-    return this.build(this.newEmail);
+    return this.build({ newEmail: this.newEmail });
+  }
+}
+
+/** Email that invites the recipient to an organization by a link with a secret token. */
+export class InvitationMessage extends MailMessage {
+  readonly type = MessageTypes.Invitation;
+
+  constructor(
+    to: string,
+    readonly inviterName: string,
+    readonly organizationName: string,
+    url: string,
+    locale: MailLocales = MailLocales.Ru,
+  ) {
+    super(to, url, locale);
+    requireText('inviterName', inviterName);
+    requireText('organizationName', organizationName);
+  }
+
+  override toPayload(): Record<string, string> {
+    return {
+      ...super.toPayload(),
+      inviterName: this.inviterName,
+      organizationName: this.organizationName,
+    };
+  }
+
+  render(): RenderedMail {
+    return this.build({
+      inviterName: this.inviterName,
+      organizationName: this.organizationName,
+    });
   }
 }

@@ -6,7 +6,7 @@ import { ExternalAvatar, StoredAvatar } from '../../domain/avatar.js';
 import { Locales, Themes } from '../../domain/preferences.js';
 import { InvalidAvatarImageError, UserProfileNotFoundError } from '../../domain/profile.errors.js';
 import { UserProfile } from '../../domain/user-profile.js';
-import { FakeImageProcessor } from '../../testing/fake-image-processor.js';
+import { FakeImageProcessor } from '../../../../storage/testing/fake-image-processor.js';
 import { InMemoryUserProfileRepository } from '../../testing/in-memory-user-profile.repository.js';
 import { UploadAvatarUseCase } from './upload-avatar.use-case.js';
 

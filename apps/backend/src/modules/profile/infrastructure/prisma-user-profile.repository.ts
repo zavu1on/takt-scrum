@@ -11,7 +11,7 @@ export class PrismaUserProfileRepository extends UserProfileRepository {
   }
 
   async findById(id: string): Promise<UserProfile | null> {
-    const row = await this.prisma.user.findFirst({
+    const row = await this.prisma.db.user.findFirst({
       where: { id, deletedAt: null },
       include: {
         accounts: { select: { providerId: true }, where: { providerId: CREDENTIAL_PROVIDER_ID } },
@@ -25,17 +25,19 @@ export class PrismaUserProfileRepository extends UserProfileRepository {
    * transaction.
    */
   async save(profile: UserProfile): Promise<void> {
-    const update = this.prisma.user.update({
-      where: { id: profile.id },
-      data: userProfileMapper.toColumns(profile),
-    });
     if (profile.deletedAt === null) {
-      await update;
+      await this.prisma.db.user.update({
+        where: { id: profile.id },
+        data: userProfileMapper.toColumns(profile),
+      });
       return;
     }
-    await this.prisma.$transaction([
-      update,
-      this.prisma.session.deleteMany({ where: { userId: profile.id } }),
-    ]);
+    await this.prisma.atomically(async () => {
+      await this.prisma.db.user.update({
+        where: { id: profile.id },
+        data: userProfileMapper.toColumns(profile),
+      });
+      await this.prisma.db.session.deleteMany({ where: { userId: profile.id } });
+    });
   }
 }

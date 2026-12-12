@@ -38,16 +38,17 @@ apps/backend/
 │   ├── app.module.ts                   # подключает платформу и модули контекстов
 │   ├── configure-app.ts                # общая HTTP-настройка для main.ts и тестов
 │   ├── config/                         # платформа: Zod-схема env и AppConfig
-│   ├── prisma/                         # платформа: PrismaModule и PrismaService
+│   ├── prisma/                         # платформа: PrismaModule, PrismaService и порт UnitOfWork
 │   ├── health/                         # платформа: /api/health на terminus
 │   ├── mail/                           # платформа со слоями: очередь и доставка писем
-│   ├── storage/                        # платформа со слоями: порт ObjectStorage и адаптер S3
+│   ├── storage/                        # платформа со слоями: порты ObjectStorage и ImageProcessor, адаптеры S3 и sharp
 │   ├── common/                         # платформа: фильтры, guards, декораторы, interceptors
 │   ├── shared/
 │   │   └── domain/                     # shared kernel: базовая доменная ошибка, UUID v7, общие value objects
 │   ├── generated/prisma/               # Prisma Client, генерируется и не коммитится
 │   └── modules/
 │       ├── profile/                    # bounded context: профиль, аватар, удаление аккаунта
+│       ├── organizations/              # bounded context: организации, членства, приглашения, логотип
 │       └── sprints/                    # bounded context (пример)
 │           ├── domain/
 │           │   ├── sprint.ts                          # агрегат: состояние и инварианты
@@ -85,6 +86,12 @@ apps/backend/
 
 Модуль `src/storage/` является третьим модулем платформы со слоями внутри (`domain`, `application`, `infrastructure`, `testing`). Он хранит байты в S3-совместимом хранилище (RustFS) и не знает, кому они принадлежат. Файлы сохраняются только через порт `ObjectStorage`: права доступа проверяет контекст-потребитель до вызова порта, а `@aws-sdk/client-s3` вне `src/storage/` не импортируется. Решение записано в [ADR 06](../../docs/decisions/06-object-storage.md).
 
+Модуль `src/storage/` содержит и порт `ImageProcessor` (адаптер на sharp): `normalizeSquareImage(input, sizePx)` приводит изображение к квадрату WebP. Аватар профиля и логотип организации используют один адаптер, а свою ошибку (`InvalidAvatarImageError`, `InvalidLogoImageError`) каждый контекст бросает сам, перехватив `InvalidImageError` из `storage/domain`.
+
+Справочник пользователей лежит в `src/auth/user-directory.ts`: функция `createUserDirectory(prisma)` читает имя, email, аватар, язык и подтверждение email неудалённых пользователей. Контекст получает его через собственный порт (`UserDirectory` в `organizations`) и адаптер над этой функцией, поэтому не зависит от контекста `profile`. Прямое чтение таблицы `users` вне `auth` и `profile` запрещено.
+
+Контекст `organizations` содержит агрегаты `Organization` (с членствами) и `Invitation`. Профиль обращается к нему только через экспортированные use case'ы `FindBlockingOwnershipsUseCase` и `DepartAllOrganizationsUseCase` при удалении аккаунта, а обратной зависимости нет.
+
 ### Доменная модель
 
 - Агрегат защищает свои инварианты сам: состояние меняется только методами с доменными именами (`sprint.start(now)`, а не `sprint.status = 'active'`), и некорректный переход бросает доменную ошибку.
@@ -102,6 +109,8 @@ apps/backend/
 - Use case принимает команду (простой объект) и возвращает доменный объект или примитив. В формат контракта результат переводит контроллер.
 - Если use case меняет несколько агрегатов атомарно, транзакция оформляется портом (например, `UnitOfWork`), а не вызовом Prisma внутри use case'а.
 - Проверку прав (членство в организации, роль в проекте) выполняют guards и use case через порты, а не контроллер вручную.
+- Маршрут с данными организации помечается `@OrganizationRoute()`. Декоратор подключает `OrganizationAccessGuard`: он ищет активное членство пользователя в организации из `:orgId` и отвечает `404` при его отсутствии, а `@RequireRoles` сужает допустимые роли. Новый маршрут без этой пометки не может читать данные организации, и тест изоляции в `tenant-isolation.int-spec.ts` должен включать каждый такой маршрут.
+- Порт `UnitOfWork` (`src/prisma/unit-of-work.ts`, адаптер `PrismaUnitOfWork`) выполняет несколько записей одной транзакцией: `unitOfWork.run(async () => { ... })`. Транзакционный клиент передаётся через `AsyncLocalStorage`, а не параметрами, поэтому репозитории должны обращаться к базе только через геттер `PrismaService.db`, который внутри `run` возвращает клиент транзакции, а вне её обычный клиент. Прямое использование `prisma.<model>` в адаптерах обходит транзакцию. Внутри `run` нет сетевых вызовов: письма и файлы ставятся в очередь и пишутся после фиксации. Для тестов use case'ов есть `ImmediateUnitOfWork` в `organizations/testing`.
 
 ## Соглашения NestJS
 

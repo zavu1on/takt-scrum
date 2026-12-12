@@ -49,6 +49,21 @@ describe('GitHub sign-in (integration)', () => {
     expect(sessionCookie(callback)).toContain(`Max-Age=${THIRTY_DAYS_SECONDS}`);
   });
 
+  it('sends a linked account to the root address with a 30-day cookie', async () => {
+    const email = uniqueEmail('boris');
+    githubOAuth.set(aGithubProfile(), [{ email, primary: true, verified: true }]);
+    await signUpWithGithub();
+
+    const { callback } = await runGithubFlow(newAgent(app), '/api/auth/sign-in/social', {
+      callbackURL: '/',
+      errorCallbackURL: '/login',
+    });
+
+    expect(callback.status).toBe(302);
+    expect(callback.headers.location).toBe('/');
+    expect(sessionCookie(callback)).toContain(`Max-Age=${THIRTY_DAYS_SECONDS}`);
+  });
+
   it('signs in instead of creating a second user when the same account signs up again', async () => {
     const email = uniqueEmail('boris');
     githubOAuth.set(aGithubProfile(), [{ email, primary: true, verified: true }]);

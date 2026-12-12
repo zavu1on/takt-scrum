@@ -26,3 +26,10 @@ export class DeletionEmailMismatchError extends DomainError {}
 
 /** The session is too old to confirm the deletion, so the user must sign in again. */
 export class DeletionReauthRequiredError extends DomainError {}
+
+/** The user is the Owner of organizations with other active members, so the account stays. */
+export class DeletionSoleOwnerError extends DomainError {
+  constructor(readonly organizations: readonly { name: string; slug: string }[]) {
+    super('Transfer the ownership of your organizations before deleting the account');
+  }
+}

@@ -8,10 +8,20 @@ export interface MailText {
   readonly footer: string;
 }
 
-/** Texts of the mails by language and type. `newEmail` is used by the email change mail only. */
+/** Values that a text may use. Each mail type reads only its own fields. */
+export interface MailTextParams {
+  /** Used by the email change mail. */
+  readonly newEmail?: string;
+  /** Used by the invitation mail. */
+  readonly inviterName?: string;
+  /** Used by the invitation mail. */
+  readonly organizationName?: string;
+}
+
+/** Texts of the mails by language and type. */
 export const MAIL_TEXTS: Record<
   MailLocales,
-  Record<MessageTypes, (newEmail: string) => MailText>
+  Record<MessageTypes, (params: MailTextParams) => MailText>
 > = {
   [MailLocales.Ru]: {
     [MessageTypes.VerifyEmail]: () => ({
@@ -28,7 +38,7 @@ export const MAIL_TEXTS: Record<
       footer:
         'Ссылка действует 1 час и срабатывает один раз. Если вы не запрашивали восстановление, просто проигнорируйте это письмо.',
     }),
-    [MessageTypes.ConfirmEmailChange]: (newEmail) => ({
+    [MessageTypes.ConfirmEmailChange]: ({ newEmail }) => ({
       subject: 'Подтвердите смену email в Takt',
       paragraphs: [
         `Вы запросили смену email в Takt. Новый адрес: ${newEmail}.`,
@@ -36,6 +46,16 @@ export const MAIL_TEXTS: Record<
       ],
       action: 'Подтвердить смену email',
       footer: 'Если вы не запрашивали смену email, просто проигнорируйте это письмо.',
+    }),
+    [MessageTypes.Invitation]: ({ inviterName, organizationName }) => ({
+      subject: `${inviterName} приглашает вас в ${organizationName} в Takt`,
+      paragraphs: [
+        `${inviterName} приглашает вас в организацию ${organizationName} в Takt.`,
+        'Примите приглашение по ссылке ниже.',
+      ],
+      action: 'Принять приглашение',
+      footer:
+        'Ссылка действует 7 дней. Если вы не ждали приглашения, просто проигнорируйте это письмо.',
     }),
   },
   [MailLocales.En]: {
@@ -53,7 +73,7 @@ export const MAIL_TEXTS: Record<
       footer:
         'The link is valid for 1 hour and works only once. If you did not request a reset, just ignore this email.',
     }),
-    [MessageTypes.ConfirmEmailChange]: (newEmail) => ({
+    [MessageTypes.ConfirmEmailChange]: ({ newEmail }) => ({
       subject: 'Confirm your email change in Takt',
       paragraphs: [
         `You asked to change your email in Takt. The new address is ${newEmail}.`,
@@ -61,6 +81,16 @@ export const MAIL_TEXTS: Record<
       ],
       action: 'Confirm email change',
       footer: 'If you did not request an email change, just ignore this email.',
+    }),
+    [MessageTypes.Invitation]: ({ inviterName, organizationName }) => ({
+      subject: `${inviterName} invited you to ${organizationName} on Takt`,
+      paragraphs: [
+        `${inviterName} invited you to the organization ${organizationName} on Takt.`,
+        'Accept the invitation with the link below.',
+      ],
+      action: 'Accept invitation',
+      footer:
+        'The link is valid for 7 days. If you did not expect an invitation, just ignore this email.',
     }),
   },
 };

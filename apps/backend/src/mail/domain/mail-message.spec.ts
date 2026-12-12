@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ConfirmEmailChangeMessage,
   InvalidMailMessageError,
+  InvitationMessage,
   MailLocales,
   MailMessage,
   MessageTypes,
@@ -262,5 +263,87 @@ describe('English mail', () => {
     expect(mail.text).toContain('https://x.test/c');
     expect(mail.html).toContain('href="https://x.test/c"');
     expect(mail.text).not.toMatch(/[а-яА-Я]/);
+  });
+});
+
+describe('Invitation email', () => {
+  const invitation = (inviterName = 'Анна', locale = MailLocales.Ru) =>
+    new InvitationMessage(
+      'vera@example.com',
+      inviterName,
+      'Acme',
+      'https://takt.local/invite/tok123',
+      locale,
+    );
+
+  it('has the subject "Анна приглашает вас в Acme в Takt"', () => {
+    expect(invitation().render().subject).toBe('Анна приглашает вас в Acme в Takt');
+  });
+
+  it('names the organization and the inviter, contains the /invite/<token> link and says it is valid for 7 days', () => {
+    const { text, html, to } = invitation().render();
+
+    expect(to).toBe('vera@example.com');
+    for (const body of [text, html]) {
+      expect(body).toContain('Анна');
+      expect(body).toContain('Acme');
+      expect(body).toContain('https://takt.local/invite/tok123');
+      expect(body).toContain('7 дней');
+    }
+    expect(html).toContain('href="https://takt.local/invite/tok123"');
+  });
+
+  it('has the English subject "Анна invited you to Acme on Takt" and an English text', () => {
+    const mail = invitation('Анна', MailLocales.En).render();
+
+    expect(mail.subject).toBe('Анна invited you to Acme on Takt');
+    const body = invitation('Anna', MailLocales.En).render();
+    expect(body.text).toContain('7 days');
+    expect(body.text).not.toMatch(/[а-яА-Я]/);
+    expect(body.html).not.toMatch(/[а-яА-Я]/);
+  });
+
+  it('escapes the names in the HTML version', () => {
+    const { html } = invitation('<b>Anna</b>').render();
+
+    expect(html).not.toContain('<b>');
+    expect(html).toContain('&lt;b&gt;');
+  });
+
+  it('is restored from its payload with the locale', () => {
+    const message = invitation('Анна', MailLocales.En);
+
+    expect(message.toPayload()).toEqual({
+      type: 'invitation',
+      to: 'vera@example.com',
+      url: 'https://takt.local/invite/tok123',
+      inviterName: 'Анна',
+      organizationName: 'Acme',
+      locale: 'en',
+    });
+    expect(MailMessage.fromPayload(message.toPayload())).toEqual(message);
+  });
+
+  it.each([
+    ['a missing inviter name', { organizationName: 'Acme' }],
+    ['a missing organization name', { inviterName: 'Анна' }],
+    ['an unknown locale', { inviterName: 'Анна', organizationName: 'Acme', locale: 'de' }],
+  ])('rejects a job with %s', (_name, extra) => {
+    const payload = { type: 'invitation', to: 'a@example.com', url: 'https://x.test', ...extra };
+
+    expect(() => MailMessage.fromPayload(payload)).toThrow(InvalidMailMessageError);
+  });
+
+  it('does not accept the new address field of another mail type', () => {
+    const payload = {
+      type: 'invitation',
+      to: 'a@example.com',
+      url: 'https://x.test',
+      inviterName: 'Анна',
+      organizationName: 'Acme',
+      newEmail: 'b@example.com',
+    };
+
+    expect(() => MailMessage.fromPayload(payload)).toThrow(InvalidMailMessageError);
   });
 });

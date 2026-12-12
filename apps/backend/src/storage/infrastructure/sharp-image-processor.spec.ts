@@ -1,6 +1,6 @@
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import { InvalidAvatarImageError } from '../domain/profile.errors.js';
+import { InvalidImageError } from '../domain/invalid-image.error.js';
 import { SharpImageProcessor } from './sharp-image-processor.js';
 
 const processor = new SharpImageProcessor();
@@ -9,13 +9,21 @@ function image(width: number, height: number) {
   return sharp({ create: { width, height, channels: 3, background: '#4f3fe6' } });
 }
 
-describe('SharpImageProcessor.normalizeAvatar', () => {
+describe('SharpImageProcessor.normalizeSquareImage', () => {
   it('turns a PNG of 800x600 into a 256x256 WebP', async () => {
     const png = await image(800, 600).png().toBuffer();
 
-    const result = await sharp(await processor.normalizeAvatar(png)).metadata();
+    const result = await sharp(await processor.normalizeSquareImage(png, 256)).metadata();
 
     expect(result).toMatchObject({ format: 'webp', width: 256, height: 256 });
+  });
+
+  it('resizes to the requested side', async () => {
+    const png = await image(800, 600).png().toBuffer();
+
+    const result = await sharp(await processor.normalizeSquareImage(png, 128)).metadata();
+
+    expect(result).toMatchObject({ format: 'webp', width: 128, height: 128 });
   });
 
   it('accepts JPEG and WebP input', async () => {
@@ -23,7 +31,7 @@ describe('SharpImageProcessor.normalizeAvatar', () => {
       await image(300, 300).jpeg().toBuffer(),
       await image(300, 300).webp().toBuffer(),
     ]) {
-      const result = await sharp(await processor.normalizeAvatar(input)).metadata();
+      const result = await sharp(await processor.normalizeSquareImage(input, 256)).metadata();
 
       expect(result).toMatchObject({ format: 'webp', width: 256, height: 256 });
     }
@@ -36,7 +44,7 @@ describe('SharpImageProcessor.normalizeAvatar', () => {
       .toBuffer();
     expect((await sharp(jpeg).metadata()).exif).toBeDefined();
 
-    const result = await sharp(await processor.normalizeAvatar(jpeg)).metadata();
+    const result = await sharp(await processor.normalizeSquareImage(jpeg, 256)).metadata();
 
     expect(result.exif).toBeUndefined();
   });
@@ -57,7 +65,7 @@ describe('SharpImageProcessor.normalizeAvatar', () => {
       .withMetadata({ orientation: 6 })
       .toBuffer();
 
-    const { data, info } = await sharp(await processor.normalizeAvatar(raw))
+    const { data, info } = await sharp(await processor.normalizeSquareImage(raw, 256))
       .raw()
       .toBuffer({ resolveWithObject: true });
     const pixel = (x: number, y: number) => [
@@ -71,13 +79,15 @@ describe('SharpImageProcessor.normalizeAvatar', () => {
   it('rejects a GIF', async () => {
     const gif = await image(50, 50).gif().toBuffer();
 
-    await expect(processor.normalizeAvatar(gif)).rejects.toBeInstanceOf(InvalidAvatarImageError);
+    await expect(processor.normalizeSquareImage(gif, 256)).rejects.toBeInstanceOf(
+      InvalidImageError,
+    );
   });
 
   it('rejects a text file, whatever its name says', async () => {
     await expect(
-      processor.normalizeAvatar(Buffer.from('photo.png, really text')),
-    ).rejects.toBeInstanceOf(InvalidAvatarImageError);
+      processor.normalizeSquareImage(Buffer.from('photo.png, really text'), 256),
+    ).rejects.toBeInstanceOf(InvalidImageError);
   });
 
   it('rejects an image with more than 40 million pixels', async () => {
@@ -87,6 +97,8 @@ describe('SharpImageProcessor.normalizeAvatar', () => {
       .png({ compressionLevel: 9 })
       .toBuffer();
 
-    await expect(processor.normalizeAvatar(huge)).rejects.toBeInstanceOf(InvalidAvatarImageError);
+    await expect(processor.normalizeSquareImage(huge, 256)).rejects.toBeInstanceOf(
+      InvalidImageError,
+    );
   });
 });

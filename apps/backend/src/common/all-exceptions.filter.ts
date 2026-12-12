@@ -16,6 +16,8 @@ export interface DomainErrorMapping {
   error: abstract new (...args: never[]) => DomainError;
   statusCode: number;
   code?: string;
+  /** Builds the `details` field of the response from the error. */
+  details?: (error: never) => unknown;
 }
 
 const REQUEST_ID_HEADER = 'x-request-id';
@@ -78,6 +80,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       error: STATUS_CODES[mapping.statusCode] ?? 'Error',
       message: exception.message,
       ...(mapping.code === undefined ? {} : { code: mapping.code }),
+      ...(mapping.details === undefined ? {} : { details: mapping.details(exception as never) }),
     };
   }
 

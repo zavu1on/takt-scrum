@@ -77,3 +77,84 @@ model Verification {
   @@index([identifier])
   @@map("verifications")
 }
+
+enum OrganizationRole {
+  owner
+  admin
+  member
+
+  @@map("organization_role")
+}
+
+enum MembershipStatus {
+  active
+  removed
+
+  @@map("membership_status")
+}
+
+enum InvitationStatus {
+  pending
+  accepted
+  declined
+  revoked
+  expired
+
+  @@map("invitation_status")
+}
+
+model Organization {
+  id                       String    @id @db.Uuid
+  name                     String
+  slug                     String    @unique
+  logoId                   String?   @map("logo_id") @db.Uuid
+  timezone                 String
+  workingDays              Int       @map("working_days")
+  membersCanCreateProjects Boolean   @default(true) @map("members_can_create_projects")
+  deletedAt                DateTime? @map("deleted_at") @db.Timestamptz()
+  createdAt                DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt                DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
+
+  memberships Membership[]
+  invitations Invitation[]
+
+  @@map("organizations")
+}
+
+model Membership {
+  id             String           @id @db.Uuid
+  organizationId String           @map("organization_id") @db.Uuid
+  userId         String           @map("user_id") @db.Uuid
+  role           OrganizationRole
+  status         MembershipStatus @default(active)
+  joinedAt       DateTime         @map("joined_at") @db.Timestamptz()
+  removedAt      DateTime?        @map("removed_at") @db.Timestamptz()
+  lastVisitedAt  DateTime?        @map("last_visited_at") @db.Timestamptz()
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@index([userId])
+  @@map("memberships")
+}
+
+/// The partial unique index on (organization_id, email) WHERE status = 'pending' is created by
+/// the migration SQL, because Prisma cannot describe partial indexes.
+model Invitation {
+  id             String           @id @db.Uuid
+  organizationId String           @map("organization_id") @db.Uuid
+  email          String
+  role           OrganizationRole
+  status         InvitationStatus @default(pending)
+  tokenHash      String           @unique @map("token_hash")
+  tokenNonce     String           @map("token_nonce")
+  invitedBy      String           @map("invited_by") @db.Uuid
+  sentAt         DateTime         @map("sent_at") @db.Timestamptz()
+  expiresAt      DateTime         @map("expires_at") @db.Timestamptz()
+  respondedAt    DateTime?        @map("responded_at") @db.Timestamptz()
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([email])
+  @@map("invitations")
+}

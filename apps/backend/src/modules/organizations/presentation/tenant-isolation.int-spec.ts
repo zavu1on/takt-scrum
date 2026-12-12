@@ -1,0 +1,230 @@
+import { randomUUID } from 'node:crypto';
+import type { INestApplication } from '@nestjs/common';
+import { apiErrorSchema } from '@takt/contracts';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { uniqueEmail } from '../../../../test/auth-helpers.js';
+import { createTestApp } from '../../../../test/create-test-app.js';
+import { organizationTestKit } from './organization-test-helpers.js';
+
+/** Every route with `:orgId`. Add new routes here: the guard must hide each of them. */
+const ROUTES: {
+  method: 'get' | 'post' | 'put' | 'patch' | 'delete';
+  path: string;
+  adminOnly: boolean;
+}[] = [
+  { method: 'get', path: '/api/organizations/:orgId', adminOnly: false },
+  { method: 'patch', path: '/api/organizations/:orgId', adminOnly: true },
+  { method: 'put', path: '/api/organizations/:orgId/visit', adminOnly: false },
+  { method: 'put', path: '/api/organizations/:orgId/logo', adminOnly: true },
+  { method: 'delete', path: '/api/organizations/:orgId/logo', adminOnly: true },
+  { method: 'post', path: '/api/organizations/:orgId/leave', adminOnly: false },
+  { method: 'post', path: '/api/organizations/:orgId/ownership-transfer', adminOnly: true },
+  { method: 'get', path: '/api/organizations/:orgId/members', adminOnly: false },
+  { method: 'patch', path: '/api/organizations/:orgId/members/:membershipId', adminOnly: true },
+  { method: 'delete', path: '/api/organizations/:orgId/members/:membershipId', adminOnly: true },
+  { method: 'get', path: '/api/organizations/:orgId/invitations', adminOnly: true },
+  { method: 'post', path: '/api/organizations/:orgId/invitations', adminOnly: true },
+  {
+    method: 'post',
+    path: '/api/organizations/:orgId/invitations/:invitationId/resend',
+    adminOnly: true,
+  },
+  {
+    method: 'post',
+    path: '/api/organizations/:orgId/invitations/:invitationId/revoke',
+    adminOnly: true,
+  },
+  {
+    method: 'get',
+    path: '/api/organizations/:orgId/invitations/:invitationId/link',
+    adminOnly: true,
+  },
+];
+const withId = (path: string, orgId: string) =>
+  path
+    .replace(':orgId', orgId)
+    .replace(':membershipId', randomUUID())
+    .replace(':invitationId', randomUUID());
+
+describe('tenant isolation (integration)', () => {
+  let app: INestApplication;
+  let kit: ReturnType<typeof organizationTestKit>;
+
+  beforeAll(async () => {
+    app = await createTestApp();
+    kit = organizationTestKit(app);
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  const hidden = async (
+    { method, path }: (typeof ROUTES)[number],
+    cookie: string[],
+    orgId: string,
+  ) => {
+    const res = await kit.send(method, withId(path, orgId), cookie).send({ name: 'Acme Inc' });
+    return { status: res.status, code: apiErrorSchema.parse(res.body).code };
+  };
+  /** Every stored row of the organization, to prove that a refused request wrote nothing. */
+  const snapshot = async (organizationId: string) => ({
+    organization: await kit.prisma.organization.findUnique({ where: { id: organizationId } }),
+    memberships: await kit.prisma.membership.findMany({
+      where: { organizationId },
+      orderBy: { id: 'asc' },
+    }),
+    invitations: await kit.prisma.invitation.findMany({
+      where: { organizationId },
+      orderBy: { id: 'asc' },
+    }),
+  });
+  const NOT_FOUND = { status: 404, code: 'ORGANIZATION_NOT_FOUND' };
+
+  describe.each(ROUTES)('$method $path', (route) => {
+    it('hides an organization of someone else and changes nothing in the database', async () => {
+      const owner = await kit.signUp();
+      await kit.verifyEmail(owner.email);
+      const org = await kit.createOrganization(owner.cookie);
+      await kit
+        .send('post', `/api/organizations/${org.id}/invitations`, owner.cookie)
+        .send({ emails: [uniqueEmail('vera')], role: 'member' })
+        .expect(201);
+      const before = await snapshot(org.id);
+
+      expect(await hidden(route, (await kit.signUp()).cookie, org.id)).toEqual(NOT_FOUND);
+
+      expect(await snapshot(org.id)).toEqual(before);
+    });
+
+    it('hides an organization that does not exist and an id that is not a UUID', async () => {
+      const { cookie } = await kit.signUp();
+
+      expect(await hidden(route, cookie, randomUUID())).toEqual(NOT_FOUND);
+      expect(await hidden(route, cookie, 'acme')).toEqual(NOT_FOUND);
+    });
+
+    it('hides an organization from a removed member', async () => {
+      const org = await kit.createOrganization((await kit.signUp()).cookie);
+      const boris = await kit.signUp();
+      await kit.addMember(org.id, boris.email, 'admin');
+      await kit.prisma.membership.updateMany({
+        where: { organizationId: org.id, role: 'admin' },
+        data: { status: 'removed', removedAt: new Date() },
+      });
+
+      expect(await hidden(route, boris.cookie, org.id)).toEqual(NOT_FOUND);
+    });
+
+    it('hides a deleted organization', async () => {
+      const owner = await kit.signUp();
+      const org = await kit.createOrganization(owner.cookie);
+      await kit.prisma.organization.update({
+        where: { id: org.id },
+        data: { deletedAt: new Date() },
+      });
+
+      expect(await hidden(route, owner.cookie, org.id)).toEqual(NOT_FOUND);
+    });
+  });
+
+  describe.each(ROUTES.filter((route) => route.adminOnly))('$method $path', (route) => {
+    it('refuses a Member with FORBIDDEN_ROLE', async () => {
+      const org = await kit.createOrganization((await kit.signUp()).cookie);
+      const vera = await kit.signUp();
+      await kit.addMember(org.id, vera.email, 'member');
+
+      expect(await hidden(route, vera.cookie, org.id)).toEqual({
+        status: 403,
+        code: 'FORBIDDEN_ROLE',
+      });
+    });
+  });
+
+  describe('resources of another organization in the address', () => {
+    /** Anna owns "Acme" and "Beta". Gleb is a member of "Beta" only, and "Beta" has an invitation. */
+    const twoOrganizations = async () => {
+      const anna = await kit.signUp();
+      await kit.verifyEmail(anna.email);
+      const acme = await kit.createOrganization(anna.cookie, 'Acme');
+      const beta = await kit.createOrganization(anna.cookie, 'Beta');
+      const gleb = await kit.signUp();
+      await kit.addMember(beta.id, gleb.email, 'member');
+      const res = await kit
+        .send('post', `/api/organizations/${beta.id}/invitations`, anna.cookie)
+        .send({ emails: [uniqueEmail('vera')], role: 'member' })
+        .expect(201);
+      const invitationId = (res.body as { id: string }[])[0]!.id;
+      return {
+        anna,
+        acme,
+        beta,
+        invitationId,
+        glebMembershipId: await kit.membershipIdOf(beta.id, gleb.email),
+      };
+    };
+
+    it('answers 404 to the removal of a member of the other organization and keeps the member', async () => {
+      const { anna, acme, beta, glebMembershipId } = await twoOrganizations();
+
+      const res = await kit
+        .send('delete', `/api/organizations/${acme.id}/members/${glebMembershipId}`, anna.cookie)
+        .expect(404);
+
+      expect(apiErrorSchema.parse(res.body).code).not.toBe('ORGANIZATION_NOT_FOUND');
+      const stored = await kit.prisma.membership.findUniqueOrThrow({
+        where: { id: glebMembershipId },
+      });
+      expect(stored).toMatchObject({ organizationId: beta.id, status: 'active' });
+    });
+
+    it('answers 404 to a role change of a member of the other organization', async () => {
+      const { anna, acme, glebMembershipId } = await twoOrganizations();
+
+      await kit
+        .send('patch', `/api/organizations/${acme.id}/members/${glebMembershipId}`, anna.cookie)
+        .send({ role: 'admin' })
+        .expect(404);
+
+      const stored = await kit.prisma.membership.findUniqueOrThrow({
+        where: { id: glebMembershipId },
+      });
+      expect(stored.role).toBe('member');
+    });
+
+    it.each(['revoke', 'resend'] as const)(
+      'answers 404 to %s of an invitation of the other organization and keeps it pending',
+      async (action) => {
+        const { anna, acme, invitationId } = await twoOrganizations();
+        const before = await kit.prisma.invitation.findUniqueOrThrow({
+          where: { id: invitationId },
+        });
+
+        await kit
+          .send(
+            'post',
+            `/api/organizations/${acme.id}/invitations/${invitationId}/${action}`,
+            anna.cookie,
+          )
+          .expect(404);
+
+        expect(
+          await kit.prisma.invitation.findUniqueOrThrow({ where: { id: invitationId } }),
+        ).toEqual(before);
+        expect(before.status).toBe('pending');
+      },
+    );
+
+    it('answers 404 to the link of an invitation of the other organization', async () => {
+      const { anna, acme, invitationId } = await twoOrganizations();
+
+      const res = await kit.send(
+        'get',
+        `/api/organizations/${acme.id}/invitations/${invitationId}/link`,
+        anna.cookie,
+      );
+
+      expect(res.status).toBe(404);
+    });
+  });
+});

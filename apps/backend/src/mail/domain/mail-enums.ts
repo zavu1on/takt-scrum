@@ -3,6 +3,7 @@ export enum MessageTypes {
   VerifyEmail = 'verify-email',
   ResetPassword = 'reset-password',
   ConfirmEmailChange = 'confirm-email-change',
+  Invitation = 'invitation',
 }
 
 /** Languages of the mails. The values are part of the job payload format. */

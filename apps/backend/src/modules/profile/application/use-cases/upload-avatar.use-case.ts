@@ -1,15 +1,17 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { AVATAR_SIZE_PX } from '@takt/contracts';
 import { ObjectStorage } from '../../../../storage/application/ports/object-storage.js';
 import { newId } from '../../../../shared/domain/id.js';
+import { ImageProcessor } from '../../../../storage/application/ports/image-processor.js';
+import { InvalidImageError } from '../../../../storage/domain/invalid-image.error.js';
 import { StoredAvatar } from '../../domain/avatar.js';
-import { UserProfileNotFoundError } from '../../domain/profile.errors.js';
+import { InvalidAvatarImageError, UserProfileNotFoundError } from '../../domain/profile.errors.js';
 import type { UserProfile } from '../../domain/user-profile.js';
 import {
   AVATAR_CONTENT_TYPE,
   avatarObjectKey,
   deletePreviousAvatar,
 } from '../avatar-object-key.js';
-import { ImageProcessor } from '../ports/image-processor.js';
 import { UserProfileRepository } from '../ports/user-profile.repository.js';
 
 export interface UploadAvatarCommand {
@@ -40,7 +42,14 @@ export class UploadAvatarUseCase {
       throw new UserProfileNotFoundError(`No profile for ${command.userId}`);
     }
 
-    const image = await this.images.normalizeAvatar(command.file);
+    const image = await this.images
+      .normalizeSquareImage(command.file, AVATAR_SIZE_PX)
+      .catch((error: unknown) => {
+        if (error instanceof InvalidImageError) {
+          throw new InvalidAvatarImageError('Avatar must be a JPEG, PNG or WebP image');
+        }
+        throw error;
+      });
     const avatar = new StoredAvatar(newId());
     await this.storage.put(avatarObjectKey(avatar.avatarId), image, AVATAR_CONTENT_TYPE);
 

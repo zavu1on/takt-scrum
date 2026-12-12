@@ -58,6 +58,40 @@ describe('GitHub sign-up (integration)', () => {
     expect(mailQueue.lastTo(user.email)).toBeUndefined();
   });
 
+  it('sends a new user to the root address when the sign-up asks for it', async () => {
+    const email = uniqueEmail('boris');
+    githubOAuth.set(aGithubProfile(), [{ email, primary: true, verified: true }]);
+
+    const { callback } = await runGithubFlow(newAgent(app), '/api/auth/sign-in/social', {
+      requestSignUp: true,
+      callbackURL: '/',
+      errorCallbackURL: '/signup',
+      additionalData: { timezone: 'Europe/Moscow' },
+    });
+
+    expect(callback.status).toBe(302);
+    expect(callback.headers.location).toBe('/');
+    expect(sessionCookie(callback)).toBeDefined();
+    expect(await prisma.user.count({ where: { email: email.toLowerCase() } })).toBe(1);
+  });
+
+  it('sends a new user back to the invitation page after sign-up from it', async () => {
+    const email = uniqueEmail('boris');
+    githubOAuth.set(aGithubProfile(), [{ email, primary: true, verified: true }]);
+    const invitePath = '/invite/abc123-token_value';
+
+    const { callback } = await runGithubFlow(newAgent(app), '/api/auth/sign-in/social', {
+      requestSignUp: true,
+      callbackURL: invitePath,
+      errorCallbackURL: '/signup',
+      additionalData: { timezone: 'Europe/Moscow' },
+    });
+
+    expect(callback.status).toBe(302);
+    expect(callback.headers.location).toBe(invitePath);
+    expect(sessionCookie(callback)).toBeDefined();
+  });
+
   it('uses the GitHub login as the name when the profile has no name', async () => {
     const email = uniqueEmail();
     githubOAuth.set(aGithubProfile({ name: '', login: 'boris-dev' }), [

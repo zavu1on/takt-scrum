@@ -6,6 +6,7 @@ import {
   DeletionEmailMismatchError,
   DeletionPasswordInvalidError,
   DeletionReauthRequiredError,
+  DeletionSoleOwnerError,
   InvalidAvatarImageError,
   InvalidDisplayNameError,
   InvalidTimeZoneError,
@@ -25,4 +26,12 @@ export const PROFILE_ERROR_MAPPINGS: readonly ProfileErrorMapping[] = [
   { error: DeletionPasswordInvalidError, statusCode: 400, code: 'DELETION_PASSWORD_INVALID' },
   { error: DeletionEmailMismatchError, statusCode: 400, code: 'DELETION_EMAIL_MISMATCH' },
   { error: DeletionReauthRequiredError, statusCode: 403, code: 'DELETION_REAUTH_REQUIRED' },
+  {
+    error: DeletionSoleOwnerError,
+    statusCode: 409,
+    code: 'DELETION_SOLE_OWNER',
+    details: (error: DeletionSoleOwnerError) => ({
+      organizations: error.organizations.map(({ name, slug }) => ({ name, slug })),
+    }),
+  },
 ];

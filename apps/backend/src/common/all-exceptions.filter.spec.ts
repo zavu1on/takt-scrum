@@ -4,7 +4,14 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { DomainError } from '../shared/domain/domain-error.js';
 import { AllExceptionsFilter, type DomainErrorMapping } from './all-exceptions.filter.js';
 
-class SampleError extends DomainError {}
+class SampleError extends DomainError {
+  constructor(
+    message: string,
+    readonly emails: string[] = [],
+  ) {
+    super(message);
+  }
+}
 class OtherError extends DomainError {}
 
 function run(exception: unknown, mappings: DomainErrorMapping[] = []) {
@@ -67,6 +74,29 @@ describe('AllExceptionsFilter', () => {
 
     expect(status).toBe(400);
     expect(body).not.toHaveProperty('code');
+  });
+
+  it('puts the result of the details function into the details field', () => {
+    const { body } = run(new SampleError('Already members', ['vera@example.com']), [
+      {
+        error: SampleError,
+        statusCode: 409,
+        code: 'ALREADY_MEMBER',
+        details: (error) => ({ emails: (error as SampleError).emails }),
+      },
+    ]);
+
+    expect(apiErrorSchema.parse(body)).toMatchObject({
+      statusCode: 409,
+      code: 'ALREADY_MEMBER',
+      details: { emails: ['vera@example.com'] },
+    });
+  });
+
+  it('omits the details when the table entry has no details function', () => {
+    const { body } = run(new SampleError('Bad'), [{ error: SampleError, statusCode: 400 }]);
+
+    expect(body).not.toHaveProperty('details');
   });
 
   it('treats a domain error that is not in the table as an unknown error', () => {
