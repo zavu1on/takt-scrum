@@ -38,7 +38,12 @@ export class PgBossMailQueue
   ) {
     super();
     this.options = { ...DEFAULT_MAIL_QUEUE_OPTIONS, ...options };
-    this.boss = new PgBoss(config.databaseUrl);
+    // Every worker holds a connection while it fetches or deletes a job, so the pool
+    // must be larger than the worker count.
+    this.boss = new PgBoss({
+      connectionString: config.databaseUrl,
+      max: this.options.workerConcurrency + 2,
+    });
     this.boss.on('error', (error) => {
       this.logger.error(`pg-boss error: ${error.message}`);
     });
@@ -55,7 +60,10 @@ export class PgBossMailQueue
     });
     await this.boss.work(
       QUEUE_NAME,
-      { pollingIntervalSeconds: this.options.pollingIntervalSeconds },
+      {
+        pollingIntervalSeconds: this.options.pollingIntervalSeconds,
+        localConcurrency: this.options.workerConcurrency,
+      },
       async ([job]) => {
         if (job === undefined) return;
         await this.handle(job.id, job.data, job.retryCount);

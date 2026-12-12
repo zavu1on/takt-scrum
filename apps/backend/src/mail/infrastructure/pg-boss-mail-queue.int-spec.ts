@@ -72,6 +72,29 @@ describe('PgBossMailQueue', () => {
     expect(transport.sent[0]?.text).toContain('https://takt.test/v?t=1');
   });
 
+  it('delivers several mails at the same time, up to the configured worker concurrency', async () => {
+    const transport = new InMemoryMailTransport();
+    const originalSend = transport.send.bind(transport);
+    let running = 0;
+    let maxRunning = 0;
+    vi.spyOn(transport, 'send').mockImplementation(async (mail) => {
+      running += 1;
+      maxRunning = Math.max(maxRunning, running);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await originalSend(mail);
+      running -= 1;
+    });
+    const queue = await startApp(transport, { ...fastOptions, workerConcurrency: 4 });
+
+    for (let i = 0; i < 12; i += 1) {
+      await queue.enqueue(new VerifyEmailMessage(`par${i}@example.com`, `https://takt.test/p${i}`));
+    }
+
+    await vi.waitFor(() => expect(transport.sent).toHaveLength(12), { timeout: 15_000 });
+    expect(maxRunning).toBeGreaterThan(1);
+    expect(maxRunning).toBeLessThanOrEqual(4);
+  });
+
   it('finishes enqueue while the mail server always fails and keeps the mail in the queue', async () => {
     const transport = new InMemoryMailTransport({ failTimes: 'always' });
     const queue = await startApp(transport, { ...fastOptions, retryDelaySeconds: 60 });

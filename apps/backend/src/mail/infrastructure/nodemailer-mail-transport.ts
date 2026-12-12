@@ -3,6 +3,7 @@ import { createTransport, type Transporter } from 'nodemailer';
 import { AppConfig } from '../../config/app-config.service.js';
 import { MailTransport } from '../application/ports/mail-transport.js';
 import type { RenderedMail } from '../domain/mail-message.js';
+import { DEFAULT_MAIL_QUEUE_OPTIONS } from './mail-queue-options.js';
 
 /** Sends mail over SMTP. The sender address and server come from `AppConfig`. */
 @Injectable()
@@ -13,6 +14,9 @@ export class NodemailerMailTransport extends MailTransport {
     super();
 
     this.transporter = createTransport({
+      // A pool lets parallel queue workers send at the same time over reusable connections.
+      pool: true,
+      maxConnections: DEFAULT_MAIL_QUEUE_OPTIONS.workerConcurrency,
       host: config.smtpHost,
       port: config.smtpPort,
       secure: config.smtpSecure,

@@ -11,8 +11,14 @@ export interface MailQueueOptions {
   readonly retryBackoff?: boolean;
   /** How long a failed job stays in the queue, in seconds. Default 7 days. */
   readonly failedRetentionSeconds?: number;
-  /** How often the worker checks for new jobs, in seconds. Minimum 0.5. Default 2. */
+  /** How often each worker checks for new jobs, in seconds. Minimum 0.5. Default 1. */
   readonly pollingIntervalSeconds?: number;
+  /**
+   * Number of parallel workers on this node. Each worker takes one job per poll, so the
+   * throughput is about `workerConcurrency / pollingIntervalSeconds` mails per second.
+   * Default 10, so about 10 mails per second. It also sets the SMTP connection limit.
+   */
+  readonly workerConcurrency?: number;
 }
 
 export const DEFAULT_MAIL_QUEUE_OPTIONS = {
@@ -20,5 +26,6 @@ export const DEFAULT_MAIL_QUEUE_OPTIONS = {
   retryDelaySeconds: 30,
   retryBackoff: true,
   failedRetentionSeconds: 7 * 24 * 60 * 60,
-  pollingIntervalSeconds: 2,
+  pollingIntervalSeconds: 1,
+  workerConcurrency: 10,
 } as const satisfies Required<MailQueueOptions>;
