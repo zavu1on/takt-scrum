@@ -11,7 +11,7 @@ test('guest signs up through the form and lands on onboarding', async ({ page })
   await page.getByLabel('Имя').fill('Анна');
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Пароль', { exact: true }).fill(TEST_PASSWORD);
-  await page.getByRole('button', { name: 'Зарегистрироваться' }).click();
+  await page.getByRole('button', { name: 'Зарегистрироваться', exact: true }).click();
 
   const body = (await requestPromise).postDataJSON();
   expect(body).toMatchObject({
@@ -21,7 +21,7 @@ test('guest signs up through the form and lands on onboarding', async ({ page })
     timezone: await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
   });
   await expect(page).toHaveURL('/onboarding');
-  await expect(page.getByText('Вы вошли как Анна')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Здравствуйте, Анна!' })).toBeVisible();
 });
 
 test('guest opened onboarding is sent to sign-in and returns after signing in', async ({
@@ -35,10 +35,10 @@ test('guest opened onboarding is sent to sign-in and returns after signing in', 
 
   await page.getByLabel('Email').fill(user.email);
   await page.getByLabel('Пароль', { exact: true }).fill(user.password);
-  await page.getByRole('button', { name: 'Войти' }).click();
+  await page.getByRole('button', { name: 'Войти', exact: true }).click();
 
   await expect(page).toHaveURL('/onboarding');
-  await expect(page.getByText('Вы вошли как Анна')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Здравствуйте, Анна!' })).toBeVisible();
 });
 
 test('after sign-out onboarding needs sign-in and the next user does not see the previous one', async ({
@@ -48,9 +48,10 @@ test('after sign-out onboarding needs sign-in and the next user does not see the
   const boris = await createUser('Борис');
 
   await page.goto('/onboarding');
-  await expect(page.getByText('Вы вошли как Анна')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Здравствуйте, Анна!' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Выйти' }).click();
+  await page.getByRole('button', { name: 'Анна' }).click();
+  await page.getByRole('menuitem', { name: 'Выйти' }).click();
   await expect(page).toHaveURL(/\/login/);
 
   await page.goto('/onboarding');
@@ -58,8 +59,8 @@ test('after sign-out onboarding needs sign-in and the next user does not see the
 
   await page.getByLabel('Email').fill(boris.email);
   await page.getByLabel('Пароль', { exact: true }).fill(boris.password);
-  await page.getByRole('button', { name: 'Войти' }).click();
+  await page.getByRole('button', { name: 'Войти', exact: true }).click();
 
-  await expect(page.getByText('Вы вошли как Борис')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Здравствуйте, Борис!' })).toBeVisible();
   await expect(page.getByText('Анна')).toHaveCount(0);
 });

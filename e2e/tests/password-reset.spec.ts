@@ -31,8 +31,8 @@ test('user resets the password by the mailed link and signs in with the new one'
 
   await page.getByLabel('Email').fill(user.email);
   await page.getByLabel('Пароль', { exact: true }).fill(newPassword);
-  await page.getByRole('button', { name: 'Войти' }).click();
+  await page.getByRole('button', { name: 'Войти', exact: true }).click();
 
   await expect(page).toHaveURL('/onboarding');
-  await expect(page.getByText('Вы вошли как Анна')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Здравствуйте, Анна!' })).toBeVisible();
 });

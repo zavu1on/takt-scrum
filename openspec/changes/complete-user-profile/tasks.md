@@ -72,18 +72,18 @@
 
 ## 12. [e2e] Существующие сценарии на новых адресах
 
-- [ ] 12.1 [e2e] Перевести существующие тесты на новые адреса и каркас: блок «Безопасность» на `/me/security`, баннер подтверждения под шапкой и уведомление «Email подтверждён» на `/me/profile` после ссылки из Mailpit, выход через меню пользователя (covers email-verification: Успешное подтверждение; account-credentials: Ошибки форм; authentication: Выход из интерфейса). `verify: pnpm test:e2e`
+- [x] 12.1 [e2e] Перевести существующие тесты на новые адреса и каркас: блок «Безопасность» на `/me/security`, баннер подтверждения под шапкой и уведомление «Email подтверждён» на `/me/profile` после ссылки из Mailpit, выход через меню пользователя (covers email-verification: Успешное подтверждение; account-credentials: Ошибки форм; authentication: Выход из интерфейса). `verify: pnpm test:e2e`
 
 ## 13. [e2e] Профиль, аватар и оформление
 
-- [ ] 13.1 [e2e] Сценарий профиля: пользователь, созданный через API, меняет имя на `/me/profile`, сохраняет через панель и видит новое имя в меню после перезагрузки (covers user-profile: Сохранение имени). `verify: pnpm --filter @takt/e2e exec playwright test tests/profile.spec.ts`
-- [ ] 13.2 [e2e] Сценарий аватара на реальном RustFS: загрузка PNG через `setInputFiles`, «Сохранить» в диалоге обрезки, изображение в шапке загружается со статусом `200`, затем удаление фото и инициалы (covers user-profile: Загрузка с обрезкой, Удаление фото). `verify: pnpm --filter @takt/e2e exec playwright test tests/avatar.spec.ts`
-- [ ] 13.3 [e2e] Сценарии оформления: тёмная тема сохраняется и применяется во втором контексте браузера после входа; при отменённой загрузке бандла через `page.route` у `html` уже есть класс `dark`; выбор English переводит раздел; при `reducedMotion: 'reduce'` вычисленная длительность анимации диалога близка к нулю; гость с `locale: 'en-US'` видит английскую страницу входа (covers user-profile: Тема следует за пользователем; ui-foundation: Тема без мигания, Уменьшение движения; localization: Язык браузера). `verify: pnpm --filter @takt/e2e exec playwright test tests/appearance.spec.ts`
+- [x] 13.1 [e2e] Сценарий профиля: пользователь, созданный через API, меняет имя на `/me/profile`, сохраняет через панель и видит новое имя в меню после перезагрузки (covers user-profile: Сохранение имени). `verify: pnpm --filter @takt/e2e exec playwright test tests/profile.spec.ts`
+- [x] 13.2 [e2e] Сценарий аватара на реальном RustFS: загрузка PNG через `setInputFiles`, «Сохранить» в диалоге обрезки, изображение в шапке загружается со статусом `200`, затем удаление фото и инициалы (covers user-profile: Загрузка с обрезкой, Удаление фото). `verify: pnpm --filter @takt/e2e exec playwright test tests/avatar.spec.ts`
+- [x] 13.3 [e2e] Сценарии оформления: тёмная тема сохраняется и применяется во втором контексте браузера после входа; при отменённой загрузке бандла через `page.route` у `html` уже есть класс `dark`; выбор English переводит раздел; при `reducedMotion: 'reduce'` вычисленная длительность анимации диалога близка к нулю; гость с `locale: 'en-US'` видит английскую страницу входа (covers user-profile: Тема следует за пользователем; ui-foundation: Тема без мигания, Уменьшение движения; localization: Язык браузера). `verify: pnpm --filter @takt/e2e exec playwright test tests/appearance.spec.ts`
 
 ## 14. [e2e] Удаление аккаунта и адаптивность
 
-- [ ] 14.1 [e2e] Сценарий удаления: пользователь с паролем удаляет аккаунт на `/me/account`, видит «Аккаунт удалён» на `/login`, и вход с прежним паролем показывает «Неверный email или пароль» (covers account-deletion: Удаление с паролем, Вход по паролю). `verify: pnpm --filter @takt/e2e exec playwright test tests/account-deletion.spec.ts`
-- [ ] 14.2 [e2e] Проверка адаптивности: для `/login`, `/signup`, `/forgot`, `/onboarding` и всех разделов `/me/*` на ширине 390, 768 и 1280 px `scrollWidth` документа не превышает ширину окна; на `/login` брендовая панель видна на 1280 px и скрыта на 390 px (covers ui-foundation: Нет горизонтальной прокрутки, Широкий экран, Телефон). `verify: pnpm --filter @takt/e2e exec playwright test tests/responsive.spec.ts`
+- [x] 14.1 [e2e] Сценарий удаления: пользователь с паролем удаляет аккаунт на `/me/account`, видит «Аккаунт удалён» на `/login`, и вход с прежним паролем показывает «Неверный email или пароль» (covers account-deletion: Удаление с паролем, Вход по паролю). `verify: pnpm --filter @takt/e2e exec playwright test tests/account-deletion.spec.ts`
+- [x] 14.2 [e2e] Проверка адаптивности: для `/login`, `/signup`, `/forgot`, `/onboarding` и всех разделов `/me/*` на ширине 390, 768 и 1280 px `scrollWidth` документа не превышает ширину окна; на `/login` брендовая панель видна на 1280 px и скрыта на 390 px (covers ui-foundation: Нет горизонтальной прокрутки, Широкий экран, Телефон). `verify: pnpm --filter @takt/e2e exec playwright test tests/responsive.spec.ts`
 
 ## Workflow follow-up
 

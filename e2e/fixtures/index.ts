@@ -51,7 +51,11 @@ export const test = base.extend<Fixtures>({
     const storageState = await api.storageState();
     await api.dispose();
 
-    const context = await browser.newContext({ baseURL: APP_ORIGIN, storageState });
+    const context = await browser.newContext({
+      baseURL: APP_ORIGIN,
+      storageState,
+      locale: 'ru-RU',
+    });
     const page = await context.newPage();
     await use({ page, user });
     await context.close();

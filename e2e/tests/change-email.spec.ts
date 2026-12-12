@@ -10,14 +10,15 @@ test('user changes a confirmed email through links to the old and the new addres
   // Precondition: confirm the current email through the mailed link.
   const verification = await waitForMail(user.email, 'Подтвердите email в Takt');
   await page.goto(extractLink(verification));
+  // Sign-up through the API sends no callback address, so the link ends on the default page.
   await expect(page).toHaveURL(/\/onboarding/);
 
-  await page.goto('/onboarding');
-  await expect(page.getByText('Вы вошли как Анна')).toBeVisible();
+  await page.goto('/me/security');
   await expect(page.getByText('Email не подтверждён')).toHaveCount(0);
-  const security = page.getByRole('region', { name: 'Безопасность' });
-  await security.getByLabel('Новый email').fill(newEmail);
-  await security.getByRole('button', { name: 'Сменить email' }).click();
+  const emailRow = page.getByRole('group', { name: 'Email' });
+  await emailRow.getByRole('button', { name: 'Изменить' }).click();
+  await emailRow.getByLabel('Новый email').fill(newEmail);
+  await emailRow.getByRole('button', { name: 'Отправить ссылку' }).click();
   await expect(page.getByText('Проверьте почту, чтобы подтвердить смену email')).toBeVisible();
 
   const toOld = await waitForMail(user.email, 'Подтвердите смену email в Takt');
@@ -30,9 +31,9 @@ test('user changes a confirmed email through links to the old and the new addres
   await page.goto('/login');
   await page.getByLabel('Email').fill(newEmail);
   await page.getByLabel('Пароль', { exact: true }).fill(user.password);
-  await page.getByRole('button', { name: 'Войти' }).click();
+  await page.getByRole('button', { name: 'Войти', exact: true }).click();
 
   await expect(page).toHaveURL('/onboarding');
-  await expect(page.getByText('Вы вошли как Анна')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Здравствуйте, Анна!' })).toBeVisible();
   await expect(page.getByText('Email не подтверждён')).toHaveCount(0);
 });

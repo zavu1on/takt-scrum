@@ -14,6 +14,8 @@ export default defineConfig({
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: 'http://localhost:3000',
+    // Guests get the interface language from the browser, and the tests expect Russian.
+    locale: 'ru-RU',
     trace: 'on-first-retry',
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
@@ -22,6 +24,8 @@ export default defineConfig({
       command: 'pnpm --filter @takt/backend dev',
       cwd: repoRoot,
       url: 'http://[::1]:5000/api/health',
+      // Every test signs up users from one IP, so the default auth rate limit (20 per minute) would answer 429.
+      env: { AUTH_RATE_LIMIT_MAX: '1000' },
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
     },
