@@ -36,6 +36,26 @@ describe('appearance of a signed-in user', () => {
     expect(localStorage.getItem('takt-locale')).toBe('en');
   });
 
+  it('applies the theme and language of the profile right after signing in', async () => {
+    localStorage.setItem('takt-theme', 'light');
+    server.use(
+      meAsGuest(),
+      http.post('*/api/auth/sign-in/email', () => {
+        server.use(meAs(makeUser({ theme: 'dark', locale: 'en' })));
+        return HttpResponse.json({ token: 't', user: makeUser() });
+      }),
+    );
+    renderWithProviders('/login', { locale: null });
+
+    await userEvent.type(await screen.findByLabelText('Email'), 'anna@example.com');
+    await userEvent.type(screen.getByLabelText(/^(Пароль|Password)$/), 'password123');
+    await userEvent.click(screen.getByRole('button', { name: /^(Войти|Sign in)$/ }));
+
+    expect(await screen.findByRole('heading', { name: 'Hello, Анна!' })).toBeInTheDocument();
+    await waitFor(() => expect(document.documentElement).toHaveClass('dark'));
+    expect(localStorage.getItem('takt-theme')).toBe('dark');
+  });
+
   it('applies the theme of the profile and remembers it in the browser', async () => {
     server.use(meAs(makeUser({ theme: 'dark' })));
     renderWithProviders('/me/profile');

@@ -43,7 +43,7 @@ export function SignInForm() {
       setServerError(authErrorText(error));
       return;
     }
-    queryClient.removeQueries({ queryKey: sessionKeys.all });
+    await queryClient.resetQueries({ queryKey: sessionKeys.all });
     await navigate(safeRedirectPath(searchParams.get('redirectTo')) ?? '/onboarding');
   }
 

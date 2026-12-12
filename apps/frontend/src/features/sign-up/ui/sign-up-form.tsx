@@ -44,7 +44,7 @@ export function SignUpForm() {
       setServerError(authErrorText(error));
       return;
     }
-    queryClient.removeQueries({ queryKey: sessionKeys.all });
+    await queryClient.resetQueries({ queryKey: sessionKeys.all });
     await navigate('/onboarding');
   }
 
