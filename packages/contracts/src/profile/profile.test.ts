@@ -5,6 +5,7 @@ import {
   AVATAR_SIZE_PX,
   PROFILE_ERROR_CODES,
   deleteAccountRequestSchema,
+  deletionSoleOwnerDetailsSchema,
   profileErrorCodeSchema,
   updateProfileRequestSchema,
 } from './profile.js';
@@ -63,9 +64,28 @@ describe('profile constants', () => {
   it('has the expected error codes and avatar limits', () => {
     expect(profileErrorCodeSchema.safeParse('AVATAR_TOO_LARGE').success).toBe(true);
     expect(profileErrorCodeSchema.safeParse('NOPE').success).toBe(false);
-    expect(PROFILE_ERROR_CODES).toHaveLength(5);
+    expect(PROFILE_ERROR_CODES).toHaveLength(6);
     expect(AVATAR_MAX_BYTES).toBe(5242880);
     expect(AVATAR_MIME_TYPES).toEqual(['image/jpeg', 'image/png', 'image/webp']);
     expect(AVATAR_SIZE_PX).toBe(256);
+  });
+});
+
+describe('deletion sole owner', () => {
+  it('has its own error code', () => {
+    expect(profileErrorCodeSchema.safeParse('DELETION_SOLE_OWNER').success).toBe(true);
+  });
+
+  it('parses the list of blocking organizations', () => {
+    const parsed = deletionSoleOwnerDetailsSchema.safeParse({
+      organizations: [{ name: 'Acme', slug: 'acme' }],
+    });
+    expect(parsed.success && parsed.data).toEqual({
+      organizations: [{ name: 'Acme', slug: 'acme' }],
+    });
+    expect(
+      deletionSoleOwnerDetailsSchema.safeParse({ organizations: [{ name: 'Acme' }] }).success,
+    ).toBe(false);
+    expect(deletionSoleOwnerDetailsSchema.safeParse({}).success).toBe(false);
   });
 });

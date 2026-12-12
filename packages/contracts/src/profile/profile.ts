@@ -41,9 +41,16 @@ export const PROFILE_ERROR_CODES = [
   'DELETION_PASSWORD_INVALID',
   'DELETION_EMAIL_MISMATCH',
   'DELETION_REAUTH_REQUIRED',
+  'DELETION_SOLE_OWNER',
 ] as const;
 export const profileErrorCodeSchema = z.enum(PROFILE_ERROR_CODES);
 export type ProfileErrorCode = z.infer<typeof profileErrorCodeSchema>;
+
+/** The `details` of a `DELETION_SOLE_OWNER` error: organizations that block the deletion. */
+export const deletionSoleOwnerDetailsSchema = z.object({
+  organizations: z.array(z.object({ name: z.string(), slug: z.string() })),
+});
+export type DeletionSoleOwnerDetails = z.infer<typeof deletionSoleOwnerDetailsSchema>;
 
 export const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
 export const AVATAR_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
