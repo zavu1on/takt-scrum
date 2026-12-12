@@ -1,7 +1,7 @@
 ---
 id: 03
 title: Очередь фоновых задач на pg-boss
-status: proposed
+status: accepted
 date: 2026-12-05
 deciders: [mikhail]
 tags: [backend, infra]

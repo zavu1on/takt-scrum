@@ -114,8 +114,8 @@ superseded_by: null
 | --- | ------------------------------------------------------------------------------------- | -------- | ---------- |
 | 00  | [Структура репозитория и технический стек](00-repository-structure-and-tech-stack.md) | accepted | 2026-12-03 |
 | 01  | [AI-SDLC на OpenSpec и Claude Code](01-ai-sdlc-with-openspec-and-claude-code.md)      | accepted | 2026-12-03 |
-| 02  | [CI на GitHub Actions](02-ci-with-github-actions.md)                                  | proposed | 2026-12-04 |
-| 03  | [Очередь фоновых задач на pg-boss](03-background-jobs-queue-on-pg-boss.md)            | proposed | 2026-12-05 |
+| 02  | [CI на GitHub Actions](02-ci-with-github-actions.md)                                  | accepted | 2026-12-04 |
+| 03  | [Очередь фоновых задач на pg-boss](03-background-jobs-queue-on-pg-boss.md)            | accepted | 2026-12-05 |
 | 04  | [Дизайн-токены в styles.css и движение только на CSS](04-design-tokens-and-motion.md) | accepted | 2026-12-12 |
 | 05  | [i18n на react-i18next](05-i18n-with-react-i18next.md)                                | accepted | 2026-12-12 |
-| 06  | [Объектное хранилище на RustFS и модуль storage](06-object-storage.md)                | proposed | 2026-12-11 |
+| 06  | [Объектное хранилище на RustFS и модуль storage](06-object-storage.md)                | accepted | 2026-12-11 |

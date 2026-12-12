@@ -1,7 +1,7 @@
 ---
 id: 06
 title: Объектное хранилище на RustFS и модуль storage
-status: proposed
+status: accepted
 date: 2026-12-11
 deciders: [mikhail]
 tags: [backend, infra]

@@ -1,7 +1,7 @@
 ---
 id: 02
 title: CI на GitHub Actions
-status: proposed
+status: accepted
 date: 2026-12-04
 deciders: [mikhail]
 tags: [infra, testing]
