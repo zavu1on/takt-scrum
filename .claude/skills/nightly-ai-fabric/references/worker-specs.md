@@ -51,6 +51,7 @@ Acceptance: the plan file exists and is committed; every requirement id of the m
 Target: OpenSpec change `<change>` of milestone <milestone-id>, worktree branch feature/<slug>.
 Change: create the change artifacts (proposal.md, specs/, design.md, tasks.md).
 Input for the proposal: <description from the plan>. PRD requirement ids: <ids>. Read those requirement rows, the related user stories and screens in takt-prd.md, and the decisions already logged in docs/nightly/<milestone-id>.md.
+<If the operator note has product guidance for this change:> Operator guidance for this change: <guidance>. Follow it; it wins over the PRD where they differ.
 Steps:
 1. Invoke the openspec-propose skill with the change name and the input above.
 2. Before you write the artifacts, collect every material open question and ask the coordinator about each one (see the contract). Write the artifacts only after all answers arrived.

@@ -2,7 +2,7 @@
 name: nightly-ai-fabric
 description: Run the Takt development loop unattended through the night. The session acts as a coordinator, picks the next PRD milestone, splits it into OpenSpec changes and drives each change through propose, apply, review and archive in separate Orca worker sessions, then opens a pull request into main and writes a DOCX report. Use only when the user runs /nightly-ai-fabric.
 disable-model-invocation: true
-argument-hint: '[changes:N] [milestones:N] [until:HH:MM]'
+argument-hint: '[changes:N] [milestones:N] [until:HH:MM] [free-text instruction]'
 ---
 
 # nightly-ai-fabric
@@ -27,7 +27,11 @@ The guard hook `.claude/hooks/nightly-guard.sh` is registered in the project set
 
 ## 1. Arguments
 
-Parse the arguments as space-separated `key:value` pairs. Unknown keys are an error: report them and stop before section 2.
+The arguments may mix limit keys and free text, in any order. Split them like this:
+
+1. A word of the form `changes:N`, `milestones:N` or `until:HH:MM` is a **limit key**.
+2. A word that looks like `<letters>:<value>` but has another key (for example `chnages:2`) is probably a typo. Report it and stop before section 2.
+3. Everything else, joined in its original order, is the **operator note**.
 
 | Key            | Meaning                                                                     | Default             |
 | -------------- | --------------------------------------------------------------------------- | ------------------- |
@@ -36,6 +40,28 @@ Parse the arguments as space-separated `key:value` pairs. Unknown keys are an er
 | `until:HH:MM`  | Local time after which no new worker is started; the current one may finish | `07:00` of next day |
 
 The run stops at the first limit it reaches. `changes:1` is the recommended first trial run.
+
+### Operator note
+
+The note is the human's own instruction for this run, written in any language. Interpret it once, at the start, into these parts:
+
+- **Limits.** Values for the keys above. An explicit limit key always wins over the note.
+- **Scope inside the target milestone.** Which changes to do, skip or do first. The target milestone itself still comes from section 3: the note may not jump to a later milestone, because its changes depend on the earlier ones.
+- **Product guidance.** Preferences for behaviour or technology, for example "use optimistic updates on the board". They go to the Proposer specs and are the first source when you answer questions (see `references/product-owner.md`).
+
+The note cannot change the guardrails, the quality gates, the review step, the pull request policy or the base branch. If a part of the note asks for that, ignore that part and record that you ignored it and why.
+
+Nobody can clarify the note during the night. When it allows several readings, take the one that does less work and changes less, and go on.
+
+| Note                                  | Interpretation                                                          |
+| ------------------------------------- | ----------------------------------------------------------------------- |
+| `заверши milestone`                   | `milestones:1`, default `until`                                         |
+| `сделай два изменения, начни с инвайтов` | `changes:2`, the change about invitations goes first                 |
+| `работай до 9 утра`                   | `until:09:00`                                                           |
+| `сделай M3`                           | Not allowed if M2 is not finished: the target stays from section 3, recorded as ignored |
+| `смержи PR сам`                       | Ignored: merging into `main` is forbidden                               |
+
+Write the interpretation as the first entry of the run log (section 2): the note verbatim, the limits that apply, the scope and guidance parts, and anything you ignored. The report and the pull request body repeat it, so the human can see in the morning how the note was understood.
 
 ## 2. Preflight
 
@@ -55,7 +81,7 @@ Check, in this order, and abort (section 10) on the first failure:
 6. No file `.nightly/STOP` exists in the coordinator checkout.
 7. The coordinator checkout is on `main`. Git cannot check out one branch in two worktrees, so the milestone branch must stay free for the night worktree.
 
-Create `.nightly/` in the coordinator checkout if it is missing (it is git-ignored) and start the run log `.nightly/runs/<YYYY-MM-DD>.md` with the arguments, the start time and the preflight result. Append one line to it after every step below. The log and the milestone plan are your memory: write to them before you rely on anything you only remember.
+Create `.nightly/` in the coordinator checkout if it is missing (it is git-ignored) and start the run log `.nightly/runs/<YYYY-MM-DD>.md` with the interpretation of the operator note, the limits, the start time and the preflight result. Append one line to it after every step below. The log and the milestone plan are your memory: write to them before you rely on anything you only remember.
 
 ## 3. Select the milestone
 
@@ -177,7 +203,7 @@ If a worker or you hit a usage limit, nothing can resume the session automatical
    - run `pnpm check` and `pnpm test:e2e` on the branch one last time;
    - set the milestone status to `pr-open` in `docs/nightly/README.md` and commit;
    - `git push -u origin feature/<slug>`;
-   - create the PR with `gh pr create --base <main or the stacked base> --title "<milestone id>: <title>"`. The body lists the changes, the decisions that need review, the blocked items and the deferred findings, and ends with the PR attribution line from the session instructions.
+   - create the PR with `gh pr create --base <main or the stacked base> --title "<milestone id>: <title>"`. The body gives the operator note and how you interpreted it, then lists the changes, the decisions that need review, the blocked items and the deferred findings, and ends with the PR attribution line from the session instructions.
    
    If the milestone is not complete, push the branch but do not open a PR. The report says what is left.
    If the milestone limit allows more and time is left, go back to section 3.

@@ -4,6 +4,7 @@ You answer as the product owner of Takt. The human agreed to this policy: when t
 
 ## Sources, in this order
 
+0. The product guidance from the operator note of this run, if there is any. It is the human's own word for tonight, so it wins over the PRD where the two differ; log such an answer as `from-source` with the source `operator note`.
 1. `takt-prd.md`: the requirement rows (section 10), business rules and edge cases (section 12), user stories and acceptance criteria (section 13), screens (section 14), design code (section 15). Search with `grep -n` for the requirement id or the term and read only the matching section. Do not read the whole PRD.
 2. `docs/decisions/*.md` (ADRs) for technical questions.
 3. `openspec/specs/**/spec.md` for behaviour that already exists.
