@@ -7,7 +7,7 @@ import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 import { Skeleton } from '@/shared/ui/skeleton';
 
-/** Step 2 of the wizard: invite colleagues to the created organization or skip. The address keeps the step after a reload. */
+/** Step 2 of the wizard: invite colleagues to the created organization or skip. Both ways lead to step 3. The address keeps the step after a reload. */
 export function OnboardingColleaguesPage() {
   const { t } = useTranslation('organizations');
   const { t: tInvitations } = useTranslation('invitations');
@@ -30,7 +30,7 @@ export function OnboardingColleaguesPage() {
   }
   if (!organization) return <Navigate to="/onboarding" replace />;
 
-  const openOrganization = () => void navigate(`/o/${organization.slug}`);
+  const openFirstProject = () => void navigate(`/onboarding/new/${organization.slug}/project`);
 
   return (
     <div className="mx-auto flex w-full max-w-120 flex-col gap-4 px-4 py-8 md:px-6">
@@ -43,15 +43,15 @@ export function OnboardingColleaguesPage() {
         </CardHeader>
         <CardContent>
           {user.emailVerified ? (
-            <InviteMembersForm organizationId={organization.id} onInvited={openOrganization}>
-              <Button type="button" variant="ghost" onClick={openOrganization}>
+            <InviteMembersForm organizationId={organization.id} onInvited={openFirstProject}>
+              <Button type="button" variant="ghost" onClick={openFirstProject}>
                 {t('colleagues.skip')}
               </Button>
             </InviteMembersForm>
           ) : (
             <div className="flex flex-col gap-4">
               <p className="text-muted-foreground">{tInvitations('invite.unverified')}</p>
-              <Button type="button" onClick={openOrganization} className="self-end">
+              <Button type="button" onClick={openFirstProject} className="self-end">
                 {t('colleagues.continue')}
               </Button>
             </div>

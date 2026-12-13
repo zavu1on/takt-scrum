@@ -1,0 +1,72 @@
+{
+  "title": "Projects",
+  "newProject": "+ Project",
+  "createProject": "Create project",
+  "key": {
+    "label": "Key",
+    "hint": "2–6 latin letters, cannot be changed after creation",
+    "checking": "Checking…",
+    "free": "Key is available",
+    "taken": "Key {{key}} is taken",
+    "useSuggestion": "Use {{suggestion}}",
+    "format": "2 to 6 latin letters"
+  },
+  "create": {
+    "title": "New project",
+    "name": "Name",
+    "description": "Description",
+    "sprintLength": "Sprint length",
+    "sprintOption_one": "{{count}} week",
+    "sprintOption_other": "{{count}} weeks",
+    "cancel": "Cancel",
+    "submit": "Create",
+    "nameRequired": "Enter a name",
+    "nameLength": "The name must be 2 to 64 characters long",
+    "descriptionMax": "The description must not be longer than 2000 characters",
+    "failed": "Could not create the project. Try again",
+    "forbidden": "Not enough rights to create a project"
+  },
+  "favorite": {
+    "add": "Add to favorites",
+    "remove": "Remove from favorites"
+  },
+  "list": {
+    "tabsLabel": "Project filter",
+    "tabs": {
+      "recent": "Recent",
+      "favorites": "Favorites",
+      "archived": "Archived"
+    },
+    "empty": {
+      "none": {
+        "title": "No projects yet",
+        "description": "A project brings together the backlog and sprints of a team."
+      },
+      "favorites": {
+        "title": "Star a project to see it here"
+      },
+      "archived": {
+        "title": "No archived projects"
+      }
+    },
+    "error": {
+      "title": "Could not load the projects",
+      "retry": "Retry"
+    }
+  },
+  "project": {
+    "notFound": {
+      "title": "Project not found",
+      "description": "There is no such project in this organization.",
+      "action": "Back to projects"
+    },
+    "tabsLabel": "Project sections",
+    "tabs": {
+      "backlog": "Backlog"
+    },
+    "backlogPlaceholder": "The backlog will appear here",
+    "error": {
+      "title": "Could not load the project"
+    }
+  }
+}

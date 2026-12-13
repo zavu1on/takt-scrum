@@ -1,0 +1,56 @@
+import type { ProjectResponse } from '@takt/contracts';
+import { useTranslation } from 'react-i18next';
+import { NavLink } from 'react-router';
+import { ProjectKeyBadge } from '@/entities/project';
+import { FavoriteToggle } from '@/features/toggle-project-favorite';
+import { cn } from '@/shared/lib/utils';
+import { Skeleton } from '@/shared/ui/skeleton';
+
+interface ProjectHeaderProps {
+  organization: { id: string; slug: string };
+  project: ProjectResponse;
+}
+
+/** The header of a project page: key, name, star and the tabs of the project. */
+export function ProjectHeader({ organization, project }: ProjectHeaderProps) {
+  const { t } = useTranslation('projects');
+  return (
+    <header className="flex flex-col gap-3 border-b px-4 pt-6 md:px-6">
+      <div className="flex items-center justify-between gap-3">
+        <h1
+          aria-label={`${project.key} · ${project.name}`}
+          className="flex min-w-0 items-center gap-3 font-display text-2xl leading-tight font-bold md:text-[2rem] md:leading-10"
+        >
+          <ProjectKeyBadge projectKey={project.key} className="text-sm" />
+          <span className="min-w-0 truncate">{project.name}</span>
+        </h1>
+        <FavoriteToggle organizationId={organization.id} project={project} />
+      </div>
+      <nav aria-label={t('project.tabsLabel')} className="-mb-px flex gap-4">
+        <NavLink
+          to={`/o/${organization.slug}/p/${project.key}/backlog`}
+          className={({ isActive }) =>
+            cn(
+              'border-b-2 px-1 pb-2 text-sm font-medium outline-none transition-colors duration-(--duration-micro) focus-visible:ring-3 focus-visible:ring-ring/50',
+              isActive
+                ? 'border-foreground text-foreground'
+                : 'border-transparent text-muted-foreground hover:text-foreground',
+            )
+          }
+        >
+          {t('project.tabs.backlog')}
+        </NavLink>
+      </nav>
+    </header>
+  );
+}
+
+/** Stands in for the header while the project loads. */
+export function ProjectHeaderSkeleton() {
+  return (
+    <div aria-busy="true" className="flex flex-col gap-3 border-b px-4 pt-6 pb-3 md:px-6">
+      <Skeleton className="h-10 w-2/3 max-w-md" />
+      <Skeleton className="h-5 w-24" />
+    </div>
+  );
+}
