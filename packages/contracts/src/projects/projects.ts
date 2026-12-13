@@ -72,6 +72,33 @@ export const PROJECT_ROLES = ['lead', 'member', 'viewer'] as const;
 export const projectRoleSchema = z.enum(PROJECT_ROLES);
 export type ProjectRole = z.infer<typeof projectRoleSchema>;
 
+export const SCRUM_ROLES = ['product_owner', 'scrum_master', 'developer'] as const;
+export const scrumRoleSchema = z.enum(SCRUM_ROLES);
+export type ScrumRole = z.infer<typeof scrumRoleSchema>;
+
+export const PROJECT_PERMISSIONS = [
+  'view',
+  'edit_issues',
+  'comment',
+  'move_issues',
+  'rank_backlog',
+  'manage_sprints',
+  'check_in',
+  'join_retro',
+  'manage_members',
+  'manage_settings',
+] as const;
+export const projectPermissionSchema = z.enum(PROJECT_PERMISSIONS);
+export type ProjectPermission = z.infer<typeof projectPermissionSchema>;
+
+/** The effective access of the current user in a project. */
+export const projectAccessSchema = z.object({
+  role: projectRoleSchema,
+  scrumRole: scrumRoleSchema.nullable(),
+  permissions: z.array(projectPermissionSchema),
+});
+export type ProjectAccess = z.infer<typeof projectAccessSchema>;
+
 export const createProjectRequestSchema = z.strictObject({
   name: projectNameSchema,
   key: projectKeySchema,
@@ -95,6 +122,7 @@ export type ProjectSummary = z.infer<typeof projectSummarySchema>;
 
 export const projectResponseSchema = projectSummarySchema.extend({
   myRole: projectRoleSchema.nullable(),
+  access: projectAccessSchema,
 });
 export type ProjectResponse = z.infer<typeof projectResponseSchema>;
 
@@ -111,11 +139,49 @@ export const projectKeyAvailabilityResponseSchema = z.object({
 });
 export type ProjectKeyAvailabilityResponse = z.infer<typeof projectKeyAvailabilityResponseSchema>;
 
+export const projectMemberResponseSchema = z.object({
+  membershipId: z.uuid(),
+  userId: z.string(),
+  name: z.string(),
+  email: z.string(),
+  avatarUrl: z.string().nullable(),
+  role: projectRoleSchema,
+  scrumRole: scrumRoleSchema.nullable(),
+  addedAt: z.string(),
+});
+export type ProjectMemberResponse = z.infer<typeof projectMemberResponseSchema>;
+
+export const projectMembersResponseSchema = z.array(projectMemberResponseSchema);
+export type ProjectMembersResponse = z.infer<typeof projectMembersResponseSchema>;
+
+export const addProjectMemberRequestSchema = z.strictObject({
+  membershipId: z.uuid(),
+  role: projectRoleSchema,
+  scrumRole: scrumRoleSchema.nullable().optional(),
+});
+export type AddProjectMemberRequest = z.infer<typeof addProjectMemberRequestSchema>;
+
+/** At least one field is required. `scrumRole: null` clears the scrum role. */
+export const updateProjectMemberRequestSchema = z
+  .strictObject({
+    role: projectRoleSchema.optional(),
+    scrumRole: scrumRoleSchema.nullable().optional(),
+  })
+  .refine((body) => body.role !== undefined || body.scrumRole !== undefined, {
+    message: 'At least one field is required',
+  });
+export type UpdateProjectMemberRequest = z.infer<typeof updateProjectMemberRequestSchema>;
+
 export const PROJECT_ERROR_CODES = [
   'PROJECT_NOT_FOUND',
   'PROJECT_KEY_TAKEN',
   'INVALID_PROJECT_KEY',
   'PROJECT_CREATION_FORBIDDEN',
+  'FORBIDDEN_PROJECT_ROLE',
+  'PROJECT_MEMBER_NOT_FOUND',
+  'ORGANIZATION_MEMBER_NOT_FOUND',
+  'ALREADY_PROJECT_MEMBER',
+  'LAST_PROJECT_LEAD',
 ] as const;
 export const projectErrorCodeSchema = z.enum(PROJECT_ERROR_CODES);
 export type ProjectErrorCode = z.infer<typeof projectErrorCodeSchema>;
