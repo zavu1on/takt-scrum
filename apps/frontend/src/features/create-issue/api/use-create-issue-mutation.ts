@@ -4,9 +4,11 @@ import {
   type CreateIssueRequest,
   type IssueSummary,
 } from '@takt/contracts';
+import { useTranslation } from 'react-i18next';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { issueKeys } from '@/entities/issue';
 import { projectKeys } from '@/entities/project';
+import { toast } from 'sonner';
 import { ApiRequestError, apiFetch } from '@/shared/api/http';
 
 /** Adds the issue to the end of the backlog section, unless the cache already has it. */
@@ -26,6 +28,7 @@ function withIssue(backlog: BacklogResponse | undefined, issue: IssueSummary) {
  * the cached backlog at once, and the backlog is refetched so the order matches the server.
  */
 export function useCreateIssueMutation(organizationId: string, projectKey: string) {
+  const { t } = useTranslation('backlog');
   const queryClient = useQueryClient();
   const backlogKey = issueKeys.backlog(organizationId, projectKey);
   return useMutation<IssueSummary, Error, CreateIssueRequest>({
@@ -43,6 +46,7 @@ export function useCreateIssueMutation(organizationId: string, projectKey: strin
       return queryClient.invalidateQueries({ queryKey: backlogKey });
     },
     onError: (error) => {
+      toast.error(t('quick.failed'));
       // The role could have changed, so the cached permissions of the project are stale.
       if (error instanceof ApiRequestError && error.apiError.code === 'FORBIDDEN_PROJECT_ROLE') {
         void queryClient.invalidateQueries({

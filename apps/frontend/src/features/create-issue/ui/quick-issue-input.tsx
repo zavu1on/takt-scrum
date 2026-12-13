@@ -1,6 +1,5 @@
 import { useId, useState, type KeyboardEvent, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
-import { toast } from 'sonner';
 import { FieldError } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
 import { useCreateIssueMutation } from '../api/use-create-issue-mutation';
@@ -38,13 +37,10 @@ export function QuickIssueInput({
     }
     const submitted = text;
     setText('');
-    create.mutate(parsed.value, {
-      onError: () => {
-        toast.error(t('quick.failed'));
-        // The user may have started the next issue, and that text must not be lost.
-        setText((current) => (current === '' ? submitted : current));
-      },
-    });
+    // The user may have started the next issue, and that text must not be lost.
+    create
+      .mutateAsync(parsed.value)
+      .catch(() => setText((current) => (current === '' ? submitted : current)));
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {

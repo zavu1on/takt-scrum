@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CreateIssueRequest, IssueSummary } from '@takt/contracts';
-import { http } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import {
   makeOrganizationDetail,
   makeOrganizationItem,
@@ -246,6 +246,44 @@ describe('BacklogSection', () => {
       expect(await screen.findByText('Не удалось создать задачу')).toBeInTheDocument();
       await waitFor(() => expect(field).toHaveValue('Настроить CI'));
       expect(screen.queryByText('Настроить CI', { selector: 'li *' })).not.toBeInTheDocument();
+    });
+    /** The first title fails after a delay, so it settles after the next submission. */
+    function slowFailureFor(title: string, issues: IssueSummary[]) {
+      server.use(
+        backlogIs(issues),
+        http.post('*/api/organizations/:orgId/projects/:key/issues', async ({ request }) => {
+          const body = (await request.json()) as CreateIssueRequest;
+          if (body.title === title) {
+            await delay(100);
+            return HttpResponse.json(
+              { statusCode: 500, error: 'Error', message: 'Failed' },
+              { status: 500 },
+            );
+          }
+          issues.push(makeIssue({ key: `TKT-${issues.length + 1}`, title: body.title }));
+          return HttpResponse.json(issues.at(-1), { status: 201 });
+        }),
+      );
+    }
+
+    it('reports a failed issue even when the next one was submitted before it settled', async () => {
+      signedIn();
+      slowFailureFor('А', [makeIssue({ key: 'TKT-1', title: 'Первая' })]);
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      const field = await openField();
+      await userEvent.type(field, 'А{Enter}Б{Enter}');
+      expect(await screen.findByText('Не удалось создать задачу')).toBeInTheDocument();
+      await waitFor(() => expect(field).toHaveValue('А'));
+      expect(await screen.findByText('Б')).toBeInTheDocument();
+      expect(screen.queryByText('А', { selector: 'li *' })).not.toBeInTheDocument();
+    });
+
+    it('reports a failed issue even when the field was closed with Esc meanwhile', async () => {
+      signedIn();
+      slowFailureFor('А', [makeIssue({ key: 'TKT-1', title: 'Первая' })]);
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      await userEvent.type(await openField(), 'А{Enter}{Escape}');
+      expect(await screen.findByText('Не удалось создать задачу')).toBeInTheDocument();
     });
   });
 
