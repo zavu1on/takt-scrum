@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expect, request, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, request, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { extractLink, waitForInvitation, waitForMail } from '../support/mailpit';
 
 const BACKEND_URL = 'http://localhost:5000';
@@ -121,6 +121,17 @@ async function createIssues(
   }
 }
 
+/**
+ * Opens the page and waits for its data, then returns the same path with a hash.
+ * The capture spec shoots right after the main landmark appears, which is before the data
+ * loads. A hash-only change is a same-document navigation, so the loaded page stays.
+ */
+async function openLoaded(page: Page, path: string, loaded: Locator) {
+  await page.goto(path);
+  await expect(loaded.first()).toBeVisible();
+  return `${path}#shot`;
+}
+
 /** Setups by name, referenced from the `setup` field of a route in the routes file. */
 export const screenshotSetups: Record<string, ScreenshotSetup> = {
   /** Signed-in user with a pending invitation from another organization. */
@@ -194,7 +205,7 @@ export const screenshotSetups: Record<string, ScreenshotSetup> = {
       { type: 'bug', title: 'Падает вход по ссылке', storyPoints: 2 },
       { type: 'task', title: 'Обновить README', storyPoints: 1 },
     ]);
-    return path.replace(':orgSlug', org.slug);
+    return openLoaded(page, path.replace(':orgSlug', org.slug), page.getByText('Обновить README'));
   },
 
   /** Project TKT with two extra members; the path uses `:orgSlug`. */
@@ -214,7 +225,7 @@ export const screenshotSetups: Record<string, ScreenshotSetup> = {
       });
       expect(added.ok(), 'project member was not added').toBe(true);
     }
-    return path.replace(':orgSlug', org.slug);
+    return openLoaded(page, path.replace(':orgSlug', org.slug), page.getByText('Дмитрий Лебедев'));
   },
 
   /** Owner of a fresh organization on the first-project onboarding step. */
