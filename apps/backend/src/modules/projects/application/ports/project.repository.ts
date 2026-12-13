@@ -13,4 +13,20 @@ export abstract class ProjectRepository {
    * @throws ProjectKeyTakenError when another project of the organization has the key
    */
   abstract add(project: Project): Promise<void>;
+
+  /**
+   * Like `findByKey`, and locks the project row until the end of the active `UnitOfWork`,
+   * so that changes of one project run one after another.
+   */
+  abstract findByKeyForUpdate(organizationId: string, key: string): Promise<Project | null>;
+
+  /** @returns the projects of the organization, archived or not, that have any of the memberships as members */
+  abstract findByMemberships(organizationId: string, membershipIds: string[]): Promise<Project[]>;
+
+  /**
+   * Writes the members of the project: inserts the new ones, updates the changed ones and
+   * deletes the removed ones.
+   * @throws AlreadyProjectMemberError when another request already stored the same membership
+   */
+  abstract save(project: Project): Promise<void>;
 }

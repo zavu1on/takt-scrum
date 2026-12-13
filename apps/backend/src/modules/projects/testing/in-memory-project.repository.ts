@@ -13,6 +13,25 @@ export class InMemoryProjectRepository extends ProjectRepository {
     return Promise.resolve(found ?? null);
   }
 
+  findByKeyForUpdate(organizationId: string, key: string): Promise<Project | null> {
+    return this.findByKey(organizationId, key);
+  }
+
+  findByMemberships(organizationId: string, membershipIds: string[]): Promise<Project[]> {
+    return Promise.resolve(
+      [...this.projects.values()].filter(
+        (project) =>
+          project.organizationId === organizationId &&
+          project.members.some((member) => membershipIds.includes(member.membershipId)),
+      ),
+    );
+  }
+
+  save(project: Project): Promise<void> {
+    this.projects.set(project.id, project);
+    return Promise.resolve();
+  }
+
   takenKeysStartingWith(organizationId: string, prefix: string): Promise<string[]> {
     return Promise.resolve(
       [...this.projects.values()]

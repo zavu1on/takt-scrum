@@ -171,6 +171,14 @@ enum ProjectRole {
   @@map("project_role")
 }
 
+enum ScrumRole {
+  product_owner
+  scrum_master
+  developer
+
+  @@map("scrum_role")
+}
+
 /// Keys are unique inside an organization, archived projects included. The pair
 /// (organization_id, id) is unique so that child rows can reference a project of their own
 /// organization only.
@@ -200,6 +208,7 @@ model ProjectMember {
   projectId      String      @map("project_id") @db.Uuid
   membershipId   String      @map("membership_id") @db.Uuid
   role           ProjectRole
+  scrumRole      ScrumRole?  @map("scrum_role")
   createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz()
 
   project    Project    @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)

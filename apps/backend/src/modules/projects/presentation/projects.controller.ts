@@ -25,7 +25,11 @@ import { UnmarkProjectFavoriteUseCase } from '../application/use-cases/unmark-pr
 import { GetProjectUseCase } from '../application/use-cases/get-project.use-case.js';
 import { ListProjectsUseCase } from '../application/use-cases/list-projects.use-case.js';
 import { CreateProjectUseCase } from '../application/use-cases/create-project.use-case.js';
+import type { ResolvedProjectAccess } from '../application/use-cases/resolve-project-access.use-case.js';
+import { ProjectAccess } from '../domain/project-access.js';
 import { CreatorOrganizationRoles } from '../domain/project-creator.js';
+import { toAccessOrganizationRole } from './access-organization-role.js';
+import { CurrentProjectAccess, ProjectRoute } from './project-access.decorators.js';
 import { parseProjectKeyParam } from './project-key-param.js';
 import { toProjectResponse, toProjectSummary } from './project.mapper.js';
 
@@ -78,7 +82,10 @@ export class ProjectsController {
       description: body.description,
       sprintLength: body.defaultSprintDays,
     });
-    return toProjectResponse(project, actor.membershipId);
+    const member =
+      project.members.find((candidate) => candidate.membershipId === actor.membershipId) ?? null;
+    const access = ProjectAccess.of(toAccessOrganizationRole(actor.role), member);
+    return toProjectResponse(project, actor.membershipId, access);
   }
 
   // Declared before the routes with `:projectKey`, so the fixed path is read first.
@@ -95,9 +102,11 @@ export class ProjectsController {
   }
 
   @Get(':projectKey')
+  @ProjectRoute()
   @ApiOkResponse({ standardSchema: projectResponseSchema })
   async get(
     @CurrentMembership() actor: ActiveMembership,
+    @CurrentProjectAccess() { access }: ResolvedProjectAccess,
     @Param('projectKey') projectKey: string,
   ): Promise<ProjectResponse> {
     const { project, state } = await this.getProject.execute({
@@ -105,10 +114,11 @@ export class ProjectsController {
       membershipId: actor.membershipId,
       key: parseProjectKeyParam(projectKey),
     });
-    return toProjectResponse(project, actor.membershipId, state);
+    return toProjectResponse(project, actor.membershipId, access, state);
   }
 
   @Put(':projectKey/favorite')
+  @ProjectRoute()
   @HttpCode(204)
   async favorite(
     @CurrentMembership() actor: ActiveMembership,
@@ -118,6 +128,7 @@ export class ProjectsController {
   }
 
   @Delete(':projectKey/favorite')
+  @ProjectRoute()
   @HttpCode(204)
   async unfavorite(
     @CurrentMembership() actor: ActiveMembership,
@@ -127,6 +138,7 @@ export class ProjectsController {
   }
 
   @Put(':projectKey/visit')
+  @ProjectRoute()
   @HttpCode(204)
   async visit(
     @CurrentMembership() actor: ActiveMembership,

@@ -4,6 +4,7 @@ import { MembershipStatuses, OrganizationRoles } from '../../domain/organization
 import { ImmediateUnitOfWork } from '../../testing/immediate-unit-of-work.js';
 import { InMemoryOrganizationRepository } from '../../testing/in-memory-organization.repository.js';
 import { anOrganization } from '../../testing/organization.factory.js';
+import { MemberDepartureHandlers } from '../member-departure-handlers.js';
 import { DepartAllOrganizationsUseCase } from './depart-all-organizations.use-case.js';
 import { FindBlockingOwnershipsUseCase } from './find-blocking-ownerships.use-case.js';
 
@@ -87,7 +88,11 @@ describe('account departure use cases', () => {
           ],
         }),
       );
-      const useCase = new DepartAllOrganizationsUseCase(organizations, new ImmediateUnitOfWork());
+      const useCase = new DepartAllOrganizationsUseCase(
+        organizations,
+        new ImmediateUnitOfWork(),
+        new MemberDepartureHandlers(),
+      );
 
       await useCase.execute({ userId: 'user-anna', now: NOW });
 

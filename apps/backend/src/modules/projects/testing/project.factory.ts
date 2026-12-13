@@ -1,3 +1,4 @@
+import type { ScrumRoles } from '../domain/project-access.js';
 import { ProjectDescription } from '../domain/project-description.js';
 import { ProjectKey } from '../domain/project-key.js';
 import { ProjectMember } from '../domain/project-member.js';
@@ -38,7 +39,29 @@ export function aProject(options: AProjectOptions = {}): Project {
         id: `${id}-lead`,
         membershipId: 'membership-1',
         role: ProjectRoles.Lead,
+        scrumRole: null,
+        addedAt: DEFAULT_TIME,
       }),
     ],
+  });
+}
+
+export interface AProjectMemberOptions {
+  id?: string;
+  membershipId?: string;
+  role?: ProjectRoles;
+  scrumRole?: ScrumRoles | null;
+  addedAt?: Date;
+}
+
+/** Builds a stored member. Only the fields that matter to a test are set. */
+export function aProjectMember(options: AProjectMemberOptions = {}): ProjectMember {
+  const membershipId = options.membershipId ?? 'membership-2';
+  return ProjectMember.restore({
+    id: options.id ?? `pm-${membershipId}`,
+    membershipId,
+    role: options.role ?? ProjectRoles.Member,
+    scrumRole: options.scrumRole ?? null,
+    addedAt: options.addedAt ?? DEFAULT_TIME,
   });
 }

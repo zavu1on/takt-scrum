@@ -1,9 +1,15 @@
+import type { ScrumRoles } from './project-access.js';
 import { ProjectCreator } from './project-creator.js';
 import { ProjectDescription } from './project-description.js';
 import { ProjectKey } from './project-key.js';
 import { ProjectMember } from './project-member.js';
 import { ProjectName } from './project-name.js';
 import { ProjectRoles } from './project-roles.js';
+import {
+  AlreadyProjectMemberError,
+  LastProjectLeadError,
+  ProjectMemberNotFoundError,
+} from './projects.errors.js';
 import { SprintLength } from './sprint-length.js';
 
 export interface CreateProjectInput {
@@ -56,6 +62,8 @@ export class Project {
           id: input.memberId,
           membershipId: creator.membershipId,
           role: ProjectRoles.Lead,
+          scrumRole: null,
+          addedAt: now,
         }),
       ],
     });
@@ -92,5 +100,78 @@ export class Project {
   }
   get members(): readonly ProjectMember[] {
     return this.state.members;
+  }
+
+  memberByMembershipId(membershipId: string): ProjectMember | undefined {
+    return this.state.members.find((member) => member.membershipId === membershipId);
+  }
+
+  /**
+   * Adds a participant. The caller checks that the membership is active in the organization.
+   * @throws AlreadyProjectMemberError when the membership is already a member
+   */
+  addMember(input: {
+    id: string;
+    membershipId: string;
+    role: ProjectRoles;
+    scrumRole: ScrumRoles | null;
+    addedAt: Date;
+  }): ProjectMember {
+    if (this.memberByMembershipId(input.membershipId) !== undefined) {
+      throw new AlreadyProjectMemberError(`Already a project member: ${input.membershipId}`);
+    }
+    const member = ProjectMember.create(input);
+    this.state.members.push(member);
+    return member;
+  }
+
+  /**
+   * Changes the role, the scrum role or both. A `null` scrum role clears it, a missing field stays.
+   * @throws ProjectMemberNotFoundError when the membership is not a member
+   * @throws LastProjectLeadError when the project would have no explicit Lead
+   */
+  changeMember(
+    membershipId: string,
+    change: { role?: ProjectRoles; scrumRole?: ScrumRoles | null },
+  ): ProjectMember {
+    const current = this.requireMember(membershipId);
+    const changed = current.with(change);
+    if (current.role === ProjectRoles.Lead && changed.role !== ProjectRoles.Lead) {
+      this.requireAnotherLead(membershipId);
+    }
+    this.state.members[this.state.members.indexOf(current)] = changed;
+    return changed;
+  }
+
+  /**
+   * @throws ProjectMemberNotFoundError when the membership is not a member
+   * @throws LastProjectLeadError when the member is the only explicit Lead
+   */
+  removeMember(membershipId: string): void {
+    const current = this.requireMember(membershipId);
+    if (current.role === ProjectRoles.Lead) this.requireAnotherLead(membershipId);
+    this.state.members.splice(this.state.members.indexOf(current), 1);
+  }
+
+  /** Removes the memberships that left the organization. The last Lead rule does not apply here. */
+  dropMemberships(membershipIds: string[]): void {
+    this.state.members = this.state.members.filter(
+      (member) => !membershipIds.includes(member.membershipId),
+    );
+  }
+
+  private requireMember(membershipId: string): ProjectMember {
+    const member = this.memberByMembershipId(membershipId);
+    if (member === undefined) {
+      throw new ProjectMemberNotFoundError(`Not a project member: ${membershipId}`);
+    }
+    return member;
+  }
+
+  private requireAnotherLead(membershipId: string): void {
+    const another = this.state.members.some(
+      (member) => member.membershipId !== membershipId && member.role === ProjectRoles.Lead,
+    );
+    if (!another) throw new LastProjectLeadError('The project needs at least one Lead');
   }
 }

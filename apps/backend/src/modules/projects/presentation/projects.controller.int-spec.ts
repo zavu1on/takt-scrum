@@ -53,6 +53,29 @@ describe('projects (integration)', () => {
       });
     });
 
+    it('answers with the access of a Lead with every action', async () => {
+      const { owner, org } = await anOrganization();
+
+      const res = await create(owner.cookie, org.id, { name: 'Takt', key: 'TKT' }).expect(201);
+
+      expect(projectResponseSchema.parse(res.body).access).toEqual({
+        role: 'lead',
+        scrumRole: null,
+        permissions: [
+          'view',
+          'edit_issues',
+          'comment',
+          'move_issues',
+          'rank_backlog',
+          'manage_sprints',
+          'check_in',
+          'join_retro',
+          'manage_members',
+          'manage_settings',
+        ],
+      });
+    });
+
     it('stores the creator as the Lead in project_members', async () => {
       const { owner, org } = await anOrganization();
 
@@ -298,6 +321,83 @@ describe('projects (integration)', () => {
       });
     });
 
+    it('gives the creator the access of a Lead with every action', async () => {
+      const { owner, org } = await anOrganization();
+      await create(owner.cookie, org.id, { name: 'Takt', key: 'TKT' }).expect(201);
+
+      const res = await get(owner.cookie, org.id, 'TKT').expect(200);
+
+      expect(projectResponseSchema.parse(res.body).access).toEqual({
+        role: 'lead',
+        scrumRole: null,
+        permissions: [
+          'view',
+          'edit_issues',
+          'comment',
+          'move_issues',
+          'rank_backlog',
+          'manage_sprints',
+          'check_in',
+          'join_retro',
+          'manage_members',
+          'manage_settings',
+        ],
+      });
+    });
+
+    it('gives a member of the organization outside the project a Viewer access', async () => {
+      const { owner, org } = await anOrganization();
+      const gleb = await kit.signUp();
+      await kit.addMember(org.id, gleb.email, 'member');
+      await create(owner.cookie, org.id, { name: 'Takt', key: 'TKT' }).expect(201);
+
+      const res = await get(gleb.cookie, org.id, 'TKT').expect(200);
+
+      const body = projectResponseSchema.parse(res.body);
+      expect(body.myRole).toBeNull();
+      expect(body.access).toEqual({
+        role: 'viewer',
+        scrumRole: null,
+        permissions: ['view', 'comment'],
+      });
+    });
+
+    it('gives an Owner outside the project the access of a Lead', async () => {
+      const { owner, org } = await anOrganization();
+      const vera = await kit.signUp();
+      await kit.addMember(org.id, vera.email, 'member');
+      await create(vera.cookie, org.id, { name: 'Takt', key: 'TKT' }).expect(201);
+
+      const res = await get(owner.cookie, org.id, 'TKT').expect(200);
+
+      const body = projectResponseSchema.parse(res.body);
+      expect(body.myRole).toBeNull();
+      expect(body.access.role).toBe('lead');
+      expect(body.access.scrumRole).toBeNull();
+    });
+
+    it('gives an Admin with the explicit Viewer role the access of a Lead', async () => {
+      const { owner, org } = await anOrganization();
+      const boris = await kit.signUp();
+      await kit.addMember(org.id, boris.email, 'admin');
+      const created = await create(owner.cookie, org.id, { name: 'Takt', key: 'TKT' }).expect(201);
+      await kit.prisma.projectMember.create({
+        data: {
+          id: newId(),
+          organizationId: org.id,
+          projectId: created.body.id,
+          membershipId: await kit.membershipIdOf(org.id, boris.email),
+          role: 'viewer',
+        },
+      });
+
+      const res = await get(boris.cookie, org.id, 'TKT').expect(200);
+
+      const body = projectResponseSchema.parse(res.body);
+      expect(body.myRole).toBe('viewer');
+      expect(body.access.role).toBe('lead');
+    });
+
     it('gives another member of the organization an empty role', async () => {
       const { owner, org } = await anOrganization();
       const vera = await kit.signUp();
@@ -421,6 +521,27 @@ describe('projects (integration)', () => {
       await create(owner.cookie, org.id, { name: 'Takt', key: 'TKT' }).expect(201);
       return { owner, org };
     };
+
+    it('lets a member of the organization outside the project mark and open it', async () => {
+      const { org } = await aProject();
+      const gleb = await kit.signUp();
+      await kit.addMember(org.id, gleb.email, 'member');
+
+      const statuses = [
+        (await kit.send('put', path(org.id, 'TKT', 'favorite'), gleb.cookie)).status,
+        (await kit.send('delete', path(org.id, 'TKT', 'favorite'), gleb.cookie)).status,
+        (await kit.send('put', path(org.id, 'TKT', 'visit'), gleb.cookie)).status,
+      ];
+      expect(statuses).toEqual([204, 204, 204]);
+    });
+
+    it('answers 404 PROJECT_NOT_FOUND for the mark of an unknown project', async () => {
+      const { owner, org } = await aProject();
+
+      const res = await kit.send('put', path(org.id, 'NOPE', 'favorite'), owner.cookie).expect(404);
+
+      expect(errorOf(res.body).code).toBe('PROJECT_NOT_FOUND');
+    });
 
     it('marks a project as favorite and shows it in the list', async () => {
       const { owner, org } = await aProject();

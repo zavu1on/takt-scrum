@@ -2,6 +2,7 @@ import type {
   Project as ProjectRow,
   ProjectMember as ProjectMemberRow,
 } from '../../../generated/prisma/client.js';
+import type { ScrumRoles } from '../domain/project-access.js';
 import { ProjectDescription } from '../domain/project-description.js';
 import { ProjectKey } from '../domain/project-key.js';
 import { ProjectMember } from '../domain/project-member.js';
@@ -30,6 +31,8 @@ export const projectMapper = {
           membershipId: member.membershipId,
           // The Prisma enum and the domain enum hold the same literal values.
           role: member.role as ProjectRoles,
+          scrumRole: member.scrumRole as ScrumRoles | null,
+          addedAt: member.createdAt,
         }),
       ),
     });
@@ -53,6 +56,8 @@ export const projectMapper = {
       projectId: project.id,
       membershipId: member.membershipId,
       role: member.role,
+      scrumRole: member.scrumRole,
+      createdAt: member.addedAt,
     };
   },
 };

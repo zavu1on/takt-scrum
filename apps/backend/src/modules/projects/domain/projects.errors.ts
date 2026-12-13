@@ -20,3 +20,18 @@ export class InvalidProjectDescriptionError extends DomainError {}
 
 /** The sprint length is not 7, 14, 21 or 28 days. */
 export class InvalidSprintLengthError extends DomainError {}
+
+/** The effective role of the user in the project does not allow the action. */
+export class ProjectPermissionDeniedError extends DomainError {}
+
+/** The membership already has a role in the project. */
+export class AlreadyProjectMemberError extends DomainError {}
+
+/** The membership is not a member of the project. */
+export class ProjectMemberNotFoundError extends DomainError {}
+
+/** The change would leave the project without an explicit Lead. */
+export class LastProjectLeadError extends DomainError {}
+
+/** The membership is not an active membership of the organization of the project. */
+export class OrganizationMemberNotFoundError extends DomainError {}

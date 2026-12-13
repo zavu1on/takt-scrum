@@ -6,7 +6,8 @@ import { newId } from '../../../shared/domain/id.js';
 import { CreatorOrganizationRoles, ProjectCreator } from '../domain/project-creator.js';
 import { ProjectRoles } from '../domain/project-roles.js';
 import { Project } from '../domain/project.js';
-import { ProjectKeyTakenError } from '../domain/projects.errors.js';
+import { ScrumRoles } from '../domain/project-access.js';
+import { AlreadyProjectMemberError, ProjectKeyTakenError } from '../domain/projects.errors.js';
 import { PrismaProjectRepository } from './prisma-project.repository.js';
 
 describe('PrismaProjectRepository', () => {
@@ -158,5 +159,113 @@ describe('PrismaProjectRepository', () => {
     expect((await repository.findByKey(beta.organizationId, 'TKT'))?.organizationId).toBe(
       beta.organizationId,
     );
+  });
+
+  describe('saving the members', () => {
+    /** Stores one more active membership in the organization of the project. */
+    const anotherMembership = async (organizationId: string) => {
+      const userId = newId();
+      await prisma.user.create({
+        data: {
+          id: userId,
+          name: 'Vera',
+          email: `vera-${userId}@example.com`,
+          emailVerified: true,
+          timezone: 'UTC',
+        },
+      });
+      const id = newId();
+      await prisma.membership.create({
+        data: { id, organizationId, userId, role: 'member', joinedAt: new Date() },
+      });
+      return id;
+    };
+    const anAddedMember = (membershipId: string) => ({
+      id: newId(),
+      membershipId,
+      role: ProjectRoles.Member,
+      scrumRole: ScrumRoles.Developer,
+      addedAt: new Date('2026-12-13T10:00:00Z'),
+    });
+
+    it('inserts an added member with the scrum role and the added time', async () => {
+      const org = await anOrganization();
+      await repository.add(aNewProject(org, 'TKT'));
+      const veraId = await anotherMembership(org.organizationId);
+      const project = (await repository.findByKeyForUpdate(org.organizationId, 'TKT'))!;
+      const member = project.addMember(anAddedMember(veraId));
+
+      await repository.save(project);
+
+      const row = await prisma.projectMember.findUniqueOrThrow({ where: { id: member.id } });
+      expect(row).toMatchObject({
+        membershipId: veraId,
+        role: 'member',
+        scrumRole: 'developer',
+        createdAt: new Date('2026-12-13T10:00:00Z'),
+      });
+      const loaded = await repository.findByKey(org.organizationId, 'TKT');
+      expect(loaded?.memberByMembershipId(veraId)?.addedAt).toEqual(
+        new Date('2026-12-13T10:00:00Z'),
+      );
+    });
+
+    it('updates the role and the scrum role of a changed member', async () => {
+      const org = await anOrganization();
+      await repository.add(aNewProject(org, 'TKT'));
+      const veraId = await anotherMembership(org.organizationId);
+      const added = (await repository.findByKey(org.organizationId, 'TKT'))!;
+      added.addMember(anAddedMember(veraId));
+      await repository.save(added);
+      const project = (await repository.findByKeyForUpdate(org.organizationId, 'TKT'))!;
+
+      project.changeMember(veraId, { role: ProjectRoles.Viewer, scrumRole: null });
+      await repository.save(project);
+
+      const row = await prisma.projectMember.findFirstOrThrow({ where: { membershipId: veraId } });
+      expect(row).toMatchObject({ role: 'viewer', scrumRole: null });
+    });
+
+    it('deletes the row of a removed member and keeps the others', async () => {
+      const org = await anOrganization();
+      await repository.add(aNewProject(org, 'TKT'));
+      const veraId = await anotherMembership(org.organizationId);
+      const added = (await repository.findByKey(org.organizationId, 'TKT'))!;
+      added.addMember(anAddedMember(veraId));
+      await repository.save(added);
+      const project = (await repository.findByKeyForUpdate(org.organizationId, 'TKT'))!;
+
+      project.removeMember(veraId);
+      await repository.save(project);
+
+      const rows = await prisma.projectMember.findMany({ where: { projectId: project.id } });
+      expect(rows.map((row) => row.membershipId)).toEqual([org.membershipId]);
+    });
+
+    it('throws AlreadyProjectMemberError when another request inserted the same membership', async () => {
+      const org = await anOrganization();
+      await repository.add(aNewProject(org, 'TKT'));
+      const veraId = await anotherMembership(org.organizationId);
+      const first = (await repository.findByKey(org.organizationId, 'TKT'))!;
+      const second = (await repository.findByKey(org.organizationId, 'TKT'))!;
+      first.addMember(anAddedMember(veraId));
+      second.addMember(anAddedMember(veraId));
+      await repository.save(first);
+
+      await expect(repository.save(second)).rejects.toThrow(AlreadyProjectMemberError);
+
+      expect(await prisma.projectMember.count({ where: { membershipId: veraId } })).toBe(1);
+    });
+
+    it('finds a project for update only inside its organization', async () => {
+      const acme = await anOrganization();
+      const beta = await anOrganization();
+      await repository.add(aNewProject(acme, 'TKT'));
+
+      expect(await repository.findByKeyForUpdate(beta.organizationId, 'TKT')).toBeNull();
+      expect((await repository.findByKeyForUpdate(acme.organizationId, 'TKT'))?.key.value).toBe(
+        'TKT',
+      );
+    });
   });
 });

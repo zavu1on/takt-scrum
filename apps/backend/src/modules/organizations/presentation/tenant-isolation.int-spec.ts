@@ -54,6 +54,26 @@ const ROUTES: {
     adminOnly: false,
   },
   { method: 'put', path: '/api/organizations/:orgId/projects/:projectKey/visit', adminOnly: false },
+  {
+    method: 'get',
+    path: '/api/organizations/:orgId/projects/:projectKey/members',
+    adminOnly: false,
+  },
+  {
+    method: 'post',
+    path: '/api/organizations/:orgId/projects/:projectKey/members',
+    adminOnly: false,
+  },
+  {
+    method: 'patch',
+    path: '/api/organizations/:orgId/projects/:projectKey/members/:membershipId',
+    adminOnly: false,
+  },
+  {
+    method: 'delete',
+    path: '/api/organizations/:orgId/projects/:projectKey/members/:membershipId',
+    adminOnly: false,
+  },
 ];
 const withId = (path: string, orgId: string) =>
   path

@@ -6,6 +6,7 @@ import {
   OrganizationNotFoundError,
   OwnerCannotLeaveError,
 } from '../../domain/organizations.errors.js';
+import { MemberDepartureHandlers } from '../member-departure-handlers.js';
 import { FixedClock } from '../../testing/fixed-clock.js';
 import { ImmediateUnitOfWork } from '../../testing/immediate-unit-of-work.js';
 import { InMemoryOrganizationRepository } from '../../testing/in-memory-organization.repository.js';
@@ -33,7 +34,12 @@ describe('leaving and ownership transfer', () => {
   beforeEach(async () => {
     organizations = new InMemoryOrganizationRepository();
     const unitOfWork = new ImmediateUnitOfWork();
-    leave = new LeaveOrganizationUseCase(organizations, unitOfWork, new FixedClock(NOW));
+    leave = new LeaveOrganizationUseCase(
+      organizations,
+      unitOfWork,
+      new FixedClock(NOW),
+      new MemberDepartureHandlers(),
+    );
     transfer = new TransferOwnershipUseCase(organizations, unitOfWork);
     await organizations.save(
       anOrganization({
