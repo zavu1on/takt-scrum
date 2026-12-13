@@ -81,6 +81,46 @@ async function inviteFromAnotherOwner(email: string) {
   return link;
 }
 
+/** Creates a project in the organization as the signed-in user. */
+async function createProject(page: Page, org: Created, name: string, key: string) {
+  const response = await post(page.request, `/organizations/${org.id}/projects`, { name, key });
+  expect(response.status(), `project ${key} was not created`).toBe(201);
+}
+
+/** Adds a verified user to the organization through an invitation; returns the membership id. */
+async function addOrgMember(page: Page, org: Created, name: string) {
+  const member = await otherUser(name);
+  await verify(member.api, member.email);
+  await post(page.request, `/organizations/${org.id}/invitations`, {
+    emails: [member.email],
+    role: 'member',
+  });
+  const incoming = await member.api.get(`${BACKEND_URL}/api/me/invitations`);
+  const [first] = (await incoming.json()) as Array<{ id: string }>;
+  const accepted = await post(member.api, `/me/invitations/${first!.id}/accept`);
+  expect(accepted.ok(), 'invitation was not accepted').toBe(true);
+  await member.api.dispose();
+  const list = await page.request.get(`${BACKEND_URL}/api/organizations/${org.id}/members`);
+  const members = (await list.json()) as Array<{ membershipId: string; email: string }>;
+  return members.find((item) => item.email === member.email)!.membershipId;
+}
+
+async function createIssues(
+  page: Page,
+  org: Created,
+  key: string,
+  issues: Array<{ type: string; title: string; storyPoints?: number }>,
+) {
+  for (const issue of issues) {
+    const response = await post(
+      page.request,
+      `/organizations/${org.id}/projects/${key}/issues`,
+      issue,
+    );
+    expect(response.status(), `issue "${issue.title}" was not created`).toBe(201);
+  }
+}
+
 /** Setups by name, referenced from the `setup` field of a route in the routes file. */
 export const screenshotSetups: Record<string, ScreenshotSetup> = {
   /** Signed-in user with a pending invitation from another organization. */
@@ -132,5 +172,54 @@ export const screenshotSetups: Record<string, ScreenshotSetup> = {
   'signup-invite': async (_page, path) => {
     const link = await inviteFromAnotherOwner(`vera-${randomUUID().slice(0, 8)}@example.com`);
     return path.replace(':token', new URL(link).pathname.split('/').pop()!);
+  },
+  /** Owner with three projects; `:orgSlug` in the path is replaced with the organization slug. */
+  'projects-list': async (page, path) => {
+    const org = await ownOrganization(page);
+    await createProject(page, org, 'Takt', 'TKT');
+    await createProject(page, org, 'Мобильное приложение', 'MOB');
+    await createProject(page, org, 'Сайт компании', 'WEB');
+    return path.replace(':orgSlug', org.slug);
+  },
+
+  /** Project TKT with a mixed backlog; the path uses `:orgSlug`. */
+  backlog: async (page, path) => {
+    const org = await ownOrganization(page);
+    await createProject(page, org, 'Takt', 'TKT');
+    await createIssues(page, org, 'TKT', [
+      { type: 'epic', title: 'Управление проектами' },
+      { type: 'story', title: 'Создание проекта', storyPoints: 5 },
+      { type: 'story', title: 'Участники проекта', storyPoints: 8 },
+      { type: 'task', title: 'Настроить CI', storyPoints: 3 },
+      { type: 'bug', title: 'Падает вход по ссылке', storyPoints: 2 },
+      { type: 'task', title: 'Обновить README', storyPoints: 1 },
+    ]);
+    return path.replace(':orgSlug', org.slug);
+  },
+
+  /** Project TKT with two extra members; the path uses `:orgSlug`. */
+  'project-settings': async (page, path) => {
+    const org = await ownOrganization(page);
+    await createProject(page, org, 'Takt', 'TKT');
+    const roles = [
+      ['Вера Крылова', 'member', 'developer'],
+      ['Дмитрий Лебедев', 'viewer', null],
+    ] as const;
+    for (const [name, role, scrumRole] of roles) {
+      const membershipId = await addOrgMember(page, org, name);
+      const added = await post(page.request, `/organizations/${org.id}/projects/TKT/members`, {
+        membershipId,
+        role,
+        scrumRole,
+      });
+      expect(added.ok(), 'project member was not added').toBe(true);
+    }
+    return path.replace(':orgSlug', org.slug);
+  },
+
+  /** Owner of a fresh organization on the first-project onboarding step. */
+  'onboarding-project': async (page, path) => {
+    const org = await ownOrganization(page);
+    return path.replace(':orgSlug', org.slug);
   },
 };
