@@ -105,6 +105,7 @@ import { OrganizationsController } from './presentation/organizations.controller
   exports: [
     OrganizationAccessGuard,
     MembershipLookup,
+    GetOrganizationUseCase,
     FindBlockingOwnershipsUseCase,
     DepartAllOrganizationsUseCase,
   ],

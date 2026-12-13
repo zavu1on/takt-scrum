@@ -1,0 +1,36 @@
+import { ProjectRepository } from '../application/ports/project.repository.js';
+import type { Project } from '../domain/project.js';
+import { ProjectKeyTakenError } from '../domain/projects.errors.js';
+
+/** Fake of the repository port for unit tests. */
+export class InMemoryProjectRepository extends ProjectRepository {
+  private readonly projects = new Map<string, Project>();
+
+  findByKey(organizationId: string, key: string): Promise<Project | null> {
+    const found = [...this.projects.values()].find(
+      (project) => project.organizationId === organizationId && project.key.value === key,
+    );
+    return Promise.resolve(found ?? null);
+  }
+
+  takenKeysStartingWith(organizationId: string, prefix: string): Promise<string[]> {
+    return Promise.resolve(
+      [...this.projects.values()]
+        .filter((project) => project.organizationId === organizationId)
+        .map((project) => project.key.value)
+        .filter((key) => key.startsWith(prefix)),
+    );
+  }
+
+  add(project: Project): Promise<void> {
+    const clash = [...this.projects.values()].some(
+      (other) =>
+        other.organizationId === project.organizationId && other.key.value === project.key.value,
+    );
+    if (clash) {
+      return Promise.reject(new ProjectKeyTakenError(`Project key is taken: ${project.key.value}`));
+    }
+    this.projects.set(project.id, project);
+    return Promise.resolve();
+  }
+}

@@ -49,6 +49,7 @@ apps/backend/
 │   └── modules/
 │       ├── profile/                    # bounded context: профиль, аватар, удаление аккаунта
 │       ├── organizations/              # bounded context: организации, членства, приглашения, логотип
+│       ├── projects/                   # bounded context: проекты, участники проекта, избранное и отметка открытия
 │       └── sprints/                    # bounded context (пример)
 │           ├── domain/
 │           │   ├── sprint.ts                          # агрегат: состояние и инварианты
@@ -91,6 +92,8 @@ apps/backend/
 Справочник пользователей лежит в `src/auth/user-directory.ts`: функция `createUserDirectory(prisma)` читает имя, email, аватар, язык и подтверждение email неудалённых пользователей. Контекст получает его через собственный порт (`UserDirectory` в `organizations`) и адаптер над этой функцией, поэтому не зависит от контекста `profile`. Прямое чтение таблицы `users` вне `auth` и `profile` запрещено.
 
 Контекст `organizations` содержит агрегаты `Organization` (с членствами) и `Invitation`. Профиль обращается к нему только через экспортированные use case'ы `FindBlockingOwnershipsUseCase` и `DepartAllOrganizationsUseCase` при удалении аккаунта, а обратной зависимости нет.
+
+Контекст `projects` содержит агрегаты `Project` (с участниками) и `ProjectUserState` (избранное и время открытия одним участником организации). Список проектов читает read model `ProjectListQuery`. Проект адресуется ключом внутри организации из адреса (`/api/organizations/:orgId/projects/:projectKey`), а не UUID. Репозиторий ищет проект по паре `(organizationId из guard'а, key)`, поэтому ключ проекта другой организации и ключ неверного формата (`project-key-param.ts`) дают `404 PROJECT_NOT_FOUND`. Контекст не импортирует домен `organizations`: право создавать проект он читает через порт `ProjectCreationSettings`.
 
 ### Доменная модель
 

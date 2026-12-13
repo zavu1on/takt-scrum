@@ -117,6 +117,7 @@ model Organization {
 
   memberships Membership[]
   invitations Invitation[]
+  projects    Project[]
 
   @@map("organizations")
 }
@@ -132,6 +133,9 @@ model Membership {
   lastVisitedAt  DateTime?        @map("last_visited_at") @db.Timestamptz()
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  projectMembers    ProjectMember[]
+  projectUserStates ProjectUserState[]
 
   @@unique([organizationId, userId])
   @@index([userId])
@@ -157,4 +161,66 @@ model Invitation {
 
   @@index([email])
   @@map("invitations")
+}
+
+enum ProjectRole {
+  lead
+  member
+  viewer
+
+  @@map("project_role")
+}
+
+/// Keys are unique inside an organization, archived projects included. The pair
+/// (organization_id, id) is unique so that child rows can reference a project of their own
+/// organization only.
+model Project {
+  id                String    @id @db.Uuid
+  organizationId    String    @map("organization_id") @db.Uuid
+  name              String
+  key               String
+  description       String?
+  defaultSprintDays Int       @map("default_sprint_days")
+  archivedAt        DateTime? @map("archived_at") @db.Timestamptz()
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  members      ProjectMember[]
+  userStates   ProjectUserState[]
+
+  @@unique([organizationId, key])
+  @@unique([organizationId, id])
+  @@map("projects")
+}
+
+model ProjectMember {
+  id             String      @id @db.Uuid
+  organizationId String      @map("organization_id") @db.Uuid
+  projectId      String      @map("project_id") @db.Uuid
+  membershipId   String      @map("membership_id") @db.Uuid
+  role           ProjectRole
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz()
+
+  project    Project    @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: NoAction)
+
+  @@unique([projectId, membershipId])
+  @@index([membershipId])
+  @@map("project_members")
+}
+
+model ProjectUserState {
+  organizationId String    @map("organization_id") @db.Uuid
+  projectId      String    @map("project_id") @db.Uuid
+  membershipId   String    @map("membership_id") @db.Uuid
+  favoritedAt    DateTime? @map("favorited_at") @db.Timestamptz()
+  lastOpenedAt   DateTime? @map("last_opened_at") @db.Timestamptz()
+
+  project    Project    @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: NoAction)
+
+  @@id([projectId, membershipId])
+  @@index([membershipId])
+  @@map("project_user_states")
 }

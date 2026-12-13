@@ -39,12 +39,28 @@ const ROUTES: {
     path: '/api/organizations/:orgId/invitations/:invitationId/link',
     adminOnly: true,
   },
+  { method: 'get', path: '/api/organizations/:orgId/projects', adminOnly: false },
+  { method: 'post', path: '/api/organizations/:orgId/projects', adminOnly: false },
+  { method: 'get', path: '/api/organizations/:orgId/projects/key-availability', adminOnly: false },
+  { method: 'get', path: '/api/organizations/:orgId/projects/:projectKey', adminOnly: false },
+  {
+    method: 'put',
+    path: '/api/organizations/:orgId/projects/:projectKey/favorite',
+    adminOnly: false,
+  },
+  {
+    method: 'delete',
+    path: '/api/organizations/:orgId/projects/:projectKey/favorite',
+    adminOnly: false,
+  },
+  { method: 'put', path: '/api/organizations/:orgId/projects/:projectKey/visit', adminOnly: false },
 ];
 const withId = (path: string, orgId: string) =>
   path
     .replace(':orgId', orgId)
     .replace(':membershipId', randomUUID())
-    .replace(':invitationId', randomUUID());
+    .replace(':invitationId', randomUUID())
+    .replace(':projectKey', 'TKT');
 
 describe('tenant isolation (integration)', () => {
   let app: INestApplication;
@@ -74,6 +90,18 @@ describe('tenant isolation (integration)', () => {
       where: { organizationId },
       orderBy: { id: 'asc' },
     }),
+    projects: await kit.prisma.project.findMany({
+      where: { organizationId },
+      orderBy: { id: 'asc' },
+    }),
+    projectMembers: await kit.prisma.projectMember.findMany({
+      where: { organizationId },
+      orderBy: { id: 'asc' },
+    }),
+    projectUserStates: await kit.prisma.projectUserState.findMany({
+      where: { organizationId },
+      orderBy: { projectId: 'asc' },
+    }),
     invitations: await kit.prisma.invitation.findMany({
       where: { organizationId },
       orderBy: { id: 'asc' },
@@ -89,6 +117,10 @@ describe('tenant isolation (integration)', () => {
       await kit
         .send('post', `/api/organizations/${org.id}/invitations`, owner.cookie)
         .send({ emails: [uniqueEmail('vera')], role: 'member' })
+        .expect(201);
+      await kit
+        .send('post', `/api/organizations/${org.id}/projects`, owner.cookie)
+        .send({ name: 'Takt', key: 'TKT' })
         .expect(201);
       const before = await snapshot(org.id);
 
