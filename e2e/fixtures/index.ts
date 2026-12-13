@@ -59,6 +59,17 @@ interface Fixtures {
     organization: OrganizationSummary,
     project: { name: string; key: string },
   ) => Promise<ProjectSummary>;
+  /** Adds an organization member to the project as the account (it needs the permission to manage members). */
+  addProjectMember: (
+    account: Account,
+    organization: OrganizationSummary,
+    project: ProjectSummary,
+    member: {
+      membershipId: string;
+      role: 'lead' | 'member' | 'viewer';
+      scrumRole?: 'product_owner' | 'scrum_master' | 'developer';
+    },
+  ) => Promise<void>;
   /** Registers a new user through the API with a unique email. */
   createUser: (name?: string) => Promise<TestUser>;
   /** A page of a context that is already signed in as a fresh user. */
@@ -151,6 +162,17 @@ export const test = base.extend<Fixtures>({
       expect(response.status(), 'project was not created').toBe(201);
       const body = (await response.json()) as ProjectSummary;
       return { id: body.id, key: body.key, name: body.name };
+    });
+  },
+  // Playwright requires an object pattern as the first argument, even when no fixture is used.
+  // oxlint-disable-next-line no-empty-pattern
+  addProjectMember: async ({}, use) => {
+    await use(async ({ api }, organization, project, member) => {
+      const response = await api.post(
+        `${BACKEND_URL}/api/organizations/${organization.id}/projects/${project.key}/members`,
+        { headers: { Origin: APP_ORIGIN }, data: member },
+      );
+      expect(response.status(), 'project member was not added').toBe(201);
     });
   },
   createUser: async ({ request }, use) => {

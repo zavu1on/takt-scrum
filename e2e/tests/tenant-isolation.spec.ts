@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { expect, test } from '../fixtures';
 
 const BACKEND_URL = 'http://localhost:5000';
@@ -59,4 +60,30 @@ test('a project of another organization is not found by the address of the own o
   const response = await gleb.api.get(`${BACKEND_URL}/api/organizations/${beta.id}/projects`);
   expect(response.status()).toBe(404);
   expect(await response.json()).toMatchObject({ code: 'ORGANIZATION_NOT_FOUND' });
+});
+
+test('the project members of another organization are 404 for read and add', async ({
+  createAccount,
+  verifyEmail,
+  createOrganization,
+  createProject,
+}) => {
+  const boris = await createAccount('Борис');
+  await verifyEmail(boris);
+  const beta = await createOrganization(boris, 'Beta');
+  await createProject(boris, beta, { name: 'Bet', key: 'BET' });
+
+  const gleb = await createAccount('Глеб');
+  const url = `${BACKEND_URL}/api/organizations/${beta.id}/projects/BET/members`;
+
+  const read = await gleb.api.get(url);
+  expect(read.status()).toBe(404);
+  expect(await read.json()).toMatchObject({ code: 'ORGANIZATION_NOT_FOUND' });
+
+  const add = await gleb.api.post(url, {
+    headers: { Origin: 'http://localhost:3000' },
+    data: { membershipId: randomUUID(), role: 'member' },
+  });
+  expect(add.status()).toBe(404);
+  expect(await add.json()).toMatchObject({ code: 'ORGANIZATION_NOT_FOUND' });
 });

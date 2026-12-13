@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '../fixtures';
 import { waitForInvitation } from '../support/mailpit';
+import { joinOrganization, membershipIdOf } from '../support/organization-members';
 
 const WIDTHS = [390, 768, 1280];
 const GUEST_PAGES = ['/login', '/signup', '/forgot'];
@@ -31,11 +32,19 @@ for (const width of WIDTHS) {
     createOrganization,
     inviteMembers,
     createProject,
+    addProjectMember,
   }) => {
     const anna = await createAccount('Анна');
     await verifyEmail(anna);
     const acme = await createOrganization(anna, 'Acme');
     const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+    const vera = await createAccount('Вера');
+    await verifyEmail(vera);
+    await joinOrganization(vera, acme, (emails) => inviteMembers(anna, acme, emails));
+    await addProjectMember(anna, acme, takt, {
+      membershipId: await membershipIdOf(anna, acme, vera),
+      role: 'member',
+    });
     const inviteeEmail = `vera-${randomUUID()}@example.com`;
     await inviteMembers(anna, acme, [inviteeEmail]);
     const { link } = await waitForInvitation(inviteeEmail, 'Анна', 'Acme');
@@ -50,6 +59,7 @@ for (const width of WIDTHS) {
       `/o/${acme.slug}`,
       `/o/${acme.slug}/projects`,
       `/o/${acme.slug}/p/${takt.key}/backlog`,
+      `/o/${acme.slug}/p/${takt.key}/settings`,
       `/o/${acme.slug}/settings/general`,
       `/o/${acme.slug}/settings/members`,
       `/o/${acme.slug}/settings/invitations`,
@@ -82,6 +92,22 @@ for (const width of WIDTHS) {
     } else {
       await expect(invitationsTable).toBeVisible();
       await expect(invitations).toBeHidden();
+    }
+    await annaPage.goto(`/o/${acme.slug}/p/${takt.key}/settings`);
+    const projectMembers = annaPage.getByRole('list', { name: 'Участники проекта' });
+    const projectMembersTable = annaPage.getByRole('table', { name: 'Участники проекта' });
+    if (width === 390) {
+      const veraCard = projectMembers.getByRole('listitem').filter({ hasText: vera.user.email });
+      await expect(veraCard.getByText('Вера')).toBeVisible();
+      await expect(veraCard.getByRole('combobox', { name: 'Роль: Вера', exact: true })).toHaveText(
+        'Member',
+      );
+      await expect(veraCard.getByRole('button', { name: 'Убрать из проекта: Вера' })).toBeVisible();
+      await expect(projectMembersTable).toBeHidden();
+      await expectNoHorizontalScroll(annaPage);
+    } else if (width === 768) {
+      await expect(projectMembersTable).toBeVisible();
+      await expect(projectMembers).toBeHidden();
     }
     if (width === 390) {
       await annaPage.goto(`/o/${acme.slug}/settings/members`);
