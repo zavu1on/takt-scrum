@@ -33,6 +33,7 @@ for (const width of WIDTHS) {
     inviteMembers,
     createProject,
     addProjectMember,
+    createIssue,
   }) => {
     const anna = await createAccount('Анна');
     await verifyEmail(anna);
@@ -45,6 +46,9 @@ for (const width of WIDTHS) {
       membershipId: await membershipIdOf(anna, acme, vera),
       role: 'member',
     });
+    const longTitle = `Очень длинное название задачи ${'сверхдлинное'.repeat(12)} без пробелов в конце`;
+    await createIssue(anna, acme, takt, { type: 'story', title: longTitle, storyPoints: 8 });
+    await createIssue(anna, acme, takt, { type: 'bug', title: 'Короткая задача' });
     const inviteeEmail = `vera-${randomUUID()}@example.com`;
     await inviteMembers(anna, acme, [inviteeEmail]);
     const { link } = await waitForInvitation(inviteeEmail, 'Анна', 'Acme');
@@ -76,6 +80,14 @@ for (const width of WIDTHS) {
     await page.goto(invitePath);
     await expect(page.getByRole('heading', { name: 'Анна приглашает вас в Acme' })).toBeVisible();
     await expectNoHorizontalScroll(page);
+
+    await annaPage.goto(`/o/${acme.slug}/p/${takt.key}/backlog`);
+    const rows = annaPage.getByRole('list', { name: 'Бэклог' }).getByRole('listitem');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.first()).toBeVisible();
+    await expect(rows.last()).toBeVisible();
+    await expect(rows.first()).toContainText(longTitle);
+    await expectNoHorizontalScroll(annaPage);
 
     await annaPage.goto(`/o/${acme.slug}/settings/members`);
     const members = annaPage.getByRole('list', { name: 'Участники организации' });

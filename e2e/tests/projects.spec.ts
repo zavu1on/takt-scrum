@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, test, type Account, type OrganizationSummary } from '../fixtures';
 
 const BACKEND_URL = 'http://localhost:5000';
@@ -19,6 +20,12 @@ async function addMember(
     { headers: { Origin: APP_ORIGIN } },
   );
   expect(accepted.ok(), `accept failed: ${accepted.status()}`).toBe(true);
+}
+
+async function expectEmptyBacklogSection(page: Page) {
+  const backlog = page.getByRole('region', { name: 'Бэклог' });
+  await expect(backlog.getByRole('heading', { level: 2, name: 'Бэклог' })).toBeVisible();
+  await expect(backlog.getByText('0 задач · 0 SP')).toBeVisible();
 }
 
 test('user creates a project from the sidebar and then one with a taken key', async ({
@@ -43,7 +50,7 @@ test('user creates a project from the sidebar and then one with a taken key', as
   await expect(page).toHaveURL(`/o/${acme.slug}/p/TKT/backlog`);
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('heading', { level: 1, name: 'TKT · Takt' })).toBeVisible();
-  await expect(page.getByText('Бэклог появится здесь')).toBeVisible();
+  await expectEmptyBacklogSection(page);
   await expect(sidebar.getByRole('link', { name: /TKT/ })).toBeVisible();
 
   await sidebar.getByRole('link', { name: 'Проекты' }).click();
@@ -97,7 +104,7 @@ test('user stars projects and opens them, which changes the favorites and the re
   await page.getByRole('tab', { name: 'Недавние' }).click();
   await panel.getByRole('link', { name: /TKT/ }).click();
   await expect(page).toHaveURL(`/o/${acme.slug}/p/TKT/backlog`);
-  await expect(page.getByText('Бэклог появится здесь')).toBeVisible();
+  await expectEmptyBacklogSection(page);
 
   await page
     .getByRole('region', { name: 'Проекты' })

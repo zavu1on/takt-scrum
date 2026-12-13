@@ -39,6 +39,14 @@ export interface ProjectSummary {
   name: string;
 }
 
+export interface IssueSummary {
+  id: string;
+  key: string;
+  type: 'epic' | 'story' | 'task' | 'bug';
+  title: string;
+  storyPoints: number | null;
+}
+
 interface Fixtures {
   /** Registers a user through the API and keeps their session. Contexts are closed after the test. */
   createAccount: (name?: string) => Promise<Account>;
@@ -70,6 +78,13 @@ interface Fixtures {
       scrumRole?: 'product_owner' | 'scrum_master' | 'developer';
     },
   ) => Promise<void>;
+  /** Creates an issue in the project backlog as the account. */
+  createIssue: (
+    account: Account,
+    organization: OrganizationSummary,
+    project: ProjectSummary,
+    issue: { type: 'epic' | 'story' | 'task' | 'bug'; title: string; storyPoints?: number },
+  ) => Promise<IssueSummary>;
   /** Registers a new user through the API with a unique email. */
   createUser: (name?: string) => Promise<TestUser>;
   /** A page of a context that is already signed in as a fresh user. */
@@ -173,6 +188,18 @@ export const test = base.extend<Fixtures>({
         { headers: { Origin: APP_ORIGIN }, data: member },
       );
       expect(response.status(), 'project member was not added').toBe(201);
+    });
+  },
+  // Playwright requires an object pattern as the first argument, even when no fixture is used.
+  // oxlint-disable-next-line no-empty-pattern
+  createIssue: async ({}, use) => {
+    await use(async ({ api }, organization, project, issue) => {
+      const response = await api.post(
+        `${BACKEND_URL}/api/organizations/${organization.id}/projects/${project.key}/issues`,
+        { headers: { Origin: APP_ORIGIN }, data: issue },
+      );
+      expect(response.status(), 'issue was not created').toBe(201);
+      return (await response.json()) as IssueSummary;
     });
   },
   createUser: async ({ request }, use) => {

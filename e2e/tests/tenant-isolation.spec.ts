@@ -87,3 +87,29 @@ test('the project members of another organization are 404 for read and add', asy
   expect(add.status()).toBe(404);
   expect(await add.json()).toMatchObject({ code: 'ORGANIZATION_NOT_FOUND' });
 });
+
+test('the backlog and issue creation of another organization are 404', async ({
+  createAccount,
+  verifyEmail,
+  createOrganization,
+  createProject,
+}) => {
+  const boris = await createAccount('Борис');
+  await verifyEmail(boris);
+  const beta = await createOrganization(boris, 'Beta');
+  await createProject(boris, beta, { name: 'Bet', key: 'BET' });
+
+  const gleb = await createAccount('Глеб');
+  const url = `${BACKEND_URL}/api/organizations/${beta.id}/projects/BET`;
+
+  const backlog = await gleb.api.get(`${url}/backlog`);
+  expect(backlog.status()).toBe(404);
+  expect(await backlog.json()).toMatchObject({ code: 'ORGANIZATION_NOT_FOUND' });
+
+  const create = await gleb.api.post(`${url}/issues`, {
+    headers: { Origin: 'http://localhost:3000' },
+    data: { type: 'task', title: 'Чужая задача' },
+  });
+  expect(create.status()).toBe(404);
+  expect(await create.json()).toMatchObject({ code: 'ORGANIZATION_NOT_FOUND' });
+});
