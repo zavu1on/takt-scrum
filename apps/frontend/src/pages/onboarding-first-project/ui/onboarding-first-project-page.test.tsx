@@ -2,6 +2,7 @@ import type { CreateProjectRequest } from '@takt/contracts';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { makeOrganizationItem, organizationsAre, visitsAccepted } from '@/test/organizations';
+import { backlogIs } from '@/test/issues';
 import { projectIsCreated, projectKeysAre } from '@/test/projects';
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
@@ -10,7 +11,13 @@ import { makeUser, meAs } from '@/test/users';
 const acme = makeOrganizationItem({ id: '6f1c2a52-6a0e-4a3b-9d61-0000000000aa', slug: 'acme' });
 
 function useApi() {
-  server.use(meAs(makeUser()), organizationsAre([acme]), visitsAccepted(), projectKeysAre());
+  server.use(
+    meAs(makeUser()),
+    organizationsAre([acme]),
+    visitsAccepted(),
+    projectKeysAre(),
+    backlogIs([]),
+  );
 }
 
 describe('OnboardingFirstProjectPage', () => {

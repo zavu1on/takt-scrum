@@ -65,7 +65,6 @@
       "backlog": "Backlog",
       "settings": "Settings"
     },
-    "backlogPlaceholder": "The backlog will appear here",
     "error": {
       "title": "Could not load the project"
     }

@@ -1,13 +1,25 @@
-import { ListTodo } from 'lucide-react';
-import { useTranslation } from 'react-i18next';
+import { useQuery } from '@tanstack/react-query';
+import { useParams } from 'react-router';
+import { useCurrentOrganization } from '@/entities/organization';
+import { hasProjectPermission, projectQuery } from '@/entities/project';
+import { BacklogSection } from '@/widgets/backlog-section';
 
-/** `/o/:orgSlug/p/:projectKey/backlog`: a placeholder until the backlog exists. */
+/** `/o/:orgSlug/p/:projectKey/backlog`: the backlog section of the project. */
 export function ProjectBacklogPage() {
-  const { t } = useTranslation('projects');
+  const { projectKey = '' } = useParams();
+  const { organization } = useCurrentOrganization();
+  const { data: project } = useQuery({
+    ...projectQuery(organization?.id ?? '', projectKey),
+    enabled: Boolean(organization),
+  });
+  if (!organization) return null;
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col items-center gap-3 px-4 py-16 text-center md:px-6">
-      <ListTodo aria-hidden className="size-8 text-muted-foreground" />
-      <p className="text-muted-foreground">{t('project.backlogPlaceholder')}</p>
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-6 md:px-6">
+      <BacklogSection
+        organizationId={organization.id}
+        projectKey={projectKey}
+        canCreate={hasProjectPermission(project, 'edit_issues')}
+      />
     </div>
   );
 }

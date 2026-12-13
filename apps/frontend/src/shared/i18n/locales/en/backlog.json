@@ -1,0 +1,35 @@
+{
+  "title": "Backlog",
+  "totals_one": "{{count}} issue · {{points}} SP",
+  "totals_other": "{{count}} issues · {{points}} SP",
+  "listLabel": "Backlog",
+  "types": {
+    "epic": "Epic",
+    "story": "Story",
+    "task": "Task",
+    "bug": "Bug"
+  },
+  "points": "Estimate: {{points}}",
+  "empty": {
+    "withCreate": "The backlog is empty. Press <kbd>N</kbd> to create an issue",
+    "readOnly": "The backlog is empty"
+  },
+  "error": {
+    "title": "Could not load the backlog",
+    "retry": "Retry"
+  },
+  "create": {
+    "button": "Create issue"
+  },
+  "quick": {
+    "label": "New issue",
+    "hint": "/epic, /story, /task, /bug set the type, #5 sets the estimate. Esc closes.",
+    "failed": "Could not create the issue",
+    "errors": {
+      "titleRequired": "Enter an issue title",
+      "titleTooLong": "The title must be at most 255 characters",
+      "storyPointsOutOfScale": "The estimate can be 1, 2, 3, 5, 8, 13 or 21",
+      "epicEstimate": "An epic cannot have an estimate"
+    }
+  }
+}

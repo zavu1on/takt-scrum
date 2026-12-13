@@ -10,6 +10,7 @@ import {
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
 import { makeUser, meAs } from '@/test/users';
+import { backlogIs } from '@/test/issues';
 import { makeProject, projectsAre } from '@/test/projects';
 import { setViewportWidth } from '@/test/viewport';
 
@@ -22,6 +23,7 @@ function signedIn() {
     visitsAccepted(),
     organizationDetailIs(makeOrganizationDetail(acme)),
     projectsAre([]),
+    backlogIs([]),
   );
 }
 

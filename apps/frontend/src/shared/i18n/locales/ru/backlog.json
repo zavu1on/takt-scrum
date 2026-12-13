@@ -1,0 +1,37 @@
+{
+  "title": "Бэклог",
+  "totals_one": "{{count}} задача · {{points}} SP",
+  "totals_few": "{{count}} задачи · {{points}} SP",
+  "totals_many": "{{count}} задач · {{points}} SP",
+  "totals_other": "{{count}} задачи · {{points}} SP",
+  "listLabel": "Бэклог",
+  "types": {
+    "epic": "Epic",
+    "story": "Story",
+    "task": "Task",
+    "bug": "Bug"
+  },
+  "points": "Оценка: {{points}}",
+  "empty": {
+    "withCreate": "Бэклог пуст. Нажмите <kbd>N</kbd>, чтобы создать задачу",
+    "readOnly": "Бэклог пуст"
+  },
+  "error": {
+    "title": "Не удалось загрузить бэклог",
+    "retry": "Повторить"
+  },
+  "create": {
+    "button": "Создать задачу"
+  },
+  "quick": {
+    "label": "Новая задача",
+    "hint": "/epic, /story, /task, /bug задают тип, #5 задаёт оценку. Esc закрывает.",
+    "failed": "Не удалось создать задачу",
+    "errors": {
+      "titleRequired": "Введите название задачи",
+      "titleTooLong": "Название не длиннее 255 символов",
+      "storyPointsOutOfScale": "Оценка может быть 1, 2, 3, 5, 8, 13 или 21",
+      "epicEstimate": "Эпику нельзя поставить оценку"
+    }
+  }
+}

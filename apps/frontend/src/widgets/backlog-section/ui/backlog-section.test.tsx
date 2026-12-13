@@ -1,0 +1,307 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { CreateIssueRequest, IssueSummary } from '@takt/contracts';
+import { http } from 'msw';
+import {
+  makeOrganizationDetail,
+  makeOrganizationItem,
+  organizationDetailIs,
+  organizationsAre,
+  visitsAccepted,
+} from '@/test/organizations';
+import {
+  backlogFails,
+  backlogIs,
+  issueCreationFails,
+  issueIsCreated,
+  makeIssue,
+} from '@/test/issues';
+import {
+  LEAD_ACCESS,
+  makeProject,
+  projectDetailIs,
+  projectsAre,
+  projectVisitsAccepted,
+} from '@/test/projects';
+import { renderWithProviders } from '@/test/render';
+import { server } from '@/test/server';
+import { makeUser, meAs } from '@/test/users';
+import type { ProjectAccess } from '@takt/contracts';
+
+const acme = makeOrganizationItem({ name: 'Acme', slug: 'acme' });
+const tkt = makeProject({ key: 'TKT', name: 'Takt' });
+const VIEWER: ProjectAccess = { role: 'viewer', scrumRole: null, permissions: ['view'] };
+
+function signedIn(access: ProjectAccess = LEAD_ACCESS) {
+  server.use(
+    meAs(makeUser()),
+    organizationsAre([acme]),
+    visitsAccepted(),
+    organizationDetailIs(makeOrganizationDetail(acme)),
+    projectsAre([tkt]),
+    projectDetailIs(tkt, access),
+    projectVisitsAccepted(),
+  );
+}
+
+const section = () => screen.findByRole('region', { name: 'Бэклог' });
+
+describe('BacklogSection', () => {
+  it('lists the issues in the order of the backlog with the totals', async () => {
+    signedIn();
+    server.use(
+      backlogIs([
+        makeIssue({ key: 'TKT-1', type: 'bug', title: 'Падает вход', storyPoints: 5 }),
+        makeIssue({ key: 'TKT-2', type: 'story', title: 'Онбординг' }),
+      ]),
+    );
+    renderWithProviders('/o/acme/p/TKT/backlog');
+    const list = await screen.findByRole('list', { name: 'Бэклог' });
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent('Bug TKT-1 Падает вход 5');
+    expect(rows[1]).toHaveTextContent('Story TKT-2 Онбординг');
+    expect(within(rows[1]!).queryByLabelText(/Оценка/)).not.toBeInTheDocument();
+    expect(within(await section()).getByRole('heading', { name: 'Бэклог' })).toBeInTheDocument();
+    expect(await screen.findByText('2 задачи · 5 SP')).toBeInTheDocument();
+  });
+
+  it('counts issues without an estimate and epics in the header', async () => {
+    signedIn();
+    server.use(
+      backlogIs([
+        makeIssue({ storyPoints: 3 }),
+        makeIssue({ storyPoints: 5 }),
+        makeIssue(),
+        makeIssue({ type: 'epic' }),
+      ]),
+    );
+    renderWithProviders('/o/acme/p/TKT/backlog');
+    expect(await screen.findByText('4 задачи · 8 SP')).toBeInTheDocument();
+  });
+
+  it('shows a busy skeleton while the backlog loads', async () => {
+    signedIn();
+    server.use(
+      http.get('*/api/organizations/:orgId/projects/:key/backlog', () => new Promise(() => {})),
+    );
+    renderWithProviders('/o/acme/p/TKT/backlog');
+    expect(await section()).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByRole('list', { name: 'Бэклог' })).not.toBeInTheDocument();
+  });
+
+  it('retries after a load error', async () => {
+    signedIn();
+    server.use(backlogFails());
+    renderWithProviders('/o/acme/p/TKT/backlog');
+    expect(await screen.findByText('Не удалось загрузить бэклог')).toBeInTheDocument();
+    server.use(backlogIs([makeIssue({ key: 'TKT-1', title: 'Первая' })]));
+    await userEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText('Первая')).toBeInTheDocument();
+  });
+
+  it('tells a Lead about the N hotkey in an empty backlog', async () => {
+    signedIn();
+    server.use(backlogIs([]));
+    renderWithProviders('/o/acme/p/TKT/backlog');
+    expect(await screen.findByText('Бэклог пуст. Нажмите', { exact: false })).toHaveTextContent(
+      'Бэклог пуст. Нажмите N, чтобы создать задачу',
+    );
+    expect(screen.getByText('0 задач · 0 SP')).toBeInTheDocument();
+  });
+
+  it('shows a Viewer an empty backlog without the hint', async () => {
+    signedIn(VIEWER);
+    server.use(backlogIs([]));
+    renderWithProviders('/o/acme/p/TKT/backlog');
+    const text = await screen.findByText('Бэклог пуст');
+    expect(text).toHaveTextContent(/^Бэклог пуст$/);
+    expect(screen.queryByText('N')).not.toBeInTheDocument();
+  });
+
+  it('shows a Viewer the issues and the totals without «Создать задачу»', async () => {
+    signedIn(VIEWER);
+    server.use(backlogIs([makeIssue({ key: 'TKT-1', title: 'Первая', storyPoints: 2 })]));
+    renderWithProviders('/o/acme/p/TKT/backlog');
+    expect(await screen.findByText('Первая')).toBeInTheDocument();
+    expect(screen.getByText('1 задача · 2 SP')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Создать задачу' })).not.toBeInTheDocument();
+  });
+
+  describe('quick creation', () => {
+    /** A backlog that grows with every created issue, like the server one. */
+    function growingBacklog(issues: IssueSummary[], requests: CreateIssueRequest[] = []) {
+      server.use(
+        backlogIs(issues),
+        issueIsCreated((request) => {
+          requests.push(request);
+          issues.push(
+            makeIssue({
+              ...request,
+              storyPoints: request.storyPoints ?? null,
+              key: `TKT-${issues.length + 1}`,
+            }),
+          );
+        }, issues.length),
+      );
+    }
+
+    async function openField() {
+      await userEvent.click(await screen.findByRole('button', { name: 'Создать задачу' }));
+      return screen.findByRole('textbox', { name: 'Новая задача' });
+    }
+
+    it('adds the issue under the existing ones and keeps the empty field focused', async () => {
+      signedIn();
+      growingBacklog([makeIssue({ key: 'TKT-1', title: 'Первая' })]);
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      const field = await openField();
+      await userEvent.type(field, 'Настроить CI{Enter}');
+      const rows = await within(await screen.findByRole('list', { name: 'Бэклог' })).findAllByRole(
+        'listitem',
+      );
+      await waitFor(() => expect(rows).toHaveLength(2));
+      expect(rows[1]).toHaveTextContent('Task TKT-2 Настроить CI');
+      expect(field).toHaveValue('');
+      expect(field).toHaveFocus();
+    });
+
+    it('creates several issues in the order of typing', async () => {
+      signedIn();
+      growingBacklog([makeIssue({ key: 'TKT-1' })]);
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      const field = await openField();
+      await userEvent.type(field, 'Первая{Enter}Вторая{Enter}');
+      await screen.findByText('Вторая');
+      const rows = within(screen.getByRole('list', { name: 'Бэклог' })).getAllByRole('listitem');
+      expect(rows[1]).toHaveTextContent('Первая');
+      expect(rows[2]).toHaveTextContent('Вторая');
+    });
+
+    it('sends the type, the estimate and the title of the prefixes', async () => {
+      signedIn();
+      const requests: CreateIssueRequest[] = [];
+      growingBacklog([makeIssue()], requests);
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      await userEvent.type(await openField(), '/bug #5 Падает вход{Enter}');
+      await screen.findByText('Падает вход');
+      expect(requests).toEqual([{ type: 'bug', title: 'Падает вход', storyPoints: 5 }]);
+    });
+
+    it('closes the field on Esc without a request', async () => {
+      signedIn();
+      const requests: CreateIssueRequest[] = [];
+      growingBacklog([makeIssue()], requests);
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      const field = await openField();
+      await userEvent.type(field, 'Черновик{Escape}');
+      expect(screen.queryByRole('textbox', { name: 'Новая задача' })).not.toBeInTheDocument();
+      expect(requests).toEqual([]);
+    });
+
+    it('updates the totals after creation', async () => {
+      signedIn();
+      growingBacklog([
+        makeIssue({ storyPoints: 3 }),
+        makeIssue({ storyPoints: 5 }),
+        makeIssue(),
+        makeIssue({ type: 'epic' }),
+      ]);
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      expect(await screen.findByText('4 задачи · 8 SP')).toBeInTheDocument();
+      await userEvent.type(await openField(), '#2 Обновить README{Enter}');
+      expect(await screen.findByText('5 задач · 10 SP')).toBeInTheDocument();
+    });
+
+    it.each([
+      ['#4 Настроить CI', 'Оценка может быть 1, 2, 3, 5, 8, 13 или 21'],
+      ['/epic #5 Онбординг', 'Эпику нельзя поставить оценку'],
+    ])('shows «%s» as an error under the field without a request', async (text, message) => {
+      signedIn();
+      const requests: CreateIssueRequest[] = [];
+      growingBacklog([makeIssue()], requests);
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      const field = await openField();
+      await userEvent.type(field, `${text}{Enter}`);
+      expect(await screen.findByText(message)).toBeInTheDocument();
+      expect(field).toHaveAttribute('aria-invalid', 'true');
+      expect(field).toHaveAccessibleDescription(expect.stringContaining(message));
+      expect(field).toHaveValue(text);
+      expect(requests).toEqual([]);
+    });
+
+    it('shows the hint about the prefixes while the field is open', async () => {
+      signedIn();
+      server.use(backlogIs([makeIssue()]));
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      const field = await openField();
+      expect(field).toHaveAccessibleDescription(expect.stringContaining('/bug'));
+    });
+
+    it('tells about a server error and returns the text to the field', async () => {
+      signedIn();
+      server.use(backlogIs([makeIssue({ key: 'TKT-1' })]), issueCreationFails(500));
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      const field = await openField();
+      await userEvent.type(field, 'Настроить CI{Enter}');
+      expect(await screen.findByText('Не удалось создать задачу')).toBeInTheDocument();
+      await waitFor(() => expect(field).toHaveValue('Настроить CI'));
+      expect(screen.queryByText('Настроить CI', { selector: 'li *' })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('hotkey N', () => {
+    async function loaded(access: ProjectAccess = LEAD_ACCESS) {
+      signedIn(access);
+      server.use(backlogIs([makeIssue({ key: 'TKT-1', title: 'Первая' })]));
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      await screen.findByText('Первая');
+    }
+
+    it('opens an empty focused field on N', async () => {
+      await loaded();
+      await userEvent.keyboard('n');
+      const field = await screen.findByRole('textbox', { name: 'Новая задача' });
+      expect(field).toHaveValue('');
+      expect(field).toHaveFocus();
+    });
+
+    it('focuses the open field again on N', async () => {
+      await loaded();
+      await userEvent.keyboard('n');
+      const field = await screen.findByRole('textbox', { name: 'Новая задача' });
+      await userEvent.click(document.body);
+      expect(field).not.toHaveFocus();
+      await userEvent.keyboard('n');
+      expect(field).toHaveFocus();
+    });
+
+    it('does not lose the letter in the text field', async () => {
+      await loaded();
+      await userEvent.keyboard('n');
+      const field = await screen.findByRole('textbox', { name: 'Новая задача' });
+      await userEvent.type(field, 'Новый онбординг');
+      expect(field).toHaveValue('Новый онбординг');
+    });
+
+    it.each(['{Control>}n{/Control}', '{Meta>}n{/Meta}'])('ignores %s', async (keys) => {
+      await loaded();
+      await userEvent.keyboard(keys);
+      expect(screen.queryByRole('textbox', { name: 'Новая задача' })).not.toBeInTheDocument();
+    });
+
+    it('ignores N while a dialog is open', async () => {
+      await loaded();
+      const dialog = document.body.appendChild(document.createElement('div'));
+      dialog.setAttribute('role', 'dialog');
+      await userEvent.keyboard('n');
+      expect(screen.queryByRole('textbox', { name: 'Новая задача' })).not.toBeInTheDocument();
+      dialog.remove();
+    });
+
+    it('does nothing for a Viewer', async () => {
+      await loaded(VIEWER);
+      await userEvent.keyboard('n');
+      expect(screen.queryByRole('textbox', { name: 'Новая задача' })).not.toBeInTheDocument();
+    });
+  });
+});

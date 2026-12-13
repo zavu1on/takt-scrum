@@ -57,6 +57,10 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-issue-epic: var(--issue-epic);
+  --color-issue-story: var(--issue-story);
+  --color-issue-task: var(--issue-task);
+  --color-issue-bug: var(--issue-bug);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
   --radius-sm: 6px;
@@ -116,6 +120,10 @@
   --warning: #f5a524;
   --warning-text: #8a5a00;
   --warning-soft: #fef3dc;
+  --issue-epic: #9b5cf6;
+  --issue-story: #1ea06b;
+  --issue-task: #3b82f6;
+  --issue-bug: #e5484d;
   --avatar-1: #4f3fe6;
   --avatar-2: #7c3aed;
   --avatar-3: #0f766e;
@@ -167,6 +175,10 @@
   --warning: #f5a524;
   --warning-text: #f5c46b;
   --warning-soft: #2a2214;
+  --issue-epic: #9b5cf6;
+  --issue-story: #1fa971;
+  --issue-task: #3b82f6;
+  --issue-bug: #e5484d;
   --chart-1: #7c70ff;
   --chart-2: #2ee0ae;
   --chart-3: #f5c46b;

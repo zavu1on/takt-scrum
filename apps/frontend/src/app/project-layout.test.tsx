@@ -8,6 +8,7 @@ import {
   visitsAccepted,
 } from '@/test/organizations';
 import { http, HttpResponse } from 'msw';
+import { backlogIs } from '@/test/issues';
 import {
   favoriteAccepted,
   makeProject,
@@ -33,6 +34,7 @@ function signedIn(visits?: (key: string) => void) {
     projectsAre([tkt, makeProject({ key: 'WEB', name: 'Сайт' })]),
     projectDetailIs(tkt),
     projectVisitsAccepted(visits),
+    backlogIs([]),
   );
 }
 
@@ -43,13 +45,13 @@ describe('ProjectLayout', () => {
   });
   afterEach(() => reset());
 
-  it('redirects the project address to its backlog with the header and the placeholder', async () => {
+  it('redirects the project address to its backlog with the header and the backlog section', async () => {
     signedIn();
     const { router } = renderWithProviders('/o/acme/p/TKT');
     expect(
       await screen.findByRole('heading', { level: 1, name: 'TKT · Takt' }),
     ).toBeInTheDocument();
-    expect(await screen.findByText('Бэклог появится здесь')).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Бэклог' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/o/acme/p/TKT/backlog');
     expect(screen.getByRole('link', { name: 'Бэклог' })).toHaveAttribute('aria-current', 'page');
   });
@@ -111,6 +113,6 @@ describe('ProjectLayout', () => {
       'href',
       '/o/acme/projects',
     );
-    expect(screen.queryByText('Бэклог появится здесь')).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Бэклог' })).not.toBeInTheDocument();
   });
 });

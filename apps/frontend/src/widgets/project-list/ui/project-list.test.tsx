@@ -8,6 +8,7 @@ import {
   organizationsAre,
   visitsAccepted,
 } from '@/test/organizations';
+import { backlogIs } from '@/test/issues';
 import { favoriteAccepted, makeProject, projectsAre } from '@/test/projects';
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
@@ -21,6 +22,7 @@ function signedIn() {
     organizationsAre([acme]),
     visitsAccepted(),
     organizationDetailIs(makeOrganizationDetail(acme)),
+    backlogIs([]),
   );
 }
 

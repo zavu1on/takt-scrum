@@ -1,5 +1,6 @@
 import enAccount from './locales/en/account.json';
 import enAuth from './locales/en/auth.json';
+import enBacklog from './locales/en/backlog.json';
 import enCommon from './locales/en/common.json';
 import enErrors from './locales/en/errors.json';
 import enInvitations from './locales/en/invitations.json';
@@ -9,6 +10,7 @@ import enProjects from './locales/en/projects.json';
 import enSecurity from './locales/en/security.json';
 import ruAccount from './locales/ru/account.json';
 import ruAuth from './locales/ru/auth.json';
+import ruBacklog from './locales/ru/backlog.json';
 import ruCommon from './locales/ru/common.json';
 import ruErrors from './locales/ru/errors.json';
 import ruInvitations from './locales/ru/invitations.json';
@@ -29,6 +31,7 @@ export const resources = {
     organizations: ruOrganizations,
     invitations: ruInvitations,
     projects: ruProjects,
+    backlog: ruBacklog,
   },
   en: {
     common: enCommon,
@@ -40,5 +43,6 @@ export const resources = {
     organizations: enOrganizations,
     invitations: enInvitations,
     projects: enProjects,
+    backlog: enBacklog,
   },
 } as const;
