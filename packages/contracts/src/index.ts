@@ -4,3 +4,4 @@ export * from './auth/auth.js';
 export * from './profile/profile.js';
 export * from './organizations/organizations.js';
 export * from './invitations/invitations.js';
+export * from './projects/projects.js';
