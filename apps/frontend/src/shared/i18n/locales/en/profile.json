@@ -1,0 +1,58 @@
+{
+  "photo": {
+    "title": "Profile photo",
+    "hint": "JPEG, PNG or WebP up to 5 MB",
+    "upload": "Upload photo",
+    "remove": "Remove photo"
+  },
+  "details": {
+    "title": "Personal details",
+    "name": "Name",
+    "email": "Email",
+    "changeEmail": "Change",
+    "timezone": "Time zone",
+    "timezoneSearch": "Search a city or a zone",
+    "timezoneEmpty": "Nothing found",
+    "timezoneAuto": "Detect automatically"
+  },
+  "save": {
+    "unsaved": "You have unsaved changes",
+    "cancel": "Cancel",
+    "submit": "Save",
+    "saved": "Profile saved",
+    "failed": "Could not save the profile"
+  },
+  "leave": {
+    "title": "Leave without saving?",
+    "description": "Unsaved changes to your profile will be lost.",
+    "stay": "Stay",
+    "confirm": "Leave"
+  },
+  "avatar": {
+    "invalidFile": "Choose a JPEG, PNG or WebP file up to 5 MB",
+    "invalidImage": "Could not process the image. Try another file",
+    "tooLarge": "The file is too large. Choose a JPEG, PNG or WebP file up to 5 MB",
+    "failed": "Could not upload the photo. Try again",
+    "uploaded": "Photo updated",
+    "cropTitle": "New photo",
+    "cropDescription": "Drag the photo and choose the zoom",
+    "zoom": "Zoom",
+    "cancel": "Cancel",
+    "save": "Save",
+    "removeTitle": "Remove the photo?",
+    "removeDescription": "Your initials will appear instead of the photo.",
+    "removeCancel": "Cancel",
+    "removeConfirm": "Remove",
+    "removed": "Photo removed",
+    "removeFailed": "Could not remove the photo"
+  },
+  "appearance": {
+    "themeTitle": "Theme",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "themeSystem": "Same as system",
+    "languageTitle": "Language",
+    "languageHint": "Language of the interface and emails",
+    "failed": "Could not save the setting"
+  }
+}

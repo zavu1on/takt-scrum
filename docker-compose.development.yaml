@@ -30,6 +30,26 @@ services:
       timeout: 5s
       retries: 10
 
+  rustfs:
+    image: rustfs/rustfs@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+    container_name: takt-rustfs
+    ports:
+      - '9000:9000'
+      - '9001:9001'
+    environment:
+      RUSTFS_ACCESS_KEY: takt
+      RUSTFS_SECRET_KEY: takt-secret
+      RUSTFS_CONSOLE_ENABLE: 'true'
+    volumes:
+      - takt-rustfsdata:/data
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:9000/health']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
 volumes:
   takt-pgdata:
     name: takt-pgdata
+  takt-rustfsdata:
+    name: takt-rustfsdata

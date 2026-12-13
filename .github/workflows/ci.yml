@@ -50,6 +50,9 @@ jobs:
     env:
       # The backend reads `.env.development`, which is not in git. CI passes the values directly.
       DATABASE_URL: postgresql://takt:takt@localhost:5440/takt
+      # Not a real secret: it only signs sessions of the throwaway CI database.
+      BETTER_AUTH_SECRET: ci-only-secret-ci-only-secret-ci-only-secret
+      BETTER_AUTH_URL: http://localhost:3000
     steps:
       - uses: actions/checkout@v7
 

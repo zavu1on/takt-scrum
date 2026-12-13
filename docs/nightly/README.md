@@ -1,0 +1,15 @@
+# Ночная разработка
+
+Индекс milestone для скилла `/nightly-ai-fabric`. Milestone и их состав взяты из раздела 18 [PRD](../../takt-prd.md). Скилл берёт первый milestone, статус которого не `done`, `pr-open` или `merged`, и ведёт его план в файле `<id>.md` рядом с этим индексом.
+
+Статусы: `planned` (ещё не начат), `in-progress` (идёт работа, есть ветка и план), `done` (сделан до появления скилла), `pr-open` (открыт PR в `main`), `merged` (PR влит).
+
+| Id  | Milestone                 | Статус        | Ветка                             | План | PR  |
+| --- | ------------------------- | ------------- | --------------------------------- | ---- | --- |
+| M0  | Фундамент                 | `done`        | —                                 | —    | —   |
+| M1  | Пользователи и организации | `in-progress` | `feature/users-and-organizations` | —    | —   |
+| M2  | Проекты и бэклог          | `planned`     | `feature/projects-and-backlog`    | —    | —   |
+| M3  | Спринты и доска           | `planned`     | `feature/sprints-and-board`       | —    | —   |
+| M4  | Ритм: чек-ины и Пульс     | `planned`     | `feature/check-ins-and-pulse`     | —    | —   |
+| M5  | Отчёты и ретро            | `planned`     | `feature/reports-and-retro`       | —    | —   |
+| M6  | Полировка и демо          | `planned`     | `feature/polish-and-demo`         | —    | —   |

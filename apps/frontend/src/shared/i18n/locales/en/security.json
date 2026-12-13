@@ -1,0 +1,38 @@
+{
+  "title": "Security",
+  "methods": {
+    "title": "Sign-in methods",
+    "credential": "Password",
+    "github": "GitHub"
+  },
+  "linkGithub": "Link GitHub",
+  "changeEmail": {
+    "newEmail": "New email",
+    "submit": "Send link",
+    "done": "Check your mail to confirm the email change",
+    "hint": "We will send a link to confirm the new address"
+  },
+  "changePassword": {
+    "current": "Current password",
+    "new": "New password",
+    "submit": "Change password",
+    "done": "Password changed"
+  },
+  "setPassword": {
+    "button": "Set a password",
+    "sentTo": "Email sent to {{email}}"
+  },
+  "cancel": "Cancel",
+  "card": "Account sign-in",
+  "change": "Change",
+  "email": {
+    "title": "Email",
+    "verified": "verified",
+    "unverified": "not verified"
+  },
+  "password": {
+    "title": "Password",
+    "masked": "••••••••",
+    "notSet": "No password set"
+  }
+}

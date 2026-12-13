@@ -1,0 +1,31 @@
+{
+  "auth": {
+    "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL": "A user with this email is already registered",
+    "INVALID_EMAIL_OR_PASSWORD": "Invalid email or password",
+    "TOO_MANY_ATTEMPTS_one": "Too many sign-in attempts. Try again in {{count}} minute",
+    "TOO_MANY_ATTEMPTS_other": "Too many sign-in attempts. Try again in {{count}} minutes",
+    "TOO_MANY_ATTEMPTS_LATER": "Too many sign-in attempts. Try again later",
+    "INVALID_TOKEN": "The link is invalid or has expired",
+    "INVALID_PASSWORD": "The current password is wrong",
+    "EMAIL_ALREADY_VERIFIED": "The email is already verified",
+    "CREDENTIAL_ACCOUNT_NOT_FOUND": "This account has no password. Set one through password recovery",
+    "FALLBACK": "The request failed. Try again"
+  },
+  "oauth": {
+    "account_not_linked": "An account with this email already exists. Sign in with email and password, then link GitHub in the security settings",
+    "signup_disabled": "This GitHub account is not linked to Takt. Sign up with GitHub on the sign-up page",
+    "email_not_verified": "GitHub did not return a verified email. Verify your email on GitHub and try again",
+    "account_already_linked_to_different_user": "This GitHub account is already linked to another user",
+    "FALLBACK": "Could not sign in with GitHub. Try again"
+  },
+  "validation": {
+    "email": "Enter a valid email",
+    "password": "Enter a password",
+    "currentPassword": "Enter the current password",
+    "passwordInvalid": "Enter a valid password",
+    "passwordMin": "The password must be at least {{min}} characters long",
+    "passwordMax": "The password must be at most {{max}} characters long",
+    "nameRequired": "Enter a name",
+    "nameMax": "The name must be at most {{nameMax}} characters long"
+  }
+}

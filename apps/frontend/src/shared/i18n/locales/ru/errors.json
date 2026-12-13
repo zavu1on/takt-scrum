@@ -1,0 +1,33 @@
+{
+  "auth": {
+    "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL": "Пользователь с таким email уже зарегистрирован",
+    "INVALID_EMAIL_OR_PASSWORD": "Неверный email или пароль",
+    "TOO_MANY_ATTEMPTS_one": "Слишком много попыток входа. Попробуйте через {{count}} минуту",
+    "TOO_MANY_ATTEMPTS_few": "Слишком много попыток входа. Попробуйте через {{count}} минуты",
+    "TOO_MANY_ATTEMPTS_many": "Слишком много попыток входа. Попробуйте через {{count}} минут",
+    "TOO_MANY_ATTEMPTS_other": "Слишком много попыток входа. Попробуйте через {{count}} минуты",
+    "TOO_MANY_ATTEMPTS_LATER": "Слишком много попыток входа. Попробуйте позже",
+    "INVALID_TOKEN": "Ссылка недействительна или устарела",
+    "INVALID_PASSWORD": "Неверный текущий пароль",
+    "EMAIL_ALREADY_VERIFIED": "Email уже подтверждён",
+    "CREDENTIAL_ACCOUNT_NOT_FOUND": "У аккаунта нет пароля. Задайте его через восстановление пароля",
+    "FALLBACK": "Не удалось выполнить запрос. Попробуйте ещё раз"
+  },
+  "oauth": {
+    "account_not_linked": "Аккаунт с этим email уже есть. Войдите по email и паролю, а затем привяжите GitHub в настройках безопасности",
+    "signup_disabled": "Этот аккаунт GitHub не привязан к Takt. Зарегистрируйтесь через GitHub на странице регистрации",
+    "email_not_verified": "GitHub не передал подтверждённый email. Подтвердите email на GitHub и попробуйте снова",
+    "account_already_linked_to_different_user": "Этот аккаунт GitHub уже привязан к другому пользователю",
+    "FALLBACK": "Не удалось войти через GitHub. Попробуйте ещё раз"
+  },
+  "validation": {
+    "email": "Введите корректный email",
+    "password": "Введите пароль",
+    "currentPassword": "Введите текущий пароль",
+    "passwordInvalid": "Введите корректный пароль",
+    "passwordMin": "Пароль должен быть не короче {{min}} символов",
+    "passwordMax": "Пароль должен быть не длиннее {{max}} символов",
+    "nameRequired": "Введите имя",
+    "nameMax": "Имя не должно быть длиннее {{nameMax}} символов"
+  }
+}

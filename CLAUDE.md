@@ -37,7 +37,7 @@ Takt — scrum-платформа, pet-проект одного разрабо�
 | `pnpm test:e2e`                                          | Тесты Playwright, нужны Docker и `pnpm infra:up`          |
 | `pnpm typecheck` / `pnpm build`                          | Проверка типов и сборка всех пакетов                      |
 | `pnpm lint` / `pnpm format`                              | oxlint и oxfmt                                            |
-| `pnpm infra:up` / `infra:down`                           | PostgreSQL (порт 5440) и Mailpit (1025, UI 8025) в Docker |
+| `pnpm infra:up` / `infra:down`                           | PostgreSQL (5440), Mailpit (1025, UI 8025) и RustFS (S3 9000, консоль 9001) в Docker |
 | `pnpm dev:backend` / `dev:frontend` / `dev:contracts`    | Бэкенд на 5000, фронтенд на 3000, пересборка контрактов   |
 
 Node.js закреплён в `.nvmrc` (26), pnpm закреплён в `packageManager` (12). Перед коммитом запускается `pnpm check`. CI на GitHub Actions (`.github/workflows/ci.yml`) повторяет те же проверки и e2e-тесты при push и pull request в `main`. Pre-commit-хук lefthook проверяет только формат и линтер staged-файлов.

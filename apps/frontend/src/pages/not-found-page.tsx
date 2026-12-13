@@ -1,8 +1,11 @@
+import { useTranslation } from 'react-i18next';
+
 export function NotFoundPage() {
+  const { t } = useTranslation();
   return (
-    <section>
-      <h1 className="text-xl font-semibold">Страница не найдена</h1>
-      <p className="text-muted-foreground">Такого адреса не существует.</p>
-    </section>
+    <main className="p-4">
+      <h1 className="text-xl font-semibold">{t('notFound.title')}</h1>
+      <p className="text-muted-foreground">{t('notFound.description')}</p>
+    </main>
   );
 }

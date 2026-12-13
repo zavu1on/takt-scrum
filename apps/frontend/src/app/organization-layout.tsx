@@ -1,0 +1,30 @@
+import { Outlet } from 'react-router';
+import { useCurrentOrganization } from '@/entities/organization';
+import { useRecordOrganizationVisit } from '@/features/record-organization-visit';
+import { OrgNotFoundPage } from '@/pages/org-not-found';
+import { OrganizationSwitcher } from '@/widgets/organization-switcher';
+import { OrgSidebar } from '@/widgets/org-sidebar';
+import { Skeleton } from '@/shared/ui/skeleton';
+
+/** Layout of `/o/:orgSlug/*`: finds the organization by slug, records the visit and shows the page. */
+export function OrganizationLayout() {
+  const { organization, isPending } = useCurrentOrganization();
+  useRecordOrganizationVisit(organization?.id);
+
+  if (isPending) {
+    return (
+      <div aria-busy="true" className="mx-auto w-full max-w-5xl px-4 py-8 md:px-6">
+        <Skeleton className="h-10 w-2/3 max-w-md" />
+      </div>
+    );
+  }
+  if (!organization) return <OrgNotFoundPage />;
+  return (
+    <div className="flex">
+      <OrgSidebar switcher={<OrganizationSwitcher />} />
+      <div className="min-w-0 flex-1">
+        <Outlet />
+      </div>
+    </div>
+  );
+}

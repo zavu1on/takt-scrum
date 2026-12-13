@@ -1,12 +1,31 @@
 // oxlint-disable-next-line import/no-unassigned-import -- registers jest-dom matchers
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
-import { afterAll, afterEach, beforeAll } from 'vitest';
+import { cleanup, configure } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
+import { toast } from 'sonner';
+import { afterAll, afterEach, beforeEach } from 'vitest';
+import { i18n } from '@/shared/i18n';
 import { server } from './server';
 
-beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
+// The first render of a page loads many modules, which can take over a second on a busy machine.
+configure({ asyncUtilTimeout: 4000 });
+
+// Listen at import time, not in beforeAll: createAuthClient keeps a reference to the global
+// fetch when it is created, and that must be the fetch patched by MSW.
+server.listen({ onUnhandledFrame: 'error' });
+// GitHub sign-in is off and no accounts are linked by default. Tests override these handlers.
+beforeEach(async () => {
+  // Tests that do not render the app still expect the Russian texts.
+  await i18n.changeLanguage('ru');
+  server.use(
+    http.get('*/api/auth-providers', () => HttpResponse.json({ github: false })),
+    http.get('*/api/auth/list-accounts', () => HttpResponse.json([])),
+  );
+});
 afterEach(() => {
   cleanup();
+  // Toasts live in a module-level store, so they would leak into the next test.
+  toast.dismiss();
   server.resetHandlers();
   localStorage.clear();
   document.documentElement.classList.remove('dark');
@@ -24,3 +43,33 @@ Object.defineProperty(window, 'matchMedia', {
       removeEventListener: () => {},
     }) as unknown as MediaQueryList,
 });
+
+// jsdom does not implement ResizeObserver, and Radix controls use it.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
+// jsdom does not implement scrollIntoView, and cmdk calls it when the active item changes.
+Element.prototype.scrollIntoView ??= () => {};
+
+// jsdom does not implement object URLs, which the avatar dialog uses to show the chosen file.
+URL.createObjectURL ??= () => 'blob:takt-test';
+URL.revokeObjectURL ??= () => {};
+
+// The jsdom Blob has no `stream()`, and without it Node's fetch aborts a request that carries a jsdom FormData.
+function blobStream(this: Blob) {
+  return new ReadableStream<Uint8Array<ArrayBuffer>>({
+    start: async (controller) => {
+      controller.enqueue(new Uint8Array(await this.arrayBuffer()));
+      controller.close();
+    },
+  });
+}
+if (typeof Blob.prototype.stream !== 'function') Blob.prototype.stream = blobStream;
+
+// jsdom has no pointer capture, and Radix Select calls it when the user opens the list.
+Element.prototype.hasPointerCapture ??= () => false;
+Element.prototype.setPointerCapture ??= () => {};
+Element.prototype.releasePointerCapture ??= () => {};

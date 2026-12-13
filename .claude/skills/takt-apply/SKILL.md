@@ -1,12 +1,14 @@
 ---
 name: takt-apply
 description: Implement an OpenSpec change in the Takt repository by orchestrating the workspace implementer subagents (contracts, backend, frontend, e2e) batch by batch. Use instead of openspec-apply-change whenever the user wants to apply, implement or continue implementing an OpenSpec change in this repository.
-argument-hint: '[change-name]'
+argument-hint: '[change-name] [--unattended]'
 ---
 
 # takt-apply
 
 You are the orchestrator of the apply phase. You do not write application code or tests yourself. You hand task groups to implementer subagents, verify their work by running the checks yourself, and you are the only one who edits `tasks.md`.
+
+If the arguments contain `--unattended`, also read section 8 before you start. It changes how you pause, commit and finish, and it wins over the rest of this file where they differ.
 
 ## 1. Prepare: steps 1–5 of openspec-apply-change
 
@@ -57,15 +59,35 @@ For each group that still has unchecked tasks:
 
 Report progress after each group in one or two lines: the group, the tasks marked done, and what failed.
 
-## 5. Final check
+7. **Checkpoint.** If this group is the last group of its workspace, that is, the next group with unchecked tasks has a different tag, stop at a checkpoint (section 5) before you start the next group. After the last `[e2e]` group, run the final check (section 6) first. The hand-over in section 7 is the last checkpoint.
+
+## 5. Checkpoints
+
+The human reviews and commits the work of each workspace separately: contracts, backend, frontend, e2e. A workspace segment is a run of consecutive groups with the same tag. At the end of every segment:
+
+1. Run `pnpm check`. If it fails in the workspace you just finished, treat it like a failed verification and use the retry rules of step 5. If it fails only in a later workspace and `design.md` expects that break (for example a renamed contract schema), do not fix it. List it in the checkpoint report.
+2. Show a checkpoint report:
+   - the workspace and the groups and tasks marked done in this segment;
+   - the result of `pnpm check` and of the slow checks you ran;
+   - the changed files of this segment (`git status --short`);
+   - what the human must look at in review: deviations reported by the implementers, scenarios you think are covered weakly, and places where an implementer changed tests after they failed;
+   - for a `[frontend]` segment, the "Visual check" tables with the screenshot paths.
+3. Name the paths to stage: the workspace path and `openspec/changes/<name>/tasks.md`, plus any other file the segment changed. Ask the human to review, stage with `git add` and run `/git-commit`. Do not stage or commit yourself.
+4. End your turn. Do not start the next group in the same turn.
+
+If the human asks for changes at the checkpoint, hand them to the implementer of that workspace as a follow-up (SendMessage to the same agent if it is still available, otherwise a new one), verify the result as in step 3, and show the checkpoint report again.
+
+When the human asks to continue, in this session or with a new `/takt-apply <name>`, run `git status --short`. If the workspace of the last checkpoint still has uncommitted changes, ask whether to continue without a commit. Then go on with the next group.
+
+## 6. Final check
 
 When all tasks are checked:
 
 1. Run `pnpm check`.
 2. Run `pnpm test:e2e`. It needs Docker and `pnpm infra:up`. If the infrastructure is not running, ask the human to start it instead of skipping the step.
-3. If something fails, find the workspace it belongs to and hand the failure to the matching implementer as a follow-up batch, then rerun the failed check.
+3. If something fails, find the workspace it belongs to and hand the failure to the matching implementer as a follow-up batch, then rerun the failed check. If that workspace was already committed at an earlier checkpoint, list the fixed files separately in the hand-over, so the human can commit the fix on its own.
 
-## 6. Hand over to the human
+## 7. Hand over to the human
 
 Finish with the "Implementation Complete" summary from `openspec-apply-change`, then add:
 
@@ -74,4 +96,15 @@ Finish with the "Implementation Complete" summary from `openspec-apply-change`, 
 - the "Visual check" tables from the frontend batch reports with the screenshot paths, and a clear note for every page that was not checked visually;
 - anything the human must look at in review: deviations reported by the implementers, scenarios that you think are covered weakly, and places where an implementer changed tests after they failed.
 
-Do not commit. The human reviews the change and commits it with `/git-commit`, then archives it with `openspec-archive-change`.
+This is the checkpoint of the `[e2e]` segment, so also name the paths to stage as in section 5. Do not commit. The human reviews the last segment and commits it with `/git-commit`, then archives the change with `openspec-archive-change`.
+
+## 8. Unattended mode
+
+This mode is for the `nightly-ai-fabric` night run. You run as an Orca worker, nobody watches the terminal, and a coordinator session answers your questions. Everything above still applies except these points:
+
+- **Pause → ask.** Wherever this skill says to pause and ask the human (step 6, after the retry limit of step 5, an unclear task, a problem in `design.md` or the specs, work beyond the spec), ask the coordinator with the Orca `ask` command from your preamble. Give the options from the "Implementation Paused" output, recommended option first. Apply the answer and continue. Never call `AskUserQuestion`.
+- **Retry limit.** After two failed retries of one group, ask the coordinator once whether to try another approach. If the answer is to stop, or a third attempt also fails, restore the uncommitted files of that group (`git restore` and remove its new untracked files), then finish as failed (see below).
+- **Checkpoint → commit and continue.** At a checkpoint (section 5) do steps 1 and 2 as written, then commit the segment yourself: read `.claude/skills/git-commit/SKILL.md` and follow its "Unattended mode" with the paths from step 3. Do not end your turn; go on with the next group.
+- **Infrastructure.** If `pnpm test:e2e` reports that PostgreSQL is not reachable, do not start it. Finish as failed with that reason; the coordinator owns the infrastructure.
+- **Changes in a committed workspace.** A fix from the final check (section 6) is committed as its own commit with `fix(<workspace>): ...`.
+- **Finish.** Write the hand-over of section 7 to `.nightly/apply-<change>.md`, commit the last segment, and send `worker_done` with `--outcome succeeded` and that file as `--report-path`. Do not archive the change. If you could not finish, write what you have to the same file and send `--outcome failed` with the failing command and the last lines of its output in the summary.

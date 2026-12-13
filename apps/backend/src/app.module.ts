@@ -3,9 +3,15 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
+import { OriginGuard } from './auth/origin.guard.js';
+import { SessionGuard } from './auth/session.guard.js';
+import { AuthModule } from './auth/auth.module.js';
 import { AppConfigModule } from './config/app-config.module.js';
 import { AppConfig } from './config/app-config.service.js';
 import { HealthModule } from './health/health.module.js';
+import { OrganizationsModule } from './modules/organizations/organizations.module.js';
+import { ProfileModule } from './modules/profile/profile.module.js';
+import { StorageModule } from './storage/storage.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
 @Module({
@@ -34,8 +40,16 @@ import { PrismaModule } from './prisma/prisma.module.js';
       }),
     }),
     PrismaModule,
+    StorageModule,
+    AuthModule,
+    ProfileModule,
+    OrganizationsModule,
     HealthModule,
   ],
-  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
+  providers: [
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: OriginGuard },
+    { provide: APP_GUARD, useClass: SessionGuard },
+  ],
 })
 export class AppModule {}

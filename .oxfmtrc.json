@@ -5,7 +5,7 @@
   "printWidth": 100,
   "trailingComma": "all",
   "ignorePatterns": [
-    "takt-prd.md",
+    "**/*.md",
     "pnpm-lock.yaml",
     "dist",
     "coverage",
@@ -16,13 +16,5 @@
     ".agents/skills/**",
     "**/.claude/skills/**",
     "**/skills-lock.json"
-  ],
-  "overrides": [
-    {
-      "files": ["docs/decisions/0*.md"],
-      "options": {
-        "proseWrap": "never"
-      }
-    }
   ]
 }
