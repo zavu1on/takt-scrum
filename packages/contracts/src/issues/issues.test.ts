@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest';
+import { backlogResponseSchema, createIssueRequestSchema, issueSummarySchema } from './issues.js';
+
+describe('createIssueRequestSchema', () => {
+  it.each(['epic', 'story', 'task', 'bug'])('accepts type %s with estimate 3', (type) => {
+    const result = createIssueRequestSchema.safeParse({ type, title: 'Login', storyPoints: 3 });
+    expect(result.success).toBe(true);
+  });
+
+  it('accepts a request without estimate', () => {
+    expect(createIssueRequestSchema.safeParse({ type: 'task', title: 'Login' }).success).toBe(true);
+  });
+
+  it('accepts null estimate', () => {
+    const result = createIssueRequestSchema.safeParse({
+      type: 'task',
+      title: 'Login',
+      storyPoints: null,
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('trims spaces around the title', () => {
+    const result = createIssueRequestSchema.safeParse({ type: 'task', title: '  Login  ' });
+    expect(result.success && result.data.title).toBe('Login');
+  });
+
+  it('accepts a title of 255 characters', () => {
+    const title = 'a'.repeat(255);
+    expect(createIssueRequestSchema.safeParse({ type: 'task', title }).success).toBe(true);
+  });
+
+  it('rejects a title of 256 characters', () => {
+    const title = 'a'.repeat(256);
+    expect(createIssueRequestSchema.safeParse({ type: 'task', title }).success).toBe(false);
+  });
+
+  it.each(['', '   '])('rejects the empty title %j', (title) => {
+    expect(createIssueRequestSchema.safeParse({ type: 'task', title }).success).toBe(false);
+  });
+
+  it('rejects the subtask type', () => {
+    expect(createIssueRequestSchema.safeParse({ type: 'subtask', title: 'Login' }).success).toBe(
+      false,
+    );
+  });
+
+  it('rejects a missing type', () => {
+    expect(createIssueRequestSchema.safeParse({ title: 'Login' }).success).toBe(false);
+  });
+
+  it.each([0, 4, 34, 2.5])('rejects the estimate %s', (storyPoints) => {
+    const result = createIssueRequestSchema.safeParse({
+      type: 'task',
+      title: 'Login',
+      storyPoints,
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects unknown fields', () => {
+    const result = createIssueRequestSchema.safeParse({
+      type: 'task',
+      title: 'Login',
+      status: 'done',
+    });
+    expect(result.success).toBe(false);
+  });
+});
+
+describe('backlogResponseSchema', () => {
+  const issue = {
+    id: '0b0f6f1e-7b5a-4c1e-9a53-6a3c2f7c1d11',
+    key: 'TKT-1',
+    number: 1,
+    type: 'task',
+    title: 'Login',
+    status: 'backlog',
+    priority: 'medium',
+    storyPoints: null,
+  };
+
+  it('accepts a backlog section without issues', () => {
+    const result = backlogResponseSchema.safeParse({ sections: [{ kind: 'backlog', issues: [] }] });
+    expect(result.success).toBe(true);
+  });
+
+  it('accepts a backlog section with issue TKT-1', () => {
+    const result = backlogResponseSchema.safeParse({
+      sections: [{ kind: 'backlog', issues: [issue] }],
+    });
+    expect(result.success && result.data.sections[0]?.issues[0]?.key).toBe('TKT-1');
+  });
+
+  it('rejects a section of unknown kind', () => {
+    const result = backlogResponseSchema.safeParse({ sections: [{ kind: 'sprint', issues: [] }] });
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects an issue without key', () => {
+    const { key: _key, ...withoutKey } = issue;
+    const result = backlogResponseSchema.safeParse({
+      sections: [{ kind: 'backlog', issues: [withoutKey] }],
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects an estimate outside the scale in the response', () => {
+    const result = backlogResponseSchema.safeParse({
+      sections: [{ kind: 'backlog', issues: [{ ...issue, storyPoints: 4 }] }],
+    });
+    expect(result.success).toBe(false);
+  });
+});
+
+describe('issueSummarySchema', () => {
+  it('rejects an estimate outside the scale', () => {
+    const result = issueSummarySchema.safeParse({
+      id: '0b0f6f1e-7b5a-4c1e-9a53-6a3c2f7c1d11',
+      key: 'TKT-1',
+      number: 1,
+      type: 'task',
+      title: 'Login',
+      status: 'backlog',
+      priority: 'medium',
+      storyPoints: 34,
+    });
+    expect(result.success).toBe(false);
+  });
+});
