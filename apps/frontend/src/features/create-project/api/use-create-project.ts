@@ -7,7 +7,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { projectKeys } from '@/entities/project';
 import { apiFetch } from '@/shared/api/http';
 
-/** Sends `POST /api/organizations/:orgId/projects`. The list of projects is refreshed before the mutation resolves. */
+/** Sends `POST /api/organizations/:orgId/projects`. The projects and key checks are refreshed before the mutation resolves. */
 export function useCreateProject(organizationId: string) {
   const queryClient = useQueryClient();
   return useMutation<ProjectResponse, Error, CreateProjectRequest>({
@@ -17,6 +17,7 @@ export function useCreateProject(organizationId: string) {
         body: request,
         schema: projectResponseSchema,
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: projectKeys.list(organizationId) }),
+    // The list and the cached key checks are stale: the new key is taken now.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: projectKeys.all(organizationId) }),
   });
 }

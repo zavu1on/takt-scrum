@@ -23,6 +23,9 @@ function Harness() {
     <>
       <Location />
       <Toaster />
+      <button type="button" onClick={() => setOpen(true)}>
+        reopen
+      </button>
       <CreateProjectDialog organization={ORGANIZATION} open={open} onOpenChange={setOpen} />
     </>
   );
@@ -91,5 +94,23 @@ describe('CreateProjectDialog', () => {
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: organizationKeys.detail(ORGANIZATION.id),
     });
+  });
+
+  it('asks again whether the key is free after a project was created with it', async () => {
+    // Once the project exists, the server answers that its key is taken.
+    server.use(
+      projectKeysAre(),
+      projectIsCreated(() => server.use(projectKeysAre({ TKT: 'TKTA' }))),
+    );
+    const { user } = setup();
+    await user.type(screen.getByLabelText('Название'), 'Takt');
+    expect(await screen.findByText('Ключ свободен')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Создать' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole('button', { name: 'reopen', hidden: true }));
+    await user.type(await screen.findByLabelText('Название'), 'Takt');
+
+    expect(await screen.findByText('Ключ TKT занят')).toBeInTheDocument();
   });
 });
