@@ -215,10 +215,12 @@ describe('issues (integration)', () => {
         .send('post', `/api/organizations/${beta.id}/projects`, bob.cookie)
         .send({ name: 'Bet', key: 'BET' })
         .expect(201);
+      await kit.addMember(beta.id, w.anna.email, 'member');
 
       const res = await w.create(w.anna.cookie, { type: 'task', title: 'X' }, 'BET').expect(404);
 
       expect(errorOf(res.body).code).toBe('PROJECT_NOT_FOUND');
+      expect(await issueCount('BET', beta.id)).toBe(0);
     });
   });
 
