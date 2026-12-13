@@ -22,8 +22,9 @@ model User {
   updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
   deletedAt     DateTime? @map("deleted_at") @db.Timestamptz()
 
-  sessions Session[]
-  accounts Account[]
+  sessions       Session[]
+  accounts       Account[]
+  reportedIssues Issue[]
 
   @@map("users")
 }
@@ -193,9 +194,11 @@ model Project {
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
 
-  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  members      ProjectMember[]
-  userStates   ProjectUserState[]
+  organization  Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  members       ProjectMember[]
+  userStates    ProjectUserState[]
+  issues        Issue[]
+  issueCounters IssueCounter[]
 
   @@unique([organizationId, key])
   @@unique([organizationId, id])
@@ -232,4 +235,66 @@ model ProjectUserState {
   @@id([projectId, membershipId])
   @@index([membershipId])
   @@map("project_user_states")
+}
+
+enum IssueType {
+  epic
+  story
+  task
+  bug
+
+  @@map("issue_type")
+}
+
+enum IssueStatus {
+  backlog
+  todo
+  in_progress
+  review
+  done
+
+  @@map("issue_status")
+}
+
+enum IssuePriority {
+  urgent
+  high
+  medium
+  low
+
+  @@map("issue_priority")
+}
+
+model Issue {
+  id             String        @id @db.Uuid
+  organizationId String        @map("organization_id") @db.Uuid
+  projectId      String        @map("project_id") @db.Uuid
+  number         Int
+  type           IssueType
+  title          String        @db.VarChar(255)
+  status         IssueStatus
+  priority       IssuePriority
+  storyPoints    Int?          @map("story_points")
+  reporterId     String        @map("reporter_id") @db.Uuid
+  backlogRank    String        @map("backlog_rank")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz()
+
+  project  Project @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+  reporter User    @relation(fields: [reporterId], references: [id], onDelete: NoAction)
+
+  @@unique([projectId, number])
+  @@unique([organizationId, id])
+  @@index([projectId, backlogRank])
+  @@map("issues")
+}
+
+model IssueCounter {
+  projectId      String @id @map("project_id") @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  lastNumber     Int    @map("last_number")
+
+  project Project @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+
+  @@map("issue_counters")
 }

@@ -9,6 +9,7 @@ import type { Auth } from './auth/create-auth.js';
 import { clientIpMiddleware } from './auth/client-ip.middleware.js';
 import { AllExceptionsFilter } from './common/all-exceptions.filter.js';
 import { ORGANIZATION_ERROR_MAPPINGS } from './modules/organizations/presentation/organizations-error.mapping.js';
+import { ISSUE_ERROR_MAPPINGS } from './modules/issues/presentation/issues-error.mapping.js';
 import { PROJECT_ERROR_MAPPINGS } from './modules/projects/presentation/projects-error.mapping.js';
 import { PROFILE_ERROR_MAPPINGS } from './modules/profile/presentation/profile-error.mapping.js';
 
@@ -29,6 +30,7 @@ export function configureApp(app: INestApplication) {
       ...PROFILE_ERROR_MAPPINGS,
       ...ORGANIZATION_ERROR_MAPPINGS,
       ...PROJECT_ERROR_MAPPINGS,
+      ...ISSUE_ERROR_MAPPINGS,
     ]),
   );
   app.enableShutdownHooks();

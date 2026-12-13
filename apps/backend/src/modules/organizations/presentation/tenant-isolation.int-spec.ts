@@ -74,6 +74,16 @@ const ROUTES: {
     path: '/api/organizations/:orgId/projects/:projectKey/members/:membershipId',
     adminOnly: false,
   },
+  {
+    method: 'post',
+    path: '/api/organizations/:orgId/projects/:projectKey/issues',
+    adminOnly: false,
+  },
+  {
+    method: 'get',
+    path: '/api/organizations/:orgId/projects/:projectKey/backlog',
+    adminOnly: false,
+  },
 ];
 const withId = (path: string, orgId: string) =>
   path
@@ -115,6 +125,10 @@ describe('tenant isolation (integration)', () => {
       orderBy: { id: 'asc' },
     }),
     projectMembers: await kit.prisma.projectMember.findMany({
+      where: { organizationId },
+      orderBy: { id: 'asc' },
+    }),
+    issues: await kit.prisma.issue.findMany({
       where: { organizationId },
       orderBy: { id: 'asc' },
     }),

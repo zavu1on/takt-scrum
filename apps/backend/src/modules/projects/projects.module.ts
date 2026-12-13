@@ -54,6 +54,7 @@ import { ProjectsController } from './presentation/projects.controller.js';
     RemoveProjectMemberUseCase,
     RemoveDepartedMembersUseCase,
   ],
+  exports: [ResolveProjectAccessUseCase],
 })
 export class ProjectsModule implements OnModuleInit {
   constructor(
