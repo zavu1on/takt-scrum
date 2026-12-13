@@ -6,6 +6,8 @@ import { FavoriteToggle } from '@/features/toggle-project-favorite';
 import { cn } from '@/shared/lib/utils';
 import { Skeleton } from '@/shared/ui/skeleton';
 
+const TABS = ['backlog', 'settings'] as const;
+
 interface ProjectHeaderProps {
   organization: { id: string; slug: string };
   project: ProjectResponse;
@@ -27,19 +29,22 @@ export function ProjectHeader({ organization, project }: ProjectHeaderProps) {
         <FavoriteToggle organizationId={organization.id} project={project} />
       </div>
       <nav aria-label={t('project.tabsLabel')} className="-mb-px flex gap-4">
-        <NavLink
-          to={`/o/${organization.slug}/p/${project.key}/backlog`}
-          className={({ isActive }) =>
-            cn(
-              'border-b-2 px-1 pb-2 text-sm font-medium outline-none transition-colors duration-(--duration-micro) focus-visible:ring-3 focus-visible:ring-ring/50',
-              isActive
-                ? 'border-foreground text-foreground'
-                : 'border-transparent text-muted-foreground hover:text-foreground',
-            )
-          }
-        >
-          {t('project.tabs.backlog')}
-        </NavLink>
+        {TABS.map((tab) => (
+          <NavLink
+            key={tab}
+            to={`/o/${organization.slug}/p/${project.key}/${tab}`}
+            className={({ isActive }) =>
+              cn(
+                'border-b-2 px-1 pb-2 text-sm font-medium outline-none transition-colors duration-(--duration-micro) focus-visible:ring-3 focus-visible:ring-ring/50',
+                isActive
+                  ? 'border-foreground text-foreground'
+                  : 'border-transparent text-muted-foreground hover:text-foreground',
+              )
+            }
+          >
+            {t(`project.tabs.${tab}`)}
+          </NavLink>
+        ))}
       </nav>
     </header>
   );

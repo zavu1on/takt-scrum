@@ -64,11 +64,75 @@
     },
     "tabsLabel": "Разделы проекта",
     "tabs": {
-      "backlog": "Бэклог"
+      "backlog": "Бэклог",
+      "settings": "Настройки"
     },
     "backlogPlaceholder": "Бэклог появится здесь",
     "error": {
       "title": "Не удалось загрузить проект"
+    }
+  },
+  "settings": {
+    "title": "Настройки проекта",
+    "membersTitle": "Участники проекта"
+  },
+  "members": {
+    "tableLabel": "Участники проекта",
+    "columns": {
+      "member": "Участник",
+      "email": "Email",
+      "role": "Роль",
+      "scrumRole": "Скрам-роль",
+      "actions": "Действия"
+    },
+    "you": "Вы",
+    "noScrumRole": "Без скрам-роли",
+    "noScrumRoleShort": "—",
+    "implicitLeadsHint": "Owner и Admin организации управляют всеми проектами.",
+    "loadFailed": "Не удалось загрузить участников проекта",
+    "retry": "Повторить",
+    "roles": {
+      "lead": "Lead",
+      "member": "Member",
+      "viewer": "Viewer"
+    },
+    "scrumRoles": {
+      "product_owner": "Product Owner",
+      "scrum_master": "Scrum Master",
+      "developer": "Developer"
+    },
+    "add": {
+      "button": "Добавить участника",
+      "title": "Добавить участника",
+      "member": "Участник",
+      "memberPlaceholder": "Выберите из списка",
+      "memberSearch": "Поиск по имени или email",
+      "memberEmpty": "Никого не найдено",
+      "memberRequired": "Выберите участника",
+      "allInProject": "Все участники организации уже в проекте",
+      "role": "Роль",
+      "scrumRole": "Скрам-роль",
+      "submit": "Добавить",
+      "cancel": "Отмена",
+      "notFound": "Участник не найден в организации",
+      "alreadyMember": "Участник уже состоит в проекте",
+      "failed": "Не удалось добавить участника"
+    },
+    "roleOf": "Роль: {{name}}",
+    "scrumRoleOf": "Скрам-роль: {{name}}",
+    "errors": {
+      "lastLead": "В проекте должен остаться хотя бы один Lead",
+      "forbidden": "Недостаточно прав для управления участниками",
+      "changeFailed": "Не удалось изменить участника"
+    },
+    "remove": {
+      "label": "Убрать из проекта",
+      "labelOf": "Убрать из проекта: {{name}}",
+      "title": "Убрать {{name}} из проекта?",
+      "description": "Участник потеряет доступ к проекту. Его можно добавить снова.",
+      "confirm": "Убрать",
+      "cancel": "Отмена",
+      "failed": "Не удалось убрать участника"
     }
   }
 }

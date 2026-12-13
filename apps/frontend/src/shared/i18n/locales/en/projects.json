@@ -62,11 +62,75 @@
     },
     "tabsLabel": "Project sections",
     "tabs": {
-      "backlog": "Backlog"
+      "backlog": "Backlog",
+      "settings": "Settings"
     },
     "backlogPlaceholder": "The backlog will appear here",
     "error": {
       "title": "Could not load the project"
+    }
+  },
+  "settings": {
+    "title": "Project settings",
+    "membersTitle": "Project members"
+  },
+  "members": {
+    "tableLabel": "Project members",
+    "columns": {
+      "member": "Member",
+      "email": "Email",
+      "role": "Role",
+      "scrumRole": "Scrum role",
+      "actions": "Actions"
+    },
+    "you": "You",
+    "noScrumRole": "No scrum role",
+    "noScrumRoleShort": "—",
+    "implicitLeadsHint": "Owners and admins of the organization manage all projects.",
+    "loadFailed": "Could not load the project members",
+    "retry": "Retry",
+    "roles": {
+      "lead": "Lead",
+      "member": "Member",
+      "viewer": "Viewer"
+    },
+    "scrumRoles": {
+      "product_owner": "Product Owner",
+      "scrum_master": "Scrum Master",
+      "developer": "Developer"
+    },
+    "add": {
+      "button": "Add member",
+      "title": "Add member",
+      "member": "Member",
+      "memberPlaceholder": "Select from the list",
+      "memberSearch": "Search by name or email",
+      "memberEmpty": "Nobody found",
+      "memberRequired": "Select a member",
+      "allInProject": "All organization members are already in the project",
+      "role": "Role",
+      "scrumRole": "Scrum role",
+      "submit": "Add",
+      "cancel": "Cancel",
+      "notFound": "The member is not found in the organization",
+      "alreadyMember": "The member is already in the project",
+      "failed": "Could not add the member"
+    },
+    "roleOf": "Role: {{name}}",
+    "scrumRoleOf": "Scrum role: {{name}}",
+    "errors": {
+      "lastLead": "The project must keep at least one Lead",
+      "forbidden": "Not enough rights to manage members",
+      "changeFailed": "Could not change the member"
+    },
+    "remove": {
+      "label": "Remove from project",
+      "labelOf": "Remove from project: {{name}}",
+      "title": "Remove {{name}} from the project?",
+      "description": "The member loses access to the project. You can add them again.",
+      "confirm": "Remove",
+      "cancel": "Cancel",
+      "failed": "Could not remove the member"
     }
   }
 }

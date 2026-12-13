@@ -1,7 +1,11 @@
-import type {
-  CreateProjectRequest,
-  ProjectKeyAvailabilityResponse,
-  ProjectSummary,
+import {
+  PROJECT_PERMISSIONS,
+  type CreateProjectRequest,
+  type ProjectAccess,
+  type ProjectKeyAvailabilityResponse,
+  type ProjectMemberResponse,
+  type ProjectResponse,
+  type ProjectSummary,
 } from '@takt/contracts';
 import { http, HttpResponse } from 'msw';
 
@@ -23,6 +27,49 @@ export function makeProject(overrides: Partial<ProjectSummary> = {}): ProjectSum
     ...overrides,
   };
 }
+
+/** The access of a Lead: every action of the project. */
+export const LEAD_ACCESS: ProjectAccess = {
+  role: 'lead',
+  scrumRole: null,
+  permissions: [...PROJECT_PERMISSIONS],
+};
+
+/** A project as `GET /api/organizations/:orgId/projects/:key` returns it. Lead access by default. */
+export function makeProjectResponse(overrides: Partial<ProjectResponse> = {}): ProjectResponse {
+  return { ...makeProject(), myRole: 'lead', access: LEAD_ACCESS, ...overrides };
+}
+
+let memberCounter = 0;
+
+/** A member of a project as `GET .../projects/:key/members` returns it. */
+export function makeProjectMember(
+  overrides: Partial<ProjectMemberResponse> = {},
+): ProjectMemberResponse {
+  memberCounter += 1;
+  const suffix = String(memberCounter).padStart(12, '0');
+  return {
+    membershipId: `6c3e4d74-8c2a-4d5d-9f83-${suffix}`,
+    userId: `9d2e3b63-7b1f-4b4c-8e72-${suffix}`,
+    name: 'Участник',
+    email: `project-member${memberCounter}@example.com`,
+    avatarUrl: null,
+    role: 'member',
+    scrumRole: null,
+    addedAt: '2026-01-02T10:00:00.000Z',
+    ...overrides,
+  };
+}
+
+/** Answers `GET /api/organizations/:orgId/projects/:key/members` with the given list. */
+export const projectMembersAre = (list: ProjectMemberResponse[]) =>
+  http.get('*/api/organizations/:orgId/projects/:key/members', () => HttpResponse.json(list));
+
+/** Answers `GET /api/organizations/:orgId/projects/:key/members` with an API error. */
+export const projectMembersFail = (status = 500) =>
+  http.get('*/api/organizations/:orgId/projects/:key/members', () =>
+    HttpResponse.json({ statusCode: status, error: 'Error', message: 'Failed' }, { status }),
+  );
 
 /** Answers `GET /api/organizations/:orgId/projects` with the given list. */
 export const projectsAre = (list: ProjectSummary[]) =>
@@ -54,13 +101,12 @@ export const projectIsCreated = (onCreate?: (request: CreateProjectRequest) => v
     onCreate?.(body);
     return HttpResponse.json(
       {
-        ...makeProject({
+        ...makeProjectResponse({
           key: body.key,
           name: body.name,
           description: body.description ?? null,
           defaultSprintDays: body.defaultSprintDays ?? 14,
         }),
-        myRole: 'lead',
       },
       { status: 201 },
     );
@@ -104,11 +150,14 @@ export const projectVisitsAccepted = (onVisit?: (key: string) => void) =>
     return new HttpResponse(null, { status: 204 });
   });
 
-/** Answers `GET /api/organizations/:orgId/projects/:key` with the project, or `404 PROJECT_NOT_FOUND` for other keys. */
-export const projectDetailIs = (project: ProjectSummary) =>
+/**
+ * Answers `GET /api/organizations/:orgId/projects/:key` with the project, or `404 PROJECT_NOT_FOUND` for other keys.
+ * @param access What the viewer may do in the project. Lead with every action by default.
+ */
+export const projectDetailIs = (project: ProjectSummary, access: ProjectAccess = LEAD_ACCESS) =>
   http.get('*/api/organizations/:orgId/projects/:key', ({ params }) =>
     params.key === project.key
-      ? HttpResponse.json({ ...project, myRole: 'lead' })
+      ? HttpResponse.json({ ...project, myRole: access.role, access })
       : HttpResponse.json(
           {
             statusCode: 404,

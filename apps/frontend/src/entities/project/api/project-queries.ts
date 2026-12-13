@@ -1,5 +1,6 @@
 import {
   projectKeyAvailabilityResponseSchema,
+  projectMembersResponseSchema,
   projectResponseSchema,
   projectsResponseSchema,
 } from '@takt/contracts';
@@ -10,6 +11,7 @@ export const projectKeys = {
   all: (orgId: string) => ['projects', orgId] as const,
   list: (orgId: string) => [...projectKeys.all(orgId), 'list'] as const,
   detail: (orgId: string, key: string) => [...projectKeys.all(orgId), 'detail', key] as const,
+  members: (orgId: string, key: string) => [...projectKeys.all(orgId), 'members', key] as const,
   keyAvailability: (orgId: string, key: string) =>
     [...projectKeys.all(orgId), 'key-availability', key] as const,
 };
@@ -42,4 +44,14 @@ export const projectKeyAvailabilityQuery = (orgId: string, key: string) =>
           schema: projectKeyAvailabilityResponseSchema,
         },
       ),
+  });
+
+/** Loads the members of a project. */
+export const projectMembersQuery = (orgId: string, key: string) =>
+  queryOptions({
+    queryKey: projectKeys.members(orgId, key),
+    queryFn: () =>
+      apiFetch(`/organizations/${orgId}/projects/${encodeURIComponent(key)}/members`, {
+        schema: projectMembersResponseSchema,
+      }),
   });

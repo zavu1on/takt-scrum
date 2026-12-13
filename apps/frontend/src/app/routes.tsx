@@ -14,6 +14,7 @@ import { OrgSettingsGeneralPage } from '@/pages/org-settings-general';
 import { OrgSettingsInvitationsPage } from '@/pages/org-settings-invitations';
 import { OrgSettingsMembersPage } from '@/pages/org-settings-members';
 import { ProjectBacklogPage } from '@/pages/project-backlog';
+import { ProjectSettingsPage } from '@/pages/project-settings';
 import { ProjectsPage } from '@/pages/projects';
 import { ResetPage } from '@/pages/reset';
 import { SettingsAccountPage } from '@/pages/settings-account';
@@ -81,6 +82,7 @@ export function createRoutes(queryClient: QueryClient): RouteObject[] {
                   children: [
                     { index: true, element: <Navigate to="backlog" replace /> },
                     { path: 'backlog', Component: ProjectBacklogPage },
+                    { path: 'settings', Component: ProjectSettingsPage },
                   ],
                 },
                 {

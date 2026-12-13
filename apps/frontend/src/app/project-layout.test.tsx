@@ -12,6 +12,7 @@ import {
   favoriteAccepted,
   makeProject,
   projectDetailIs,
+  projectMembersAre,
   projectsAre,
   projectVisitsAccepted,
 } from '@/test/projects';
@@ -87,6 +88,19 @@ describe('ProjectLayout', () => {
         .map((link) => link.getAttribute('href'));
       expect(keys).toEqual(['/o/acme/p/TKT/backlog', '/o/acme/p/WEB/backlog']);
     });
+  });
+
+  it('opens the settings of the project from the «Настройки» tab and marks the tab as current', async () => {
+    signedIn();
+    server.use(
+      projectDetailIs(tkt, { role: 'viewer', scrumRole: null, permissions: ['view'] }),
+      projectMembersAre([]),
+    );
+    const { router } = renderWithProviders('/o/acme/p/TKT/backlog');
+    await userEvent.click(await screen.findByRole('link', { name: 'Настройки' }));
+    expect(router.state.location.pathname).toBe('/o/acme/p/TKT/settings');
+    expect(screen.getByRole('link', { name: 'Настройки' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Бэклог' })).not.toHaveAttribute('aria-current');
   });
 
   it.each(['NOPE', 'BET'])('shows «Проект не найден» for %s', async (key) => {
