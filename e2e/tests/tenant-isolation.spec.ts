@@ -38,3 +38,25 @@ test('a user of two organizations does not see a third one and gets 404 for it',
   const own = await anna.api.get(`${BACKEND_URL}/api/organizations/${gamma.id}/members`);
   expect(own.status()).toBe(200);
 });
+
+test('a project of another organization is not found by the address of the own one, and its list is 404', async ({
+  createAccount,
+  verifyEmail,
+  createOrganization,
+  createProject,
+}) => {
+  const anna = await createAccount('Анна');
+  await verifyEmail(anna);
+  const acme = await createOrganization(anna, 'Acme');
+  const beta = await createOrganization(anna, 'Beta');
+  await createProject(anna, beta, { name: 'Bet', key: 'BET' });
+
+  const page = await anna.openPage();
+  await page.goto(`/o/${acme.slug}/p/BET/backlog`);
+  await expect(page.getByRole('heading', { name: 'Проект не найден' })).toBeVisible();
+
+  const gleb = await createAccount('Глеб');
+  const response = await gleb.api.get(`${BACKEND_URL}/api/organizations/${beta.id}/projects`);
+  expect(response.status()).toBe(404);
+  expect(await response.json()).toMatchObject({ code: 'ORGANIZATION_NOT_FOUND' });
+});

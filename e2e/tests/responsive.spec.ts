@@ -30,10 +30,12 @@ for (const width of WIDTHS) {
     verifyEmail,
     createOrganization,
     inviteMembers,
+    createProject,
   }) => {
     const anna = await createAccount('Анна');
     await verifyEmail(anna);
     const acme = await createOrganization(anna, 'Acme');
+    const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
     const inviteeEmail = `vera-${randomUUID()}@example.com`;
     await inviteMembers(anna, acme, [inviteeEmail]);
     const { link } = await waitForInvitation(inviteeEmail, 'Анна', 'Acme');
@@ -44,7 +46,10 @@ for (const width of WIDTHS) {
     const orgPages = [
       '/onboarding/new',
       `/onboarding/new/${acme.slug}/colleagues`,
+      `/onboarding/new/${acme.slug}/project`,
       `/o/${acme.slug}`,
+      `/o/${acme.slug}/projects`,
+      `/o/${acme.slug}/p/${takt.key}/backlog`,
       `/o/${acme.slug}/settings/general`,
       `/o/${acme.slug}/settings/members`,
       `/o/${acme.slug}/settings/invitations`,
@@ -103,6 +108,31 @@ for (const width of WIDTHS) {
     }
   });
 }
+
+test('new project dialog fits a phone and keeps the Create button visible', async ({
+  createAccount,
+  verifyEmail,
+  createOrganization,
+}) => {
+  const anna = await createAccount('Анна');
+  await verifyEmail(anna);
+  const acme = await createOrganization(anna, 'Acme');
+
+  const page = await anna.openPage();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto(`/o/${acme.slug}/projects`);
+  await page.getByRole('button', { name: 'Создать проект' }).first().click();
+
+  const dialog = page.getByRole('dialog', { name: 'Новый проект' });
+  await expect(dialog).toBeVisible();
+  const box = await dialog.boundingBox();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+  await expect(dialog.getByLabel('Название')).toBeInViewport();
+  await expect(dialog.getByLabel('Ключ')).toBeInViewport();
+  await expect(dialog.getByRole('button', { name: 'Создать', exact: true })).toBeInViewport();
+  await expectNoHorizontalScroll(page);
+});
 
 test('sign-in shows the brand panel on a wide screen', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });

@@ -33,6 +33,12 @@ export interface OrganizationSummary {
   slug: string;
 }
 
+export interface ProjectSummary {
+  id: string;
+  key: string;
+  name: string;
+}
+
 interface Fixtures {
   /** Registers a user through the API and keeps their session. Contexts are closed after the test. */
   createAccount: (name?: string) => Promise<Account>;
@@ -47,6 +53,12 @@ interface Fixtures {
     emails: string[],
     role?: 'admin' | 'member',
   ) => Promise<void>;
+  /** Creates a project in the organization as the account. */
+  createProject: (
+    account: Account,
+    organization: OrganizationSummary,
+    project: { name: string; key: string },
+  ) => Promise<ProjectSummary>;
   /** Registers a new user through the API with a unique email. */
   createUser: (name?: string) => Promise<TestUser>;
   /** A page of a context that is already signed in as a fresh user. */
@@ -123,6 +135,22 @@ export const test = base.extend<Fixtures>({
         { headers: { Origin: APP_ORIGIN }, data: { emails, role } },
       );
       expect(response.status(), 'invitations were not created').toBe(201);
+    });
+  },
+  // Playwright requires an object pattern as the first argument, even when no fixture is used.
+  // oxlint-disable-next-line no-empty-pattern
+  createProject: async ({}, use) => {
+    await use(async ({ api }, organization, { name, key }) => {
+      const response = await api.post(
+        `${BACKEND_URL}/api/organizations/${organization.id}/projects`,
+        {
+          headers: { Origin: APP_ORIGIN },
+          data: { name, key },
+        },
+      );
+      expect(response.status(), 'project was not created').toBe(201);
+      const body = (await response.json()) as ProjectSummary;
+      return { id: body.id, key: body.key, name: body.name };
     });
   },
   createUser: async ({ request }, use) => {
