@@ -489,6 +489,22 @@ describe('projects (integration)', () => {
       expect(opened).toBeLessThanOrEqual(Date.now() + 1000);
     });
 
+    it('keeps both the favorite mark and the opening when they are recorded at the same time', async () => {
+      for (let round = 0; round < 15; round += 1) {
+        const { owner, org } = await aProject();
+
+        await Promise.all([
+          kit.send('put', path(org.id, 'TKT', 'favorite'), owner.cookie).expect(204),
+          kit.send('put', path(org.id, 'TKT', 'visit'), owner.cookie).expect(204),
+        ]);
+
+        expect((await listOf(owner.cookie, org.id))[0]).toMatchObject({
+          isFavorite: true,
+          lastOpenedAt: expect.any(String),
+        });
+      }
+    });
+
     it.each([
       ['put', 'favorite'],
       ['delete', 'favorite'],

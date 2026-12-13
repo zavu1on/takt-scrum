@@ -20,6 +20,6 @@ export class RecordProjectOpeningUseCase {
   async execute(command: ProjectUserStateCommand): Promise<void> {
     const state = await loadProjectUserState(this.projects, this.states, command);
     state.recordOpening(this.clock.now());
-    await this.states.save(state);
+    await this.states.saveOpening(state);
   }
 }

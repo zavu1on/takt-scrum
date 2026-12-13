@@ -23,8 +23,19 @@ export class PrismaProjectUserStateRepository extends ProjectUserStateRepository
         });
   }
 
-  async save(state: ProjectUserState): Promise<void> {
-    const marks = { favoritedAt: state.favoritedAt, lastOpenedAt: state.lastOpenedAt };
+  saveFavorite(state: ProjectUserState): Promise<void> {
+    return this.upsertColumn(state, { favoritedAt: state.favoritedAt });
+  }
+
+  saveOpening(state: ProjectUserState): Promise<void> {
+    return this.upsertColumn(state, { lastOpenedAt: state.lastOpenedAt });
+  }
+
+  // The update branch writes one column only, so concurrent requests do not overwrite each other.
+  private async upsertColumn(
+    state: ProjectUserState,
+    column: { favoritedAt: Date | null } | { lastOpenedAt: Date | null },
+  ): Promise<void> {
     await this.prisma.db.projectUserState.upsert({
       where: {
         projectId_membershipId: { projectId: state.projectId, membershipId: state.membershipId },
@@ -33,9 +44,9 @@ export class PrismaProjectUserStateRepository extends ProjectUserStateRepository
         projectId: state.projectId,
         membershipId: state.membershipId,
         organizationId: await this.organizationIdOf(state.projectId),
-        ...marks,
+        ...column,
       },
-      update: marks,
+      update: column,
     });
   }
 

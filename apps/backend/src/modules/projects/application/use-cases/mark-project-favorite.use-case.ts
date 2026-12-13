@@ -20,6 +20,6 @@ export class MarkProjectFavoriteUseCase {
   async execute(command: ProjectUserStateCommand): Promise<void> {
     const state = await loadProjectUserState(this.projects, this.states, command);
     state.markFavorite(this.clock.now());
-    await this.states.save(state);
+    await this.states.saveFavorite(state);
   }
 }
