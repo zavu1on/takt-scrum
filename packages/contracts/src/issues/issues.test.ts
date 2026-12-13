@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { backlogResponseSchema, createIssueRequestSchema, issueSummarySchema } from './issues.js';
+import {
+  backlogResponseSchema,
+  createIssueRequestSchema,
+  issueErrorCodeSchema,
+  issueSummarySchema,
+} from './issues.js';
 
 describe('createIssueRequestSchema', () => {
   it.each(['epic', 'story', 'task', 'bug'])('accepts type %s with estimate 3', (type) => {
@@ -36,6 +41,10 @@ describe('createIssueRequestSchema', () => {
   });
 
   it.each(['', '   '])('rejects the empty title %j', (title) => {
+    expect(createIssueRequestSchema.safeParse({ type: 'task', title }).success).toBe(false);
+  });
+
+  it.each([123, null, undefined, ['Login']])('rejects the non-string title %j', (title) => {
     expect(createIssueRequestSchema.safeParse({ type: 'task', title }).success).toBe(false);
   });
 
@@ -114,17 +123,58 @@ describe('backlogResponseSchema', () => {
 });
 
 describe('issueSummarySchema', () => {
+  const summary = {
+    id: '0b0f6f1e-7b5a-4c1e-9a53-6a3c2f7c1d11',
+    key: 'TKT-1',
+    number: 1,
+    type: 'task',
+    title: 'Login',
+    status: 'backlog',
+    priority: 'medium',
+    storyPoints: 3,
+  };
+
+  it('accepts a valid summary', () => {
+    expect(issueSummarySchema.safeParse(summary).success).toBe(true);
+  });
+
   it('rejects an estimate outside the scale', () => {
-    const result = issueSummarySchema.safeParse({
-      id: '0b0f6f1e-7b5a-4c1e-9a53-6a3c2f7c1d11',
-      key: 'TKT-1',
-      number: 1,
-      type: 'task',
-      title: 'Login',
-      status: 'backlog',
-      priority: 'medium',
-      storyPoints: 34,
-    });
+    expect(issueSummarySchema.safeParse({ ...summary, storyPoints: 34 }).success).toBe(false);
+  });
+
+  it.each([
+    { id: 'x' },
+    { key: 5 },
+    { number: 0 },
+    { number: -1 },
+    { number: 1.5 },
+    { type: 'subtask' },
+    { title: 5 },
+    { status: 'closed' },
+    { priority: 'critical' },
+    { storyPoints: undefined },
+  ])('rejects the invalid field %j', (override) => {
+    expect(issueSummarySchema.safeParse({ ...summary, ...override }).success).toBe(false);
+  });
+});
+
+describe('backlogResponseSchema structure', () => {
+  it('rejects a non-array sections value', () => {
+    expect(backlogResponseSchema.safeParse({ sections: {} }).success).toBe(false);
+  });
+
+  it('rejects a non-array issues value', () => {
+    const result = backlogResponseSchema.safeParse({ sections: [{ kind: 'backlog', issues: {} }] });
     expect(result.success).toBe(false);
+  });
+});
+
+describe('issueErrorCodeSchema', () => {
+  it('accepts EPIC_CANNOT_BE_ESTIMATED', () => {
+    expect(issueErrorCodeSchema.safeParse('EPIC_CANNOT_BE_ESTIMATED').success).toBe(true);
+  });
+
+  it('rejects an unknown code', () => {
+    expect(issueErrorCodeSchema.safeParse('UNKNOWN').success).toBe(false);
   });
 });
