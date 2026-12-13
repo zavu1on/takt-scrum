@@ -24,6 +24,6 @@ test('guest signs up, follows the link from the mail and sees the email confirme
   await expect(page.getByText('Email подтверждён')).toBeVisible();
 
   await page.goto('/onboarding');
-  await expect(page.getByRole('heading', { name: 'Здравствуйте, Анна!' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Добро пожаловать, Анна!' })).toBeVisible();
   await expect(page.getByText('Email не подтверждён')).toHaveCount(0);
 });

@@ -1,5 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { test as base, expect, type APIRequestContext, type Page } from '@playwright/test';
+import {
+  test as base,
+  expect,
+  type APIRequestContext,
+  type BrowserContext,
+  type Page,
+} from '@playwright/test';
+import { extractLink, waitForMail } from '../support/mailpit';
 
 const BACKEND_URL = 'http://localhost:5000';
 const APP_ORIGIN = 'http://localhost:3000';
@@ -12,7 +19,34 @@ export interface TestUser {
   password: string;
 }
 
+/** A user registered through the API, with an API context that holds their session cookie. */
+export interface Account {
+  user: TestUser;
+  api: APIRequestContext;
+  /** Opens a browser page that is already signed in as this user. */
+  openPage: () => Promise<Page>;
+}
+
+export interface OrganizationSummary {
+  id: string;
+  name: string;
+  slug: string;
+}
+
 interface Fixtures {
+  /** Registers a user through the API and keeps their session. Contexts are closed after the test. */
+  createAccount: (name?: string) => Promise<Account>;
+  /** Confirms the email of the account by following the link from the mail. */
+  verifyEmail: (account: Account) => Promise<void>;
+  /** Creates an organization as the account. The slug gets a random suffix, because slugs are unique. */
+  createOrganization: (account: Account, name: string) => Promise<OrganizationSummary>;
+  /** Invites emails to the organization as the account (the email of the account must be verified). */
+  inviteMembers: (
+    account: Account,
+    organization: OrganizationSummary,
+    emails: string[],
+    role?: 'admin' | 'member',
+  ) => Promise<void>;
   /** Registers a new user through the API with a unique email. */
   createUser: (name?: string) => Promise<TestUser>;
   /** A page of a context that is already signed in as a fresh user. */
@@ -28,6 +62,69 @@ async function signUp(request: APIRequestContext, user: TestUser) {
 }
 
 export const test = base.extend<Fixtures>({
+  createAccount: async ({ browser, playwright }, use) => {
+    const contexts: Array<APIRequestContext | BrowserContext> = [];
+    await use(async (name = 'Анна') => {
+      const user: TestUser = {
+        name,
+        email: `user-${randomUUID()}@example.com`,
+        password: TEST_PASSWORD,
+      };
+      const api = await playwright.request.newContext();
+      contexts.push(api);
+      await signUp(api, user);
+      return {
+        user,
+        api,
+        openPage: async () => {
+          const context = await browser.newContext({
+            baseURL: APP_ORIGIN,
+            storageState: await api.storageState(),
+            locale: 'ru-RU',
+          });
+          contexts.push(context);
+          return context.newPage();
+        },
+      };
+    });
+    await Promise.all(
+      contexts.map((context) => ('dispose' in context ? context.dispose() : context.close())),
+    );
+  },
+  // Playwright requires an object pattern as the first argument, even when no fixture is used.
+  // oxlint-disable-next-line no-empty-pattern
+  verifyEmail: async ({}, use) => {
+    await use(async ({ user, api }) => {
+      const mail = await waitForMail(user.email, 'Подтвердите email в Takt');
+      const response = await api.get(extractLink(mail));
+      expect(response.ok(), `verification failed: ${response.status()}`).toBe(true);
+    });
+  },
+  // Playwright requires an object pattern as the first argument, even when no fixture is used.
+  // oxlint-disable-next-line no-empty-pattern
+  createOrganization: async ({}, use) => {
+    await use(async ({ api }, name) => {
+      const slug = `org-${randomUUID().slice(0, 8)}`;
+      const response = await api.post(`${BACKEND_URL}/api/organizations`, {
+        headers: { Origin: APP_ORIGIN },
+        data: { name, slug },
+      });
+      expect(response.status(), 'organization was not created').toBe(201);
+      const body = (await response.json()) as OrganizationSummary;
+      return { id: body.id, name: body.name, slug: body.slug };
+    });
+  },
+  // Playwright requires an object pattern as the first argument, even when no fixture is used.
+  // oxlint-disable-next-line no-empty-pattern
+  inviteMembers: async ({}, use) => {
+    await use(async ({ api }, organization, emails, role = 'member') => {
+      const response = await api.post(
+        `${BACKEND_URL}/api/organizations/${organization.id}/invitations`,
+        { headers: { Origin: APP_ORIGIN }, data: { emails, role } },
+      );
+      expect(response.status(), 'invitations were not created').toBe(201);
+    });
+  },
   createUser: async ({ request }, use) => {
     await use(async (name = 'Анна') => {
       const user = {

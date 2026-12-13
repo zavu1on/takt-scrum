@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
 import { expect, test } from '../fixtures';
+import { waitForInvitation } from '../support/mailpit';
 
 const WIDTHS = [390, 768, 1280];
 const GUEST_PAGES = ['/login', '/signup', '/forgot'];
@@ -19,6 +21,74 @@ for (const width of WIDTHS) {
       await page.goto(path);
       await expect(page.getByRole('main')).toBeVisible();
       await expectNoHorizontalScroll(page);
+    }
+  });
+
+  test(`organization pages do not scroll horizontally at ${width}px`, async ({
+    page,
+    createAccount,
+    verifyEmail,
+    createOrganization,
+    inviteMembers,
+  }) => {
+    const anna = await createAccount('Анна');
+    await verifyEmail(anna);
+    const acme = await createOrganization(anna, 'Acme');
+    const inviteeEmail = `vera-${randomUUID()}@example.com`;
+    await inviteMembers(anna, acme, [inviteeEmail]);
+    const { link } = await waitForInvitation(inviteeEmail, 'Анна', 'Acme');
+    const { pathname: invitePath } = new URL(link);
+
+    const annaPage = await anna.openPage();
+    await annaPage.setViewportSize({ width, height: 800 });
+    const orgPages = [
+      '/onboarding/new',
+      `/onboarding/new/${acme.slug}/colleagues`,
+      `/o/${acme.slug}`,
+      `/o/${acme.slug}/settings/general`,
+      `/o/${acme.slug}/settings/members`,
+      `/o/${acme.slug}/settings/invitations`,
+      invitePath,
+    ];
+    for (const path of orgPages) {
+      await annaPage.goto(path);
+      await expect(annaPage.getByRole('main')).toBeVisible();
+      await expectNoHorizontalScroll(annaPage);
+    }
+
+    // The invitation page also opens to a guest.
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(invitePath);
+    await expect(page.getByRole('heading', { name: 'Анна приглашает вас в Acme' })).toBeVisible();
+    await expectNoHorizontalScroll(page);
+
+    await annaPage.goto(`/o/${acme.slug}/settings/members`);
+    const members = annaPage.getByRole('list', { name: 'Участники организации' });
+    const membersTable = annaPage.getByRole('table', { name: 'Участники организации' });
+    await annaPage.goto(`/o/${acme.slug}/settings/invitations`);
+    const invitations = annaPage.getByRole('list', { name: 'Отправленные приглашения' });
+    const invitationsTable = annaPage.getByRole('table', { name: 'Отправленные приглашения' });
+    // Invitations switch to cards below 1024px, members below 768px.
+    if (width < 1024) {
+      await expect(invitations.getByText(inviteeEmail)).toBeVisible();
+      await expect(invitations.getByText('Участник', { exact: true })).toBeVisible();
+      await expect(invitationsTable).toBeHidden();
+      await expectNoHorizontalScroll(annaPage);
+    } else {
+      await expect(invitationsTable).toBeVisible();
+      await expect(invitations).toBeHidden();
+    }
+    if (width === 390) {
+      await annaPage.goto(`/o/${acme.slug}/settings/members`);
+      const card = members.getByRole('listitem').filter({ hasText: anna.user.email });
+      await expect(card.getByText('Анна')).toBeVisible();
+      await expect(card.getByText('Владелец')).toBeVisible();
+      await expect(membersTable).toBeHidden();
+      await expectNoHorizontalScroll(annaPage);
+    } else {
+      await annaPage.goto(`/o/${acme.slug}/settings/members`);
+      await expect(membersTable).toBeVisible();
+      await expect(members).toBeHidden();
     }
   });
 

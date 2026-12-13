@@ -34,6 +34,6 @@ test('user changes a confirmed email through links to the old and the new addres
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
 
   await expect(page).toHaveURL('/onboarding');
-  await expect(page.getByRole('heading', { name: 'Здравствуйте, Анна!' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Добро пожаловать, Анна!' })).toBeVisible();
   await expect(page.getByText('Email не подтверждён')).toHaveCount(0);
 });

@@ -24,8 +24,8 @@ export default defineConfig({
       command: 'pnpm --filter @takt/backend dev',
       cwd: repoRoot,
       url: 'http://[::1]:5000/api/health',
-      // Every test signs up users from one IP, so the default auth rate limit (20 per minute) would answer 429.
-      env: { AUTH_RATE_LIMIT_MAX: '1000' },
+      // All tests call the API from one IP, so the default limits (20 auth requests and 100 requests per minute) would answer 429.
+      env: { AUTH_RATE_LIMIT_MAX: '1000', THROTTLE_LIMIT: '100000' },
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
     },

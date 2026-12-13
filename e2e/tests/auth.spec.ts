@@ -21,7 +21,7 @@ test('guest signs up through the form and lands on onboarding', async ({ page })
     timezone: await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone),
   });
   await expect(page).toHaveURL('/onboarding');
-  await expect(page.getByRole('heading', { name: 'Здравствуйте, Анна!' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Добро пожаловать, Анна!' })).toBeVisible();
 });
 
 test('guest opened onboarding is sent to sign-in and returns after signing in', async ({
@@ -38,7 +38,7 @@ test('guest opened onboarding is sent to sign-in and returns after signing in', 
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
 
   await expect(page).toHaveURL('/onboarding');
-  await expect(page.getByRole('heading', { name: 'Здравствуйте, Анна!' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Добро пожаловать, Анна!' })).toBeVisible();
 });
 
 test('after sign-out onboarding needs sign-in and the next user does not see the previous one', async ({
@@ -48,7 +48,7 @@ test('after sign-out onboarding needs sign-in and the next user does not see the
   const boris = await createUser('Борис');
 
   await page.goto('/onboarding');
-  await expect(page.getByRole('heading', { name: 'Здравствуйте, Анна!' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Добро пожаловать, Анна!' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Анна' }).click();
   await page.getByRole('menuitem', { name: 'Выйти' }).click();
@@ -61,6 +61,6 @@ test('after sign-out onboarding needs sign-in and the next user does not see the
   await page.getByLabel('Пароль', { exact: true }).fill(boris.password);
   await page.getByRole('button', { name: 'Войти', exact: true }).click();
 
-  await expect(page.getByRole('heading', { name: 'Здравствуйте, Борис!' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Добро пожаловать, Борис!' })).toBeVisible();
   await expect(page.getByText('Анна')).toHaveCount(0);
 });

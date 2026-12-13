@@ -60,3 +60,21 @@ export function extractLink(mail: Mail): string {
   expect(match, `no link in mail "${mail.subject}"`).not.toBeNull();
   return match![0];
 }
+
+/**
+ * Waits for the invitation mail and returns the mail with the `/invite/<token>` link from it.
+ *
+ * @param to Address of the invited person.
+ * @param inviterName Name in the subject: «<name> приглашает вас в <organization> в Takt».
+ * @param organizationName Organization name in the subject.
+ */
+export async function waitForInvitation(
+  to: string,
+  inviterName: string,
+  organizationName: string,
+): Promise<{ mail: Mail; link: string }> {
+  const mail = await waitForMail(to, `${inviterName} приглашает вас в ${organizationName} в Takt`);
+  const link = extractLink(mail);
+  expect(new URL(link).pathname).toMatch(/^\/invite\/[^/]+$/);
+  return { mail, link };
+}
