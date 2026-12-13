@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ORIGIN, PASSWORD } from '../../../../test/auth-helpers.js';
 import { createTestApp } from '../../../../test/create-test-app.js';
 import { organizationTestKit } from '../../../../test/organization-test-helpers.js';
+import { ProjectRepository } from '../application/ports/project.repository.js';
 
 describe('project members (integration)', () => {
   let app: INestApplication;
@@ -502,5 +503,119 @@ describe('project members (integration)', () => {
     const res = await w.remove(w.anna.cookie, randomUUID()).expect(404);
 
     expect(errorOf(res.body).code).toBe('PROJECT_MEMBER_NOT_FOUND');
+  });
+  describe('concurrent departure of a member', () => {
+    /** A departure transaction that stops after it has loaded the projects and waits for `release`. */
+    const startDeparture = async (w: Awaited<ReturnType<typeof world>>, departing: string) => {
+      const projects = app.get(ProjectRepository);
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      let loaded!: () => void;
+      const hasLoaded = new Promise<void>((resolve) => (loaded = resolve));
+      const done = kit.prisma.atomically(async () => {
+        const found = await projects.findByMembershipsForUpdate(w.org.id, [departing]);
+        loaded();
+        await gate;
+        for (const project of found) {
+          project.dropMemberships([departing]);
+          await projects.save(project);
+        }
+      });
+      await hasLoaded;
+      return { release, done };
+    };
+    /** @returns true when the promise is still pending after the delay */
+    const stillPending = async (promise: PromiseLike<unknown>, ms = 300) =>
+      Promise.race([
+        Promise.resolve(promise).then(() => false),
+        new Promise<boolean>((resolve) => setTimeout(() => resolve(true), ms)),
+      ]);
+    const rolesOf = async (orgId: string) =>
+      Object.fromEntries(
+        (await kit.prisma.projectMember.findMany({ where: { organizationId: orgId } })).map(
+          (row) => [row.membershipId, row.role],
+        ),
+      );
+
+    it('keeps a role change that a Lead commits while the departure is running', async () => {
+      const w = await world();
+      await w.add(w.anna.cookie, { membershipId: w.ids.vera, role: 'member' }).expect(201);
+      await w.add(w.anna.cookie, { membershipId: w.ids.gleb, role: 'member' }).expect(201);
+      const departure = await startDeparture(w, w.ids.vera);
+      try {
+        const change = Promise.resolve(w.change(w.anna.cookie, w.ids.gleb, { role: 'viewer' }));
+
+        expect(await stillPending(change)).toBe(true);
+        departure.release();
+        await departure.done;
+        expect((await change).status).toBe(200);
+      } finally {
+        departure.release();
+      }
+
+      expect(await rolesOf(w.org.id)).toEqual({
+        [w.ids.anna]: 'lead',
+        [w.ids.gleb]: 'viewer',
+      });
+    });
+
+    it('keeps a member that a Lead adds while the departure is running', async () => {
+      const w = await world();
+      await w.add(w.anna.cookie, { membershipId: w.ids.vera, role: 'member' }).expect(201);
+      const departure = await startDeparture(w, w.ids.vera);
+      try {
+        const add = Promise.resolve(
+          w.add(w.anna.cookie, { membershipId: w.ids.gleb, role: 'member' }),
+        );
+
+        expect(await stillPending(add)).toBe(true);
+        departure.release();
+        await departure.done;
+        expect((await add).status).toBe(201);
+      } finally {
+        departure.release();
+      }
+
+      expect(await rolesOf(w.org.id)).toEqual({
+        [w.ids.anna]: 'lead',
+        [w.ids.gleb]: 'member',
+      });
+    });
+
+    it('refuses to add a member whose departure is committed while the add waits for the project', async () => {
+      const w = await world();
+      const projects = app.get(ProjectRepository);
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      let loaded!: () => void;
+      const hasLoaded = new Promise<void>((resolve) => (loaded = resolve));
+      const departure = kit.prisma.atomically(async () => {
+        await kit.prisma.db.membership.update({
+          where: { id: w.ids.vera },
+          data: { status: 'removed', removedAt: new Date() },
+        });
+        await projects.findByMembershipsForUpdate(w.org.id, [w.ids.vera]);
+        loaded();
+        await gate;
+      });
+      await hasLoaded;
+      let res;
+      try {
+        const add = Promise.resolve(
+          w.add(w.anna.cookie, { membershipId: w.ids.vera, role: 'member' }),
+        );
+
+        expect(await stillPending(add)).toBe(true);
+        release();
+        await departure;
+        res = await add;
+      } finally {
+        release();
+      }
+
+      expect(res.status).toBe(404);
+      expect(errorOf(res.body).code).toBe('ORGANIZATION_MEMBER_NOT_FOUND');
+      expect(await rolesOf(w.org.id)).toEqual({ [w.ids.anna]: 'lead' });
+    });
   });
 });

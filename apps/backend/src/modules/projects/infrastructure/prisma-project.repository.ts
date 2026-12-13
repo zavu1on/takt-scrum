@@ -28,7 +28,13 @@ export class PrismaProjectRepository extends ProjectRepository {
     return this.findByKey(organizationId, key);
   }
 
-  async findByMemberships(organizationId: string, membershipIds: string[]): Promise<Project[]> {
+  async findByMembershipsForUpdate(
+    organizationId: string,
+    membershipIds: string[],
+  ): Promise<Project[]> {
+    // Ordered locking keeps two departures from waiting for each other.
+    await this.prisma.db
+      .$queryRaw`SELECT id FROM projects WHERE organization_id = ${organizationId}::uuid ORDER BY id FOR UPDATE`;
     const rows = await this.prisma.db.project.findMany({
       where: { organizationId, members: { some: { membershipId: { in: membershipIds } } } },
       include: WITH_MEMBERS,

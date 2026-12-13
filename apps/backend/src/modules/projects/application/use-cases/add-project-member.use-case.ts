@@ -39,19 +39,20 @@ export class AddProjectMemberUseCase {
    * @throws AlreadyProjectMemberError when the membership is already in the project
    */
   async execute(command: AddProjectMemberCommand): Promise<ProjectMemberView> {
-    const active = await this.directory.listActive(
-      command.organizationId,
-      command.actorMembershipId,
-    );
-    const info = active.find((candidate) => candidate.membershipId === command.membershipId);
-    if (info === undefined) {
-      throw new OrganizationMemberNotFoundError(
-        `Organization member not found: ${command.membershipId}`,
-      );
-    }
-    const member = await this.unitOfWork.run(async () => {
+    return this.unitOfWork.run(async () => {
       const project = await this.projects.findByKeyForUpdate(command.organizationId, command.key);
       if (project === null) throw new ProjectNotFoundError(`Project not found: ${command.key}`);
+      // Read after the project lock, so that a departure that holds the lock has committed.
+      const active = await this.directory.listActive(
+        command.organizationId,
+        command.actorMembershipId,
+      );
+      const info = active.find((candidate) => candidate.membershipId === command.membershipId);
+      if (info === undefined) {
+        throw new OrganizationMemberNotFoundError(
+          `Organization member not found: ${command.membershipId}`,
+        );
+      }
       const added = project.addMember({
         id: newId(),
         membershipId: command.membershipId,
@@ -60,8 +61,7 @@ export class AddProjectMemberUseCase {
         addedAt: this.clock.now(),
       });
       await this.projects.save(project);
-      return added;
+      return { member: added, info };
     });
-    return { member, info };
   }
 }

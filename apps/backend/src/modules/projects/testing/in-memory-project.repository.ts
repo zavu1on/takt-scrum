@@ -17,7 +17,7 @@ export class InMemoryProjectRepository extends ProjectRepository {
     return this.findByKey(organizationId, key);
   }
 
-  findByMemberships(organizationId: string, membershipIds: string[]): Promise<Project[]> {
+  findByMembershipsForUpdate(organizationId: string, membershipIds: string[]): Promise<Project[]> {
     return Promise.resolve(
       [...this.projects.values()].filter(
         (project) =>

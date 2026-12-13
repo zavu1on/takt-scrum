@@ -20,8 +20,17 @@ export abstract class ProjectRepository {
    */
   abstract findByKeyForUpdate(organizationId: string, key: string): Promise<Project | null>;
 
-  /** @returns the projects of the organization, archived or not, that have any of the memberships as members */
-  abstract findByMemberships(organizationId: string, membershipIds: string[]): Promise<Project[]>;
+  /**
+   * Locks every project row of the organization until the end of the active `UnitOfWork`, so that
+   * changes of any project wait, then loads the projects that have any of the memberships as members.
+   * All projects are locked, not only the loaded ones, because a parallel add may insert a member
+   * into any project and its row becomes visible only after the lock is taken.
+   * @returns the projects of the organization, archived or not, with the current members
+   */
+  abstract findByMembershipsForUpdate(
+    organizationId: string,
+    membershipIds: string[],
+  ): Promise<Project[]>;
 
   /**
    * Writes the members of the project: inserts the new ones, updates the changed ones and

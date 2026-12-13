@@ -16,7 +16,7 @@ export class RemoveDepartedMembersUseCase {
   constructor(private readonly projects: ProjectRepository) {}
 
   async execute(command: RemoveDepartedMembersCommand): Promise<void> {
-    const found = await this.projects.findByMemberships(
+    const found = await this.projects.findByMembershipsForUpdate(
       command.organizationId,
       command.membershipIds,
     );
