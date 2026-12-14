@@ -257,3 +257,35 @@ test('the comments of an issue of another organization are 404, and a foreign co
   expect(text).toContain('Комментарий Beta');
   expect(text).not.toContain('Взломано');
 });
+
+test('the history of an issue of another organization is 404, and a foreign issue UUID in the own project is ISSUE_NOT_FOUND', async ({
+  createAccount,
+  verifyEmail,
+  createOrganization,
+  createProject,
+  createIssue,
+}) => {
+  const boris = await createAccount('Борис');
+  await verifyEmail(boris);
+  const beta = await createOrganization(boris, 'Beta');
+  const bet = await createProject(boris, beta, { name: 'Bet', key: 'BET' });
+  const issue = await createIssue(boris, beta, bet, { type: 'task', title: 'Задача Beta' });
+
+  const gleb = await createAccount('Глеб');
+  await verifyEmail(gleb);
+  const acme = await createOrganization(gleb, 'Acme');
+  const takt = await createProject(gleb, acme, { name: 'Takt', key: 'TKT' });
+  await createIssue(gleb, acme, takt, { type: 'task', title: 'Своя задача' });
+
+  const foreignOrg = await gleb.api.get(
+    `${BACKEND_URL}/api/organizations/${beta.id}/projects/BET/issues/${issue.id}/history`,
+  );
+  expect(foreignOrg.status()).toBe(404);
+  expect(await foreignOrg.json()).toMatchObject({ code: 'ORGANIZATION_NOT_FOUND' });
+
+  const foreignUuid = await gleb.api.get(
+    `${BACKEND_URL}/api/organizations/${acme.id}/projects/${takt.key}/issues/${issue.id}/history`,
+  );
+  expect(foreignUuid.status()).toBe(404);
+  expect(await foreignUuid.json()).toMatchObject({ code: 'ISSUE_NOT_FOUND' });
+});
