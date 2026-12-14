@@ -36,6 +36,7 @@ export class LeaveOrganizationUseCase {
         organizationId: organization.id,
         membershipIds: [membership.id],
         userIds: [membership.userId],
+        actorUserId: membership.userId,
       });
     });
   }

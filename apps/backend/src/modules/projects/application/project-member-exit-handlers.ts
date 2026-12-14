@@ -5,6 +5,8 @@ export interface ProjectMemberExit {
   organizationId: string;
   projectId: string;
   userIds: string[];
+  /** The user who removed or demoted the member. */
+  actorUserId: string;
 }
 
 export type ProjectMemberExitHandler = (exit: ProjectMemberExit) => Promise<void>;

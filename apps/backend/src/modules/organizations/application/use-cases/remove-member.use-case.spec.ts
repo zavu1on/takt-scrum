@@ -58,7 +58,12 @@ describe('RemoveMemberUseCase', () => {
     });
 
     expect(departures).toEqual([
-      { organizationId: 'o1', membershipIds: ['vera'], userIds: ['user-vera'] },
+      {
+        organizationId: 'o1',
+        membershipIds: ['vera'],
+        userIds: ['user-vera'],
+        actorUserId: 'user-anna',
+      },
     ]);
   });
 

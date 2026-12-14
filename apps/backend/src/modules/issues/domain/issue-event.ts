@@ -1,0 +1,184 @@
+import { DomainError } from '../../../shared/domain/domain-error.js';
+import {
+  IssueFields,
+  IssueLabelsChange,
+  IssueValueChange,
+  type IssueChange,
+  type IssueContentField,
+  type IssueValueField,
+} from './issue-change.js';
+
+export enum IssueEventTypes {
+  IssueCreated = 'issue_created',
+  IssueUpdated = 'issue_updated',
+}
+
+/** The epic as it was when the issue changed. The title is not updated when the epic is renamed. */
+export interface EpicSnapshot {
+  id: string;
+  key: string;
+  title: string;
+}
+
+/** A label as it was when the issue changed. */
+export interface LabelSnapshot {
+  id: string;
+  name: string;
+  color: string;
+}
+
+/** Snapshots that `IssueUpdatedEvent.fromChange` looks the epic and the labels up in. */
+export interface IssueEventSnapshots {
+  epics: readonly EpicSnapshot[];
+  labels: readonly LabelSnapshot[];
+}
+
+export interface IssueEventBase {
+  id: string;
+  organizationId: string;
+  projectId: string;
+  issueId: string;
+  actorId: string;
+  occurredAt: Date;
+}
+
+/** Something that happened to an issue, with the user who did it. */
+export abstract class IssueEvent {
+  abstract readonly type: IssueEventTypes;
+
+  protected constructor(
+    readonly id: string,
+    readonly organizationId: string,
+    readonly projectId: string,
+    readonly issueId: string,
+    readonly actorId: string,
+    readonly occurredAt: Date,
+  ) {}
+}
+
+export class IssueCreatedEvent extends IssueEvent {
+  readonly type = IssueEventTypes.IssueCreated;
+
+  static of(base: IssueEventBase): IssueCreatedEvent {
+    return new IssueCreatedEvent(
+      base.id,
+      base.organizationId,
+      base.projectId,
+      base.issueId,
+      base.actorId,
+      base.occurredAt,
+    );
+  }
+}
+
+/** A change of one field as the event keeps it. */
+export abstract class IssueEventChange {
+  abstract readonly field: IssueFields;
+}
+
+/** Plain value; for the assignee, `from` and `to` are user ids. */
+export class IssueEventValueChange extends IssueEventChange {
+  constructor(
+    readonly field: IssueValueField,
+    readonly from: string | number | null,
+    readonly to: string | number | null,
+  ) {
+    super();
+  }
+}
+
+export class IssueEventEpicChange extends IssueEventChange {
+  readonly field = IssueFields.Epic;
+
+  constructor(
+    readonly from: EpicSnapshot | null,
+    readonly to: EpicSnapshot | null,
+  ) {
+    super();
+  }
+}
+
+export class IssueEventLabelsChange extends IssueEventChange {
+  readonly field = IssueFields.Labels;
+
+  constructor(
+    readonly added: readonly LabelSnapshot[],
+    readonly removed: readonly LabelSnapshot[],
+  ) {
+    super();
+  }
+}
+
+export class IssueEventContentChange extends IssueEventChange {
+  constructor(readonly field: IssueContentField) {
+    super();
+  }
+}
+
+export class MissingSnapshotError extends DomainError {}
+
+export class IssueUpdatedEvent extends IssueEvent {
+  readonly type = IssueEventTypes.IssueUpdated;
+
+  private constructor(
+    base: IssueEventBase,
+    readonly change: IssueEventChange,
+  ) {
+    super(
+      base.id,
+      base.organizationId,
+      base.projectId,
+      base.issueId,
+      base.actorId,
+      base.occurredAt,
+    );
+  }
+
+  /** Rebuilds a stored event. */
+  static restore(base: IssueEventBase, change: IssueEventChange): IssueUpdatedEvent {
+    return new IssueUpdatedEvent(base, change);
+  }
+
+  /**
+   * @throws MissingSnapshotError when the epic or a label of the change has no snapshot
+   */
+  static fromChange(
+    change: IssueChange,
+    snapshots: IssueEventSnapshots,
+    base: IssueEventBase,
+  ): IssueUpdatedEvent {
+    if (change instanceof IssueLabelsChange) {
+      const find = (id: string) => {
+        const label = snapshots.labels.find((l) => l.id === id);
+        if (label === undefined) throw new MissingSnapshotError(`No snapshot of label ${id}`);
+        return label;
+      };
+      return new IssueUpdatedEvent(
+        base,
+        new IssueEventLabelsChange(change.added.map(find), change.removed.map(find)),
+      );
+    }
+    if (change instanceof IssueValueChange) {
+      if (change.field === IssueFields.Epic) {
+        const find = (id: string | number | null) => {
+          if (id === null) return null;
+          const epic = snapshots.epics.find((e) => e.id === id);
+          if (epic === undefined) throw new MissingSnapshotError(`No snapshot of epic ${id}`);
+          return epic;
+        };
+        return new IssueUpdatedEvent(
+          base,
+          new IssueEventEpicChange(find(change.from), find(change.to)),
+        );
+      }
+      return new IssueUpdatedEvent(
+        base,
+        new IssueEventValueChange(change.field, change.from, change.to),
+      );
+    }
+    return new IssueUpdatedEvent(
+      base,
+      new IssueEventContentChange(change.field as IssueContentField),
+    );
+  }
+}

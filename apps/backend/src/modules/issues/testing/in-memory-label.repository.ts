@@ -27,10 +27,9 @@ export class InMemoryLabelRepository extends LabelRepository {
     );
   }
 
-  countInProject(projectId: string, labelIds: readonly string[]): Promise<number> {
+  findInProject(projectId: string, labelIds: readonly string[]): Promise<Label[]> {
     return Promise.resolve(
-      this.stored.filter((label) => label.projectId === projectId && labelIds.includes(label.id))
-        .length,
+      this.stored.filter((label) => label.projectId === projectId && labelIds.includes(label.id)),
     );
   }
 

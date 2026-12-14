@@ -96,6 +96,7 @@ export class IssuesController {
   @RequireProjectPermission(ProjectPermissions.EditIssues)
   @ApiOkResponse({ standardSchema: issueDetailBodySchema })
   async update(
+    @CurrentUser() user: AuthenticatedUser,
     @CurrentProjectAccess() { project }: ResolvedProjectAccess,
     @Param('issueRef') issueRef: string,
     @Body({ schema: updateIssueBodySchema }) body: UpdateIssueFields,
@@ -105,6 +106,7 @@ export class IssuesController {
       projectId: project.id,
       projectKey: project.key.value,
       ref: issueRef,
+      actorUserId: user.id,
       changes: body,
     });
     // Read after the commit, so that the answer has the same shape as the GET.

@@ -2,6 +2,21 @@ import type { BacklogRank } from '../../domain/backlog-rank.js';
 import type { EpicRef, Issue } from '../../domain/issue.js';
 import type { IssueRef } from '../../domain/issue-ref.js';
 
+/** What the history keeps of an epic: the number builds its key. */
+export interface EpicSummary {
+  id: string;
+  number: number;
+  title: string;
+}
+
+/** An assignment that `releaseAssignees` cleared. */
+export interface ReleasedAssignment {
+  issueId: string;
+  projectId: string;
+  /** The user who was the assignee before. */
+  assigneeId: string;
+}
+
 /** Storage of issues. */
 export abstract class IssueRepository {
   /** Saves a new issue. */
@@ -47,6 +62,9 @@ export abstract class IssueRepository {
    */
   abstract findEpicForShare(projectId: string, epicId: string): Promise<EpicRef | null>;
 
+  /** @returns id, number and title of those of the given issues that belong to the project */
+  abstract findEpicSummaries(projectId: string, ids: readonly string[]): Promise<EpicSummary[]>;
+
   /** @returns the id of the issue of the project with this reference, or `null` when there is none */
   abstract findIdByRef(projectId: string, ref: IssueRef): Promise<string | null>;
 
@@ -63,10 +81,11 @@ export abstract class IssueRepository {
   /**
    * Clears the assignee of the issues of an organization that are assigned to one of the users.
    * @param projectId when given, only issues of this project are changed
+   * @returns the cleared assignments, ordered by issue id
    */
   abstract releaseAssignees(
     organizationId: string,
     projectId: string | null,
     userIds: readonly string[],
-  ): Promise<void>;
+  ): Promise<ReleasedAssignment[]>;
 }

@@ -55,7 +55,12 @@ describe('DepartAllOrganizationsUseCase notifications', () => {
     await useCase.execute({ userId: 'user-vera', now: NOW });
 
     expect(departures).toEqual([
-      { organizationId: 'acme', membershipIds: ['vera-acme'], userIds: ['user-vera'] },
+      {
+        organizationId: 'acme',
+        membershipIds: ['vera-acme'],
+        userIds: ['user-vera'],
+        actorUserId: 'user-vera',
+      },
     ]);
   });
 

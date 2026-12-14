@@ -35,4 +35,15 @@ export class AcceptanceCriteria {
   static restore(items: readonly AcceptanceCriterion[]): AcceptanceCriteria {
     return new AcceptanceCriteria(items);
   }
+
+  /** Two lists are equal when they have the same texts and marks in the same order. */
+  equals(other: AcceptanceCriteria): boolean {
+    return (
+      this.items.length === other.items.length &&
+      this.items.every(
+        (item, index) =>
+          item.text === other.items[index]?.text && item.done === other.items[index]?.done,
+      )
+    );
+  }
 }

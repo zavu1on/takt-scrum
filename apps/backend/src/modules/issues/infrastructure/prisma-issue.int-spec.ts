@@ -9,6 +9,8 @@ import { MoveIssueInBacklogUseCase } from '../application/use-cases/move-issue-i
 import { BacklogRank } from '../domain/backlog-rank.js';
 import { IssueTypes } from '../domain/issue-enums.js';
 import { PrismaIssueNumberSequence } from './prisma-issue-number-sequence.js';
+import { SystemClock } from './system-clock.js';
+import { PrismaIssueActivityLog } from './prisma-issue-activity.log.js';
 import { PrismaIssueRepository } from './prisma-issue.repository.js';
 import { anIssue } from '../testing/issue.factory.js';
 
@@ -80,7 +82,13 @@ describe('PrismaIssueNumberSequence and PrismaIssueRepository', () => {
     project: { organizationId: string; projectId: string },
     count: number,
   ) => {
-    const create = new CreateIssueUseCase(issues, sequence, unitOfWork);
+    const create = new CreateIssueUseCase(
+      issues,
+      sequence,
+      unitOfWork,
+      new PrismaIssueActivityLog(prisma),
+      new SystemClock(),
+    );
     const created = [];
     for (let index = 1; index <= count; index += 1) {
       created.push(
@@ -184,7 +192,13 @@ describe('PrismaIssueNumberSequence and PrismaIssueRepository', () => {
     const project = await aProject('TKT');
     const [, tkt2] = await seedIssues(project, 2);
     const move = new MoveIssueInBacklogUseCase(issues, unitOfWork);
-    const create = new CreateIssueUseCase(issues, sequence, unitOfWork);
+    const create = new CreateIssueUseCase(
+      issues,
+      sequence,
+      unitOfWork,
+      new PrismaIssueActivityLog(prisma),
+      new SystemClock(),
+    );
 
     await Promise.all([
       move.execute({
@@ -231,7 +245,13 @@ describe('PrismaIssueNumberSequence and PrismaIssueRepository', () => {
   it('gives different numbers and ranks in order to two parallel creations', async () => {
     const project = await aProject('TKT');
     await store(project, await sequence.next(project.organizationId, project.projectId), 'i00000');
-    const create = new CreateIssueUseCase(issues, sequence, unitOfWork);
+    const create = new CreateIssueUseCase(
+      issues,
+      sequence,
+      unitOfWork,
+      new PrismaIssueActivityLog(prisma),
+      new SystemClock(),
+    );
     const command = {
       organizationId: project.organizationId,
       projectId: project.projectId,

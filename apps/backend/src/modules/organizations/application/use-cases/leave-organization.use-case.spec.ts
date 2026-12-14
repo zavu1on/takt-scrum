@@ -54,7 +54,12 @@ describe('LeaveOrganizationUseCase', () => {
     await useCase.execute({ organizationId: 'o1', membershipId: 'vera' });
 
     expect(departures).toEqual([
-      { organizationId: 'o1', membershipIds: ['vera'], userIds: ['user-vera'] },
+      {
+        organizationId: 'o1',
+        membershipIds: ['vera'],
+        userIds: ['user-vera'],
+        actorUserId: 'user-vera',
+      },
     ]);
   });
 

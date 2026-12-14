@@ -53,9 +53,20 @@ export class PrismaLabelRepository extends LabelRepository {
     );
   }
 
-  countInProject(projectId: string, labelIds: readonly string[]): Promise<number> {
-    if (labelIds.length === 0) return Promise.resolve(0);
-    return this.prisma.db.label.count({ where: { projectId, id: { in: [...labelIds] } } });
+  async findInProject(projectId: string, labelIds: readonly string[]): Promise<Label[]> {
+    if (labelIds.length === 0) return [];
+    const rows = await this.prisma.db.label.findMany({
+      where: { projectId, id: { in: [...labelIds] } },
+    });
+    return rows.map((row) =>
+      Label.restore({
+        id: row.id,
+        organizationId: row.organizationId,
+        projectId: row.projectId,
+        name: LabelName.restore(row.name),
+        color: LabelColor.restore(row.color),
+      }),
+    );
   }
 
   countAll(projectId: string): Promise<number> {

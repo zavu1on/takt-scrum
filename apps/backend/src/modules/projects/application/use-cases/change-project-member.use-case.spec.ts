@@ -54,6 +54,7 @@ describe('ChangeProjectMemberUseCase', () => {
   const command = {
     organizationId: 'org-1',
     actorMembershipId: 'anna',
+    actorUserId: 'user-anna',
     key: 'TKT',
     membershipId: 'vera',
   };
@@ -84,7 +85,12 @@ describe('ChangeProjectMemberUseCase', () => {
     await useCase.execute({ ...command, role: ProjectRoles.Viewer });
 
     expect(recorded).toEqual([
-      { organizationId: 'org-1', projectId: project?.id, userIds: ['user-vera'] },
+      {
+        organizationId: 'org-1',
+        projectId: project?.id,
+        userIds: ['user-vera'],
+        actorUserId: 'user-anna',
+      },
     ]);
   });
 

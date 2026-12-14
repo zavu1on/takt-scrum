@@ -18,4 +18,8 @@ export class StoryPoints {
   static restore(value: number): StoryPoints {
     return new StoryPoints(value);
   }
+
+  equals(other: StoryPoints): boolean {
+    return this.value === other.value;
+  }
 }

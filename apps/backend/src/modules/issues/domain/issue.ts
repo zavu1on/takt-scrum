@@ -1,5 +1,12 @@
 import { AcceptanceCriteria } from './acceptance-criteria.js';
 import type { BacklogRank } from './backlog-rank.js';
+import {
+  IssueContentChange,
+  IssueFields,
+  IssueLabelsChange,
+  IssueValueChange,
+  type IssueChange,
+} from './issue-change.js';
 import { IssuePriorities, IssueStatuses, IssueTypes } from './issue-enums.js';
 import type { IssueDescription } from './issue-description.js';
 import { IssueLabels } from './issue-labels.js';
@@ -96,13 +103,14 @@ export class Issue {
   /**
    * Applies all given fields, then checks the epic rules for the final state.
    * When a rule fails, the issue stays as it was.
+   * @returns one change for each field whose value is new, in the fixed order of fields
    * @param context.hasChildren whether the issue is the epic of other issues; needed only when the type changes
    * @throws EpicNotFoundError when `changes.epic` is not an epic
    * @throws EpicCannotBeEstimatedError when the final state is an epic with an estimate
    * @throws EpicCannotHaveEpicError when the final state is an epic with an epic
    * @throws EpicHasChildrenError when an epic with child issues changes its type
    */
-  apply(changes: IssueChanges, context: { hasChildren: boolean }): void {
+  apply(changes: IssueChanges, context: { hasChildren: boolean }): IssueChange[] {
     if (changes.epic && changes.epic.type !== IssueTypes.Epic) {
       throw new EpicNotFoundError('The issue chosen as the epic is not an epic');
     }
@@ -133,7 +141,62 @@ export class Issue {
     if (next.type === IssueTypes.Epic && next.epicId !== null) {
       throw new EpicCannotHaveEpicError('An epic cannot have an epic');
     }
+    const result = this.changesTo(next);
     Object.assign(this.state, next);
+    return result;
+  }
+
+  private changesTo(next: IssueState): IssueChange[] {
+    const prev = this.state;
+    const result: IssueChange[] = [];
+    if (!prev.title.equals(next.title)) {
+      result.push(new IssueValueChange(IssueFields.Title, prev.title.value, next.title.value));
+    }
+    const sameDescription =
+      prev.description === null || next.description === null
+        ? prev.description === next.description
+        : prev.description.equals(next.description);
+    if (!sameDescription) result.push(new IssueContentChange(IssueFields.Description));
+    if (!prev.acceptanceCriteria.equals(next.acceptanceCriteria)) {
+      result.push(new IssueContentChange(IssueFields.AcceptanceCriteria));
+    }
+    if (prev.type !== next.type) {
+      result.push(new IssueValueChange(IssueFields.Type, prev.type, next.type));
+    }
+    if (prev.status !== next.status) {
+      result.push(new IssueValueChange(IssueFields.Status, prev.status, next.status));
+    }
+    if (prev.priority !== next.priority) {
+      result.push(new IssueValueChange(IssueFields.Priority, prev.priority, next.priority));
+    }
+    const sameEstimate =
+      prev.storyPoints === null || next.storyPoints === null
+        ? prev.storyPoints === next.storyPoints
+        : prev.storyPoints.equals(next.storyPoints);
+    if (!sameEstimate) {
+      result.push(
+        new IssueValueChange(
+          IssueFields.StoryPoints,
+          prev.storyPoints?.value ?? null,
+          next.storyPoints?.value ?? null,
+        ),
+      );
+    }
+    if (prev.assigneeId !== next.assigneeId) {
+      result.push(new IssueValueChange(IssueFields.Assignee, prev.assigneeId, next.assigneeId));
+    }
+    if (prev.epicId !== next.epicId) {
+      result.push(new IssueValueChange(IssueFields.Epic, prev.epicId, next.epicId));
+    }
+    if (!prev.labelIds.equals(next.labelIds)) {
+      result.push(
+        new IssueLabelsChange(
+          next.labelIds.without(prev.labelIds),
+          prev.labelIds.without(next.labelIds),
+        ),
+      );
+    }
+    return result;
   }
 
   /** @returns the key `{projectKey}-{number}`; the project key never changes, so neither does this */

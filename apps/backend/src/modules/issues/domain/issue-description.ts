@@ -23,4 +23,9 @@ export class IssueDescription {
   static restore(doc: unknown): IssueDescription {
     return new IssueDescription(doc);
   }
+
+  /** Two descriptions are equal when their JSON is the same. */
+  equals(other: IssueDescription): boolean {
+    return JSON.stringify(this.doc) === JSON.stringify(other.doc);
+  }
 }

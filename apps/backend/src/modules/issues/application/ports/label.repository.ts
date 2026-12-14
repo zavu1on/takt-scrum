@@ -8,8 +8,8 @@ export abstract class LabelRepository {
   /** @returns the labels of the project ordered by name without regard to case */
   abstract listInProject(projectId: string): Promise<Label[]>;
 
-  /** @returns how many of the given label ids belong to the project */
-  abstract countInProject(projectId: string, labelIds: readonly string[]): Promise<number>;
+  /** @returns those of the given labels that belong to the project, in no fixed order */
+  abstract findInProject(projectId: string, labelIds: readonly string[]): Promise<Label[]>;
 
   /** @returns the number of labels of the project */
   abstract countAll(projectId: string): Promise<number>;

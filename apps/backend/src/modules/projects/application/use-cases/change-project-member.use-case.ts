@@ -12,6 +12,8 @@ export interface ChangeProjectMemberCommand {
   organizationId: string;
   /** The active membership of the user who changes. */
   actorMembershipId: string;
+  /** The user of the acting member; the author of the history entries that follow. */
+  actorUserId: string;
   key: string;
   /** The organization membership of the member to change. */
   membershipId: string;
@@ -58,6 +60,7 @@ export class ChangeProjectMemberUseCase {
           organizationId: command.organizationId,
           projectId: project.id,
           userIds: [info.userId],
+          actorUserId: command.actorUserId,
         });
       }
       return { member, info };

@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { IssueTypes } from '../../domain/issue-enums.js';
 import { IssueNotFoundError } from '../../domain/issues.errors.js';
+import { FixedClock } from '../../testing/fixed-clock.js';
+import { InMemoryIssueActivityLog } from '../../testing/in-memory-issue-activity.log.js';
 import { FakeIssueNumberSequence } from '../../testing/fake-issue-number-sequence.js';
 import { FakeIssueUserDirectory } from '../../testing/fake-issue-user-directory.js';
 import { ImmediateUnitOfWork } from '../../testing/immediate-unit-of-work.js';
@@ -24,6 +26,8 @@ describe('GetIssueUseCase', () => {
       issues,
       new FakeIssueNumberSequence(),
       new ImmediateUnitOfWork(),
+      new InMemoryIssueActivityLog(),
+      new FixedClock(new Date('2026-12-15T10:00:00Z')),
     );
     getIssue = new GetIssueUseCase(
       new InMemoryIssueDetailQuery(issues, new InMemoryLabelRepository()),

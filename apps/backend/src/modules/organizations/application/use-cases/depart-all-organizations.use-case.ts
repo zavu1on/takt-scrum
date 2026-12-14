@@ -36,6 +36,7 @@ export class DepartAllOrganizationsUseCase {
             organizationId: organization.id,
             membershipIds: [membership.id],
             userIds: [membership.userId],
+            actorUserId: command.userId,
           });
         }
       }

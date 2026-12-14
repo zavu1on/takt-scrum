@@ -9,6 +9,8 @@ export interface RemoveProjectMemberCommand {
   organizationId: string;
   /** The active membership of the user who removes. */
   actorMembershipId: string;
+  /** The user of the acting member; the author of the history entries that follow. */
+  actorUserId: string;
   key: string;
   /** The organization membership of the member to remove. */
   membershipId: string;
@@ -45,6 +47,7 @@ export class RemoveProjectMemberUseCase {
           organizationId: command.organizationId,
           projectId: project.id,
           userIds: [removed.userId],
+          actorUserId: command.actorUserId,
         });
       }
     });

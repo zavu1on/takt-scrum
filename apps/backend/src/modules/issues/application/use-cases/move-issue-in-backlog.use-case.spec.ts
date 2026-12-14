@@ -5,6 +5,8 @@ import {
   IssueNotFoundError,
 } from '../../domain/issues.errors.js';
 import { IssueTypes } from '../../domain/issue-enums.js';
+import { FixedClock } from '../../testing/fixed-clock.js';
+import { InMemoryIssueActivityLog } from '../../testing/in-memory-issue-activity.log.js';
 import { FakeIssueNumberSequence } from '../../testing/fake-issue-number-sequence.js';
 import { ImmediateUnitOfWork } from '../../testing/immediate-unit-of-work.js';
 import { InMemoryBacklogQuery } from '../../testing/in-memory-backlog.query.js';
@@ -27,6 +29,8 @@ describe('MoveIssueInBacklogUseCase', () => {
       issues,
       new FakeIssueNumberSequence(),
       new ImmediateUnitOfWork(),
+      new InMemoryIssueActivityLog(),
+      new FixedClock(new Date('2026-12-15T10:00:00Z')),
     );
     getBacklog = new GetBacklogUseCase(new InMemoryBacklogQuery(issues));
     moveIssue = new MoveIssueInBacklogUseCase(issues, new ImmediateUnitOfWork());

@@ -23,4 +23,14 @@ export class IssueLabels {
   static restore(ids: readonly string[]): IssueLabels {
     return new IssueLabels(ids);
   }
+
+  /** Two sets are equal when they have the same ids, in any order. */
+  equals(other: IssueLabels): boolean {
+    return this.ids.length === other.ids.length && this.ids.every((id) => other.ids.includes(id));
+  }
+
+  /** @returns the ids that are in this set and not in `other` */
+  without(other: IssueLabels): string[] {
+    return this.ids.filter((id) => !other.ids.includes(id));
+  }
 }

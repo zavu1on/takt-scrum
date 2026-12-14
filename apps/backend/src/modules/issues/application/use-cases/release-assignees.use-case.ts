@@ -1,4 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import { newId } from '../../../../shared/domain/id.js';
+import { IssueFields, IssueValueChange } from '../../domain/issue-change.js';
+import { IssueUpdatedEvent } from '../../domain/issue-event.js';
+import { Clock } from '../ports/clock.js';
+import { IssueActivityLog } from '../ports/issue-activity-log.js';
 import { IssueRepository } from '../ports/issue.repository.js';
 
 export interface ReleaseAssigneesCommand {
@@ -6,6 +11,8 @@ export interface ReleaseAssigneesCommand {
   /** When given, only issues of this project are released. */
   projectId: string | null;
   userIds: readonly string[];
+  /** The user whose action caused the release; the author of the history entries. */
+  actorUserId: string;
 }
 
 /**
@@ -14,10 +21,35 @@ export interface ReleaseAssigneesCommand {
  */
 @Injectable()
 export class ReleaseAssigneesUseCase {
-  constructor(private readonly issues: IssueRepository) {}
+  constructor(
+    private readonly issues: IssueRepository,
+    private readonly activity: IssueActivityLog,
+    private readonly clock: Clock,
+  ) {}
 
   async execute(command: ReleaseAssigneesCommand): Promise<void> {
     if (command.userIds.length === 0) return;
-    await this.issues.releaseAssignees(command.organizationId, command.projectId, command.userIds);
+    const released = await this.issues.releaseAssignees(
+      command.organizationId,
+      command.projectId,
+      command.userIds,
+    );
+    const occurredAt = this.clock.now();
+    await this.activity.append(
+      released.map((assignment) =>
+        IssueUpdatedEvent.fromChange(
+          new IssueValueChange(IssueFields.Assignee, assignment.assigneeId, null),
+          { epics: [], labels: [] },
+          {
+            id: newId(),
+            organizationId: command.organizationId,
+            projectId: assignment.projectId,
+            issueId: assignment.issueId,
+            actorId: command.actorUserId,
+            occurredAt,
+          },
+        ),
+      ),
+    );
   }
 }

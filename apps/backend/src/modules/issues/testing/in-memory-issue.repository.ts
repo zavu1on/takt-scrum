@@ -1,4 +1,8 @@
-import { IssueRepository } from '../application/ports/issue.repository.js';
+import {
+  IssueRepository,
+  type EpicSummary,
+  type ReleasedAssignment,
+} from '../application/ports/issue.repository.js';
 import type { BacklogRank } from '../domain/backlog-rank.js';
 import type { IssueRef } from '../domain/issue-ref.js';
 import type { EpicRef, Issue } from '../domain/issue.js';
@@ -62,6 +66,14 @@ export class InMemoryIssueRepository extends IssueRepository {
     return Promise.resolve(issue ? { id: issue.id, type: issue.type } : null);
   }
 
+  findEpicSummaries(projectId: string, ids: readonly string[]): Promise<EpicSummary[]> {
+    return Promise.resolve(
+      this.stored
+        .filter((i) => i.projectId === projectId && ids.includes(i.id))
+        .map((i) => ({ id: i.id, number: i.number, title: i.title.value })),
+    );
+  }
+
   hasChildren(issueId: string): Promise<boolean> {
     return Promise.resolve(this.stored.some((issue) => issue.epicId === issueId));
   }
@@ -75,16 +87,22 @@ export class InMemoryIssueRepository extends IssueRepository {
     organizationId: string,
     projectId: string | null,
     userIds: readonly string[],
-  ): Promise<void> {
+  ): Promise<ReleasedAssignment[]> {
+    const released: ReleasedAssignment[] = [];
     for (const issue of this.stored) {
       const inScope =
         issue.organizationId === organizationId &&
         (projectId === null || issue.projectId === projectId);
       if (inScope && issue.assigneeId !== null && userIds.includes(issue.assigneeId)) {
+        released.push({
+          issueId: issue.id,
+          projectId: issue.projectId,
+          assigneeId: issue.assigneeId,
+        });
         issue.apply({ assigneeId: null }, { hasChildren: false });
       }
     }
-    return Promise.resolve();
+    return Promise.resolve(released.toSorted((a, b) => (a.issueId < b.issueId ? -1 : 1)));
   }
 
   /** Issues of the project in rank order, then number order. */

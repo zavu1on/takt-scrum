@@ -5,20 +5,28 @@ import { IssueTypes } from '../../domain/issue-enums.js';
 import { FakeIssueNumberSequence } from '../../testing/fake-issue-number-sequence.js';
 import { InMemoryBacklogQuery } from '../../testing/in-memory-backlog.query.js';
 import { InMemoryIssueRepository } from '../../testing/in-memory-issue.repository.js';
+import { IssueCreatedEvent } from '../../domain/issue-event.js';
+import { FixedClock } from '../../testing/fixed-clock.js';
+import { InMemoryIssueActivityLog } from '../../testing/in-memory-issue-activity.log.js';
 import { CreateIssueUseCase } from './create-issue.use-case.js';
 import { GetBacklogUseCase } from './get-backlog.use-case.js';
 
 describe('CreateIssueUseCase', () => {
   let issues: InMemoryIssueRepository;
+  let activity: InMemoryIssueActivityLog;
+  const now = new Date('2026-12-15T10:00:00Z');
   let createIssue: CreateIssueUseCase;
   let getBacklog: GetBacklogUseCase;
 
   beforeEach(() => {
     issues = new InMemoryIssueRepository();
+    activity = new InMemoryIssueActivityLog();
     createIssue = new CreateIssueUseCase(
       issues,
       new FakeIssueNumberSequence(),
       new ImmediateUnitOfWork(),
+      activity,
+      new FixedClock(now),
     );
     getBacklog = new GetBacklogUseCase(new InMemoryBacklogQuery(issues));
   });
@@ -45,6 +53,28 @@ describe('CreateIssueUseCase', () => {
     expect(issue.key('TKT')).toBe('TKT-1');
     expect(issue.reporterId).toBe('user-anna');
     expect(issue.storyPoints?.value).toBe(3);
+  });
+
+  it('records one creation event with the author and the time of the clock', async () => {
+    const issue = await create();
+    const events = activity.all();
+    expect(events).toHaveLength(1);
+    const [event] = events;
+    expect(event).toBeInstanceOf(IssueCreatedEvent);
+    expect(event).toMatchObject({
+      issueId: issue.id,
+      organizationId: 'org-1',
+      projectId: 'project-tkt',
+      actorId: 'user-anna',
+      occurredAt: now,
+    });
+  });
+
+  it('records no event when the issue is not created', async () => {
+    await expect(create({ type: IssueTypes.Epic, storyPoints: 5 })).rejects.toThrow(
+      EpicCannotBeEstimatedError,
+    );
+    expect(activity.all()).toEqual([]);
   });
 
   it('numbers issues of a project one after another', async () => {

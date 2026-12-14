@@ -73,7 +73,22 @@ describe('assignee release (integration)', () => {
         .expect(200);
       return (res.body as Card).assignee?.userId ?? null;
     };
+    const annaUser = await kit.prisma.user.findFirstOrThrow({ where: { email: anna.email } });
+    /** The rows of an issue that clear the assignee. */
+    const releaseRows = async (orgId: string, issueKey: string) => {
+      const [key, number] = issueKey.split('-');
+      const issue = await kit.prisma.issue.findFirstOrThrow({
+        where: { organizationId: orgId, project: { key }, number: Number(number) },
+      });
+      const rows = await kit.prisma.activityEvent.findMany({ where: { issueId: issue.id } });
+      return rows.filter((row) => {
+        const payload = row.payload as { field?: string; to?: unknown };
+        return payload.field === 'assignee' && payload.to === null;
+      });
+    };
     return {
+      annaUserId: annaUser.id,
+      releaseRows,
       anna,
       vera,
       acme,
@@ -96,6 +111,15 @@ describe('assignee release (integration)', () => {
     expect(await w.assigneeOf(w.acme.id, 'TKT-1')).toBeNull();
     expect(await w.assigneeOf(w.acme.id, 'TKT-2')).toBeNull();
     expect(await w.assigneeOf(w.beta.id, 'BET-1')).toBe(w.veraUserId);
+    for (const key of ['TKT-1', 'TKT-2']) {
+      const rows = await w.releaseRows(w.acme.id, key);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        actorId: w.annaUserId,
+        payload: { field: 'assignee', from: w.veraUserId, to: null },
+      });
+    }
+    expect(await w.releaseRows(w.beta.id, 'BET-1')).toEqual([]);
   });
 
   it('releases Vera from TKT-1 when she is demoted to Viewer', async () => {
@@ -107,6 +131,8 @@ describe('assignee release (integration)', () => {
       .expect(200);
 
     expect(await w.assigneeOf(w.acme.id, 'TKT-1')).toBeNull();
+    const rows = await w.releaseRows(w.acme.id, 'TKT-1');
+    expect(rows.map((row) => row.actorId)).toEqual([w.annaUserId]);
   });
 
   it('keeps the assignment when only the scrum role of Vera changes', async () => {
@@ -118,6 +144,7 @@ describe('assignee release (integration)', () => {
       .expect(200);
 
     expect(await w.assigneeOf(w.acme.id, 'TKT-1')).toBe(w.veraUserId);
+    expect(await w.releaseRows(w.acme.id, 'TKT-1')).toEqual([]);
   });
 
   it('releases Vera from TKT-1 and keeps BET-1 when she leaves "Acme"', async () => {
@@ -127,5 +154,33 @@ describe('assignee release (integration)', () => {
 
     expect(await w.assigneeOf(w.acme.id, 'TKT-1')).toBeNull();
     expect(await w.assigneeOf(w.beta.id, 'BET-1')).toBe(w.veraUserId);
+    const rows = await w.releaseRows(w.acme.id, 'TKT-1');
+    expect(rows.map((row) => row.actorId)).toEqual([w.veraUserId]);
+    expect(await w.releaseRows(w.beta.id, 'BET-1')).toEqual([]);
+  });
+
+  it('writes no row for TKT-3 assigned to Dina when Vera is removed from TKT', async () => {
+    const w = await world(2);
+    const dina = await kit.signUp({ name: 'Дина' });
+    await kit.addMember(w.acme.id, dina.email, 'member');
+    await kit
+      .send('post', w.memberUrl(w.acme.id, 'TKT', '').replace(/\/$/, ''), w.anna.cookie)
+      .send({ membershipId: await kit.membershipIdOf(w.acme.id, dina.email), role: 'member' })
+      .expect(201);
+    const dinaUser = await kit.prisma.user.findFirstOrThrow({ where: { email: dina.email } });
+    const tkt = `/api/organizations/${w.acme.id}/projects/TKT/issues`;
+    await kit.send('post', tkt, w.anna.cookie).send({ type: 'task', title: 'TKT 3' }).expect(201);
+    await kit
+      .send('patch', `${tkt}/TKT-3`, w.anna.cookie)
+      .send({ assigneeId: dinaUser.id })
+      .expect(200);
+
+    await kit
+      .send('delete', w.memberUrl(w.acme.id, 'TKT', w.tktMembershipId), w.anna.cookie)
+      .expect(204);
+
+    expect(await w.assigneeOf(w.acme.id, 'TKT-3')).toBe(dinaUser.id);
+    expect(await w.releaseRows(w.acme.id, 'TKT-3')).toEqual([]);
+    expect(await w.releaseRows(w.acme.id, 'TKT-1')).toHaveLength(1);
   });
 });

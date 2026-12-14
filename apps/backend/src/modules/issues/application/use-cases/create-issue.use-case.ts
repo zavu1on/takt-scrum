@@ -3,9 +3,12 @@ import { UnitOfWork } from '../../../../prisma/unit-of-work.js';
 import { newId } from '../../../../shared/domain/id.js';
 import { BacklogRank } from '../../domain/backlog-rank.js';
 import type { IssueTypes } from '../../domain/issue-enums.js';
+import { IssueCreatedEvent } from '../../domain/issue-event.js';
 import { IssueTitle } from '../../domain/issue-title.js';
 import { Issue } from '../../domain/issue.js';
 import { StoryPoints } from '../../domain/story-points.js';
+import { Clock } from '../ports/clock.js';
+import { IssueActivityLog } from '../ports/issue-activity-log.js';
 import { IssueNumberSequence } from '../ports/issue-number-sequence.js';
 import { IssueRepository } from '../ports/issue.repository.js';
 
@@ -26,6 +29,8 @@ export class CreateIssueUseCase {
     private readonly issues: IssueRepository,
     private readonly sequence: IssueNumberSequence,
     private readonly unitOfWork: UnitOfWork,
+    private readonly activity: IssueActivityLog,
+    private readonly clock: Clock,
   ) {}
 
   /**
@@ -52,6 +57,16 @@ export class CreateIssueUseCase {
         rank: last ? BacklogRank.after(last) : BacklogRank.first(),
       });
       await this.issues.add(issue);
+      await this.activity.append([
+        IssueCreatedEvent.of({
+          id: newId(),
+          organizationId: issue.organizationId,
+          projectId: issue.projectId,
+          issueId: issue.id,
+          actorId: command.reporterId,
+          occurredAt: this.clock.now(),
+        }),
+      ]);
       return issue;
     });
   }

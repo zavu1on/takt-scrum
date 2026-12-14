@@ -42,6 +42,7 @@ export class RemoveMemberUseCase {
         organizationId: organization.id,
         membershipIds: [target.id],
         userIds: [target.userId],
+        actorUserId: membership.userId,
       });
     });
   }

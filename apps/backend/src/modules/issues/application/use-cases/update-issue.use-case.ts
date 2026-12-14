@@ -1,11 +1,19 @@
 import { Injectable } from '@nestjs/common';
 import { UnitOfWork } from '../../../../prisma/unit-of-work.js';
+import { newId } from '../../../../shared/domain/id.js';
 import { AcceptanceCriteria } from '../../domain/acceptance-criteria.js';
 import { IssueDescription } from '../../domain/issue-description.js';
 import { type IssuePriorities, type IssueStatuses, IssueTypes } from '../../domain/issue-enums.js';
 import { IssueLabels } from '../../domain/issue-labels.js';
 import { IssueRef } from '../../domain/issue-ref.js';
 import { IssueTitle } from '../../domain/issue-title.js';
+import {
+  IssueFields,
+  IssueLabelsChange,
+  IssueValueChange,
+  type IssueChange,
+} from '../../domain/issue-change.js';
+import { IssueUpdatedEvent, type IssueEventSnapshots } from '../../domain/issue-event.js';
 import type { IssueChanges } from '../../domain/issue.js';
 import {
   AssigneeNotEligibleError,
@@ -14,6 +22,8 @@ import {
   LabelNotFoundError,
 } from '../../domain/issues.errors.js';
 import { StoryPoints } from '../../domain/story-points.js';
+import { Clock } from '../ports/clock.js';
+import { IssueActivityLog } from '../ports/issue-activity-log.js';
 import { AssigneePolicy } from '../ports/assignee-policy.js';
 import { IssueRepository } from '../ports/issue.repository.js';
 import { LabelRepository } from '../ports/label.repository.js';
@@ -38,6 +48,8 @@ export interface UpdateIssueCommand {
   projectKey: string;
   /** The segment of the address: a UUID or a key like `TKT-1`. */
   ref: string;
+  /** The current user, the author of the history events. */
+  actorUserId: string;
   changes: UpdateIssueFields;
 }
 
@@ -49,6 +61,8 @@ export class UpdateIssueUseCase {
     private readonly labels: LabelRepository,
     private readonly assignees: AssigneePolicy,
     private readonly unitOfWork: UnitOfWork,
+    private readonly activity: IssueActivityLog,
+    private readonly clock: Clock,
   ) {}
 
   /**
@@ -87,7 +101,7 @@ export class UpdateIssueUseCase {
       }
       if (checked.labels !== undefined) {
         const ids = checked.labels.ids;
-        if ((await this.labels.countInProject(command.projectId, ids)) !== ids.length) {
+        if ((await this.labels.findInProject(command.projectId, ids)).length !== ids.length) {
           throw new LabelNotFoundError('A label is not found in the project');
         }
       }
@@ -97,9 +111,52 @@ export class UpdateIssueUseCase {
           ? await this.issues.hasChildren(issue.id)
           : false;
 
-      issue.apply(checked, { hasChildren });
+      const applied = issue.apply(checked, { hasChildren });
       await this.issues.save(issue);
+      if (applied.length === 0) return;
+
+      const snapshots = await this.loadSnapshots(command, applied);
+      const occurredAt = this.clock.now();
+      await this.activity.append(
+        applied.map((change) =>
+          IssueUpdatedEvent.fromChange(change, snapshots, {
+            id: newId(),
+            organizationId: issue.organizationId,
+            projectId: issue.projectId,
+            issueId: issue.id,
+            actorId: command.actorUserId,
+            occurredAt,
+          }),
+        ),
+      );
     });
+  }
+
+  /** Reads the epics and labels that the changes name, as they are now. */
+  private async loadSnapshots(
+    command: UpdateIssueCommand,
+    applied: readonly IssueChange[],
+  ): Promise<IssueEventSnapshots> {
+    const epicIds: string[] = [];
+    const labelIds: string[] = [];
+    for (const change of applied) {
+      if (change instanceof IssueValueChange && change.field === IssueFields.Epic) {
+        for (const id of [change.from, change.to]) if (typeof id === 'string') epicIds.push(id);
+      }
+      if (change instanceof IssueLabelsChange) labelIds.push(...change.added, ...change.removed);
+    }
+    const [epics, labels] = await Promise.all([
+      this.issues.findEpicSummaries(command.projectId, epicIds),
+      this.labels.findInProject(command.projectId, labelIds),
+    ]);
+    return {
+      epics: epics.map((epic) => ({
+        id: epic.id,
+        key: `${command.projectKey}-${epic.number}`,
+        title: epic.title,
+      })),
+      labels: labels.map((label) => ({ id: label.id, name: label.name.value, color: label.color })),
+    };
   }
 
   /** Turns the fields into value objects, which check them. */

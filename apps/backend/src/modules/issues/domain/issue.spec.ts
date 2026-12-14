@@ -14,6 +14,13 @@ import {
 import { Issue } from './issue.js';
 import { AcceptanceCriteria } from './acceptance-criteria.js';
 import { IssueLabels } from './issue-labels.js';
+import { IssueDescription } from './issue-description.js';
+import {
+  IssueContentChange,
+  IssueFields,
+  IssueLabelsChange,
+  IssueValueChange,
+} from './issue-change.js';
 import { StoryPoints } from './story-points.js';
 
 function createIssue(type: IssueTypes, storyPoints: number | null = null): Issue {
@@ -231,5 +238,92 @@ describe('Issue epic rules', () => {
     expect(issue.priority).toBe(IssuePriorities.Medium);
     expect(issue.assigneeId).toBeNull();
     expect(issue.storyPoints?.value).toBe(3);
+  });
+});
+
+describe('Issue changes list', () => {
+  it('reports a priority change with the old and the new value', () => {
+    const issue = anIssue({ priority: IssuePriorities.Medium });
+    const changes = issue.apply({ priority: IssuePriorities.High }, NO_CHILDREN);
+    expect(changes).toEqual([
+      new IssueValueChange(IssueFields.Priority, IssuePriorities.Medium, IssuePriorities.High),
+    ]);
+  });
+
+  it('reports several fields in the fixed order of fields, not in the order of the request', () => {
+    const issue = anIssue({ title: 'Старое', status: IssueStatuses.Backlog });
+    const changes = issue.apply(
+      { status: IssueStatuses.Done, title: IssueTitle.of('Новое') },
+      NO_CHILDREN,
+    );
+    expect(changes).toEqual([
+      new IssueValueChange(IssueFields.Title, 'Старое', 'Новое'),
+      new IssueValueChange(IssueFields.Status, IssueStatuses.Backlog, IssueStatuses.Done),
+    ]);
+  });
+
+  it('reports nothing when the priority is the same', () => {
+    const issue = anIssue({ priority: IssuePriorities.High });
+    expect(issue.apply({ priority: IssuePriorities.High }, NO_CHILDREN)).toEqual([]);
+  });
+
+  it('reports type, estimate, assignee and epic changes by value', () => {
+    const issue = anIssue({ type: IssueTypes.Task, storyPoints: 3, assigneeId: 'user-2' });
+    const changes = issue.apply(
+      {
+        type: IssueTypes.Bug,
+        storyPoints: null,
+        assigneeId: null,
+        epic: { id: 'epic-1', type: IssueTypes.Epic },
+      },
+      NO_CHILDREN,
+    );
+    expect(changes).toEqual([
+      new IssueValueChange(IssueFields.Type, IssueTypes.Task, IssueTypes.Bug),
+      new IssueValueChange(IssueFields.StoryPoints, 3, null),
+      new IssueValueChange(IssueFields.Assignee, 'user-2', null),
+      new IssueValueChange(IssueFields.Epic, null, 'epic-1'),
+    ]);
+  });
+
+  it('does not count the same set of labels in another order as a change', () => {
+    const issue = anIssue({ labelIds: ['a', 'b'] });
+    expect(issue.apply({ labels: IssueLabels.of(['b', 'a']) }, NO_CHILDREN)).toEqual([]);
+  });
+
+  it('reports added and removed labels', () => {
+    const issue = anIssue({ labelIds: ['a', 'b'] });
+    const changes = issue.apply({ labels: IssueLabels.of(['b', 'c']) }, NO_CHILDREN);
+    expect(changes).toEqual([new IssueLabelsChange(['c'], ['a'])]);
+  });
+
+  it('reports a new description without its values', () => {
+    const issue = anIssue({ description: null });
+    const doc = { type: 'doc', content: [] };
+    const changes = issue.apply({ description: IssueDescription.of(doc) }, NO_CHILDREN);
+    expect(changes).toEqual([new IssueContentChange(IssueFields.Description)]);
+  });
+
+  it('reports nothing when the description is the same document', () => {
+    const doc = { type: 'doc', content: [] };
+    const issue = anIssue({ description: doc });
+    expect(issue.apply({ description: IssueDescription.of(doc) }, NO_CHILDREN)).toEqual([]);
+  });
+
+  it('reports a checked criterion as a change of the criteria', () => {
+    const issue = anIssue({ acceptanceCriteria: [{ text: 'Есть тесты', done: false }] });
+    const changes = issue.apply(
+      { acceptanceCriteria: AcceptanceCriteria.of([{ text: 'Есть тесты', done: true }]) },
+      NO_CHILDREN,
+    );
+    expect(changes).toEqual([new IssueContentChange(IssueFields.AcceptanceCriteria)]);
+  });
+
+  it('throws and reports nothing when an epic rule fails', () => {
+    const issue = anIssue({ type: IssueTypes.Task, storyPoints: 3 });
+    expect(() => issue.apply({ type: IssueTypes.Epic }, NO_CHILDREN)).toThrow(
+      EpicCannotBeEstimatedError,
+    );
+    expect(issue.type).toBe(IssueTypes.Task);
   });
 });

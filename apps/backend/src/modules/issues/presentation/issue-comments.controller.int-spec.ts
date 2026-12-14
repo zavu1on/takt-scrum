@@ -90,6 +90,21 @@ describe('issue comments (integration)', () => {
     };
   };
 
+  describe('history', () => {
+    it('adds no activity row when a comment is added, edited and deleted', async () => {
+      const w = await world();
+      const count = () => kit.prisma.activityEvent.count({ where: { organizationId: w.org.id } });
+      const before = await count();
+
+      const { body } = await w.post(w.vera.cookie, { body: paragraph(text('Hi')) }).expect(201);
+      await w.patch(w.vera.cookie, body.id, { body: paragraph(text('Edited')) }).expect(200);
+      await w.remove(w.vera.cookie, body.id).expect(204);
+
+      expect(before).toBe(2);
+      expect(await count()).toBe(before);
+    });
+  });
+
   describe('POST .../comments', () => {
     it('lets a Member comment and answers with the comment and its author', async () => {
       const w = await world();

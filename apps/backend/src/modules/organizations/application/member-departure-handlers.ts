@@ -6,6 +6,8 @@ export interface MemberDeparture {
   membershipIds: string[];
   /** The users of the memberships, in the same order. */
   userIds: string[];
+  /** The user who caused the departure: whoever removed the member, or the member who left. */
+  actorUserId: string;
 }
 
 export type MemberDepartureHandler = (departure: MemberDeparture) => Promise<void>;

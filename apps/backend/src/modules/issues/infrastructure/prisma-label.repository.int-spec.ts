@@ -87,8 +87,10 @@ describe('PrismaLabelRepository', () => {
     const foreign = await create(web, 'three');
 
     expect(await labels.countAll(tkt.projectId)).toBe(2);
-    expect(await labels.countInProject(tkt.projectId, [first.id, second.id])).toBe(2);
-    expect(await labels.countInProject(tkt.projectId, [first.id, foreign.id])).toBe(1);
-    expect(await labels.countInProject(tkt.projectId, [])).toBe(0);
+    const idsOf = async (ids: string[]) =>
+      (await labels.findInProject(tkt.projectId, ids)).map((label) => label.id).toSorted();
+    expect(await idsOf([first.id, second.id])).toEqual([first.id, second.id].toSorted());
+    expect(await idsOf([first.id, foreign.id])).toEqual([first.id]);
+    expect(await idsOf([])).toEqual([]);
   });
 });

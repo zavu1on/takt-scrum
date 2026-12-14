@@ -93,7 +93,43 @@ describe('issues (integration)', () => {
   const issueCount = (projectKey: string, organizationId: string) =>
     kit.prisma.issue.count({ where: { organizationId, project: { key: projectKey } } });
 
+  const userIdOf = async (email: string) =>
+    (await kit.prisma.user.findFirstOrThrow({ where: { email } })).id;
+  /** The history rows of an issue in the order of reading. */
+  const historyRows = (issueId: string) =>
+    kit.prisma.activityEvent.findMany({
+      where: { issueId },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+  const activityCount = (organizationId: string) =>
+    kit.prisma.activityEvent.count({ where: { organizationId } });
+
   describe('POST /issues', () => {
+    it('writes one issue_created row with Anna as the author', async () => {
+      const w = await world();
+
+      const res = await w
+        .create(w.anna.cookie, { type: 'task', title: 'Настроить CI' })
+        .expect(201);
+
+      const rows = await historyRows(res.body.id);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        type: 'issue_created',
+        actorId: await userIdOf(w.anna.email),
+        organizationId: w.org.id,
+        payload: {},
+      });
+    });
+
+    it('writes no history row when the issue is refused', async () => {
+      const w = await world();
+
+      await w.create(w.anna.cookie, { type: 'epic', title: 'X', storyPoints: 5 }).expect(400);
+
+      expect(await activityCount(w.org.id)).toBe(0);
+    });
+
     it('creates an issue with a key, the backlog status, medium priority and an estimate', async () => {
       const w = await world();
 
@@ -465,6 +501,82 @@ describe('issues (integration)', () => {
       await w.patch(w.anna.cookie, 'TKT-1', body).expect(400);
 
       expect(await w.read()).toEqual(before);
+    });
+
+    it('writes issue_updated rows of a Member in the order of fields and none for the same value', async () => {
+      const w = await patchWorld();
+      const [issueId] = await seed(w, task);
+      const vera = await w.userId(w.vera.email);
+
+      await w.patch(w.vera.cookie, 'TKT-1', { priority: 'high', title: 'Другое' }).expect(200);
+      await w.patch(w.vera.cookie, 'TKT-1', { priority: 'high' }).expect(200);
+      await w.patch(w.vera.cookie, 'TKT-1', { assigneeId: vera }).expect(200);
+
+      const rows = await historyRows(issueId!);
+      expect(rows.map((row) => [row.type, row.actorId, row.payload])).toEqual([
+        ['issue_created', await w.userId(w.anna.email), {}],
+        ['issue_updated', vera, { field: 'title', from: 'Настроить CI', to: 'Другое' }],
+        ['issue_updated', vera, { field: 'priority', from: 'medium', to: 'high' }],
+        ['issue_updated', vera, { field: 'assignee', from: null, to: vera }],
+      ]);
+    });
+
+    it('writes the snapshots of the epic and of the labels', async () => {
+      const w = await patchWorld();
+      const [issueId, epic] = await seed(w, task, { type: 'epic', title: 'Онбординг' });
+      const backend = await w.label('backend');
+
+      await w.patch(w.anna.cookie, 'TKT-1', { epicId: epic, labelIds: [backend.id] }).expect(200);
+
+      const rows = (await historyRows(issueId!)).slice(1);
+      expect(rows.map((row) => row.payload)).toEqual([
+        { field: 'epic', from: null, to: { id: epic, key: 'TKT-2', title: 'Онбординг' } },
+        {
+          field: 'labels',
+          added: [{ id: backend.id, name: 'backend', color: backend.color }],
+          removed: [],
+        },
+      ]);
+    });
+
+    it('writes rows without values for the description and a checked criterion', async () => {
+      const w = await patchWorld();
+      const [issueId] = await seed(w, task);
+
+      await w
+        .patch(w.anna.cookie, 'TKT-1', {
+          description: { type: 'doc', content: [] },
+          acceptanceCriteria: [{ text: 'Есть тесты', done: false }],
+        })
+        .expect(200);
+      await w
+        .patch(w.anna.cookie, 'TKT-1', { acceptanceCriteria: [{ text: 'Есть тесты', done: true }] })
+        .expect(200);
+
+      const rows = (await historyRows(issueId!)).slice(1);
+      expect(rows.map((row) => row.payload)).toEqual([
+        { field: 'description' },
+        { field: 'acceptanceCriteria' },
+        { field: 'acceptanceCriteria' },
+      ]);
+    });
+
+    it('writes no new row after 400 EPIC_CANNOT_BE_ESTIMATED', async () => {
+      const w = await patchWorld();
+      const [issueId] = await seed(w, task);
+
+      await w.patch(w.anna.cookie, 'TKT-1', { priority: 'high', type: 'epic' }).expect(400);
+
+      expect(await historyRows(issueId!)).toHaveLength(1);
+    });
+
+    it('writes no new row after 403 FORBIDDEN_PROJECT_ROLE', async () => {
+      const w = await patchWorld();
+      const [issueId] = await seed(w, task);
+
+      await w.patch(w.dina.cookie, 'TKT-1', { priority: 'high' }).expect(403);
+
+      expect(await historyRows(issueId!)).toHaveLength(1);
     });
 
     it('trims the new title', async () => {
@@ -859,6 +971,16 @@ describe('issues (integration)', () => {
       const res = await w.backlog(cookie).expect(200);
       return backlogResponseSchema.parse(res.body).sections[0]!.issues.map((issue) => issue.key);
     };
+
+    it('adds no history row for a move', async () => {
+      const w = await world();
+      const [t1, t2] = await seed(w, 3);
+      const before = await activityCount(w.org.id);
+
+      await move(w, w.anna.cookie, t1!, { afterIssueId: t2 }).expect(204);
+
+      expect(await activityCount(w.org.id)).toBe(before);
+    });
 
     it('moves an issue down', async () => {
       const w = await world();

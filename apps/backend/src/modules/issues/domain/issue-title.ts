@@ -19,4 +19,8 @@ export class IssueTitle {
   static restore(value: string): IssueTitle {
     return new IssueTitle(value);
   }
+
+  equals(other: IssueTitle): boolean {
+    return this.value === other.value;
+  }
 }

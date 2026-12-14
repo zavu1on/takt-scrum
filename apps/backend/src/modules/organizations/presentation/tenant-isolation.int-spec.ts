@@ -121,6 +121,11 @@ const ROUTES: {
   },
   {
     method: 'get',
+    path: '/api/organizations/:orgId/projects/:projectKey/issues/:issueRef/history',
+    adminOnly: false,
+  },
+  {
+    method: 'get',
     path: '/api/organizations/:orgId/projects/:projectKey/labels',
     adminOnly: false,
   },
@@ -181,6 +186,10 @@ describe('tenant isolation (integration)', () => {
       orderBy: { id: 'asc' },
     }),
     comments: await kit.prisma.comment.findMany({
+      where: { organizationId },
+      orderBy: { id: 'asc' },
+    }),
+    activityEvents: await kit.prisma.activityEvent.findMany({
       where: { organizationId },
       orderBy: { id: 'asc' },
     }),
@@ -363,6 +372,35 @@ describe('tenant isolation (integration)', () => {
         expect(apiErrorSchema.parse(res.body).code).toBe('ORGANIZATION_NOT_FOUND');
       }
       expect(await snapshot(beta.id)).toEqual(before);
+    });
+
+    it('answers 404 ORGANIZATION_NOT_FOUND to the history of BET-1 without membership in "Beta"', async () => {
+      const { gleb, beta, betaIssueId } = await issueWorld();
+      const before = await snapshot(beta.id);
+
+      for (const ref of [betaIssueId, 'BET-1']) {
+        const res = await kit.send(
+          'get',
+          `/api/organizations/${beta.id}/projects/BET/issues/${ref}/history`,
+          gleb.cookie,
+        );
+        expect(res.status).toBe(404);
+        expect(apiErrorSchema.parse(res.body).code).toBe('ORGANIZATION_NOT_FOUND');
+      }
+      expect(await snapshot(beta.id)).toEqual(before);
+    });
+
+    it('answers 404 ISSUE_NOT_FOUND to the history of the UUID of BET-1 at the address of TKT in "Acme"', async () => {
+      const { anna, acme, betaIssueId } = await issueWorld();
+
+      const res = await kit.send(
+        'get',
+        `/api/organizations/${acme.id}/projects/TKT/issues/${betaIssueId}/history`,
+        anna.cookie,
+      );
+
+      expect(res.status).toBe(404);
+      expect(apiErrorSchema.parse(res.body).code).toBe('ISSUE_NOT_FOUND');
     });
 
     it('answers 404 COMMENT_NOT_FOUND to changing and deleting a comment of "Beta" at the address of TKT in "Acme"', async () => {

@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service.js';
-import { IssueRepository } from '../application/ports/issue.repository.js';
+import {
+  IssueRepository,
+  type EpicSummary,
+  type ReleasedAssignment,
+} from '../application/ports/issue.repository.js';
 import { BacklogRank } from '../domain/backlog-rank.js';
 import type { EpicRef, Issue } from '../domain/issue.js';
 import type { IssueRef } from '../domain/issue-ref.js';
@@ -69,6 +73,15 @@ export class PrismaIssueRepository extends IssueRepository {
     return rows.length === 0 ? null : { id: rows[0]!.id, type: rows[0]!.type as IssueTypes };
   }
 
+  async findEpicSummaries(projectId: string, ids: readonly string[]): Promise<EpicSummary[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.prisma.db.issue.findMany({
+      where: { projectId, id: { in: [...ids] } },
+      select: { id: true, number: true, title: true },
+    });
+    return rows;
+  }
+
   async findIdByRef(projectId: string, ref: IssueRef): Promise<string | null> {
     const row = await this.prisma.db.issue.findFirst({
       where: {
@@ -112,16 +125,26 @@ export class PrismaIssueRepository extends IssueRepository {
     organizationId: string,
     projectId: string | null,
     userIds: readonly string[],
-  ): Promise<void> {
-    if (userIds.length === 0) return;
-    await this.prisma.db.issue.updateMany({
-      where: {
-        organizationId,
-        ...(projectId !== null && { projectId }),
-        assigneeId: { in: [...userIds] },
-      },
-      data: { assigneeId: null },
-    });
+  ): Promise<ReleasedAssignment[]> {
+    if (userIds.length === 0) return [];
+    // The subquery locks the rows and keeps the old assignee, which RETURNING cannot read otherwise.
+    const rows = await this.prisma.db.$queryRaw<
+      { id: string; project_id: string; assignee_id: string }[]
+    >`
+      UPDATE issues SET assignee_id = NULL, updated_at = now()
+      FROM (
+        SELECT id, assignee_id FROM issues
+        WHERE organization_id = ${organizationId}::uuid
+          AND (${projectId}::uuid IS NULL OR project_id = ${projectId}::uuid)
+          AND assignee_id = ANY(${[...userIds]}::uuid[])
+        ORDER BY id
+        FOR UPDATE
+      ) AS old
+      WHERE issues.id = old.id
+      RETURNING issues.id, issues.project_id, old.assignee_id`;
+    return rows
+      .map((row) => ({ issueId: row.id, projectId: row.project_id, assigneeId: row.assignee_id }))
+      .toSorted((a, b) => (a.issueId < b.issueId ? -1 : a.issueId > b.issueId ? 1 : 0));
   }
 
   private async replaceLabels(issue: Issue, clear: boolean): Promise<void> {

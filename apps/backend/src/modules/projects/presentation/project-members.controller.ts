@@ -1,3 +1,4 @@
+import { type AuthenticatedUser, CurrentUser } from '../../../auth/current-user.decorator.js';
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import {
@@ -76,6 +77,7 @@ export class ProjectMembersController {
   @RequireProjectPermission(ProjectPermissions.ManageMembers)
   @ApiOkResponse({ standardSchema: projectMemberResponseSchema })
   async change(
+    @CurrentUser() user: AuthenticatedUser,
     @CurrentMembership() actor: ActiveMembership,
     @CurrentProjectAccess() { project }: ResolvedProjectAccess,
     @Param('membershipId') membershipId: string,
@@ -84,6 +86,7 @@ export class ProjectMembersController {
     const view = await this.changeMember.execute({
       organizationId: actor.organizationId,
       actorMembershipId: actor.membershipId,
+      actorUserId: user.id,
       key: project.key.value,
       membershipId: parseMembershipIdParam(membershipId),
       role: body.role as ProjectRoles | undefined,
@@ -96,6 +99,7 @@ export class ProjectMembersController {
   @RequireProjectPermission(ProjectPermissions.ManageMembers)
   @HttpCode(204)
   async remove(
+    @CurrentUser() user: AuthenticatedUser,
     @CurrentMembership() actor: ActiveMembership,
     @CurrentProjectAccess() { project }: ResolvedProjectAccess,
     @Param('membershipId') membershipId: string,
@@ -103,6 +107,7 @@ export class ProjectMembersController {
     await this.removeMember.execute({
       organizationId: actor.organizationId,
       actorMembershipId: actor.membershipId,
+      actorUserId: user.id,
       key: project.key.value,
       membershipId: parseMembershipIdParam(membershipId),
     });

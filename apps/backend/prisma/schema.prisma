@@ -24,9 +24,10 @@ model User {
 
   sessions       Session[]
   accounts       Account[]
-  reportedIssues Issue[]   @relation("IssueReporter")
-  assignedIssues Issue[]   @relation("IssueAssignee")
+  reportedIssues Issue[]         @relation("IssueReporter")
+  assignedIssues Issue[]         @relation("IssueAssignee")
   comments       Comment[]
+  activityEvents ActivityEvent[]
 
   @@map("users")
 }
@@ -196,12 +197,13 @@ model Project {
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
 
-  organization  Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  members       ProjectMember[]
-  userStates    ProjectUserState[]
-  issues        Issue[]
-  issueCounters IssueCounter[]
-  labels        Label[]
+  organization   Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  members        ProjectMember[]
+  userStates     ProjectUserState[]
+  issues         Issue[]
+  activityEvents ActivityEvent[]
+  issueCounters  IssueCounter[]
+  labels         Label[]
 
   @@unique([organizationId, key])
   @@unique([organizationId, id])
@@ -288,13 +290,14 @@ model Issue {
   createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz()
 
-  project  Project      @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
-  reporter User         @relation("IssueReporter", fields: [reporterId], references: [id], onDelete: NoAction)
-  assignee User?        @relation("IssueAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
-  epic     Issue?       @relation("IssueEpic", fields: [organizationId, parentId], references: [organizationId, id], onDelete: NoAction)
-  children Issue[]      @relation("IssueEpic")
-  labels   IssueLabel[]
-  comments Comment[]
+  project        Project         @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+  reporter       User            @relation("IssueReporter", fields: [reporterId], references: [id], onDelete: NoAction)
+  assignee       User?           @relation("IssueAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  epic           Issue?          @relation("IssueEpic", fields: [organizationId, parentId], references: [organizationId, id], onDelete: NoAction)
+  children       Issue[]         @relation("IssueEpic")
+  labels         IssueLabel[]
+  comments       Comment[]
+  activityEvents ActivityEvent[]
 
   @@unique([projectId, number])
   @@unique([organizationId, id])
@@ -321,6 +324,26 @@ model Comment {
 
   @@index([issueId, createdAt])
   @@map("comments")
+}
+
+/// Something that happened in a project or an issue. Only the issues context writes it so far.
+model ActivityEvent {
+  id             String   @id @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  projectId      String?  @map("project_id") @db.Uuid
+  issueId        String?  @map("issue_id") @db.Uuid
+  actorId        String   @map("actor_id") @db.Uuid
+  /// `issue_created` or `issue_updated`.
+  type           String
+  payload        Json
+  createdAt      DateTime @map("created_at") @db.Timestamptz()
+
+  project Project? @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+  issue   Issue?   @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
+  actor   User     @relation(fields: [actorId], references: [id], onDelete: NoAction)
+
+  @@index([issueId, createdAt, id])
+  @@map("activity_events")
 }
 
 model IssueCounter {

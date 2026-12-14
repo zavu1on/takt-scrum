@@ -7,6 +7,8 @@ import { BacklogQuery } from './application/ports/backlog.query.js';
 import { AssigneePolicy } from './application/ports/assignee-policy.js';
 import { IssueDetailQuery } from './application/ports/issue-detail.query.js';
 import { Clock } from './application/ports/clock.js';
+import { IssueActivityLog } from './application/ports/issue-activity-log.js';
+import { IssueHistoryQuery } from './application/ports/issue-history.query.js';
 import { CommentQuery } from './application/ports/comment.query.js';
 import { CommentRepository } from './application/ports/comment.repository.js';
 import { IssueParticipants } from './application/ports/issue-participants.js';
@@ -18,6 +20,7 @@ import { AddCommentUseCase } from './application/use-cases/add-comment.use-case.
 import { CommentCards } from './application/use-cases/comment-cards.js';
 import { DeleteCommentUseCase } from './application/use-cases/delete-comment.use-case.js';
 import { EditCommentUseCase } from './application/use-cases/edit-comment.use-case.js';
+import { GetIssueHistoryUseCase } from './application/use-cases/get-issue-history.use-case.js';
 import { ListCommentsUseCase } from './application/use-cases/list-comments.use-case.js';
 import { CreateIssueUseCase } from './application/use-cases/create-issue.use-case.js';
 import { GetBacklogUseCase } from './application/use-cases/get-backlog.use-case.js';
@@ -29,6 +32,8 @@ import { ReleaseAssigneesUseCase } from './application/use-cases/release-assigne
 import { MoveIssueInBacklogUseCase } from './application/use-cases/move-issue-in-backlog.use-case.js';
 import { ContextIssueParticipants } from './infrastructure/context-issue-participants.js';
 import { SystemClock } from './infrastructure/system-clock.js';
+import { PrismaIssueActivityLog } from './infrastructure/prisma-issue-activity.log.js';
+import { PrismaIssueHistoryQuery } from './infrastructure/prisma-issue-history.query.js';
 import { PrismaCommentQuery } from './infrastructure/prisma-comment.query.js';
 import { PrismaCommentRepository } from './infrastructure/prisma-comment.repository.js';
 import { PrismaBacklogQuery } from './infrastructure/prisma-backlog.query.js';
@@ -39,13 +44,19 @@ import { PrismaLabelRepository } from './infrastructure/prisma-label.repository.
 import { PrismaIssueNumberSequence } from './infrastructure/prisma-issue-number-sequence.js';
 import { PrismaIssueRepository } from './infrastructure/prisma-issue.repository.js';
 import { LabelsController } from './presentation/labels.controller.js';
+import { IssueHistoryController } from './presentation/issue-history.controller.js';
 import { IssueCommentsController } from './presentation/issue-comments.controller.js';
 import { IssuesController } from './presentation/issues.controller.js';
 
 /** Issues bounded context. `UnitOfWork` comes from the global `PrismaModule`. */
 @Module({
   imports: [OrganizationsModule, ProjectsModule],
-  controllers: [IssuesController, LabelsController, IssueCommentsController],
+  controllers: [
+    IssuesController,
+    LabelsController,
+    IssueCommentsController,
+    IssueHistoryController,
+  ],
   providers: [
     { provide: IssueRepository, useClass: PrismaIssueRepository },
     { provide: IssueNumberSequence, useClass: PrismaIssueNumberSequence },
@@ -57,10 +68,13 @@ import { IssuesController } from './presentation/issues.controller.js';
     { provide: Clock, useClass: SystemClock },
     { provide: CommentRepository, useClass: PrismaCommentRepository },
     { provide: CommentQuery, useClass: PrismaCommentQuery },
+    { provide: IssueActivityLog, useClass: PrismaIssueActivityLog },
+    { provide: IssueHistoryQuery, useClass: PrismaIssueHistoryQuery },
     { provide: IssueParticipants, useClass: ContextIssueParticipants },
     CommentCards,
     AddCommentUseCase,
     ListCommentsUseCase,
+    GetIssueHistoryUseCase,
     EditCommentUseCase,
     DeleteCommentUseCase,
     CreateIssueUseCase,
@@ -82,11 +96,11 @@ export class IssuesModule implements OnModuleInit {
 
   /** Users who lose the right to work on issues are released in the transaction of the action. */
   onModuleInit(): void {
-    this.departures.register(({ organizationId, userIds }) =>
-      this.releaseAssignees.execute({ organizationId, projectId: null, userIds }),
+    this.departures.register(({ organizationId, userIds, actorUserId }) =>
+      this.releaseAssignees.execute({ organizationId, projectId: null, userIds, actorUserId }),
     );
-    this.projectExits.register(({ organizationId, projectId, userIds }) =>
-      this.releaseAssignees.execute({ organizationId, projectId, userIds }),
+    this.projectExits.register(({ organizationId, projectId, userIds, actorUserId }) =>
+      this.releaseAssignees.execute({ organizationId, projectId, userIds, actorUserId }),
     );
   }
 }
