@@ -65,6 +65,20 @@ export const backlogResponseSchema = z.object({
 });
 export type BacklogResponse = z.infer<typeof backlogResponseSchema>;
 
-export const ISSUE_ERROR_CODES = ['EPIC_CANNOT_BE_ESTIMATED'] as const;
+/**
+ * Moves an issue right after the anchor issue. The key is required:
+ * `null` puts the issue at the top of the backlog.
+ */
+export const moveIssueRequestSchema = z.strictObject({
+  afterIssueId: z.uuid().nullable(),
+});
+export type MoveIssueRequest = z.infer<typeof moveIssueRequestSchema>;
+
+export const ISSUE_ERROR_CODES = [
+  'EPIC_CANNOT_BE_ESTIMATED',
+  'ISSUE_NOT_FOUND',
+  'ANCHOR_ISSUE_NOT_FOUND',
+  'ISSUE_CANNOT_FOLLOW_ITSELF',
+] as const;
 export const issueErrorCodeSchema = z.enum(ISSUE_ERROR_CODES);
 export type IssueErrorCode = z.infer<typeof issueErrorCodeSchema>;

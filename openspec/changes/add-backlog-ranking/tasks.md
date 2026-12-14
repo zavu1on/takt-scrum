@@ -2,7 +2,7 @@
 
 ## 1. [contracts] Запрос перестановки
 
-- [ ] 1.1 [contracts] Добавить в область `src/issues/issues.ts` по design D4 `moveIssueRequestSchema` и коды `ISSUE_NOT_FOUND`, `ANCHOR_ISSUE_NOT_FOUND` и `ISSUE_CANNOT_FOLLOW_ITSELF` в `ISSUE_ERROR_CODES`, реэкспортировать новые имена из `src/index.ts` и собрать пакет; тесты принимают `{ afterIssueId: <uuid> }` и `{ afterIssueId: null }`, отклоняют пустой объект, не-UUID и лишнее поле и принимают каждый из четырёх кодов ошибок (covers backlog: Перестановка вниз, Перестановка в начало, Неизвестная задача, Якорь из другого проекта, Задача после самой себя). `verify: pnpm --filter @takt/contracts test issues && pnpm --filter @takt/contracts build`
+- [x] 1.1 [contracts] Добавить в область `src/issues/issues.ts` по design D4 `moveIssueRequestSchema` и коды `ISSUE_NOT_FOUND`, `ANCHOR_ISSUE_NOT_FOUND` и `ISSUE_CANNOT_FOLLOW_ITSELF` в `ISSUE_ERROR_CODES`, реэкспортировать новые имена из `src/index.ts` и собрать пакет; тесты принимают `{ afterIssueId: <uuid> }` и `{ afterIssueId: null }`, отклоняют пустой объект, не-UUID и лишнее поле и принимают каждый из четырёх кодов ошибок (covers backlog: Перестановка вниз, Перестановка в начало, Неизвестная задача, Якорь из другого проекта, Задача после самой себя). `verify: pnpm --filter @takt/contracts test issues && pnpm --filter @takt/contracts build`
 
 ## 2. [backend] Перестановка в домене
 

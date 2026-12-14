@@ -4,6 +4,7 @@ import {
   createIssueRequestSchema,
   issueErrorCodeSchema,
   issueSummarySchema,
+  moveIssueRequestSchema,
 } from './issues.js';
 
 describe('createIssueRequestSchema', () => {
@@ -174,7 +175,38 @@ describe('issueErrorCodeSchema', () => {
     expect(issueErrorCodeSchema.safeParse('EPIC_CANNOT_BE_ESTIMATED').success).toBe(true);
   });
 
+  it.each(['ISSUE_NOT_FOUND', 'ANCHOR_ISSUE_NOT_FOUND', 'ISSUE_CANNOT_FOLLOW_ITSELF'])(
+    'accepts %s',
+    (code) => {
+      expect(issueErrorCodeSchema.safeParse(code).success).toBe(true);
+    },
+  );
+
   it('rejects an unknown code', () => {
     expect(issueErrorCodeSchema.safeParse('UNKNOWN').success).toBe(false);
+  });
+});
+
+describe('moveIssueRequestSchema', () => {
+  it('accepts an anchor issue uuid', () => {
+    const body = { afterIssueId: '3f2b8c1e-5d4a-4e6b-8a7c-1d2e3f4a5b6c' };
+    expect(moveIssueRequestSchema.safeParse(body).success).toBe(true);
+  });
+
+  it('accepts null to move an issue to the top', () => {
+    expect(moveIssueRequestSchema.safeParse({ afterIssueId: null }).success).toBe(true);
+  });
+
+  it('rejects an empty object', () => {
+    expect(moveIssueRequestSchema.safeParse({}).success).toBe(false);
+  });
+
+  it('rejects a non-uuid anchor', () => {
+    expect(moveIssueRequestSchema.safeParse({ afterIssueId: 'TKT-1' }).success).toBe(false);
+  });
+
+  it('rejects an extra field', () => {
+    const body = { afterIssueId: null, position: 1 };
+    expect(moveIssueRequestSchema.safeParse(body).success).toBe(false);
   });
 });
