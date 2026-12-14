@@ -1,0 +1,94 @@
+{
+  "status": {
+    "backlog": "Backlog",
+    "todo": "To Do",
+    "in_progress": "In Progress",
+    "review": "Review",
+    "done": "Done"
+  },
+  "priority": {
+    "urgent": "Срочный",
+    "high": "Высокий",
+    "medium": "Средний",
+    "low": "Низкий"
+  },
+  "fields": {
+    "status": "Статус",
+    "priority": "Приоритет",
+    "type": "Тип",
+    "estimate": "Оценка",
+    "assignee": "Исполнитель",
+    "epic": "Эпик",
+    "labels": "Метки",
+    "reporter": "Автор",
+    "sprint": "Спринт"
+  },
+  "empty": {
+    "assignee": "Не назначено",
+    "epic": "Без эпика",
+    "labels": "Нет меток",
+    "sprint": "Не в спринте",
+    "estimate": "Нет оценки",
+    "reporter": "Неизвестен",
+    "description": "Описания нет",
+    "criteria": "Критериев нет"
+  },
+  "sections": {
+    "description": "Описание",
+    "criteria": "Критерии приёмки"
+  },
+  "notFound": {
+    "title": "Задача не найдена",
+    "description": "Возможно, её удалили или ключ в адресе указан неверно"
+  },
+  "error": {
+    "title": "Не удалось загрузить задачу",
+    "retry": "Повторить"
+  },
+  "close": "Закрыть",
+  "deletedUser": "Удалённый пользователь",
+  "notApplicable": "—",
+  "save": {
+    "failed": "Не удалось сохранить",
+    "epicCannotBeEstimated": "Уберите оценку, чтобы сделать задачу эпиком",
+    "epicHasChildren": "Нельзя сменить тип эпика, у которого есть задачи"
+  },
+  "picker": {
+    "trigger": "{{field}}: {{value}}",
+    "selected": "Выбрано"
+  },
+  "assignee": {
+    "search": "Найти участника",
+    "empty": "Никого не найдено"
+  },
+  "epic": {
+    "search": "Найти эпик",
+    "empty": "Эпиков не найдено"
+  },
+  "labels": {
+    "search": "Найти метку",
+    "empty": "Меток нет",
+    "create": "Создать метку «{{name}}»"
+  },
+  "edit": {
+    "save": "Сохранить",
+    "cancel": "Отмена"
+  },
+  "title": {
+    "label": "Название",
+    "required": "Введите название",
+    "tooLong": "Название не длиннее 255 символов"
+  },
+  "description": {
+    "label": "Описание",
+    "add": "Добавьте описание",
+    "edit": "Изменить описание"
+  },
+  "criteria": {
+    "add": "Добавить критерий",
+    "remove": "Удалить критерий",
+    "text": "Текст критерия",
+    "tooLong": "Критерий не длиннее 500 символов",
+    "required": "Введите текст критерия"
+  }
+}

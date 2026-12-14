@@ -13,6 +13,7 @@ import {
 } from '@/entities/issue';
 import { SortableIssueList, useRankIssueMutation } from '@/features/rank-issue';
 import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
+import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { useRowFocus } from '../lib/use-row-focus';
@@ -26,6 +27,12 @@ interface BacklogSectionProps {
   canCreate: boolean;
   /** Whether the user has `rank_backlog` in the project. */
   canRank: boolean;
+  /** The key of the issue whose card is open: its row is marked as current. */
+  openIssueKey?: string;
+  /** Called with the key of the row that was clicked or confirmed by `Enter`. */
+  onOpenIssue?: (issueKey: string) => void;
+  /** The key of a row that takes the focus once, like the issue whose card was just closed. */
+  focusIssueKey?: string;
 }
 
 function BacklogSkeleton() {
@@ -44,6 +51,9 @@ export function BacklogSection({
   projectKey,
   canCreate,
   canRank,
+  openIssueKey,
+  onOpenIssue,
+  focusIssueKey,
 }: BacklogSectionProps) {
   const { t } = useTranslation('backlog');
   const headingId = useId();
@@ -74,6 +84,13 @@ export function BacklogSection({
     movedId.current = null;
     if (document.activeElement === document.body) focusRow(id);
   }, [issues]);
+
+  const hasIssues = Boolean(issues);
+  useEffect(() => {
+    const target = issues?.find(({ key }) => key === focusIssueKey);
+    if (target) focusRow(target.id);
+    // Only a new key or the arrival of the list moves the focus, not every change of the list.
+  }, [focusIssueKey, hasIssues]);
 
   /** The backlog as the cache holds it now, which is newer than the render after a quick press. */
   function currentIssues() {
@@ -163,6 +180,13 @@ export function BacklogSection({
               issue={issue}
               {...props}
               {...row}
+              className={cn(row.className, issue.key === openIssueKey && 'bg-accent')}
+              aria-current={issue.key === openIssueKey ? 'true' : undefined}
+              onClick={(event) => {
+                // The drag handle has its own meaning, so a click on it does not open the card.
+                if ((event.target as HTMLElement).closest('button')) return;
+                onOpenIssue?.(issue.key);
+              }}
               ref={(node) => {
                 const detach = props.ref(node);
                 if (typeof row.ref === 'function') row.ref(node);
@@ -172,7 +196,20 @@ export function BacklogSection({
                 };
               }}
               onKeyDown={(event) => {
-                if (!moveByKey(event, issue.id)) props.onKeyDown(event);
+                if (moveByKey(event, issue.id)) return;
+                if (
+                  event.key === 'Enter' &&
+                  event.target === event.currentTarget &&
+                  !event.altKey &&
+                  !event.ctrlKey &&
+                  !event.metaKey &&
+                  !event.shiftKey
+                ) {
+                  event.preventDefault();
+                  onOpenIssue?.(issue.key);
+                  return;
+                }
+                props.onKeyDown(event);
               }}
             />
           );

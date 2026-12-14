@@ -73,3 +73,9 @@ if (typeof Blob.prototype.stream !== 'function') Blob.prototype.stream = blobStr
 Element.prototype.hasPointerCapture ??= () => false;
 Element.prototype.setPointerCapture ??= () => {};
 Element.prototype.releasePointerCapture ??= () => {};
+
+// jsdom has no layout, and ProseMirror measures ranges, elements and points when it scrolls and places the cursor.
+const emptyRects = () => ({ length: 0, item: () => null, [Symbol.iterator]: [][Symbol.iterator] });
+Range.prototype.getClientRects ??= emptyRects as unknown as Range['getClientRects'];
+Range.prototype.getBoundingClientRect ??= () => new DOMRect();
+document.elementFromPoint ??= () => null;

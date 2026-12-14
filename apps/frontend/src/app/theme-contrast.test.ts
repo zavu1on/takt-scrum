@@ -13,6 +13,7 @@ interface Pair {
 const TEXT = 4.5;
 const UI = 3;
 const ISSUE_TYPES = ['epic', 'story', 'task', 'bug'];
+const LABEL_COLORS = ['violet', 'green', 'blue', 'amber', 'red', 'teal', 'pink', 'slate'];
 const AVATARS = Array.from({ length: 8 }, (_, i) => `avatar-${i + 1}`);
 
 /** Pairs from design D7. Names are token names without the leading dashes; `white` is a literal. */
@@ -30,6 +31,7 @@ const COMMON_PAIRS: Pair[] = [
   ...ISSUE_TYPES.map((type) => ({ fg: `issue-${type}`, bg: 'card', min: UI })),
   ...ISSUE_TYPES.map((type) => ({ fg: `issue-${type}`, bg: 'background', min: UI })),
   { fg: 'warning-text', bg: 'warning-soft', min: TEXT },
+  ...LABEL_COLORS.map((color) => ({ fg: 'foreground', bg: `label-${color}`, min: TEXT })),
   ...AVATARS.map((bg) => ({ fg: 'white', bg, min: TEXT })),
   { fg: 'ring', bg: 'background', min: UI },
   { fg: 'border-strong', bg: 'card', min: UI },

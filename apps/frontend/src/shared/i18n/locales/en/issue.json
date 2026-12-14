@@ -1,0 +1,94 @@
+{
+  "status": {
+    "backlog": "Backlog",
+    "todo": "To Do",
+    "in_progress": "In Progress",
+    "review": "Review",
+    "done": "Done"
+  },
+  "priority": {
+    "urgent": "Urgent",
+    "high": "High",
+    "medium": "Medium",
+    "low": "Low"
+  },
+  "fields": {
+    "status": "Status",
+    "priority": "Priority",
+    "type": "Type",
+    "estimate": "Estimate",
+    "assignee": "Assignee",
+    "epic": "Epic",
+    "labels": "Labels",
+    "reporter": "Reporter",
+    "sprint": "Sprint"
+  },
+  "empty": {
+    "assignee": "Unassigned",
+    "epic": "No epic",
+    "labels": "No labels",
+    "sprint": "Not in a sprint",
+    "estimate": "No estimate",
+    "reporter": "Unknown",
+    "description": "No description",
+    "criteria": "No criteria"
+  },
+  "sections": {
+    "description": "Description",
+    "criteria": "Acceptance criteria"
+  },
+  "notFound": {
+    "title": "Issue not found",
+    "description": "It may have been deleted, or the key in the address is wrong"
+  },
+  "error": {
+    "title": "Could not load the issue",
+    "retry": "Retry"
+  },
+  "close": "Close",
+  "deletedUser": "Deleted user",
+  "notApplicable": "—",
+  "save": {
+    "failed": "Could not save",
+    "epicCannotBeEstimated": "Remove the estimate to make the issue an epic",
+    "epicHasChildren": "You cannot change the type of an epic that has issues"
+  },
+  "picker": {
+    "trigger": "{{field}}: {{value}}",
+    "selected": "Selected"
+  },
+  "assignee": {
+    "search": "Find a member",
+    "empty": "Nobody found"
+  },
+  "epic": {
+    "search": "Find an epic",
+    "empty": "No epics found"
+  },
+  "labels": {
+    "search": "Find a label",
+    "empty": "No labels",
+    "create": "Create label “{{name}}”"
+  },
+  "edit": {
+    "save": "Save",
+    "cancel": "Cancel"
+  },
+  "title": {
+    "label": "Title",
+    "required": "Enter a title",
+    "tooLong": "The title must be 255 characters or fewer"
+  },
+  "description": {
+    "label": "Description",
+    "add": "Add a description",
+    "edit": "Edit the description"
+  },
+  "criteria": {
+    "add": "Add a criterion",
+    "remove": "Remove criterion",
+    "text": "Criterion text",
+    "tooLong": "The criterion must be 500 characters or fewer",
+    "required": "Enter the criterion text"
+  }
+}

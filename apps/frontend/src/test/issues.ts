@@ -1,10 +1,29 @@
+import type { IssueCard } from '@/entities/issue';
 import type {
   BacklogResponse,
   CreateIssueRequest,
   IssueSummary,
+  Label,
   MoveIssueRequest,
 } from '@takt/contracts';
 import { http, HttpResponse } from 'msw';
+
+/**
+ * The body of `PATCH .../issues/:issueRef`. It is written by hand because `z.infer` of
+ * `updateIssueRequestSchema` fails with TS2589: the rich text schema is recursive.
+ */
+export interface UpdateIssueRequest {
+  title?: string;
+  description?: IssueCard['description'];
+  acceptanceCriteria?: IssueCard['acceptanceCriteria'];
+  type?: IssueCard['type'];
+  status?: IssueCard['status'];
+  priority?: IssueCard['priority'];
+  storyPoints?: IssueCard['storyPoints'];
+  assigneeId?: string | null;
+  epicId?: string | null;
+  labelIds?: string[];
+}
 
 let counter = 0;
 
@@ -94,3 +113,107 @@ export const issueMoveFails = (status = 500, code?: string) =>
       { status },
     ),
   );
+
+/** An issue card as `GET .../issues/:issueRef` returns it. A new task: backlog, medium, no extras. */
+export function makeIssueDetail(overrides: Partial<IssueCard> = {}): IssueCard {
+  return {
+    ...makeIssue(),
+    description: null,
+    acceptanceCriteria: [],
+    assignee: null,
+    reporter: { userId: '3f1c2a52-6a0e-4a3b-9d61-0a1f6a0f0a11', name: 'Анна', avatarUrl: null },
+    epic: null,
+    labels: [],
+    sprint: null,
+    createdAt: '2026-01-01T10:00:00.000Z',
+    updatedAt: '2026-01-01T10:00:00.000Z',
+    ...overrides,
+  };
+}
+
+const ISSUE_PATH = '*/api/organizations/:orgId/projects/:key/issues/:issueRef';
+
+/** Answers `GET .../issues/:issueRef` with the given card. */
+export const issueDetailIs = (detail: IssueCard) =>
+  http.get(ISSUE_PATH, () => HttpResponse.json(detail));
+
+/** Answers `GET .../issues/:issueRef` with an API error. */
+export const issueDetailFails = (status = 500) =>
+  http.get(ISSUE_PATH, () =>
+    HttpResponse.json({ statusCode: status, error: 'Error', message: 'Failed' }, { status }),
+  );
+
+/** Answers `GET .../issues/:issueRef` with `404 ISSUE_NOT_FOUND`. */
+export const issueNotFound = () =>
+  http.get(ISSUE_PATH, () =>
+    HttpResponse.json(
+      { statusCode: 404, error: 'Not Found', message: 'Issue not found', code: 'ISSUE_NOT_FOUND' },
+      { status: 404 },
+    ),
+  );
+
+/**
+ * Answers `PATCH .../issues/:issueRef` with the card after the change and reports the request.
+ * Scalar fields, `description` and `acceptanceCriteria` are applied as sent. `labelIds` are
+ * resolved against `options.labels`. `options.apply` returns the rest, like a new assignee or epic.
+ */
+export const issueUpdates = (
+  base: IssueCard,
+  onUpdate?: (request: UpdateIssueRequest) => void,
+  options: {
+    labels?: Label[];
+    apply?: (request: UpdateIssueRequest) => Partial<IssueCard>;
+  } = {},
+) =>
+  http.patch(ISSUE_PATH, async ({ request }) => {
+    const body = (await request.json()) as UpdateIssueRequest;
+    onUpdate?.(body);
+    const { labelIds, assigneeId: _assignee, epicId: _epic, ...scalars } = body;
+    const labels = labelIds
+      ? labelIds.flatMap((id) => options.labels?.find((label) => label.id === id) ?? [])
+      : base.labels;
+    const updated: IssueCard = {
+      ...base,
+      ...scalars,
+      labels,
+      ...options.apply?.(body),
+    } as IssueCard;
+    return HttpResponse.json(updated);
+  });
+
+/** Answers `PATCH .../issues/:issueRef` with an API error. */
+export const issueUpdateFails = (status = 500, code?: string) =>
+  http.patch(ISSUE_PATH, () =>
+    HttpResponse.json(
+      { statusCode: status, error: 'Error', message: code ?? 'Failed', code },
+      { status },
+    ),
+  );
+
+/** Answers `GET .../projects/:key/labels` with the given labels. */
+export const labelsAre = (labels: Label[]) =>
+  http.get('*/api/organizations/:orgId/projects/:key/labels', () => HttpResponse.json(labels));
+
+let labelCounter = 0;
+
+/** A label with a generated id. */
+export function makeLabel(overrides: Partial<Label> = {}): Label {
+  labelCounter += 1;
+  return {
+    id: `8c3e4f74-8c2a-4c5d-9f83-${String(labelCounter).padStart(12, '0')}`,
+    name: `метка-${labelCounter}`,
+    color: 'violet',
+    ...overrides,
+  };
+}
+
+/** Answers `POST .../projects/:key/labels` with `201` and the created label, and reports the name. */
+export const labelIsCreated = (
+  onCreate?: (name: string) => void,
+  color: Label['color'] = 'violet',
+) =>
+  http.post('*/api/organizations/:orgId/projects/:key/labels', async ({ request }) => {
+    const { name } = (await request.json()) as { name: string };
+    onCreate?.(name);
+    return HttpResponse.json(makeLabel({ name, color }), { status: 201 });
+  });

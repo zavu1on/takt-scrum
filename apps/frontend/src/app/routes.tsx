@@ -82,6 +82,7 @@ export function createRoutes(queryClient: QueryClient): RouteObject[] {
                   children: [
                     { index: true, element: <Navigate to="backlog" replace /> },
                     { path: 'backlog', Component: ProjectBacklogPage },
+                    { path: 'issues/:issueKey', Component: ProjectBacklogPage },
                     { path: 'settings', Component: ProjectSettingsPage },
                   ],
                 },

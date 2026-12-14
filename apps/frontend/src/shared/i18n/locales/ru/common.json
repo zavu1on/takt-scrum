@@ -55,5 +55,21 @@
       "security": "Безопасность",
       "account": "Аккаунт"
     }
+  },
+  "richText": {
+    "toolbar": "Форматирование",
+    "heading": "Заголовок",
+    "bold": "Жирный",
+    "italic": "Курсив",
+    "code": "Код",
+    "codeBlock": "Блок кода",
+    "bulletList": "Маркированный список",
+    "orderedList": "Нумерованный список",
+    "taskList": "Чек-лист",
+    "link": "Ссылка",
+    "linkAddress": "Адрес ссылки",
+    "linkInvalid": "Введите адрес http, https или mailto",
+    "linkApply": "Применить",
+    "linkRemove": "Убрать ссылку"
   }
 }

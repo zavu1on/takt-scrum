@@ -1,5 +1,7 @@
-export { backlogQuery, issueKeys } from './api/issue-queries';
+export { backlogQuery, issueCardSchema, issueDetailQuery, issueKeys } from './api/issue-queries';
+export type { IssueCard } from './model/issue-card';
 export { sectionTotals } from './model/section-totals';
 export { moveIssue, moveTarget } from './model/reorder';
 export { BacklogIssueRow } from './ui/backlog-issue-row';
+export { IssueStatusIcon } from './ui/issue-status-icon';
 export { IssueTypeIcon } from './ui/issue-type-icon';
