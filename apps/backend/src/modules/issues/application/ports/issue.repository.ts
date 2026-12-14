@@ -1,5 +1,6 @@
 import type { BacklogRank } from '../../domain/backlog-rank.js';
-import type { Issue } from '../../domain/issue.js';
+import type { EpicRef, Issue } from '../../domain/issue.js';
+import type { IssueRefValue } from '../../domain/issue-ref.js';
 
 /** Storage of issues. */
 export abstract class IssueRepository {
@@ -31,4 +32,38 @@ export abstract class IssueRepository {
 
   /** Saves the new rank of an existing issue. */
   abstract updateRank(issue: Issue): Promise<void>;
+
+  /**
+   * Finds an issue of the project by key number or UUID and locks its row until the end of the
+   * transaction. The saved changes are then made on the freshest state.
+   * @returns the issue, or `null` when the project has none with this reference
+   */
+  abstract findByRefForUpdate(projectId: string, ref: IssueRefValue): Promise<Issue | null>;
+
+  /**
+   * Finds an issue of the project and takes a shared lock on its row, so that it cannot change
+   * its type while another issue is being linked to it.
+   * @returns the type of the issue, or `null` when the project has no issue with this id
+   */
+  abstract findEpicForShare(projectId: string, epicId: string): Promise<EpicRef | null>;
+
+  /** @returns whether any issue has this one as its epic */
+  abstract hasChildren(issueId: string): Promise<boolean>;
+
+  /**
+   * Saves the fields of an issue that changed since the repository loaded it, and replaces its
+   * labels when they changed. Fields that did not change are not written, so a parallel change
+   * of another field is kept.
+   */
+  abstract save(issue: Issue): Promise<void>;
+
+  /**
+   * Clears the assignee of the issues of an organization that are assigned to one of the users.
+   * @param projectId when given, only issues of this project are changed
+   */
+  abstract releaseAssignees(
+    organizationId: string,
+    projectId: string | null,
+    userIds: readonly string[],
+  ): Promise<void>;
 }

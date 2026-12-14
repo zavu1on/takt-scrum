@@ -35,6 +35,7 @@ export class LeaveOrganizationUseCase {
       await this.departures.notify({
         organizationId: organization.id,
         membershipIds: [membership.id],
+        userIds: [membership.userId],
       });
     });
   }

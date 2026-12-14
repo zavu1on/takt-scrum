@@ -24,7 +24,8 @@ model User {
 
   sessions       Session[]
   accounts       Account[]
-  reportedIssues Issue[]
+  reportedIssues Issue[]   @relation("IssueReporter")
+  assignedIssues Issue[]   @relation("IssueAssignee")
 
   @@map("users")
 }
@@ -199,6 +200,7 @@ model Project {
   userStates    ProjectUserState[]
   issues        Issue[]
   issueCounters IssueCounter[]
+  labels        Label[]
 
   @@unique([organizationId, key])
   @@unique([organizationId, id])
@@ -266,26 +268,37 @@ enum IssuePriority {
 }
 
 model Issue {
-  id             String        @id @db.Uuid
-  organizationId String        @map("organization_id") @db.Uuid
-  projectId      String        @map("project_id") @db.Uuid
-  number         Int
-  type           IssueType
-  title          String        @db.VarChar(255)
-  status         IssueStatus
-  priority       IssuePriority
-  storyPoints    Int?          @map("story_points")
-  reporterId     String        @map("reporter_id") @db.Uuid
-  backlogRank    String        @map("backlog_rank")
-  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz()
-  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz()
+  id                 String        @id @db.Uuid
+  organizationId     String        @map("organization_id") @db.Uuid
+  projectId          String        @map("project_id") @db.Uuid
+  number             Int
+  type               IssueType
+  title              String        @db.VarChar(255)
+  status             IssueStatus
+  priority           IssuePriority
+  storyPoints        Int?          @map("story_points")
+  reporterId         String        @map("reporter_id") @db.Uuid
+  backlogRank        String        @map("backlog_rank")
+  description        Json?         @map("description")
+  acceptanceCriteria Json          @default("[]") @map("acceptance_criteria")
+  assigneeId         String?       @map("assignee_id") @db.Uuid
+  /// The epic of the issue; the domain calls it `epicId`.
+  parentId           String?       @map("parent_id") @db.Uuid
+  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz()
 
-  project  Project @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
-  reporter User    @relation(fields: [reporterId], references: [id], onDelete: NoAction)
+  project  Project      @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+  reporter User         @relation("IssueReporter", fields: [reporterId], references: [id], onDelete: NoAction)
+  assignee User?        @relation("IssueAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  epic     Issue?       @relation("IssueEpic", fields: [organizationId, parentId], references: [organizationId, id], onDelete: NoAction)
+  children Issue[]      @relation("IssueEpic")
+  labels   IssueLabel[]
 
   @@unique([projectId, number])
   @@unique([organizationId, id])
   @@unique([projectId, backlogRank])
+  @@index([projectId, assigneeId])
+  @@index([parentId])
   @@map("issues")
 }
 
@@ -297,4 +310,34 @@ model IssueCounter {
   project Project @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
 
   @@map("issue_counters")
+}
+
+model Label {
+  id             String   @id @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  projectId      String   @map("project_id") @db.Uuid
+  name           String   @db.VarChar(30)
+  nameKey        String   @map("name_key") @db.VarChar(30)
+  color          String
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  project Project      @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+  issues  IssueLabel[]
+
+  @@unique([projectId, nameKey])
+  @@unique([organizationId, id])
+  @@map("labels")
+}
+
+model IssueLabel {
+  issueId        String @map("issue_id") @db.Uuid
+  labelId        String @map("label_id") @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+
+  issue Issue @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
+  label Label @relation(fields: [organizationId, labelId], references: [organizationId, id], onDelete: Cascade)
+
+  @@id([issueId, labelId])
+  @@index([labelId])
+  @@map("issue_labels")
 }

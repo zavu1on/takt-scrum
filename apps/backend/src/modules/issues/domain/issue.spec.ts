@@ -5,10 +5,15 @@ import { IssuePriorities, IssueStatuses, IssueTypes } from './issue-enums.js';
 import { IssueTitle } from './issue-title.js';
 import {
   EpicCannotBeEstimatedError,
+  EpicCannotHaveEpicError,
+  EpicHasChildrenError,
+  EpicNotFoundError,
   InvalidIssueTitleError,
   InvalidStoryPointsError,
 } from './issues.errors.js';
 import { Issue } from './issue.js';
+import { AcceptanceCriteria } from './acceptance-criteria.js';
+import { IssueLabels } from './issue-labels.js';
 import { StoryPoints } from './story-points.js';
 
 function createIssue(type: IssueTypes, storyPoints: number | null = null): Issue {
@@ -95,5 +100,136 @@ describe('StoryPoints', () => {
 
   it.each([0, 4, 34, 2.5])('rejects %s outside the scale', (value) => {
     expect(() => StoryPoints.of(value)).toThrow(InvalidStoryPointsError);
+  });
+});
+
+const NO_CHILDREN = { hasChildren: false };
+
+describe('Issue created', () => {
+  it('has no description, criteria, assignee, epic or labels', () => {
+    const issue = createIssue(IssueTypes.Task, 3);
+    expect(issue.description).toBeNull();
+    expect(issue.acceptanceCriteria.items).toEqual([]);
+    expect(issue.assigneeId).toBeNull();
+    expect(issue.epicId).toBeNull();
+    expect(issue.labelIds.ids).toEqual([]);
+  });
+});
+
+describe('Issue changes', () => {
+  it('changes only the priority and keeps every other field', () => {
+    const issue = anIssue({ title: 'Настроить CI', storyPoints: 3 });
+    issue.apply({ priority: IssuePriorities.High }, NO_CHILDREN);
+    expect(issue.priority).toBe(IssuePriorities.High);
+    expect(issue.title.value).toBe('Настроить CI');
+    expect(issue.storyPoints?.value).toBe(3);
+    expect(issue.status).toBe(IssueStatuses.Backlog);
+    expect(issue.type).toBe(IssueTypes.Task);
+  });
+
+  it('takes the trimmed title the caller built', () => {
+    const issue = anIssue();
+    issue.apply({ title: IssueTitle.of('  Настроить CI в GitHub  ') }, NO_CHILDREN);
+    expect(issue.title.value).toBe('Настроить CI в GitHub');
+  });
+
+  it('moves from backlog to done and then to todo', () => {
+    const issue = anIssue({ status: IssueStatuses.Backlog });
+    issue.apply({ status: IssueStatuses.Done }, NO_CHILDREN);
+    expect(issue.status).toBe(IssueStatuses.Done);
+    issue.apply({ status: IssueStatuses.Todo }, NO_CHILDREN);
+    expect(issue.status).toBe(IssueStatuses.Todo);
+  });
+
+  it('removes the estimate when it is set to null', () => {
+    const issue = anIssue({ storyPoints: 3 });
+    issue.apply({ storyPoints: null }, NO_CHILDREN);
+    expect(issue.storyPoints).toBeNull();
+  });
+
+  it('changes description, criteria, assignee, epic and labels', () => {
+    const issue = anIssue();
+    issue.apply(
+      {
+        acceptanceCriteria: AcceptanceCriteria.of([{ text: 'Есть тесты', done: true }]),
+        assigneeId: 'user-2',
+        epic: { id: 'epic-1', type: IssueTypes.Epic },
+        labels: IssueLabels.of(['l1']),
+      },
+      NO_CHILDREN,
+    );
+    expect(issue.acceptanceCriteria.items).toEqual([{ text: 'Есть тесты', done: true }]);
+    expect(issue.assigneeId).toBe('user-2');
+    expect(issue.epicId).toBe('epic-1');
+    expect(issue.labelIds.ids).toEqual(['l1']);
+    issue.apply({ assigneeId: null, epic: null, description: null }, NO_CHILDREN);
+    expect(issue.assigneeId).toBeNull();
+    expect(issue.epicId).toBeNull();
+    expect(issue.description).toBeNull();
+  });
+});
+
+describe('Issue epic rules', () => {
+  it('refuses to become an epic while it has an estimate', () => {
+    const issue = anIssue({ type: IssueTypes.Task, storyPoints: 3 });
+    expect(() => issue.apply({ type: IssueTypes.Epic }, NO_CHILDREN)).toThrow(
+      EpicCannotBeEstimatedError,
+    );
+  });
+
+  it('becomes an epic when the same change removes the estimate', () => {
+    const issue = anIssue({ type: IssueTypes.Task, storyPoints: 3 });
+    issue.apply({ type: IssueTypes.Epic, storyPoints: null }, NO_CHILDREN);
+    expect(issue.type).toBe(IssueTypes.Epic);
+    expect(issue.storyPoints).toBeNull();
+  });
+
+  it('refuses an estimate for an epic', () => {
+    const epic = anIssue({ type: IssueTypes.Epic });
+    expect(() => epic.apply({ storyPoints: StoryPoints.of(5) }, NO_CHILDREN)).toThrow(
+      EpicCannotBeEstimatedError,
+    );
+  });
+
+  it('refuses an epic for an epic', () => {
+    const epic = anIssue({ type: IssueTypes.Epic });
+    expect(() =>
+      epic.apply({ epic: { id: 'epic-2', type: IssueTypes.Epic } }, NO_CHILDREN),
+    ).toThrow(EpicCannotHaveEpicError);
+  });
+
+  it('refuses to change the type of an epic with child issues', () => {
+    const epic = anIssue({ type: IssueTypes.Epic });
+    expect(() => epic.apply({ type: IssueTypes.Story }, { hasChildren: true })).toThrow(
+      EpicHasChildrenError,
+    );
+    expect(epic.type).toBe(IssueTypes.Epic);
+  });
+
+  it('changes the type of an epic without child issues', () => {
+    const epic = anIssue({ type: IssueTypes.Epic });
+    epic.apply({ type: IssueTypes.Story }, NO_CHILDREN);
+    expect(epic.type).toBe(IssueTypes.Story);
+  });
+
+  it('refuses a reference to an issue that is not an epic', () => {
+    const issue = anIssue();
+    expect(() =>
+      issue.apply({ epic: { id: 'story-3', type: IssueTypes.Story } }, NO_CHILDREN),
+    ).toThrow(EpicNotFoundError);
+  });
+
+  it('keeps its state when a change is refused', () => {
+    const issue = anIssue({ type: IssueTypes.Task, storyPoints: 3 });
+    expect(() =>
+      issue.apply(
+        { type: IssueTypes.Epic, priority: IssuePriorities.Urgent, assigneeId: 'user-2' },
+        NO_CHILDREN,
+      ),
+    ).toThrow(EpicCannotBeEstimatedError);
+    expect(issue.type).toBe(IssueTypes.Task);
+    expect(issue.priority).toBe(IssuePriorities.Medium);
+    expect(issue.assigneeId).toBeNull();
+    expect(issue.storyPoints?.value).toBe(3);
   });
 });

@@ -41,6 +41,7 @@ export class RemoveMemberUseCase {
       await this.departures.notify({
         organizationId: organization.id,
         membershipIds: [target.id],
+        userIds: [target.userId],
       });
     });
   }

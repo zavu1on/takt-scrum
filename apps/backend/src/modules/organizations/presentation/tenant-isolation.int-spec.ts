@@ -89,6 +89,26 @@ const ROUTES: {
     path: '/api/organizations/:orgId/projects/:projectKey/issues/:issueId/backlog-position',
     adminOnly: false,
   },
+  {
+    method: 'get',
+    path: '/api/organizations/:orgId/projects/:projectKey/issues/:issueRef',
+    adminOnly: false,
+  },
+  {
+    method: 'patch',
+    path: '/api/organizations/:orgId/projects/:projectKey/issues/:issueRef',
+    adminOnly: false,
+  },
+  {
+    method: 'get',
+    path: '/api/organizations/:orgId/projects/:projectKey/labels',
+    adminOnly: false,
+  },
+  {
+    method: 'post',
+    path: '/api/organizations/:orgId/projects/:projectKey/labels',
+    adminOnly: false,
+  },
 ];
 const withId = (path: string, orgId: string) =>
   path
@@ -96,6 +116,7 @@ const withId = (path: string, orgId: string) =>
     .replace(':membershipId', randomUUID())
     .replace(':invitationId', randomUUID())
     .replace(':issueId', randomUUID())
+    .replace(':issueRef', randomUUID())
     .replace(':projectKey', 'TKT');
 
 describe('tenant isolation (integration)', () => {
@@ -137,6 +158,14 @@ describe('tenant isolation (integration)', () => {
     issues: await kit.prisma.issue.findMany({
       where: { organizationId },
       orderBy: { id: 'asc' },
+    }),
+    labels: await kit.prisma.label.findMany({
+      where: { organizationId },
+      orderBy: { id: 'asc' },
+    }),
+    issueLabels: await kit.prisma.issueLabel.findMany({
+      where: { organizationId },
+      orderBy: [{ issueId: 'asc' }, { labelId: 'asc' }],
     }),
     projectUserStates: await kit.prisma.projectUserState.findMany({
       where: { organizationId },
@@ -242,6 +271,94 @@ describe('tenant isolation (integration)', () => {
         glebMembershipId: await kit.membershipIdOf(beta.id, gleb.email),
       };
     };
+
+    /**
+     * Anna owns "Acme" with `TKT` and "Beta" with `BET`, the issue `BET-1` and a label.
+     * Gleb is a member of "Acme" only, so "Beta" is closed to him. Anna is the Owner of both.
+     */
+    const issueWorld = async () => {
+      const anna = await kit.signUp();
+      const acme = await kit.createOrganization(anna.cookie, 'Acme');
+      const beta = await kit.createOrganization(anna.cookie, 'Beta');
+      const gleb = await kit.signUp();
+      await kit.addMember(acme.id, gleb.email, 'member');
+      for (const [org, key] of [
+        [acme, 'TKT'],
+        [beta, 'BET'],
+      ] as const) {
+        await kit
+          .send('post', `/api/organizations/${org.id}/projects`, anna.cookie)
+          .send({ name: key, key })
+          .expect(201);
+      }
+      const created = await kit
+        .send('post', `/api/organizations/${beta.id}/projects/BET/issues`, anna.cookie)
+        .send({ type: 'task', title: 'Чужая' })
+        .expect(201);
+      await kit
+        .send('post', `/api/organizations/${beta.id}/projects/BET/labels`, anna.cookie)
+        .send({ name: 'secret' })
+        .expect(201);
+      return { anna, gleb, acme, beta, betaIssueId: (created.body as { id: string }).id };
+    };
+
+    it('answers 404 ORGANIZATION_NOT_FOUND to reading and changing BET-1 by UUID without membership in "Beta"', async () => {
+      const { gleb, beta, betaIssueId } = await issueWorld();
+      const before = await snapshot(beta.id);
+      const base = `/api/organizations/${beta.id}/projects/BET`;
+
+      for (const res of [
+        await kit.send('get', `${base}/issues/${betaIssueId}`, gleb.cookie),
+        await kit
+          .send('patch', `${base}/issues/${betaIssueId}`, gleb.cookie)
+          .send({ title: 'Взлом' }),
+        await kit.send('get', `${base}/labels`, gleb.cookie),
+        await kit.send('post', `${base}/labels`, gleb.cookie).send({ name: 'hack' }),
+      ]) {
+        expect(res.status).toBe(404);
+        expect(apiErrorSchema.parse(res.body).code).toBe('ORGANIZATION_NOT_FOUND');
+      }
+      expect(await snapshot(beta.id)).toEqual(before);
+    });
+
+    it('answers 404 ISSUE_NOT_FOUND to the UUID of BET-1 at the address of TKT in "Acme"', async () => {
+      const { anna, acme, betaIssueId } = await issueWorld();
+      const base = `/api/organizations/${acme.id}/projects/TKT/issues/${betaIssueId}`;
+
+      const read = await kit.send('get', base, anna.cookie);
+      const write = await kit.send('patch', base, anna.cookie).send({ title: 'Взлом' });
+
+      for (const res of [read, write]) {
+        expect(res.status).toBe(404);
+        expect(apiErrorSchema.parse(res.body).code).toBe('ISSUE_NOT_FOUND');
+      }
+    });
+
+    it('answers 404 PROJECT_NOT_FOUND to the key BET-1 at the address of "Acme"', async () => {
+      const { anna, acme } = await issueWorld();
+      const base = `/api/organizations/${acme.id}/projects/BET/issues/BET-1`;
+
+      const read = await kit.send('get', base, anna.cookie);
+      const write = await kit.send('patch', base, anna.cookie).send({ title: 'Взлом' });
+
+      for (const res of [read, write]) {
+        expect(res.status).toBe(404);
+        expect(apiErrorSchema.parse(res.body).code).toBe('PROJECT_NOT_FOUND');
+      }
+    });
+
+    it('answers 404 to the labels of the project of the other organization', async () => {
+      const { anna, acme } = await issueWorld();
+      const base = `/api/organizations/${acme.id}/projects/BET/labels`;
+
+      for (const res of [
+        await kit.send('get', base, anna.cookie),
+        await kit.send('post', base, anna.cookie).send({ name: 'hack' }),
+      ]) {
+        expect(res.status).toBe(404);
+        expect(apiErrorSchema.parse(res.body).code).toBe('PROJECT_NOT_FOUND');
+      }
+    });
 
     it('answers 404 to the removal of a member of the other organization and keeps the member', async () => {
       const { anna, acme, beta, glebMembershipId } = await twoOrganizations();

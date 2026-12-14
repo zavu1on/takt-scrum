@@ -102,6 +102,7 @@ export class ProjectMembersController {
   ): Promise<void> {
     await this.removeMember.execute({
       organizationId: actor.organizationId,
+      actorMembershipId: actor.membershipId,
       key: project.key.value,
       membershipId: parseMembershipIdParam(membershipId),
     });

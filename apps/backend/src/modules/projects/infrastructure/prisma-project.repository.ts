@@ -28,6 +28,16 @@ export class PrismaProjectRepository extends ProjectRepository {
     return this.findByKey(organizationId, key);
   }
 
+  async findByIdForShare(organizationId: string, projectId: string): Promise<Project | null> {
+    await this.prisma.db
+      .$queryRaw`SELECT id FROM projects WHERE id = ${projectId}::uuid AND organization_id = ${organizationId}::uuid FOR SHARE`;
+    const row = await this.prisma.db.project.findFirst({
+      where: { id: projectId, organizationId },
+      include: WITH_MEMBERS,
+    });
+    return row === null ? null : projectMapper.toDomain(row);
+  }
+
   async findByMembershipsForUpdate(
     organizationId: string,
     membershipIds: string[],

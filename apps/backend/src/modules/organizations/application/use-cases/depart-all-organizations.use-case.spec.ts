@@ -54,7 +54,9 @@ describe('DepartAllOrganizationsUseCase notifications', () => {
   it('notifies about the removed membership and not about the organization marked deleted', async () => {
     await useCase.execute({ userId: 'user-vera', now: NOW });
 
-    expect(departures).toEqual([{ organizationId: 'acme', membershipIds: ['vera-acme'] }]);
+    expect(departures).toEqual([
+      { organizationId: 'acme', membershipIds: ['vera-acme'], userIds: ['user-vera'] },
+    ]);
   });
 
   it('fails when a handler fails', async () => {

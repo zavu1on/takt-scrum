@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Put } from '@nestjs/common';
 import { ApiCreatedResponse, ApiNoContentResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import {
   type BacklogResponse,
@@ -20,11 +20,22 @@ import {
   RequireProjectPermission,
 } from '../../projects/presentation/project-access.decorators.js';
 import { CreateIssueUseCase } from '../application/use-cases/create-issue.use-case.js';
+import { GetIssueUseCase } from '../application/use-cases/get-issue.use-case.js';
 import { GetBacklogUseCase } from '../application/use-cases/get-backlog.use-case.js';
+import {
+  type UpdateIssueFields,
+  UpdateIssueUseCase,
+} from '../application/use-cases/update-issue.use-case.js';
 import { MoveIssueInBacklogUseCase } from '../application/use-cases/move-issue-in-backlog.use-case.js';
 import type { IssueTypes } from '../domain/issue-enums.js';
 import { IssueNotFoundError } from '../domain/issues.errors.js';
-import { toBacklogResponse, toIssueSummary } from './issue.mapper.js';
+import {
+  issueDetailBodySchema,
+  toBacklogResponse,
+  toIssueDetail,
+  toIssueSummary,
+  updateIssueBodySchema,
+} from './issue.mapper.js';
 
 @ApiTags('issues')
 @Controller('organizations/:orgId/projects/:projectKey')
@@ -33,7 +44,9 @@ export class IssuesController {
   constructor(
     private readonly createIssue: CreateIssueUseCase,
     private readonly getBacklog: GetBacklogUseCase,
+    private readonly getIssue: GetIssueUseCase,
     private readonly moveIssue: MoveIssueInBacklogUseCase,
+    private readonly updateIssue: UpdateIssueUseCase,
   ) {}
 
   @Post('issues')
@@ -63,6 +76,44 @@ export class IssuesController {
   ): Promise<BacklogResponse> {
     const sections = await this.getBacklog.execute({ projectId: project.id });
     return toBacklogResponse(sections, project.key.value);
+  }
+
+  @Get('issues/:issueRef')
+  @ApiOkResponse({ standardSchema: issueDetailBodySchema })
+  async read(
+    @CurrentProjectAccess() { project }: ResolvedProjectAccess,
+    @Param('issueRef') issueRef: string,
+  ): Promise<unknown> {
+    const card = await this.getIssue.execute({
+      projectId: project.id,
+      projectKey: project.key.value,
+      ref: issueRef,
+    });
+    return toIssueDetail(card, project.key.value);
+  }
+
+  @Patch('issues/:issueRef')
+  @RequireProjectPermission(ProjectPermissions.EditIssues)
+  @ApiOkResponse({ standardSchema: issueDetailBodySchema })
+  async update(
+    @CurrentProjectAccess() { project }: ResolvedProjectAccess,
+    @Param('issueRef') issueRef: string,
+    @Body({ schema: updateIssueBodySchema }) body: UpdateIssueFields,
+  ): Promise<unknown> {
+    await this.updateIssue.execute({
+      organizationId: project.organizationId,
+      projectId: project.id,
+      projectKey: project.key.value,
+      ref: issueRef,
+      changes: body,
+    });
+    // Read after the commit, so that the answer has the same shape as the GET.
+    const card = await this.getIssue.execute({
+      projectId: project.id,
+      projectKey: project.key.value,
+      ref: issueRef,
+    });
+    return toIssueDetail(card, project.key.value);
   }
 
   @Put('issues/:issueId/backlog-position')

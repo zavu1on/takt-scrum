@@ -1,28 +1,69 @@
-import { Module } from '@nestjs/common';
+import { Module, OnModuleInit } from '@nestjs/common';
 import { OrganizationsModule } from '../organizations/organizations.module.js';
+import { MemberDepartureHandlers } from '../organizations/application/member-departure-handlers.js';
+import { ProjectMemberExitHandlers } from '../projects/application/project-member-exit-handlers.js';
 import { ProjectsModule } from '../projects/projects.module.js';
 import { BacklogQuery } from './application/ports/backlog.query.js';
+import { AssigneePolicy } from './application/ports/assignee-policy.js';
+import { IssueDetailQuery } from './application/ports/issue-detail.query.js';
+import { IssueUserDirectory } from './application/ports/issue-user-directory.js';
+import { LabelRepository } from './application/ports/label.repository.js';
 import { IssueNumberSequence } from './application/ports/issue-number-sequence.js';
 import { IssueRepository } from './application/ports/issue.repository.js';
 import { CreateIssueUseCase } from './application/use-cases/create-issue.use-case.js';
 import { GetBacklogUseCase } from './application/use-cases/get-backlog.use-case.js';
+import { CreateLabelUseCase } from './application/use-cases/create-label.use-case.js';
+import { ListLabelsUseCase } from './application/use-cases/list-labels.use-case.js';
+import { UpdateIssueUseCase } from './application/use-cases/update-issue.use-case.js';
+import { GetIssueUseCase } from './application/use-cases/get-issue.use-case.js';
+import { ReleaseAssigneesUseCase } from './application/use-cases/release-assignees.use-case.js';
 import { MoveIssueInBacklogUseCase } from './application/use-cases/move-issue-in-backlog.use-case.js';
 import { PrismaBacklogQuery } from './infrastructure/prisma-backlog.query.js';
+import { AuthIssueUserDirectory } from './infrastructure/auth-issue-user-directory.js';
+import { ProjectsAssigneePolicy } from './infrastructure/projects-assignee-policy.js';
+import { PrismaIssueDetailQuery } from './infrastructure/prisma-issue-detail.query.js';
+import { PrismaLabelRepository } from './infrastructure/prisma-label.repository.js';
 import { PrismaIssueNumberSequence } from './infrastructure/prisma-issue-number-sequence.js';
 import { PrismaIssueRepository } from './infrastructure/prisma-issue.repository.js';
+import { LabelsController } from './presentation/labels.controller.js';
 import { IssuesController } from './presentation/issues.controller.js';
 
 /** Issues bounded context. `UnitOfWork` comes from the global `PrismaModule`. */
 @Module({
   imports: [OrganizationsModule, ProjectsModule],
-  controllers: [IssuesController],
+  controllers: [IssuesController, LabelsController],
   providers: [
     { provide: IssueRepository, useClass: PrismaIssueRepository },
     { provide: IssueNumberSequence, useClass: PrismaIssueNumberSequence },
     { provide: BacklogQuery, useClass: PrismaBacklogQuery },
+    { provide: IssueDetailQuery, useClass: PrismaIssueDetailQuery },
+    { provide: IssueUserDirectory, useClass: AuthIssueUserDirectory },
+    { provide: LabelRepository, useClass: PrismaLabelRepository },
+    { provide: AssigneePolicy, useClass: ProjectsAssigneePolicy },
     CreateIssueUseCase,
+    UpdateIssueUseCase,
+    GetIssueUseCase,
+    ListLabelsUseCase,
+    CreateLabelUseCase,
     GetBacklogUseCase,
     MoveIssueInBacklogUseCase,
+    ReleaseAssigneesUseCase,
   ],
 })
-export class IssuesModule {}
+export class IssuesModule implements OnModuleInit {
+  constructor(
+    private readonly departures: MemberDepartureHandlers,
+    private readonly projectExits: ProjectMemberExitHandlers,
+    private readonly releaseAssignees: ReleaseAssigneesUseCase,
+  ) {}
+
+  /** Users who lose the right to work on issues are released in the transaction of the action. */
+  onModuleInit(): void {
+    this.departures.register(({ organizationId, userIds }) =>
+      this.releaseAssignees.execute({ organizationId, projectId: null, userIds }),
+    );
+    this.projectExits.register(({ organizationId, projectId, userIds }) =>
+      this.releaseAssignees.execute({ organizationId, projectId, userIds }),
+    );
+  }
+}

@@ -10,6 +10,10 @@ import { FakeOrganizationMemberDirectory } from '../../testing/fake-organization
 import { ImmediateUnitOfWork } from '../../testing/immediate-unit-of-work.js';
 import { InMemoryProjectRepository } from '../../testing/in-memory-project.repository.js';
 import { aProject, aProjectMember } from '../../testing/project.factory.js';
+import {
+  type ProjectMemberExit,
+  ProjectMemberExitHandlers,
+} from '../project-member-exit-handlers.js';
 import { ChangeProjectMemberUseCase } from './change-project-member.use-case.js';
 
 describe('ChangeProjectMemberUseCase', () => {
@@ -27,11 +31,24 @@ describe('ChangeProjectMemberUseCase', () => {
     );
     const directory = new FakeOrganizationMemberDirectory();
     directory.add('org-1', { membershipId: 'anna', name: 'Анна' });
-    directory.add('org-1', { membershipId: 'vera', name: 'Вера' });
+    directory.add('org-1', { membershipId: 'vera', name: 'Вера', userId: 'user-vera' });
     directory.add('org-1', { membershipId: 'gleb', name: 'Глеб' });
+    const exits = new ProjectMemberExitHandlers();
+    const recorded: ProjectMemberExit[] = [];
+    exits.register((exit) => {
+      recorded.push(exit);
+      return Promise.resolve();
+    });
     return {
       projects,
-      useCase: new ChangeProjectMemberUseCase(projects, directory, new ImmediateUnitOfWork()),
+      exits,
+      recorded,
+      useCase: new ChangeProjectMemberUseCase(
+        projects,
+        directory,
+        exits,
+        new ImmediateUnitOfWork(),
+      ),
     };
   };
   const command = {
@@ -57,6 +74,42 @@ describe('ChangeProjectMemberUseCase', () => {
     });
     expect((await projects.findByKey('org-1', 'TKT'))?.memberByMembershipId('vera')?.role).toBe(
       ProjectRoles.Viewer,
+    );
+  });
+
+  it('notifies the exit handlers when a member is demoted to Viewer', async () => {
+    const { projects, recorded, useCase } = await setup();
+    const project = await projects.findByKey('org-1', 'TKT');
+
+    await useCase.execute({ ...command, role: ProjectRoles.Viewer });
+
+    expect(recorded).toEqual([
+      { organizationId: 'org-1', projectId: project?.id, userIds: ['user-vera'] },
+    ]);
+  });
+
+  it('does not notify the exit handlers when only the scrum role changes', async () => {
+    const { recorded, useCase } = await setup();
+
+    await useCase.execute({ ...command, scrumRole: ScrumRoles.Developer });
+
+    expect(recorded).toEqual([]);
+  });
+
+  it('does not notify the exit handlers when a member is promoted to Lead', async () => {
+    const { recorded, useCase } = await setup();
+
+    await useCase.execute({ ...command, role: ProjectRoles.Lead });
+
+    expect(recorded).toEqual([]);
+  });
+
+  it('fails the change when an exit handler fails', async () => {
+    const { exits, useCase } = await setup();
+    exits.register(() => Promise.reject(new Error('handler failed')));
+
+    await expect(useCase.execute({ ...command, role: ProjectRoles.Viewer })).rejects.toThrow(
+      'handler failed',
     );
   });
 

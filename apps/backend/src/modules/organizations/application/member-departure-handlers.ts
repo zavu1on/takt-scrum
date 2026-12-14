@@ -4,6 +4,8 @@ import { Injectable } from '@nestjs/common';
 export interface MemberDeparture {
   organizationId: string;
   membershipIds: string[];
+  /** The users of the memberships, in the same order. */
+  userIds: string[];
 }
 
 export type MemberDepartureHandler = (departure: MemberDeparture) => Promise<void>;

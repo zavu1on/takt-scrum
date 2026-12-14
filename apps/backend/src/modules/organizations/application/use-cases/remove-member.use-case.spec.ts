@@ -57,7 +57,9 @@ describe('RemoveMemberUseCase', () => {
       targetMembershipId: 'vera',
     });
 
-    expect(departures).toEqual([{ organizationId: 'o1', membershipIds: ['vera'] }]);
+    expect(departures).toEqual([
+      { organizationId: 'o1', membershipIds: ['vera'], userIds: ['user-vera'] },
+    ]);
   });
 
   it('fails when a handler fails', async () => {

@@ -1,0 +1,128 @@
+import { Injectable } from '@nestjs/common';
+import { UnitOfWork } from '../../../../prisma/unit-of-work.js';
+import { AcceptanceCriteria } from '../../domain/acceptance-criteria.js';
+import { IssueDescription } from '../../domain/issue-description.js';
+import { type IssuePriorities, type IssueStatuses, IssueTypes } from '../../domain/issue-enums.js';
+import { IssueLabels } from '../../domain/issue-labels.js';
+import { IssueRef } from '../../domain/issue-ref.js';
+import { IssueTitle } from '../../domain/issue-title.js';
+import type { IssueChanges } from '../../domain/issue.js';
+import {
+  AssigneeNotEligibleError,
+  EpicNotFoundError,
+  IssueNotFoundError,
+  LabelNotFoundError,
+} from '../../domain/issues.errors.js';
+import { StoryPoints } from '../../domain/story-points.js';
+import { AssigneePolicy } from '../ports/assignee-policy.js';
+import { IssueRepository } from '../ports/issue.repository.js';
+import { LabelRepository } from '../ports/label.repository.js';
+
+/** Fields of one change as the request carries them. A missing field stays as it is. */
+export interface UpdateIssueFields {
+  title?: string;
+  description?: unknown;
+  acceptanceCriteria?: { text: string; done: boolean }[];
+  type?: IssueTypes;
+  status?: IssueStatuses;
+  priority?: IssuePriorities;
+  storyPoints?: number | null;
+  assigneeId?: string | null;
+  epicId?: string | null;
+  labelIds?: string[];
+}
+
+export interface UpdateIssueCommand {
+  organizationId: string;
+  projectId: string;
+  projectKey: string;
+  /** The segment of the address: a UUID or a key like `TKT-1`. */
+  ref: string;
+  changes: UpdateIssueFields;
+}
+
+/** Changes the fields of an issue that the request names, all or none. */
+@Injectable()
+export class UpdateIssueUseCase {
+  constructor(
+    private readonly issues: IssueRepository,
+    private readonly labels: LabelRepository,
+    private readonly assignees: AssigneePolicy,
+    private readonly unitOfWork: UnitOfWork,
+  ) {}
+
+  /**
+   * The project row is locked before the issue row, in the same order as the removal of a project
+   * member, so the two never wait for each other.
+   * @throws IssueNotFoundError when the project has no issue with this reference
+   * @throws AssigneeNotEligibleError when the assignee is not a Lead or a Member of the project
+   * @throws EpicNotFoundError when the epic is not an epic of the project
+   * @throws LabelNotFoundError when a label is not a label of the project
+   * @throws EpicHasChildrenError, EpicCannotBeEstimatedError, EpicCannotHaveEpicError when the epic rules break
+   * @throws InvalidIssueTitleError, InvalidStoryPointsError, InvalidIssueDescriptionError,
+   * InvalidAcceptanceCriteriaError, InvalidIssueLabelsError when a field is invalid
+   */
+  async execute(command: UpdateIssueCommand): Promise<void> {
+    const ref = IssueRef.parse(command.ref, command.projectKey);
+    const { changes } = command;
+    const checked = this.checkFields(changes);
+    await this.unitOfWork.run(async () => {
+      if (typeof changes.assigneeId === 'string') {
+        const eligible = await this.assignees.isEligible(
+          command.organizationId,
+          command.projectId,
+          changes.assigneeId,
+        );
+        if (!eligible) {
+          throw new AssigneeNotEligibleError('The user cannot be assigned in this project');
+        }
+      }
+      const issue = await this.issues.findByRefForUpdate(command.projectId, ref);
+      if (issue === null) throw new IssueNotFoundError('The issue is not found in the project');
+
+      if (typeof changes.epicId === 'string') {
+        const epic = await this.issues.findEpicForShare(command.projectId, changes.epicId);
+        if (epic === null) throw new EpicNotFoundError('The epic is not found in the project');
+        checked.epic = epic;
+      }
+      if (checked.labels !== undefined) {
+        const ids = checked.labels.ids;
+        if ((await this.labels.countInProject(command.projectId, ids)) !== ids.length) {
+          throw new LabelNotFoundError('A label is not found in the project');
+        }
+      }
+      const changesType = changes.type !== undefined && changes.type !== IssueTypes.Epic;
+      const hasChildren =
+        issue.type === IssueTypes.Epic && changesType
+          ? await this.issues.hasChildren(issue.id)
+          : false;
+
+      issue.apply(checked, { hasChildren });
+      await this.issues.save(issue);
+    });
+  }
+
+  /** Turns the fields into value objects, which check them. */
+  private checkFields(changes: UpdateIssueFields): IssueChanges {
+    const checked: IssueChanges = {};
+    if (changes.title !== undefined) checked.title = IssueTitle.of(changes.title);
+    if (changes.description !== undefined) {
+      checked.description =
+        changes.description === null ? null : IssueDescription.of(changes.description);
+    }
+    if (changes.acceptanceCriteria !== undefined) {
+      checked.acceptanceCriteria = AcceptanceCriteria.of(changes.acceptanceCriteria);
+    }
+    if (changes.type !== undefined) checked.type = changes.type;
+    if (changes.status !== undefined) checked.status = changes.status;
+    if (changes.priority !== undefined) checked.priority = changes.priority;
+    if (changes.storyPoints !== undefined) {
+      checked.storyPoints =
+        changes.storyPoints === null ? null : StoryPoints.of(changes.storyPoints);
+    }
+    if (changes.assigneeId !== undefined) checked.assigneeId = changes.assigneeId;
+    if (changes.epicId === null) checked.epic = null;
+    if (changes.labelIds !== undefined) checked.labels = IssueLabels.of(changes.labelIds);
+    return checked;
+  }
+}

@@ -2,17 +2,25 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { IssueRepository } from '../application/ports/issue.repository.js';
 import { BacklogRank } from '../domain/backlog-rank.js';
-import type { Issue } from '../domain/issue.js';
-import { issueMapper } from './issue.mapper.js';
+import type { EpicRef, Issue } from '../domain/issue.js';
+import type { IssueRefValue } from '../domain/issue-ref.js';
+import type { IssueTypes } from '../domain/issue-enums.js';
+import { type IssueColumns, issueMapper } from './issue.mapper.js';
+
+const WITH_LABELS = { labels: { select: { labelId: true } } } as const;
 
 @Injectable()
 export class PrismaIssueRepository extends IssueRepository {
+  /** Columns and labels of each issue as they were read, to find what `save` has to write. */
+  private readonly loaded = new WeakMap<Issue, { columns: IssueColumns; labelIds: string[] }>();
+
   constructor(private readonly prisma: PrismaService) {
     super();
   }
 
   async add(issue: Issue): Promise<void> {
     await this.prisma.db.issue.create({ data: issueMapper.toColumns(issue) });
+    await this.replaceLabels(issue, false);
   }
 
   async lastBacklogRank(projectId: string): Promise<BacklogRank | null> {
@@ -31,8 +39,94 @@ export class PrismaIssueRepository extends IssueRepository {
   }
 
   async findInProject(projectId: string, issueId: string): Promise<Issue | null> {
-    const row = await this.prisma.db.issue.findFirst({ where: { id: issueId, projectId } });
-    return row === null ? null : issueMapper.toDomain(row);
+    const row = await this.prisma.db.issue.findFirst({
+      where: { id: issueId, projectId },
+      include: WITH_LABELS,
+    });
+    return row === null ? null : this.read(row);
+  }
+
+  async findByRefForUpdate(projectId: string, ref: IssueRefValue): Promise<Issue | null> {
+    const locked =
+      'id' in ref
+        ? await this.prisma.db.$queryRaw<{ id: string }[]>`
+            SELECT id FROM issues
+            WHERE project_id = ${projectId}::uuid AND id = ${ref.id}::uuid FOR UPDATE`
+        : await this.prisma.db.$queryRaw<{ id: string }[]>`
+            SELECT id FROM issues
+            WHERE project_id = ${projectId}::uuid AND number = ${ref.number} FOR UPDATE`;
+    if (locked.length === 0) return null;
+    return this.findInProject(projectId, locked[0]!.id);
+  }
+
+  async findEpicForShare(projectId: string, epicId: string): Promise<EpicRef | null> {
+    const rows = await this.prisma.db.$queryRaw<{ id: string; type: string }[]>`
+      SELECT id, type::text AS type FROM issues
+      WHERE project_id = ${projectId}::uuid AND id = ${epicId}::uuid FOR SHARE`;
+    // The database enum and the domain enum hold the same literal values.
+    return rows.length === 0 ? null : { id: rows[0]!.id, type: rows[0]!.type as IssueTypes };
+  }
+
+  async hasChildren(issueId: string): Promise<boolean> {
+    return (await this.prisma.db.issue.count({ where: { parentId: issueId } })) > 0;
+  }
+
+  async save(issue: Issue): Promise<void> {
+    const columns = issueMapper.toColumns(issue);
+    const before = this.loaded.get(issue);
+    const changed = Object.fromEntries(
+      Object.entries(columns).filter(
+        ([name, value]) =>
+          before === undefined ||
+          JSON.stringify(value) !== JSON.stringify(before.columns[name as keyof IssueColumns]),
+      ),
+    );
+    const labelIds = issue.labelIds.ids;
+    const labelsChanged =
+      before === undefined || [...labelIds].toSorted().join() !== before.labelIds.join();
+    if (Object.keys(changed).length === 0 && !labelsChanged) return;
+    if (Object.keys(changed).length > 0) {
+      await this.prisma.db.issue.update({ where: { id: issue.id }, data: changed });
+    }
+    if (labelsChanged) await this.replaceLabels(issue, true);
+    this.loaded.set(issue, { columns, labelIds: [...labelIds].toSorted() });
+  }
+
+  async releaseAssignees(
+    organizationId: string,
+    projectId: string | null,
+    userIds: readonly string[],
+  ): Promise<void> {
+    if (userIds.length === 0) return;
+    await this.prisma.db.issue.updateMany({
+      where: {
+        organizationId,
+        ...(projectId !== null && { projectId }),
+        assigneeId: { in: [...userIds] },
+      },
+      data: { assigneeId: null },
+    });
+  }
+
+  private async replaceLabels(issue: Issue, clear: boolean): Promise<void> {
+    if (clear) await this.prisma.db.issueLabel.deleteMany({ where: { issueId: issue.id } });
+    if (issue.labelIds.ids.length === 0) return;
+    await this.prisma.db.issueLabel.createMany({
+      data: issue.labelIds.ids.map((labelId) => ({
+        issueId: issue.id,
+        labelId,
+        organizationId: issue.organizationId,
+      })),
+    });
+  }
+
+  private read(row: Parameters<typeof issueMapper.toDomain>[0]): Issue {
+    const issue = issueMapper.toDomain(row);
+    this.loaded.set(issue, {
+      columns: issueMapper.toColumns(issue),
+      labelIds: [...issue.labelIds.ids].toSorted(),
+    });
+    return issue;
   }
 
   async nextBacklogRank(

@@ -53,7 +53,9 @@ describe('LeaveOrganizationUseCase', () => {
   it('notifies the handlers about the membership that left', async () => {
     await useCase.execute({ organizationId: 'o1', membershipId: 'vera' });
 
-    expect(departures).toEqual([{ organizationId: 'o1', membershipIds: ['vera'] }]);
+    expect(departures).toEqual([
+      { organizationId: 'o1', membershipIds: ['vera'], userIds: ['user-vera'] },
+    ]);
   });
 
   it('does not notify when the Owner tries to leave', async () => {

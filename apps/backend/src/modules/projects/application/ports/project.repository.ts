@@ -21,6 +21,13 @@ export abstract class ProjectRepository {
   abstract findByKeyForUpdate(organizationId: string, key: string): Promise<Project | null>;
 
   /**
+   * Finds a project of the organization by id and takes a shared lock on its row until the end of
+   * the active `UnitOfWork`, so that its members cannot change while the lock is held.
+   * @returns the project, archived or not, or `null`
+   */
+  abstract findByIdForShare(organizationId: string, projectId: string): Promise<Project | null>;
+
+  /**
    * Locks every project row of the organization until the end of the active `UnitOfWork`, so that
    * changes of any project wait, then loads the projects that have any of the memberships as members.
    * All projects are locked, not only the loaded ones, because a parallel add may insert a member

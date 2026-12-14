@@ -1,6 +1,7 @@
 import { IssueRepository } from '../application/ports/issue.repository.js';
 import type { BacklogRank } from '../domain/backlog-rank.js';
-import type { Issue } from '../domain/issue.js';
+import type { IssueRefValue } from '../domain/issue-ref.js';
+import type { EpicRef, Issue } from '../domain/issue.js';
 
 /** Fake of the repository port for unit tests. */
 export class InMemoryIssueRepository extends IssueRepository {
@@ -40,6 +41,43 @@ export class InMemoryIssueRepository extends IssueRepository {
 
   /** Issues are stored by reference, so the moved issue is already saved. */
   updateRank(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  findByRefForUpdate(projectId: string, ref: IssueRefValue): Promise<Issue | null> {
+    const issue = this.stored.find(
+      (i) => i.projectId === projectId && ('id' in ref ? i.id === ref.id : i.number === ref.number),
+    );
+    return Promise.resolve(issue ?? null);
+  }
+
+  findEpicForShare(projectId: string, epicId: string): Promise<EpicRef | null> {
+    const issue = this.stored.find((i) => i.projectId === projectId && i.id === epicId);
+    return Promise.resolve(issue ? { id: issue.id, type: issue.type } : null);
+  }
+
+  hasChildren(issueId: string): Promise<boolean> {
+    return Promise.resolve(this.stored.some((issue) => issue.epicId === issueId));
+  }
+
+  /** Issues are stored by reference, so the changed issue is already saved. */
+  save(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  releaseAssignees(
+    organizationId: string,
+    projectId: string | null,
+    userIds: readonly string[],
+  ): Promise<void> {
+    for (const issue of this.stored) {
+      const inScope =
+        issue.organizationId === organizationId &&
+        (projectId === null || issue.projectId === projectId);
+      if (inScope && issue.assigneeId !== null && userIds.includes(issue.assigneeId)) {
+        issue.apply({ assigneeId: null }, { hasChildren: false });
+      }
+    }
     return Promise.resolve();
   }
 

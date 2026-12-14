@@ -23,6 +23,14 @@ export class FakeOrganizationMemberDirectory extends OrganizationMemberDirectory
     return full;
   }
 
+  findActiveMembershipId(organizationId: string, userId: string): Promise<string | null> {
+    const entry = this.members.find(
+      (candidate) =>
+        candidate.organizationId === organizationId && candidate.info.userId === userId,
+    );
+    return Promise.resolve(entry?.info.membershipId ?? null);
+  }
+
   listActive(organizationId: string): Promise<OrganizationMemberInfo[]> {
     return Promise.resolve(
       this.members.filter((entry) => entry.organizationId === organizationId).map((e) => e.info),

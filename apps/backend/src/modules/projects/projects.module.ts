@@ -1,6 +1,7 @@
 import { Module, OnModuleInit } from '@nestjs/common';
 import { OrganizationsModule } from '../organizations/organizations.module.js';
 import { MemberDepartureHandlers } from '../organizations/application/member-departure-handlers.js';
+import { ProjectMemberExitHandlers } from './application/project-member-exit-handlers.js';
 import { OrganizationMemberDirectory } from './application/ports/organization-member-directory.js';
 import { Clock } from './application/ports/clock.js';
 import { ProjectCreationSettings } from './application/ports/project-creation-settings.js';
@@ -17,6 +18,7 @@ import { ChangeProjectMemberUseCase } from './application/use-cases/change-proje
 import { ListProjectMembersUseCase } from './application/use-cases/list-project-members.use-case.js';
 import { RemoveProjectMemberUseCase } from './application/use-cases/remove-project-member.use-case.js';
 import { RemoveDepartedMembersUseCase } from './application/use-cases/remove-departed-members.use-case.js';
+import { CheckProjectAssigneeUseCase } from './application/use-cases/check-project-assignee.use-case.js';
 import { ResolveProjectAccessUseCase } from './application/use-cases/resolve-project-access.use-case.js';
 import { GetProjectUseCase } from './application/use-cases/get-project.use-case.js';
 import { CreateProjectUseCase } from './application/use-cases/create-project.use-case.js';
@@ -40,10 +42,12 @@ import { ProjectsController } from './presentation/projects.controller.js';
     { provide: ProjectCreationSettings, useClass: OrganizationsProjectCreationSettings },
     { provide: OrganizationMemberDirectory, useClass: OrganizationsMemberDirectory },
     { provide: Clock, useClass: SystemClock },
+    ProjectMemberExitHandlers,
     CreateProjectUseCase,
     CheckProjectKeyAvailabilityUseCase,
     GetProjectUseCase,
     ResolveProjectAccessUseCase,
+    CheckProjectAssigneeUseCase,
     ListProjectsUseCase,
     MarkProjectFavoriteUseCase,
     UnmarkProjectFavoriteUseCase,
@@ -54,7 +58,7 @@ import { ProjectsController } from './presentation/projects.controller.js';
     RemoveProjectMemberUseCase,
     RemoveDepartedMembersUseCase,
   ],
-  exports: [ResolveProjectAccessUseCase],
+  exports: [ResolveProjectAccessUseCase, CheckProjectAssigneeUseCase, ProjectMemberExitHandlers],
 })
 export class ProjectsModule implements OnModuleInit {
   constructor(

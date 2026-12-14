@@ -17,4 +17,7 @@ export abstract class OrganizationMemberDirectory {
     organizationId: string,
     actorMembershipId: string,
   ): Promise<OrganizationMemberInfo[]>;
+
+  /** @returns the id of the active membership of the user in the organization, or `null` */
+  abstract findActiveMembershipId(organizationId: string, userId: string): Promise<string | null>;
 }

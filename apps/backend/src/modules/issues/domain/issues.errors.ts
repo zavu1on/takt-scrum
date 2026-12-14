@@ -20,3 +20,33 @@ export class AnchorIssueNotFoundError extends DomainError {}
 
 /** An issue cannot be put after itself. */
 export class IssueCannotFollowItselfError extends DomainError {}
+
+/** The description document is larger than 65 536 bytes in JSON. */
+export class InvalidIssueDescriptionError extends DomainError {}
+
+/** The acceptance criteria break the text length or the count limit. */
+export class InvalidAcceptanceCriteriaError extends DomainError {}
+
+/** The issue has more than 10 labels. */
+export class InvalidIssueLabelsError extends DomainError {}
+
+/** An epic cannot belong to another epic. */
+export class EpicCannotHaveEpicError extends DomainError {}
+
+/** An epic with child issues cannot change its type. */
+export class EpicHasChildrenError extends DomainError {}
+
+/** The issue chosen as the epic is not an epic of the project. */
+export class EpicNotFoundError extends DomainError {}
+
+/** The label name is empty or longer than 30 characters after trimming. */
+export class InvalidLabelNameError extends DomainError {}
+
+/** The project already has a label with this name, compared without case. */
+export class LabelNameTakenError extends DomainError {}
+
+/** The user chosen as the assignee is not a Lead or a Member of the project. */
+export class AssigneeNotEligibleError extends DomainError {}
+
+/** A label chosen for the issue is not a label of the project. */
+export class LabelNotFoundError extends DomainError {}

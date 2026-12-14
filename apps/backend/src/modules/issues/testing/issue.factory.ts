@@ -1,5 +1,8 @@
+import { AcceptanceCriteria } from '../domain/acceptance-criteria.js';
 import { BacklogRank } from '../domain/backlog-rank.js';
 import { IssuePriorities, IssueStatuses, IssueTypes } from '../domain/issue-enums.js';
+import { IssueDescription } from '../domain/issue-description.js';
+import { IssueLabels } from '../domain/issue-labels.js';
 import { IssueTitle } from '../domain/issue-title.js';
 import { Issue } from '../domain/issue.js';
 import { StoryPoints } from '../domain/story-points.js';
@@ -16,6 +19,11 @@ export interface AnIssueOptions {
   storyPoints?: number | null;
   reporterId?: string;
   rank?: string;
+  description?: unknown;
+  acceptanceCriteria?: { text: string; done: boolean }[];
+  assigneeId?: string | null;
+  epicId?: string | null;
+  labelIds?: string[];
 }
 
 /** Builds a stored issue. Only the fields that matter to a test are set. */
@@ -33,5 +41,10 @@ export function anIssue(options: AnIssueOptions = {}): Issue {
     storyPoints: options.storyPoints == null ? null : StoryPoints.restore(options.storyPoints),
     reporterId: options.reporterId ?? 'user-1',
     rank: BacklogRank.of(options.rank ?? 'i00000'),
+    description: options.description == null ? null : IssueDescription.restore(options.description),
+    acceptanceCriteria: AcceptanceCriteria.restore(options.acceptanceCriteria ?? []),
+    assigneeId: options.assigneeId ?? null,
+    epicId: options.epicId ?? null,
+    labelIds: IssueLabels.restore(options.labelIds ?? []),
   });
 }
