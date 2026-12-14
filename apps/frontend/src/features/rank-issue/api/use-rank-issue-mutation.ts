@@ -45,8 +45,13 @@ export function useRankIssueMutation(organizationId: string, projectKey: string)
         { method: 'PUT', body: { afterIssueId }, schema: z.void() },
       ),
     onMutate: async (variables) => {
-      await queryClient.cancelQueries({ queryKey: backlogKey });
+      // The new order goes to the cache before the first await, so a press that follows at once
+      // reads it. Cancelling a fetch can restore older data, so the move is applied again after.
       const snapshot = queryClient.getQueryData<BacklogResponse>(backlogKey);
+      queryClient.setQueryData<BacklogResponse>(backlogKey, (backlog) =>
+        withMovedIssue(backlog, variables),
+      );
+      await queryClient.cancelQueries({ queryKey: backlogKey });
       queryClient.setQueryData<BacklogResponse>(backlogKey, (backlog) =>
         withMovedIssue(backlog, variables),
       );

@@ -1,9 +1,16 @@
-import { useQuery } from '@tanstack/react-query';
+import type { BacklogResponse } from '@takt/contracts';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { QuickIssueInput, useNewIssueHotkey } from '@/features/create-issue';
-import { BacklogIssueRow, backlogQuery, moveTarget, sectionTotals } from '@/entities/issue';
+import {
+  BacklogIssueRow,
+  backlogQuery,
+  issueKeys,
+  moveTarget,
+  sectionTotals,
+} from '@/entities/issue';
 import { SortableIssueList, useRankIssueMutation } from '@/features/rank-issue';
 import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
@@ -55,6 +62,7 @@ export function BacklogSection({
   const issues = data?.sections.find((section) => section.kind === 'backlog')?.issues;
   const totals = sectionTotals(issues ?? []);
   const { rowProps, focusRow } = useRowFocus(issues ?? []);
+  const queryClient = useQueryClient();
   const rank = useRankIssueMutation(organizationId, projectKey);
   const [announcement, setAnnouncement] = useState('');
   // The issue that was moved by the keyboard: React can drop the focus when it moves the row.
@@ -67,12 +75,20 @@ export function BacklogSection({
     if (document.activeElement === document.body) focusRow(id);
   }, [issues]);
 
-  function moveByKey(event: KeyboardEvent<HTMLElement>, index: number) {
+  /** The backlog as the cache holds it now, which is newer than the render after a quick press. */
+  function currentIssues() {
+    return queryClient
+      .getQueryData<BacklogResponse>(issueKeys.backlog(organizationId, projectKey))
+      ?.sections.find((section) => section.kind === 'backlog')?.issues;
+  }
+
+  function moveByKey(event: KeyboardEvent<HTMLElement>, issueId: string) {
     const step = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
     if (!event.altKey || step === 0 || event.target !== event.currentTarget) return false;
     event.preventDefault();
-    const list = issues ?? [];
-    const target = canRank ? moveTarget(list, index, index + step) : null;
+    const list = currentIssues() ?? issues ?? [];
+    const index = list.findIndex(({ id }) => id === issueId);
+    const target = canRank && index >= 0 ? moveTarget(list, index, index + step) : null;
     if (!target) return true;
     movedId.current = target.issueId;
     rank.mutate(target);
@@ -129,7 +145,6 @@ export function BacklogSection({
         }}
         renderRow={(issue, row) => {
           const props = rowProps(issue.id);
-          const index = issues.findIndex(({ id }) => id === issue.id);
           return (
             <BacklogIssueRow
               key={issue.id}
@@ -141,7 +156,7 @@ export function BacklogSection({
                 if (typeof row.ref === 'function') row.ref(node);
               }}
               onKeyDown={(event) => {
-                if (!moveByKey(event, index)) props.onKeyDown(event);
+                if (!moveByKey(event, issue.id)) props.onKeyDown(event);
               }}
             />
           );

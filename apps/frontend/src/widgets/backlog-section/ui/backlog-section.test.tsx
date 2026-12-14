@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CreateIssueRequest, IssueSummary, MoveIssueRequest } from '@takt/contracts';
 import { delay, http, HttpResponse } from 'msw';
@@ -488,6 +488,21 @@ describe('BacklogSection', () => {
       const { issues, moves } = movableBacklog();
       await focusRow('TKT-3');
       await userEvent.keyboard('{Alt>}{ArrowUp}{ArrowUp}{/Alt}');
+      await waitFor(() => expect(moves).toHaveLength(2));
+      expect(moves.map(({ request }) => request.afterIssueId)).toEqual([
+        issues.find(({ key }) => key === 'TKT-1')!.id,
+        null,
+      ]);
+      await waitFor(() => expect(order()).toEqual(['TKT-3', 'TKT-1', 'TKT-2']));
+    });
+
+    it('applies two presses that arrive before the page re-renders', async () => {
+      const { issues, moves } = movableBacklog();
+      await focusRow('TKT-3');
+      const row = document.activeElement!;
+      // No await between the presses, so the second one sees the page of the first.
+      fireEvent.keyDown(row, { key: 'ArrowUp', altKey: true });
+      fireEvent.keyDown(row, { key: 'ArrowUp', altKey: true });
       await waitFor(() => expect(moves).toHaveLength(2));
       expect(moves.map(({ request }) => request.afterIssueId)).toEqual([
         issues.find(({ key }) => key === 'TKT-1')!.id,
