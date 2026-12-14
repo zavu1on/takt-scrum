@@ -1,4 +1,4 @@
-import { LabelColors, type LabelColor } from './label-colors.js';
+import { LabelColor, type LabelColorName } from './label-colors.js';
 import { LabelName } from './label-name.js';
 
 export interface LabelState {
@@ -29,7 +29,7 @@ export class Label {
       organizationId: input.organizationId,
       projectId: input.projectId,
       name: LabelName.of(input.name),
-      color: LabelColors.forOrdinal(input.existingCount),
+      color: LabelColor.forOrdinal(input.existingCount),
     });
   }
 
@@ -50,7 +50,7 @@ export class Label {
   get name(): LabelName {
     return this.state.name;
   }
-  get color(): LabelColor {
-    return this.state.color;
+  get color(): LabelColorName {
+    return this.state.color.value;
   }
 }

@@ -1,3 +1,4 @@
+import { IssueRefById, IssueRefByNumber } from '../domain/issue-ref.js';
 import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp } from '../../../../test/create-test-app.js';
@@ -114,7 +115,7 @@ describe('PrismaIssueRepository', () => {
     });
 
     const found = await unitOfWork.run(() =>
-      issues.findByRefForUpdate(project.projectId, { id: issue.id }),
+      issues.findByRefForUpdate(project.projectId, new IssueRefById(issue.id)),
     );
     expect(found?.description?.doc).toEqual(doc);
     expect(found?.acceptanceCriteria.items).toEqual([{ text: 'Works', done: true }]);
@@ -128,10 +129,10 @@ describe('PrismaIssueRepository', () => {
     const issue = await store(project, { number: 7 });
 
     const byNumber = await unitOfWork.run(() =>
-      issues.findByRefForUpdate(project.projectId, { number: 7 }),
+      issues.findByRefForUpdate(project.projectId, new IssueRefByNumber(7)),
     );
     const byId = await unitOfWork.run(() =>
-      issues.findByRefForUpdate(project.projectId, { id: issue.id }),
+      issues.findByRefForUpdate(project.projectId, new IssueRefById(issue.id)),
     );
 
     expect(byNumber?.id).toBe(issue.id);
@@ -144,10 +145,10 @@ describe('PrismaIssueRepository', () => {
     const issue = await store(tkt, { number: 1 });
 
     const byNumber = await unitOfWork.run(() =>
-      issues.findByRefForUpdate(web.projectId, { number: 1 }),
+      issues.findByRefForUpdate(web.projectId, new IssueRefByNumber(1)),
     );
     const byId = await unitOfWork.run(() =>
-      issues.findByRefForUpdate(web.projectId, { id: issue.id }),
+      issues.findByRefForUpdate(web.projectId, new IssueRefById(issue.id)),
     );
     const epic = await unitOfWork.run(() => issues.findEpicForShare(web.projectId, issue.id));
 
@@ -182,7 +183,7 @@ describe('PrismaIssueRepository', () => {
     const stored = await store(project, { number: 1, labelIds: [first] });
 
     await unitOfWork.run(async () => {
-      const issue = await issues.findByRefForUpdate(project.projectId, { id: stored.id });
+      const issue = await issues.findByRefForUpdate(project.projectId, new IssueRefById(stored.id));
       // Another write to the row after the read; it goes through the same transaction.
       await prisma.db.issue.update({ where: { id: stored.id }, data: { priority: 'high' } });
       issue!.apply(
@@ -206,7 +207,10 @@ describe('PrismaIssueRepository', () => {
     const stored = await store(project, { number: 1 });
     const change = (apply: (issue: Issue) => void, pauseMs: number) =>
       unitOfWork.run(async () => {
-        const issue = await issues.findByRefForUpdate(project.projectId, { id: stored.id });
+        const issue = await issues.findByRefForUpdate(
+          project.projectId,
+          new IssueRefById(stored.id),
+        );
         // The pause keeps the first transaction open, so the second one has to wait for the lock.
         await new Promise((resolve) => setTimeout(resolve, pauseMs));
         apply(issue!);

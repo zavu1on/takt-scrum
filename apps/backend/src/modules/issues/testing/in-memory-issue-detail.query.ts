@@ -3,7 +3,7 @@ import {
   type IssueDetailView,
   IssueDetailQuery,
 } from '../application/ports/issue-detail.query.js';
-import type { IssueRefValue } from '../domain/issue-ref.js';
+import type { IssueRef } from '../domain/issue-ref.js';
 import type { InMemoryIssueRepository } from './in-memory-issue.repository.js';
 import type { InMemoryLabelRepository } from './in-memory-label.repository.js';
 
@@ -18,7 +18,7 @@ export class InMemoryIssueDetailQuery extends IssueDetailQuery {
     super();
   }
 
-  async find(projectId: string, ref: IssueRefValue): Promise<IssueDetailView | null> {
+  async find(projectId: string, ref: IssueRef): Promise<IssueDetailView | null> {
     const issue = await this.issues.findByRefForUpdate(projectId, ref);
     if (issue === null) return null;
     const epic =

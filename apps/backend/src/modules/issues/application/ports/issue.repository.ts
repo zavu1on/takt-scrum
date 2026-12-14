@@ -1,6 +1,6 @@
 import type { BacklogRank } from '../../domain/backlog-rank.js';
 import type { EpicRef, Issue } from '../../domain/issue.js';
-import type { IssueRefValue } from '../../domain/issue-ref.js';
+import type { IssueRef } from '../../domain/issue-ref.js';
 
 /** Storage of issues. */
 export abstract class IssueRepository {
@@ -38,7 +38,7 @@ export abstract class IssueRepository {
    * transaction. The saved changes are then made on the freshest state.
    * @returns the issue, or `null` when the project has none with this reference
    */
-  abstract findByRefForUpdate(projectId: string, ref: IssueRefValue): Promise<Issue | null>;
+  abstract findByRefForUpdate(projectId: string, ref: IssueRef): Promise<Issue | null>;
 
   /**
    * Finds an issue of the project and takes a shared lock on its row, so that it cannot change

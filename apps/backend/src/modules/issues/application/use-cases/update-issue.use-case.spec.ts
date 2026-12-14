@@ -1,3 +1,4 @@
+import { IssueRefByNumber } from '../../domain/issue-ref.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { IssuePriorities, IssueTypes } from '../../domain/issue-enums.js';
 import {
@@ -38,7 +39,7 @@ describe('UpdateIssueUseCase', () => {
     });
 
   const storedIssue = async (number = 1) => {
-    const issue = await issues.findByRefForUpdate('project-1', { number });
+    const issue = await issues.findByRefForUpdate('project-1', new IssueRefByNumber(number));
     return issue!;
   };
 

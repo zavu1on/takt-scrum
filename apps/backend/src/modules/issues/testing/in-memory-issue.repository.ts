@@ -1,6 +1,6 @@
 import { IssueRepository } from '../application/ports/issue.repository.js';
 import type { BacklogRank } from '../domain/backlog-rank.js';
-import type { IssueRefValue } from '../domain/issue-ref.js';
+import type { IssueRef } from '../domain/issue-ref.js';
 import type { EpicRef, Issue } from '../domain/issue.js';
 
 /** Fake of the repository port for unit tests. */
@@ -44,9 +44,11 @@ export class InMemoryIssueRepository extends IssueRepository {
     return Promise.resolve();
   }
 
-  findByRefForUpdate(projectId: string, ref: IssueRefValue): Promise<Issue | null> {
+  findByRefForUpdate(projectId: string, ref: IssueRef): Promise<Issue | null> {
     const issue = this.stored.find(
-      (i) => i.projectId === projectId && ('id' in ref ? i.id === ref.id : i.number === ref.number),
+      (i) =>
+        i.projectId === projectId &&
+        ref.match({ byId: (id) => i.id === id, byNumber: (number) => i.number === number }),
     );
     return Promise.resolve(issue ?? null);
   }

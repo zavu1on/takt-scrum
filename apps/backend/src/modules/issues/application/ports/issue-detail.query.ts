@@ -1,4 +1,4 @@
-import type { IssueRefValue } from '../../domain/issue-ref.js';
+import type { IssueRef } from '../../domain/issue-ref.js';
 import type { IssuePriorities, IssueStatuses, IssueTypes } from '../../domain/issue-enums.js';
 
 export interface IssueDetailEpicView {
@@ -37,5 +37,5 @@ export interface IssueDetailView {
 /** Read model of the issue card. */
 export abstract class IssueDetailQuery {
   /** @returns the issue of the project, or `null` when the project has none with this reference */
-  abstract find(projectId: string, ref: IssueRefValue): Promise<IssueDetailView | null>;
+  abstract find(projectId: string, ref: IssueRef): Promise<IssueDetailView | null>;
 }

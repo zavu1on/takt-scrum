@@ -3,7 +3,7 @@ import { PrismaService } from '../../../prisma/prisma.service.js';
 import { IssueRepository } from '../application/ports/issue.repository.js';
 import { BacklogRank } from '../domain/backlog-rank.js';
 import type { EpicRef, Issue } from '../domain/issue.js';
-import type { IssueRefValue } from '../domain/issue-ref.js';
+import type { IssueRef } from '../domain/issue-ref.js';
 import type { IssueTypes } from '../domain/issue-enums.js';
 import { type IssueColumns, issueMapper } from './issue.mapper.js';
 
@@ -46,15 +46,17 @@ export class PrismaIssueRepository extends IssueRepository {
     return row === null ? null : this.read(row);
   }
 
-  async findByRefForUpdate(projectId: string, ref: IssueRefValue): Promise<Issue | null> {
-    const locked =
-      'id' in ref
-        ? await this.prisma.db.$queryRaw<{ id: string }[]>`
-            SELECT id FROM issues
-            WHERE project_id = ${projectId}::uuid AND id = ${ref.id}::uuid FOR UPDATE`
-        : await this.prisma.db.$queryRaw<{ id: string }[]>`
-            SELECT id FROM issues
-            WHERE project_id = ${projectId}::uuid AND number = ${ref.number} FOR UPDATE`;
+  async findByRefForUpdate(projectId: string, ref: IssueRef): Promise<Issue | null> {
+    const locked = await ref.match({
+      byId: (id) =>
+        this.prisma.db.$queryRaw<{ id: string }[]>`
+          SELECT id FROM issues
+          WHERE project_id = ${projectId}::uuid AND id = ${id}::uuid FOR UPDATE`,
+      byNumber: (number) =>
+        this.prisma.db.$queryRaw<{ id: string }[]>`
+          SELECT id FROM issues
+          WHERE project_id = ${projectId}::uuid AND number = ${number} FOR UPDATE`,
+    });
     if (locked.length === 0) return null;
     return this.findInProject(projectId, locked[0]!.id);
   }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { InvalidLabelNameError } from './issues.errors.js';
 import { Label } from './label.js';
-import { LabelColors } from './label-colors.js';
+import { LabelColor } from './label-colors.js';
 import { LabelName } from './label-name.js';
 
 describe('LabelName', () => {
@@ -22,14 +22,14 @@ describe('LabelName', () => {
   });
 });
 
-describe('LabelColors', () => {
+describe('LabelColor', () => {
   it('gives the first palette color to the first label', () => {
-    expect(LabelColors.forOrdinal(0)).toBe('violet');
+    expect(LabelColor.forOrdinal(0).value).toBe('violet');
   });
 
   it('goes around: the ninth label gets the first color again', () => {
-    expect(LabelColors.forOrdinal(8)).toBe(LabelColors.forOrdinal(0));
-    expect(LabelColors.forOrdinal(7)).toBe('slate');
+    expect(LabelColor.forOrdinal(8).value).toBe(LabelColor.forOrdinal(0).value);
+    expect(LabelColor.forOrdinal(7).value).toBe('slate');
   });
 });
 

@@ -377,6 +377,14 @@ describe('issues (integration)', () => {
       expect(errorOf(res.body).code).toBe('ISSUE_NOT_FOUND');
     });
 
+    it('answers 404 ISSUE_NOT_FOUND for a number that does not fit the database', async () => {
+      const w = await world();
+
+      const res = await read(w, w.anna.cookie, 'TKT-99999999999').expect(404);
+
+      expect(errorOf(res.body).code).toBe('ISSUE_NOT_FOUND');
+    });
+
     it('answers 404 ISSUE_NOT_FOUND for the UUID of an issue of another project', async () => {
       const w = await world();
       const web = await w.create(w.anna.cookie, { type: 'task', title: 'W' }, 'WEB').expect(201);
@@ -583,6 +591,21 @@ describe('issues (integration)', () => {
 
       await w.patch(w.anna.cookie, 'TKT-1', { description: big }).expect(400);
 
+      expect((await w.read()).description).toBeNull();
+    });
+
+    it('answers 400 for a deeply nested description and keeps it', async () => {
+      const w = await patchWorld();
+      await seed(w, task);
+      let node: object = { type: 'paragraph', content: [{ type: 'text', text: 'глубоко' }] };
+      for (let i = 0; i < 2000; i++) node = { type: 'blockquote', content: [node] };
+
+      const res = await w
+        .patch(w.anna.cookie, 'TKT-1', { description: { type: 'doc', content: [node] } })
+        .expect(400);
+
+      expect(res.body.message).toBe('Validation failed');
+      expect(res.body.details).toEqual([expect.stringContaining('nested deeper')]);
       expect((await w.read()).description).toBeNull();
     });
 

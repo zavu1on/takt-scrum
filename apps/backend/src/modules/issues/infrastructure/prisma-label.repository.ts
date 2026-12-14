@@ -3,7 +3,7 @@ import { Prisma } from '../../../generated/prisma/client.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { LabelRepository } from '../application/ports/label.repository.js';
 import { LabelNameTakenError } from '../domain/issues.errors.js';
-import type { LabelColor } from '../domain/label-colors.js';
+import { LabelColor } from '../domain/label-colors.js';
 import { LabelName } from '../domain/label-name.js';
 import { Label } from '../domain/label.js';
 
@@ -48,7 +48,7 @@ export class PrismaLabelRepository extends LabelRepository {
         projectId: row.project_id,
         name: LabelName.restore(row.name),
         // The column holds only names of the palette.
-        color: row.color as LabelColor,
+        color: LabelColor.restore(row.color),
       }),
     );
   }

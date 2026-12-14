@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { MembershipLookup } from '../../organizations/application/ports/membership-lookup.js';
+import { FindActiveMembershipUseCase } from '../../organizations/application/use-cases/find-active-membership.use-case.js';
 import { ListMembersUseCase } from '../../organizations/application/use-cases/list-members.use-case.js';
 import {
   type OrganizationMemberInfo,
@@ -11,14 +11,13 @@ import {
 export class OrganizationsMemberDirectory extends OrganizationMemberDirectory {
   constructor(
     private readonly listMembers: ListMembersUseCase,
-    private readonly memberships: MembershipLookup,
+    private readonly findActiveMembership: FindActiveMembershipUseCase,
   ) {
     super();
   }
 
   async findActiveMembershipId(organizationId: string, userId: string): Promise<string | null> {
-    const membership = await this.memberships.findActive(organizationId, userId);
-    return membership?.membershipId ?? null;
+    return this.findActiveMembership.execute({ organizationId, userId });
   }
 
   async listActive(

@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { IssueDetailQuery, type IssueDetailView } from '../application/ports/issue-detail.query.js';
 import type { IssuePriorities, IssueStatuses, IssueTypes } from '../domain/issue-enums.js';
-import type { IssueRefValue } from '../domain/issue-ref.js';
+import type { IssueRef } from '../domain/issue-ref.js';
 
 @Injectable()
 export class PrismaIssueDetailQuery extends IssueDetailQuery {
@@ -10,9 +10,15 @@ export class PrismaIssueDetailQuery extends IssueDetailQuery {
     super();
   }
 
-  async find(projectId: string, ref: IssueRefValue): Promise<IssueDetailView | null> {
+  async find(projectId: string, ref: IssueRef): Promise<IssueDetailView | null> {
     const row = await this.prisma.db.issue.findFirst({
-      where: { projectId, ...('id' in ref ? { id: ref.id } : { number: ref.number }) },
+      where: {
+        projectId,
+        ...ref.match<{ id: string } | { number: number }>({
+          byId: (id) => ({ id }),
+          byNumber: (number) => ({ number }),
+        }),
+      },
       include: {
         epic: { select: { id: true, number: true, title: true } },
         labels: {

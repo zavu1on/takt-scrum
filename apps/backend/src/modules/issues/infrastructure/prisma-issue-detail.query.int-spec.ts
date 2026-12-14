@@ -1,3 +1,4 @@
+import { IssueRefById, IssueRefByNumber } from '../domain/issue-ref.js';
 import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp } from '../../../../test/create-test-app.js';
@@ -86,7 +87,7 @@ describe('PrismaIssueDetailQuery', () => {
     });
     await issues.add(issue);
 
-    const view = await query.find(project.projectId, { number: 3 });
+    const view = await query.find(project.projectId, new IssueRefByNumber(3));
 
     expect(view?.epic).toEqual({ id: epic.id, number: 2, title: 'Онбординг' });
     expect(view?.assigneeId).toBe(userId);
@@ -107,7 +108,7 @@ describe('PrismaIssueDetailQuery', () => {
     });
     await issues.add(issue);
 
-    const view = await query.find(project.projectId, { id: issue.id });
+    const view = await query.find(project.projectId, new IssueRefById(issue.id));
 
     expect(view?.labels).toEqual([
       { id: backend.id, name: 'Backend', color: backend.color },
@@ -125,8 +126,8 @@ describe('PrismaIssueDetailQuery', () => {
     });
     await issues.add(issue);
 
-    expect(await query.find(newId(), { id: issue.id })).toBeNull();
-    expect(await query.find(project.projectId, { number: 999 })).toBeNull();
+    expect(await query.find(newId(), new IssueRefById(issue.id))).toBeNull();
+    expect(await query.find(project.projectId, new IssueRefByNumber(999))).toBeNull();
   });
 
   it('gives the name and avatar of users and skips deleted ones', async () => {
