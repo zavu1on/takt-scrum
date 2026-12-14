@@ -113,3 +113,37 @@ test('the backlog and issue creation of another organization are 404', async ({
   expect(create.status()).toBe(404);
   expect(await create.json()).toMatchObject({ code: 'ORGANIZATION_NOT_FOUND' });
 });
+
+test('the backlog position of an issue in another organization is 404 and the order stays', async ({
+  createAccount,
+  verifyEmail,
+  createOrganization,
+  createProject,
+  createIssue,
+}) => {
+  const boris = await createAccount('Борис');
+  await verifyEmail(boris);
+  const beta = await createOrganization(boris, 'Beta');
+  const project = await createProject(boris, beta, { name: 'Bet', key: 'BET' });
+  const first = await createIssue(boris, beta, project, { type: 'task', title: 'Первая' });
+  await createIssue(boris, beta, project, { type: 'task', title: 'Вторая' });
+  const third = await createIssue(boris, beta, project, { type: 'task', title: 'Третья' });
+
+  const gleb = await createAccount('Глеб');
+  const url = `${BACKEND_URL}/api/organizations/${beta.id}/projects/BET`;
+
+  const move = await gleb.api.put(`${url}/issues/${third.id}/backlog-position`, {
+    headers: { Origin: 'http://localhost:3000' },
+    data: { afterIssueId: null },
+  });
+  expect(move.status()).toBe(404);
+  expect(await move.json()).toMatchObject({ code: 'ORGANIZATION_NOT_FOUND' });
+
+  const backlog = await boris.api.get(`${url}/backlog`);
+  expect(backlog.status()).toBe(200);
+  const body = (await backlog.json()) as {
+    sections: Array<{ issues: Array<{ id: string; key: string }> }>;
+  };
+  expect(body.sections[0]!.issues.map((issue) => issue.key)).toEqual(['BET-1', 'BET-2', 'BET-3']);
+  expect(body.sections[0]!.issues[0]!.id).toBe(first.id);
+});
