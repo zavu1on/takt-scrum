@@ -232,6 +232,37 @@ describe('IssuePanel mentions', () => {
     expect(editor).toHaveTextContent('@Ве');
   });
 
+  it('closes the card on the second Esc, after the first one closed the list', async () => {
+    const panel = await openCard(makeIssueDetail({ key: 'TKT-1' }), { members });
+    const user = userEvent.setup();
+    const editor = await within(panel).findByRole('textbox', { name: 'Комментарий' });
+
+    await user.click(editor);
+    await user.keyboard('@Ве');
+    await screen.findByRole('listbox');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('closes the list on a click outside the editor, so the next Esc closes the card', async () => {
+    const panel = await openCard(makeIssueDetail({ key: 'TKT-1' }), { members });
+    const user = userEvent.setup();
+    const editor = await within(panel).findByRole('textbox', { name: 'Комментарий' });
+
+    await user.click(editor);
+    await user.keyboard('@Ве');
+    await screen.findByRole('listbox');
+    await user.click(within(panel).getByRole('heading', { level: 2 }));
+    await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
   it('does not close the card when a member is chosen with a click', async () => {
     const panel = await openCard(makeIssueDetail({ key: 'TKT-1' }), { members });
     const user = userEvent.setup();

@@ -1,4 +1,3 @@
-import { computePosition, flip, offset, shift } from '@floating-ui/dom';
 import type { MentionNodeAttrs } from '@tiptap/extension-mention';
 import { ReactRenderer, type Editor } from '@tiptap/react';
 import { PluginKey } from '@tiptap/pm/state';
@@ -27,6 +26,7 @@ export function createMentionSuggestion(
     render: () => {
       let renderer: ReactRenderer<MentionListHandle> | null = null;
       let stopListening: (() => void) | null = null;
+      let unmount: (() => void) | null = null;
 
       /**
        * `Esc` closes only the list. The host (a panel with its own `Esc`) listens on the document in
@@ -44,39 +44,23 @@ export function createMentionSuggestion(
         stopListening = () => window.removeEventListener('keydown', handle, true);
       }
 
-      function place(clientRect: (() => DOMRect | null) | null | undefined) {
-        const rect = clientRect?.();
-        const element = renderer?.element;
-        if (!rect || !element) return;
-        void computePosition({ getBoundingClientRect: () => rect }, element, {
-          placement: 'bottom-start',
-          strategy: 'fixed',
-          middleware: [offset(6), flip(), shift({ padding: 8 })],
-        }).then(({ x, y }) => {
-          element.style.left = `${x}px`;
-          element.style.top = `${y}px`;
-        });
-      }
-
       return {
         onStart: (props) => {
           renderer = new ReactRenderer(MentionList, { props, editor: props.editor });
-          const element = renderer.element;
-          element.style.position = 'fixed';
-          element.style.zIndex = '60';
-          document.body.append(element);
-          place(props.clientRect);
+          renderer.element.style.zIndex = '60';
+          // `mount` positions the list with autoUpdate and closes it on a click outside.
+          unmount = props.mount(renderer.element);
           closeOnEscape(props.editor);
         },
         onUpdate: (props) => {
           renderer?.updateProps(props);
-          place(props.clientRect);
         },
         onKeyDown: (props) => renderer?.ref?.onKeyDown(props) ?? false,
         onExit: () => {
           stopListening?.();
           stopListening = null;
-          renderer?.element.remove();
+          unmount?.();
+          unmount = null;
           renderer?.destroy();
           renderer = null;
         },
