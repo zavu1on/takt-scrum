@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest';
+import { richTextDocSchema } from './rich-text.js';
+
+const text = (value: string, marks?: unknown[]) =>
+  marks ? { type: 'text', text: value, marks } : { type: 'text', text: value };
+const paragraph = (...content: unknown[]) => ({ type: 'paragraph', content });
+
+const fullDoc = {
+  type: 'doc',
+  content: [
+    { type: 'heading', attrs: { level: 2 }, content: [text('Context')] },
+    paragraph(
+      text('See '),
+      text('the docs', [
+        {
+          type: 'link',
+          attrs: {
+            href: 'https://example.com',
+            target: '_blank',
+            rel: 'noopener noreferrer nofollow',
+            class: null,
+          },
+        },
+        { type: 'bold' },
+      ]),
+      { type: 'hardBreak' },
+      text('code', [{ type: 'code' }]),
+    ),
+    { type: 'bulletList', content: [{ type: 'listItem', content: [paragraph(text('one'))] }] },
+    {
+      type: 'orderedList',
+      attrs: { start: 1, type: null },
+      content: [{ type: 'listItem', content: [paragraph(text('first'))] }],
+    },
+    {
+      type: 'taskList',
+      content: [
+        { type: 'taskItem', attrs: { checked: false }, content: [paragraph(text('Check logs'))] },
+      ],
+    },
+    { type: 'blockquote', content: [paragraph(text('quote'))] },
+    { type: 'codeBlock', attrs: { language: null }, content: [text('const a = 1;')] },
+    { type: 'horizontalRule' },
+  ],
+};
+
+describe('richTextDocSchema', () => {
+  it('accepts a document with every supported node and mark', () => {
+    expect(richTextDocSchema.safeParse(fullDoc).success).toBe(true);
+  });
+});
+
+const docWith = (...content: unknown[]) => ({ type: 'doc', content });
+const linkTo = (href: string) => docWith(paragraph(text('x', [{ type: 'link', attrs: { href } }])));
+
+describe('richTextDocSchema rejections', () => {
+  it('accepts mailto and http links', () => {
+    expect(richTextDocSchema.safeParse(linkTo('mailto:a@b.co')).success).toBe(true);
+    expect(richTextDocSchema.safeParse(linkTo('http://example.com')).success).toBe(true);
+  });
+
+  it('rejects a javascript link', () => {
+    expect(richTextDocSchema.safeParse(linkTo('javascript:alert(1)')).success).toBe(false);
+  });
+
+  it('rejects a link with leading whitespace before the scheme', () => {
+    expect(richTextDocSchema.safeParse(linkTo(' javascript:alert(1)')).success).toBe(false);
+  });
+
+  it('rejects a heading of level 4', () => {
+    const doc = docWith({ type: 'heading', attrs: { level: 4 }, content: [text('x')] });
+    expect(richTextDocSchema.safeParse(doc).success).toBe(false);
+  });
+
+  it('rejects an iframe node', () => {
+    expect(richTextDocSchema.safeParse(docWith({ type: 'iframe' })).success).toBe(false);
+  });
+
+  it('rejects an unknown node nested in a list item', () => {
+    const doc = docWith({
+      type: 'bulletList',
+      content: [{ type: 'listItem', content: [{ type: 'iframe' }] }],
+    });
+    expect(richTextDocSchema.safeParse(doc).success).toBe(false);
+  });
+
+  it('rejects an extra style attribute', () => {
+    const doc = docWith({ type: 'paragraph', attrs: { style: 'color:red' }, content: [text('x')] });
+    expect(richTextDocSchema.safeParse(doc).success).toBe(false);
+  });
+
+  it('rejects an extra attribute on a link mark', () => {
+    const doc = docWith(
+      paragraph(text('x', [{ type: 'link', attrs: { href: 'https://a.co', onclick: 'x()' } }])),
+    );
+    expect(richTextDocSchema.safeParse(doc).success).toBe(false);
+  });
+
+  it('rejects an HTML string instead of a document', () => {
+    expect(richTextDocSchema.safeParse('<p>hello</p>').success).toBe(false);
+  });
+
+  it('rejects a document larger than 64 KB', () => {
+    const doc = docWith(paragraph(text('a'.repeat(65_536))));
+    expect(richTextDocSchema.safeParse(doc).success).toBe(false);
+  });
+
+  it('counts UTF-8 bytes, not characters', () => {
+    // 25_000 three-byte characters are 75 KB of UTF-8 but only 25 K characters.
+    const doc = docWith(paragraph(text('€'.repeat(25_000))));
+    expect(richTextDocSchema.safeParse(doc).success).toBe(false);
+  });
+
+  it('accepts a document just under the limit', () => {
+    const doc = docWith(paragraph(text('a'.repeat(60_000))));
+    expect(richTextDocSchema.safeParse(doc).success).toBe(true);
+  });
+});

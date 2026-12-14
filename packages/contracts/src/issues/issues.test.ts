@@ -5,6 +5,10 @@ import {
   issueErrorCodeSchema,
   issueSummarySchema,
   moveIssueRequestSchema,
+  updateIssueRequestSchema,
+  issueDetailSchema,
+  acceptanceCriterionSchema,
+  ISSUE_ERROR_CODES,
 } from './issues.js';
 
 describe('createIssueRequestSchema', () => {
@@ -208,5 +212,204 @@ describe('moveIssueRequestSchema', () => {
   it('rejects an extra field', () => {
     const body = { afterIssueId: null, position: 1 };
     expect(moveIssueRequestSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+const uuid = '3f2b8c1e-5d4a-4e6b-8a7c-1d2e3f4a5b6c';
+const parseUpdate = (body: unknown) => updateIssueRequestSchema.safeParse(body);
+
+describe('updateIssueRequestSchema', () => {
+  it('accepts a change of priority only', () => {
+    expect(parseUpdate({ priority: 'high' }).success).toBe(true);
+  });
+
+  it.each([
+    ['storyPoints', null],
+    ['description', null],
+    ['assigneeId', null],
+    ['epicId', null],
+    ['labelIds', []],
+    ['title', 'New title'],
+    ['status', 'done'],
+    ['type', 'epic'],
+    ['assigneeId', uuid],
+    ['epicId', uuid],
+    ['labelIds', [uuid]],
+  ])('accepts %s = %j', (field, value) => {
+    expect(parseUpdate({ [field]: value }).success).toBe(true);
+  });
+
+  it('accepts a description document', () => {
+    const description = { type: 'doc', content: [{ type: 'paragraph' }] };
+    expect(parseUpdate({ description }).success).toBe(true);
+  });
+
+  it('rejects a description with a javascript link', () => {
+    const description = {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            {
+              type: 'text',
+              text: 'x',
+              marks: [{ type: 'link', attrs: { href: 'javascript:alert(1)' } }],
+            },
+          ],
+        },
+      ],
+    };
+    expect(parseUpdate({ description }).success).toBe(false);
+  });
+
+  it('rejects an empty body', () => {
+    expect(parseUpdate({}).success).toBe(false);
+  });
+
+  it.each([
+    ['reporter', { userId: 'u', name: 'A', avatarUrl: null }],
+    ['sprint', null],
+    ['key', 'TKT-2'],
+  ])('rejects the read-only field %s', (field, value) => {
+    expect(parseUpdate({ priority: 'high', [field]: value }).success).toBe(false);
+  });
+
+  it('rejects a read-only field sent alone', () => {
+    expect(parseUpdate({ sprint: null }).success).toBe(false);
+  });
+
+  it('accepts two criteria and trims their text', () => {
+    const result = parseUpdate({
+      acceptanceCriteria: [
+        { text: '  first  ', done: false },
+        { text: 'second', done: true },
+      ],
+    });
+    expect(result.success && result.data.acceptanceCriteria).toEqual([
+      { text: 'first', done: false },
+      { text: 'second', done: true },
+    ]);
+  });
+
+  it('accepts an empty list of criteria', () => {
+    expect(parseUpdate({ acceptanceCriteria: [] }).success).toBe(true);
+  });
+
+  it('rejects a criterion of spaces', () => {
+    expect(parseUpdate({ acceptanceCriteria: [{ text: '   ', done: false }] }).success).toBe(false);
+  });
+
+  it('accepts a criterion of 500 characters and rejects 501', () => {
+    const criterion = (length: number) => ({ text: 'a'.repeat(length), done: false });
+    expect(parseUpdate({ acceptanceCriteria: [criterion(500)] }).success).toBe(true);
+    expect(parseUpdate({ acceptanceCriteria: [criterion(501)] }).success).toBe(false);
+  });
+
+  it('rejects a criterion without done or with an extra field', () => {
+    expect(parseUpdate({ acceptanceCriteria: [{ text: 'a' }] }).success).toBe(false);
+    expect(parseUpdate({ acceptanceCriteria: [{ text: 'a', done: false, id: 1 }] }).success).toBe(
+      false,
+    );
+  });
+
+  it('accepts 50 criteria and rejects 51', () => {
+    const list = (length: number) => Array.from({ length }, () => ({ text: 'step', done: false }));
+    expect(parseUpdate({ acceptanceCriteria: list(50) }).success).toBe(true);
+    expect(parseUpdate({ acceptanceCriteria: list(51) }).success).toBe(false);
+  });
+
+  it('accepts 10 labels and rejects 11', () => {
+    const ids = (length: number) => Array.from({ length }, () => uuid);
+    expect(parseUpdate({ labelIds: ids(10) }).success).toBe(true);
+    expect(parseUpdate({ labelIds: ids(11) }).success).toBe(false);
+  });
+
+  it('rejects a non-uuid label, assignee and epic', () => {
+    expect(parseUpdate({ labelIds: ['x'] }).success).toBe(false);
+    expect(parseUpdate({ assigneeId: 'x' }).success).toBe(false);
+    expect(parseUpdate({ epicId: 'TKT-1' }).success).toBe(false);
+  });
+
+  it('rejects an empty title and a title of 256 characters', () => {
+    expect(parseUpdate({ title: '   ' }).success).toBe(false);
+    expect(parseUpdate({ title: 'a'.repeat(256) }).success).toBe(false);
+  });
+
+  it('rejects estimate 4, status closed and priority critical', () => {
+    expect(parseUpdate({ storyPoints: 4 }).success).toBe(false);
+    expect(parseUpdate({ status: 'closed' }).success).toBe(false);
+    expect(parseUpdate({ priority: 'critical' }).success).toBe(false);
+  });
+});
+
+describe('acceptanceCriterionSchema', () => {
+  it('accepts a criterion', () => {
+    expect(acceptanceCriterionSchema.safeParse({ text: 'Works', done: true }).success).toBe(true);
+  });
+});
+
+describe('issueDetailSchema', () => {
+  const newIssue = {
+    id: uuid,
+    key: 'TKT-1',
+    number: 1,
+    type: 'task',
+    title: 'Set up CI',
+    status: 'backlog',
+    priority: 'medium',
+    storyPoints: 3,
+    description: null,
+    acceptanceCriteria: [],
+    assignee: null,
+    reporter: { userId: 'u1', name: 'Anna', avatarUrl: null },
+    epic: null,
+    labels: [],
+    sprint: null,
+    createdAt: '2026-12-14T10:00:00.000Z',
+    updatedAt: '2026-12-14T10:00:00.000Z',
+  };
+
+  it('accepts the card of a new issue', () => {
+    expect(issueDetailSchema.safeParse(newIssue).success).toBe(true);
+  });
+
+  it('accepts a deleted reporter as null', () => {
+    expect(issueDetailSchema.safeParse({ ...newIssue, reporter: null }).success).toBe(true);
+  });
+
+  it('accepts an issue with epic, assignee, labels and criteria', () => {
+    const card = {
+      ...newIssue,
+      assignee: { userId: 'u2', name: 'Vera', avatarUrl: 'https://cdn.example.com/a.png' },
+      epic: { id: uuid, key: 'TKT-9', title: 'Epic' },
+      labels: [{ id: uuid, name: 'backend', color: 'blue' }],
+      acceptanceCriteria: [{ text: 'Works', done: false }],
+      description: { type: 'doc', content: [{ type: 'paragraph' }] },
+    };
+    expect(issueDetailSchema.safeParse(card).success).toBe(true);
+  });
+
+  it('rejects an issue that has a sprint', () => {
+    expect(issueDetailSchema.safeParse({ ...newIssue, sprint: { id: uuid } }).success).toBe(false);
+  });
+
+  it('rejects a card without labels', () => {
+    const { labels: _labels, ...card } = newIssue;
+    expect(issueDetailSchema.safeParse(card).success).toBe(false);
+  });
+});
+
+describe('ISSUE_ERROR_CODES additions', () => {
+  it.each([
+    'EPIC_CANNOT_HAVE_EPIC',
+    'EPIC_HAS_CHILDREN',
+    'EPIC_NOT_FOUND',
+    'ASSIGNEE_NOT_ELIGIBLE',
+    'LABEL_NOT_FOUND',
+    'LABEL_NAME_TAKEN',
+  ])('contains %s', (code) => {
+    expect(ISSUE_ERROR_CODES).toContain(code);
+    expect(issueErrorCodeSchema.safeParse(code).success).toBe(true);
   });
 });

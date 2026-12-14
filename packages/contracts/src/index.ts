@@ -6,3 +6,5 @@ export * from './organizations/organizations.js';
 export * from './invitations/invitations.js';
 export * from './projects/projects.js';
 export * from './issues/issues.js';
+export * from './issues/rich-text.js';
+export * from './issues/labels.js';

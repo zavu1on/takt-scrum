@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { labelSchema } from './labels.js';
+import { richTextDocSchema } from './rich-text.js';
 
 export const ISSUE_TYPES = ['epic', 'story', 'task', 'bug'] as const;
 export const issueTypeSchema = z.enum(ISSUE_TYPES);
@@ -50,6 +52,72 @@ export const issueSummarySchema = z.object({
 });
 export type IssueSummary = z.infer<typeof issueSummarySchema>;
 
+export const ACCEPTANCE_CRITERION_MAX = 500;
+export const ACCEPTANCE_CRITERIA_MAX_ITEMS = 50;
+export const ISSUE_LABELS_MAX = 10;
+
+export const acceptanceCriterionSchema = z.strictObject({
+  text: z.string().trim().min(1).max(ACCEPTANCE_CRITERION_MAX),
+  done: z.boolean(),
+});
+export type AcceptanceCriterion = z.infer<typeof acceptanceCriterionSchema>;
+
+export const issueUserSchema = z.object({
+  userId: z.string(),
+  name: z.string(),
+  avatarUrl: z.string().nullable(),
+});
+export type IssueUser = z.infer<typeof issueUserSchema>;
+
+export const issueEpicSchema = z.object({
+  id: z.uuid(),
+  key: z.string(),
+  title: z.string(),
+});
+export type IssueEpic = z.infer<typeof issueEpicSchema>;
+
+/**
+ * Full issue card. `reporter` is null when the author deleted the account.
+ * `sprint` is always null until sprints exist.
+ */
+export const issueDetailSchema = issueSummarySchema.extend({
+  description: richTextDocSchema.nullable(),
+  acceptanceCriteria: z.array(acceptanceCriterionSchema),
+  assignee: issueUserSchema.nullable(),
+  reporter: issueUserSchema.nullable(),
+  epic: issueEpicSchema.nullable(),
+  labels: z.array(labelSchema),
+  sprint: z.null(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type IssueDetail = z.infer<typeof issueDetailSchema>;
+
+/**
+ * Partial update: only sent fields change, and `null` clears a nullable field.
+ * Epic rules (estimate, epic of an epic) are checked by the domain, not here.
+ */
+export const updateIssueRequestSchema = z
+  .strictObject({
+    title: issueTitleSchema.optional(),
+    description: richTextDocSchema.nullable().optional(),
+    acceptanceCriteria: z
+      .array(acceptanceCriterionSchema)
+      .max(ACCEPTANCE_CRITERIA_MAX_ITEMS)
+      .optional(),
+    type: issueTypeSchema.optional(),
+    status: issueStatusSchema.optional(),
+    priority: issuePrioritySchema.optional(),
+    storyPoints: storyPointsSchema.nullable().optional(),
+    assigneeId: z.uuid().nullable().optional(),
+    epicId: z.uuid().nullable().optional(),
+    labelIds: z.array(z.uuid()).max(ISSUE_LABELS_MAX).optional(),
+  })
+  .refine((body) => Object.values(body).some((value) => value !== undefined), {
+    message: 'At least one field must be provided',
+  });
+export type UpdateIssueRequest = z.infer<typeof updateIssueRequestSchema>;
+
 export const BACKLOG_SECTION_KINDS = ['backlog'] as const;
 export const backlogSectionKindSchema = z.enum(BACKLOG_SECTION_KINDS);
 export type BacklogSectionKind = z.infer<typeof backlogSectionKindSchema>;
@@ -79,6 +147,12 @@ export const ISSUE_ERROR_CODES = [
   'ISSUE_NOT_FOUND',
   'ANCHOR_ISSUE_NOT_FOUND',
   'ISSUE_CANNOT_FOLLOW_ITSELF',
+  'EPIC_CANNOT_HAVE_EPIC',
+  'EPIC_HAS_CHILDREN',
+  'EPIC_NOT_FOUND',
+  'ASSIGNEE_NOT_ELIGIBLE',
+  'LABEL_NOT_FOUND',
+  'LABEL_NAME_TAKEN',
 ] as const;
 export const issueErrorCodeSchema = z.enum(ISSUE_ERROR_CODES);
 export type IssueErrorCode = z.infer<typeof issueErrorCodeSchema>;
