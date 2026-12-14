@@ -40,6 +40,31 @@ export const createIssueRequestSchema = z.strictObject({
 });
 export type CreateIssueRequest = z.infer<typeof createIssueRequestSchema>;
 
+export const BLOCK_REASON_MAX = 500;
+export const blockReasonSchema = z.string().trim().min(1).max(BLOCK_REASON_MAX);
+
+/** Issue that blocks another one. Same shape as the epic reference. */
+export const issueBlockingIssueSchema = z.object({
+  id: z.uuid(),
+  key: z.string(),
+  title: z.string(),
+});
+export type IssueBlockingIssue = z.infer<typeof issueBlockingIssueSchema>;
+
+/** Block of an issue. `blockingIssue` is null when the reason has no linked issue. */
+export const issueBlockerSchema = z.object({
+  reason: z.string(),
+  blockingIssue: issueBlockingIssueSchema.nullable(),
+});
+export type IssueBlocker = z.infer<typeof issueBlockerSchema>;
+
+/** Replaces the whole block. The link key is required: `null` means no linked issue. */
+export const blockIssueRequestSchema = z.strictObject({
+  reason: blockReasonSchema,
+  blockingIssueId: z.uuid().nullable(),
+});
+export type BlockIssueRequest = z.infer<typeof blockIssueRequestSchema>;
+
 export const issueSummarySchema = z.object({
   id: z.uuid(),
   key: z.string(),
@@ -49,6 +74,7 @@ export const issueSummarySchema = z.object({
   status: issueStatusSchema,
   priority: issuePrioritySchema,
   storyPoints: storyPointsSchema.nullable(),
+  blocker: issueBlockerSchema.nullable(),
 });
 export type IssueSummary = z.infer<typeof issueSummarySchema>;
 
@@ -155,6 +181,7 @@ export const ISSUE_ERROR_CODES = [
   'LABEL_NAME_TAKEN',
   'COMMENT_NOT_FOUND',
   'COMMENT_NOT_AUTHOR',
+  'BLOCKING_ISSUE_NOT_FOUND',
 ] as const;
 export const issueErrorCodeSchema = z.enum(ISSUE_ERROR_CODES);
 export type IssueErrorCode = z.infer<typeof issueErrorCodeSchema>;

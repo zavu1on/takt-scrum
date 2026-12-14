@@ -79,3 +79,31 @@ describe('issueHistoryResponseSchema', () => {
     expect(issueHistoryResponseSchema.safeParse({}).success).toBe(false);
   });
 });
+
+describe('issueHistoryEntrySchema blocking entries', () => {
+  const blockingIssue = {
+    id: '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d',
+    key: 'TKT-2',
+    title: 'Design',
+  };
+  const blocked = (blocker: unknown) => ({ ...base, kind: 'blocked', blocker });
+
+  it('accepts a block with a linked issue and without one', () => {
+    expect(ok(blocked({ reason: 'Ждём дизайн', blockingIssue }))).toBe(true);
+    expect(ok(blocked({ reason: 'Ждём дизайн', blockingIssue: null }))).toBe(true);
+  });
+
+  it('accepts an unblock entry', () => {
+    expect(ok({ ...base, kind: 'unblocked' })).toBe(true);
+  });
+
+  it('rejects a block without a reason or without a blocker', () => {
+    expect(ok(blocked({ blockingIssue: null }))).toBe(false);
+    expect(ok({ ...base, kind: 'blocked' })).toBe(false);
+  });
+
+  it('rejects an unblock entry with a blocker', () => {
+    const blocker = { reason: 'Ждём дизайн', blockingIssue: null };
+    expect(ok({ ...base, kind: 'unblocked', blocker })).toBe(false);
+  });
+});

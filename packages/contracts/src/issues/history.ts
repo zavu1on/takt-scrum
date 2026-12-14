@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { commentAuthorSchema } from './comments.js';
 import {
+  issueBlockerSchema,
   issueEpicSchema,
   issuePrioritySchema,
   issueStatusSchema,
@@ -67,6 +68,8 @@ const entryBase = {
 export const issueHistoryEntrySchema = z.discriminatedUnion('kind', [
   z.strictObject({ ...entryBase, kind: z.literal('created') }),
   z.strictObject({ ...entryBase, kind: z.literal('updated'), change: issueHistoryChangeSchema }),
+  z.strictObject({ ...entryBase, kind: z.literal('blocked'), blocker: issueBlockerSchema }),
+  z.strictObject({ ...entryBase, kind: z.literal('unblocked') }),
 ]);
 export type IssueHistoryEntry = z.infer<typeof issueHistoryEntrySchema>;
 

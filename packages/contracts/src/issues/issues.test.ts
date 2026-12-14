@@ -9,6 +9,8 @@ import {
   issueDetailSchema,
   acceptanceCriterionSchema,
   ISSUE_ERROR_CODES,
+  blockIssueRequestSchema,
+  BLOCK_REASON_MAX,
 } from './issues.js';
 
 describe('createIssueRequestSchema', () => {
@@ -92,6 +94,7 @@ describe('backlogResponseSchema', () => {
     status: 'backlog',
     priority: 'medium',
     storyPoints: null,
+    blocker: null,
   };
 
   it('accepts a backlog section without issues', () => {
@@ -137,10 +140,26 @@ describe('issueSummarySchema', () => {
     status: 'backlog',
     priority: 'medium',
     storyPoints: 3,
+    blocker: null,
   };
 
   it('accepts a valid summary', () => {
     expect(issueSummarySchema.safeParse(summary).success).toBe(true);
+  });
+
+  it('accepts a summary blocked with a linked issue and without one', () => {
+    const blockingIssue = { id: summary.id, key: 'TKT-2', title: 'Design' };
+    const linked = { ...summary, blocker: { reason: 'Ждём дизайн', blockingIssue } };
+    const unlinked = { ...summary, blocker: { reason: 'Ждём дизайн', blockingIssue: null } };
+    expect(issueSummarySchema.safeParse(linked).success).toBe(true);
+    expect(issueSummarySchema.safeParse(unlinked).success).toBe(true);
+  });
+
+  it('rejects a summary without blocker and a block without reason', () => {
+    const { blocker: _blocker, ...withoutBlocker } = summary;
+    expect(issueSummarySchema.safeParse(withoutBlocker).success).toBe(false);
+    const noReason = { ...summary, blocker: { blockingIssue: null } };
+    expect(issueSummarySchema.safeParse(noReason).success).toBe(false);
   });
 
   it('rejects an estimate outside the scale', () => {
@@ -359,6 +378,7 @@ describe('issueDetailSchema', () => {
     status: 'backlog',
     priority: 'medium',
     storyPoints: 3,
+    blocker: null,
     description: null,
     acceptanceCriteria: [],
     assignee: null,
@@ -390,6 +410,19 @@ describe('issueDetailSchema', () => {
     expect(issueDetailSchema.safeParse(card).success).toBe(true);
   });
 
+  it('accepts a blocked card and rejects a card without blocker', () => {
+    const blocked = {
+      ...newIssue,
+      blocker: {
+        reason: 'Ждём дизайн',
+        blockingIssue: { id: uuid, key: 'TKT-2', title: 'Design' },
+      },
+    };
+    expect(issueDetailSchema.safeParse(blocked).success).toBe(true);
+    const { blocker: _blocker, ...card } = newIssue;
+    expect(issueDetailSchema.safeParse(card).success).toBe(false);
+  });
+
   it('rejects an issue that has a sprint', () => {
     expect(issueDetailSchema.safeParse({ ...newIssue, sprint: { id: uuid } }).success).toBe(false);
   });
@@ -408,8 +441,34 @@ describe('ISSUE_ERROR_CODES additions', () => {
     'ASSIGNEE_NOT_ELIGIBLE',
     'LABEL_NOT_FOUND',
     'LABEL_NAME_TAKEN',
+    'BLOCKING_ISSUE_NOT_FOUND',
   ])('contains %s', (code) => {
     expect(ISSUE_ERROR_CODES).toContain(code);
     expect(issueErrorCodeSchema.safeParse(code).success).toBe(true);
+  });
+});
+
+describe('blockIssueRequestSchema', () => {
+  const parse = (v: unknown) => blockIssueRequestSchema.safeParse(v);
+
+  it('trims the reason', () => {
+    const result = parse({ reason: '  Ждём дизайн  ', blockingIssueId: null });
+    expect(result.success && result.data.reason).toBe('Ждём дизайн');
+  });
+
+  it('accepts a reason of 500 characters and a uuid link', () => {
+    expect(BLOCK_REASON_MAX).toBe(500);
+    expect(parse({ reason: 'a'.repeat(500), blockingIssueId: uuid }).success).toBe(true);
+  });
+
+  it('rejects a blank reason and a reason of 501 characters', () => {
+    expect(parse({ reason: '   ', blockingIssueId: null }).success).toBe(false);
+    expect(parse({ reason: 'a'.repeat(501), blockingIssueId: null }).success).toBe(false);
+  });
+
+  it('rejects a body without blockingIssueId, a non-uuid link and an extra field', () => {
+    expect(parse({ reason: 'Ждём дизайн' }).success).toBe(false);
+    expect(parse({ reason: 'Ждём дизайн', blockingIssueId: 'TKT-1' }).success).toBe(false);
+    expect(parse({ reason: 'Ждём', blockingIssueId: null, extra: 1 }).success).toBe(false);
   });
 });
