@@ -561,6 +561,26 @@ describe('issues (integration)', () => {
       ]);
     });
 
+    it('writes no row when the same description comes again with its keys in another order', async () => {
+      const w = await patchWorld();
+      const [issueId] = await seed(w, task);
+      const tiptapOrder = {
+        type: 'doc',
+        content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x' }] }],
+      };
+      const sortedOrder = {
+        content: [{ content: [{ text: 'x', type: 'text' }], type: 'paragraph' }],
+        type: 'doc',
+      };
+
+      await w.patch(w.anna.cookie, 'TKT-1', { description: tiptapOrder }).expect(200);
+      const before = await historyRows(issueId!);
+      await w.patch(w.anna.cookie, 'TKT-1', { description: sortedOrder }).expect(200);
+      await w.patch(w.anna.cookie, 'TKT-1', { description: tiptapOrder }).expect(200);
+
+      expect(await historyRows(issueId!)).toHaveLength(before.length);
+    });
+
     it('writes no new row after 400 EPIC_CANNOT_BE_ESTIMATED', async () => {
       const w = await patchWorld();
       const [issueId] = await seed(w, task);

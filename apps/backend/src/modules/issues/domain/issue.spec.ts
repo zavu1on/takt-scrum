@@ -310,6 +310,39 @@ describe('Issue changes list', () => {
     expect(issue.apply({ description: IssueDescription.of(doc) }, NO_CHILDREN)).toEqual([]);
   });
 
+  it('reports nothing when the description has the same content with keys in another order', () => {
+    const stored = {
+      content: [{ content: [{ text: 'x', type: 'text' }], type: 'paragraph' }],
+      type: 'doc',
+    };
+    const sent = {
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x' }] }],
+    };
+    const issue = anIssue({ description: stored });
+    expect(issue.apply({ description: IssueDescription.of(sent) }, NO_CHILDREN)).toEqual([]);
+  });
+
+  it('reports a description with different text even when the keys are in another order', () => {
+    const issue = anIssue({ description: { content: [{ text: 'x', type: 'text' }], type: 'doc' } });
+    const changes = issue.apply(
+      { description: IssueDescription.of({ type: 'doc', content: [{ type: 'text', text: 'y' }] }) },
+      NO_CHILDREN,
+    );
+    expect(changes).toEqual([new IssueContentChange(IssueFields.Description)]);
+  });
+
+  it('reports a description whose array items are in another order', () => {
+    const a = { type: 'text', text: 'a' };
+    const b = { type: 'text', text: 'b' };
+    const issue = anIssue({ description: { type: 'doc', content: [a, b] } });
+    const changes = issue.apply(
+      { description: IssueDescription.of({ type: 'doc', content: [b, a] }) },
+      NO_CHILDREN,
+    );
+    expect(changes).toEqual([new IssueContentChange(IssueFields.Description)]);
+  });
+
   it('reports a checked criterion as a change of the criteria', () => {
     const issue = anIssue({ acceptanceCriteria: [{ text: 'Есть тесты', done: false }] });
     const changes = issue.apply(

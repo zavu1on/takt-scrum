@@ -24,8 +24,31 @@ export class IssueDescription {
     return new IssueDescription(doc);
   }
 
-  /** Two descriptions are equal when their JSON is the same. */
+  /**
+   * Two descriptions are equal when their documents have the same content.
+   * Key order does not count, because jsonb does not keep it. Array order does count.
+   */
   equals(other: IssueDescription): boolean {
-    return JSON.stringify(this.doc) === JSON.stringify(other.doc);
+    return sameJson(this.doc, other.doc);
   }
+}
+
+function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((item, index) => sameJson(item, b[index]))
+    );
+  }
+  const left = a as Record<string, unknown>;
+  const right = b as Record<string, unknown>;
+  const keys = Object.keys(left);
+  return (
+    keys.length === Object.keys(right).length &&
+    keys.every((key) => Object.hasOwn(right, key) && sameJson(left[key], right[key]))
+  );
 }
