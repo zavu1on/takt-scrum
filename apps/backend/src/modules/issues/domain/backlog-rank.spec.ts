@@ -43,4 +43,55 @@ describe('BacklogRank', () => {
     expect(() => BacklogRank.of('i0 000')).toThrow(InvalidBacklogRankError);
     expect(() => BacklogRank.of('')).toThrow(InvalidBacklogRankError);
   });
+  describe('between', () => {
+    it('gives the first rank when there are no neighbours', () => {
+      expect(BacklogRank.between(null, null).toString()).toBe(BacklogRank.first().toString());
+    });
+
+    it('gives the rank after the lower neighbour when there is no upper neighbour', () => {
+      const lower = BacklogRank.of('i01000');
+      expect(BacklogRank.between(lower, null).toString()).toBe(BacklogRank.after(lower).toString());
+    });
+
+    it.each([
+      [null, 'i00000'],
+      ['i00000', 'i01000'],
+      ['i00000', 'i00001'],
+      ['az', 'b'],
+    ])('gives a rank strictly between %s and %s', (lower, upper) => {
+      const low = lower === null ? null : BacklogRank.of(lower);
+      const high = BacklogRank.of(upper);
+      const rank = BacklogRank.between(low, high);
+      expect(low === null || rank.compareTo(low) > 0).toBe(true);
+      expect(rank.compareTo(high)).toBeLessThan(0);
+      expect(rank.toString().endsWith('0')).toBe(false);
+    });
+
+    it('rejects equal and reversed neighbours', () => {
+      const a = BacklogRank.of('i00000');
+      const b = BacklogRank.of('i01000');
+      expect(() => BacklogRank.between(a, a)).toThrow(InvalidBacklogRankError);
+      expect(() => BacklogRank.between(b, a)).toThrow(InvalidBacklogRankError);
+    });
+
+    it('keeps fifty inserts after the same lower neighbour distinct and in order', () => {
+      const lower = BacklogRank.of('i00000');
+      const neighbour = BacklogRank.of('i01000');
+      const ranks: BacklogRank[] = [];
+      let upper = neighbour;
+      for (let i = 0; i < 50; i += 1) {
+        const rank = BacklogRank.between(lower, upper);
+        expect(rank.compareTo(lower)).toBeGreaterThan(0);
+        expect(rank.compareTo(upper)).toBeLessThan(0);
+        expect(rank.toString().endsWith('0')).toBe(false);
+        ranks.push(rank);
+        upper = rank;
+      }
+      expect(new Set(ranks.map(String)).size).toBe(50);
+      for (let i = 1; i < ranks.length; i += 1) {
+        expect(ranks[i]!.compareTo(ranks[i - 1]!)).toBeLessThan(0);
+      }
+      expect(ranks[0]!.compareTo(neighbour)).toBeLessThan(0);
+    });
+  });
 });

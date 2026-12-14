@@ -289,4 +289,219 @@ describe('issues (integration)', () => {
       expect(errorOf(res.body).code).toBe('PROJECT_NOT_FOUND');
     });
   });
+  describe('PUT /issues/:issueId/backlog-position', () => {
+    /** Creates the issues "T1", "T2", ... of `TKT` and returns their ids by number. */
+    const seed = async (w: Awaited<ReturnType<typeof world>>, count: number, key = 'TKT') => {
+      const ids: string[] = [];
+      for (let number = 1; number <= count; number += 1) {
+        const res = await w
+          .create(w.anna.cookie, { type: 'task', title: `T${number}` }, key)
+          .expect(201);
+        ids.push(issueSummarySchema.parse(res.body).id);
+      }
+      return ids;
+    };
+    const move = (
+      w: Awaited<ReturnType<typeof world>>,
+      cookie: string[],
+      issueId: string,
+      body: object,
+      key = 'TKT',
+    ) => kit.send('put', `${w.issuesUrl(key)}/${issueId}/backlog-position`, cookie).send(body);
+    const order = async (w: Awaited<ReturnType<typeof world>>, cookie = w.anna.cookie) => {
+      const res = await w.backlog(cookie).expect(200);
+      return backlogResponseSchema.parse(res.body).sections[0]!.issues.map((issue) => issue.key);
+    };
+
+    it('moves an issue down', async () => {
+      const w = await world();
+      const [t1, t2] = await seed(w, 3);
+
+      await move(w, w.anna.cookie, t1!, { afterIssueId: t2 }).expect(204);
+
+      expect(await order(w)).toEqual(['TKT-2', 'TKT-1', 'TKT-3']);
+    });
+
+    it('moves an issue up', async () => {
+      const w = await world();
+      const [t1, , t3] = await seed(w, 3);
+
+      await move(w, w.anna.cookie, t3!, { afterIssueId: t1 }).expect(204);
+
+      expect(await order(w)).toEqual(['TKT-1', 'TKT-3', 'TKT-2']);
+    });
+
+    it('moves an issue to the top', async () => {
+      const w = await world();
+      const [, , t3] = await seed(w, 3);
+
+      await move(w, w.anna.cookie, t3!, { afterIssueId: null }).expect(204);
+
+      expect(await order(w)).toEqual(['TKT-3', 'TKT-1', 'TKT-2']);
+    });
+
+    it('moves an issue to the end', async () => {
+      const w = await world();
+      const [t1, , t3] = await seed(w, 3);
+
+      await move(w, w.anna.cookie, t1!, { afterIssueId: t3 }).expect(204);
+
+      expect(await order(w)).toEqual(['TKT-2', 'TKT-3', 'TKT-1']);
+    });
+
+    it('keeps the ranks when the issue is put after its predecessor', async () => {
+      const w = await world();
+      const [t1, t2] = await seed(w, 3);
+      const ranks = () =>
+        kit.prisma.issue
+          .findMany({ where: { organizationId: w.org.id }, orderBy: { number: 'asc' } })
+          .then((rows) => rows.map((row) => [row.backlogRank, row.updatedAt.getTime()]));
+      const before = await ranks();
+
+      await move(w, w.anna.cookie, t2!, { afterIssueId: t1 }).expect(204);
+
+      expect(await ranks()).toEqual(before);
+      expect(await order(w)).toEqual(['TKT-1', 'TKT-2', 'TKT-3']);
+    });
+
+    it('puts a new issue at the end after a move', async () => {
+      const w = await world();
+      const [, t2] = await seed(w, 2);
+      await move(w, w.anna.cookie, t2!, { afterIssueId: null }).expect(204);
+
+      await w.create(w.anna.cookie, { type: 'task', title: 'T3' }).expect(201);
+
+      expect(await order(w)).toEqual(['TKT-2', 'TKT-1', 'TKT-3']);
+    });
+
+    it('puts the issue between the anchor and its neighbour after fifty inserts', async () => {
+      const w = await world();
+      const [t1, ...rest] = await seed(w, 52);
+
+      for (const id of rest.slice(1)) {
+        await move(w, w.anna.cookie, id, { afterIssueId: t1 }).expect(204);
+      }
+
+      const keys = await order(w);
+      expect(keys[0]).toBe('TKT-1');
+      expect(keys.at(-1)).toBe('TKT-2');
+      expect(keys).toHaveLength(52);
+      expect(keys.slice(1, -1)).toEqual(
+        Array.from({ length: 50 }, (_, index) => `TKT-${52 - index}`),
+      );
+    });
+
+    it('answers 404 ISSUE_NOT_FOUND for an unknown issue id', async () => {
+      const w = await world();
+      const [t1] = await seed(w, 1);
+
+      const res = await move(w, w.anna.cookie, '0198a7a0-0000-7000-8000-000000000000', {
+        afterIssueId: t1,
+      }).expect(404);
+
+      expect(errorOf(res.body).code).toBe('ISSUE_NOT_FOUND');
+    });
+
+    it('answers 404 ISSUE_NOT_FOUND for an id that is not a UUID', async () => {
+      const w = await world();
+
+      const res = await move(w, w.anna.cookie, 'TKT-1', { afterIssueId: null }).expect(404);
+
+      expect(errorOf(res.body).code).toBe('ISSUE_NOT_FOUND');
+    });
+
+    it('answers 404 ISSUE_NOT_FOUND for an issue of another project and keeps its rank', async () => {
+      const w = await world();
+      await seed(w, 1);
+      const [web1] = await seed(w, 1, 'WEB');
+      const before = await kit.prisma.issue.findUniqueOrThrow({ where: { id: web1! } });
+
+      const res = await move(w, w.anna.cookie, web1!, { afterIssueId: null }).expect(404);
+
+      expect(errorOf(res.body).code).toBe('ISSUE_NOT_FOUND');
+      const after = await kit.prisma.issue.findUniqueOrThrow({ where: { id: web1! } });
+      expect(after.backlogRank).toBe(before.backlogRank);
+    });
+
+    it('answers 404 ANCHOR_ISSUE_NOT_FOUND for an anchor of another project', async () => {
+      const w = await world();
+      await seed(w, 1);
+      const [web1] = await seed(w, 1, 'WEB');
+      const [tkt1] = await kit.prisma.issue.findMany({
+        where: { organizationId: w.org.id, project: { key: 'TKT' } },
+      });
+
+      const res = await move(w, w.anna.cookie, tkt1!.id, { afterIssueId: web1 }).expect(404);
+
+      expect(errorOf(res.body).code).toBe('ANCHOR_ISSUE_NOT_FOUND');
+    });
+
+    it('answers 400 ISSUE_CANNOT_FOLLOW_ITSELF when the issue is its own anchor', async () => {
+      const w = await world();
+      const [t1] = await seed(w, 2);
+
+      const res = await move(w, w.anna.cookie, t1!, { afterIssueId: t1 }).expect(400);
+
+      expect(errorOf(res.body).code).toBe('ISSUE_CANNOT_FOLLOW_ITSELF');
+      expect(await order(w)).toEqual(['TKT-1', 'TKT-2']);
+    });
+
+    it('answers 400 for a body without afterIssueId', async () => {
+      const w = await world();
+      const [t1] = await seed(w, 1);
+
+      const res = await move(w, w.anna.cookie, t1!, {}).expect(400);
+
+      expect(res.status).toBe(400);
+    });
+
+    it('lets a Member of the project move an issue', async () => {
+      const w = await world();
+      const [, t2] = await seed(w, 2);
+
+      await move(w, w.gleb.cookie, t2!, { afterIssueId: null }).expect(204);
+
+      expect(await order(w)).toEqual(['TKT-2', 'TKT-1']);
+    });
+
+    it('lets an Owner outside the project move an issue', async () => {
+      const w = await world();
+      const [, t2] = await seed(w, 2);
+
+      await move(w, w.boris.cookie, t2!, { afterIssueId: null }).expect(204);
+
+      expect(await order(w)).toEqual(['TKT-2', 'TKT-1']);
+    });
+
+    it.each([
+      ['an implicit Viewer', 'vera'],
+      ['an explicit Viewer', 'dina'],
+    ] as const)(
+      'answers 403 FORBIDDEN_PROJECT_ROLE for %s and keeps the order',
+      async (_n, who) => {
+        const w = await world();
+        const [, t2] = await seed(w, 2);
+
+        const res = await move(w, w[who].cookie, t2!, { afterIssueId: null }).expect(403);
+
+        expect(errorOf(res.body).code).toBe('FORBIDDEN_PROJECT_ROLE');
+        expect(await order(w)).toEqual(['TKT-1', 'TKT-2']);
+      },
+    );
+
+    it('answers 404 PROJECT_NOT_FOUND for the project of another organization', async () => {
+      const w = await world();
+      const bob = await kit.signUp({ name: 'Боб' });
+      const beta = await kit.createOrganization(bob.cookie, 'Beta');
+      await kit
+        .send('post', `/api/organizations/${beta.id}/projects`, bob.cookie)
+        .send({ name: 'Bet', key: 'BET' })
+        .expect(201);
+      const [t1] = await seed(w, 1);
+
+      const res = await move(w, w.anna.cookie, t1!, { afterIssueId: null }, 'BET').expect(404);
+
+      expect(errorOf(res.body).code).toBe('PROJECT_NOT_FOUND');
+    });
+  });
 });

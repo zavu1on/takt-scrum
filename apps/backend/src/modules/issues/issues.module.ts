@@ -6,6 +6,7 @@ import { IssueNumberSequence } from './application/ports/issue-number-sequence.j
 import { IssueRepository } from './application/ports/issue.repository.js';
 import { CreateIssueUseCase } from './application/use-cases/create-issue.use-case.js';
 import { GetBacklogUseCase } from './application/use-cases/get-backlog.use-case.js';
+import { MoveIssueInBacklogUseCase } from './application/use-cases/move-issue-in-backlog.use-case.js';
 import { PrismaBacklogQuery } from './infrastructure/prisma-backlog.query.js';
 import { PrismaIssueNumberSequence } from './infrastructure/prisma-issue-number-sequence.js';
 import { PrismaIssueRepository } from './infrastructure/prisma-issue.repository.js';
@@ -21,6 +22,7 @@ import { IssuesController } from './presentation/issues.controller.js';
     { provide: BacklogQuery, useClass: PrismaBacklogQuery },
     CreateIssueUseCase,
     GetBacklogUseCase,
+    MoveIssueInBacklogUseCase,
   ],
 })
 export class IssuesModule {}

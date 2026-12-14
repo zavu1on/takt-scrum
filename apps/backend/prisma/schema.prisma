@@ -285,7 +285,7 @@ model Issue {
 
   @@unique([projectId, number])
   @@unique([organizationId, id])
-  @@index([projectId, backlogRank])
+  @@unique([projectId, backlogRank])
   @@map("issues")
 }
 

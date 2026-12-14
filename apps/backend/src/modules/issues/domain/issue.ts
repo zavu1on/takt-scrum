@@ -41,6 +41,11 @@ export class Issue {
     return new Issue(state);
   }
 
+  /** Gives the issue a new rank. */
+  moveTo(rank: BacklogRank): void {
+    this.state.rank = rank;
+  }
+
   /** @returns the key `{projectKey}-{number}`; the project key never changes, so neither does this */
   key(projectKey: string): string {
     return `${projectKey}-${this.state.number}`;

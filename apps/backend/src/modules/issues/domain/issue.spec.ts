@@ -55,6 +55,19 @@ describe('Issue', () => {
   });
 });
 
+describe('Issue rank', () => {
+  it('moves to a new rank and keeps every other field', () => {
+    const issue = anIssue({ rank: 'i00000', title: 'Настроить CI', storyPoints: 3, number: 7 });
+    issue.moveTo(BacklogRank.of('i01000'));
+    expect(issue.rank.toString()).toBe('i01000');
+    expect(issue.title.value).toBe('Настроить CI');
+    expect(issue.storyPoints?.value).toBe(3);
+    expect(issue.number).toBe(7);
+    expect(issue.status).toBe(IssueStatuses.Backlog);
+    expect(issue.priority).toBe(IssuePriorities.Medium);
+  });
+});
+
 describe('IssueTitle', () => {
   it('trims spaces around the title', () => {
     expect(IssueTitle.of('  Настроить CI  ').value).toBe('Настроить CI');

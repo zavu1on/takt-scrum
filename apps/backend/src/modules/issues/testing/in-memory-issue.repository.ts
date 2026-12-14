@@ -17,6 +17,32 @@ export class InMemoryIssueRepository extends IssueRepository {
     return Promise.resolve(ranks.at(-1) ?? null);
   }
 
+  lockBacklog(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  findInProject(projectId: string, issueId: string): Promise<Issue | null> {
+    const issue = this.stored.find((i) => i.projectId === projectId && i.id === issueId);
+    return Promise.resolve(issue ?? null);
+  }
+
+  nextBacklogRank(
+    projectId: string,
+    after: BacklogRank | null,
+    excludingIssueId: string,
+  ): Promise<BacklogRank | null> {
+    const next = this.inProject(projectId).find(
+      (issue) =>
+        issue.id !== excludingIssueId && (after === null || issue.rank.compareTo(after) > 0),
+    );
+    return Promise.resolve(next?.rank ?? null);
+  }
+
+  /** Issues are stored by reference, so the moved issue is already saved. */
+  updateRank(): Promise<void> {
+    return Promise.resolve();
+  }
+
   /** Issues of the project in rank order, then number order. */
   inProject(projectId: string): Issue[] {
     return this.stored

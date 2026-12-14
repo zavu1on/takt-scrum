@@ -84,12 +84,18 @@ const ROUTES: {
     path: '/api/organizations/:orgId/projects/:projectKey/backlog',
     adminOnly: false,
   },
+  {
+    method: 'put',
+    path: '/api/organizations/:orgId/projects/:projectKey/issues/:issueId/backlog-position',
+    adminOnly: false,
+  },
 ];
 const withId = (path: string, orgId: string) =>
   path
     .replace(':orgId', orgId)
     .replace(':membershipId', randomUUID())
     .replace(':invitationId', randomUUID())
+    .replace(':issueId', randomUUID())
     .replace(':projectKey', 'TKT');
 
 describe('tenant isolation (integration)', () => {
@@ -156,6 +162,13 @@ describe('tenant isolation (integration)', () => {
         .send('post', `/api/organizations/${org.id}/projects`, owner.cookie)
         .send({ name: 'Takt', key: 'TKT' })
         .expect(201);
+      // Two issues, so that a move would change a stored rank.
+      for (const title of ['Первая', 'Вторая']) {
+        await kit
+          .send('post', `/api/organizations/${org.id}/projects/TKT/issues`, owner.cookie)
+          .send({ type: 'task', title })
+          .expect(201);
+      }
       const before = await snapshot(org.id);
 
       expect(await hidden(route, (await kit.signUp()).cookie, org.id)).toEqual(NOT_FOUND);
