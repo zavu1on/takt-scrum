@@ -37,6 +37,9 @@ export function ProjectBacklogPage() {
           projectKey={projectKey}
           issueKey={issueKey}
           canEdit={hasProjectPermission(project, 'edit_issues')}
+          onKeyResolved={(key) =>
+            void navigate(`../issues/${encodeURIComponent(key)}`, { replace: true })
+          }
           onClose={() => void navigate('../backlog', { state: { focusIssueKey: issueKey } })}
         />
       )}

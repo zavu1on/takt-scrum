@@ -19,6 +19,8 @@ interface IssuePanelProps {
   /** Whether the user has `edit_issues` in the project. */
   canEdit: boolean;
   onClose: () => void;
+  /** Called when the address names the issue in another form than the key of the card, like `tkt-1`. */
+  onKeyResolved?: (key: string) => void;
 }
 
 function PanelSkeleton() {
@@ -41,6 +43,7 @@ export function IssuePanel({
   issueKey,
   canEdit,
   onClose,
+  onKeyResolved,
 }: IssuePanelProps) {
   const { t } = useTranslation('issue');
   const { t: tBacklog } = useTranslation('backlog');
@@ -54,6 +57,7 @@ export function IssuePanel({
     isRefetching,
     refetch,
   } = useQuery(issueDetailQuery(organizationId, projectKey, issueKey));
+  // The card is cached under the address, so the writes use the same key until the address is the key of the card.
   const update = useUpdateIssueMutation(organizationId, projectKey, issueKey);
   const notFound = error instanceof ApiRequestError && error.status === 404;
   const hasCard = Boolean(card);
@@ -63,10 +67,16 @@ export function IssuePanel({
     (titleRef.current ?? contentRef.current)?.focus();
   }, [issueKey, hasCard]);
 
+  const cardKey = card?.key;
+  useEffect(() => {
+    if (cardKey && cardKey !== issueKey) onKeyResolved?.(cardKey);
+  }, [cardKey, issueKey, onKeyResolved]);
+
   function renderBody() {
     if (card)
       return (
         <IssueCardBody
+          key={card.id}
           card={card}
           organizationId={organizationId}
           projectKey={projectKey}
@@ -133,6 +143,7 @@ export function IssuePanel({
             <span className="text-sm font-medium text-muted-foreground">{issueKey}</span>
             {card ? (
               <EditableTitle
+                key={card.id}
                 ref={titleRef}
                 title={card.title}
                 canEdit={canEdit}

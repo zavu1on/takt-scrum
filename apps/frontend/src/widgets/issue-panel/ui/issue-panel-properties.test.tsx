@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Label } from '@takt/contracts';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import {
   makeOrganizationDetail,
   makeOrganizationItem,
@@ -156,6 +156,37 @@ describe('IssuePanel properties', () => {
 
     expect(await screen.findByText('Не удалось сохранить')).toBeInTheDocument();
     await waitFor(() => expect(value(panel, 'Приоритет')).toHaveTextContent('Средний'));
+  });
+
+  it('shows the values of the server after two quick saves of different fields both fail', async () => {
+    const card = makeIssueDetail({
+      key: 'TKT-1',
+      title: 'Настроить CI',
+      status: 'backlog',
+      storyPoints: 3,
+    });
+    const rows = [makeIssue({ ...card })];
+    // The server answers late, so the second save starts while the first one is still running.
+    server.use(
+      http.patch('*/api/organizations/:orgId/projects/:key/issues/:issueRef', async () => {
+        await delay(250);
+        return HttpResponse.json(
+          { statusCode: 500, error: 'Error', message: 'Failed' },
+          { status: 500 },
+        );
+      }),
+    );
+    const panel = await openCard(card, rows);
+
+    await choose(panel, 'Статус', 'In Progress');
+    await choose(panel, 'Оценка', '5');
+
+    await waitFor(() => expect(screen.getAllByText('Не удалось сохранить')).toHaveLength(2), {
+      timeout: 3000,
+    });
+    await waitFor(() => expect(value(panel, 'Статус')).toHaveTextContent('Backlog'));
+    expect(value(panel, 'Оценка')).toHaveTextContent('3');
+    expect(await screen.findByText('1 задача · 3 SP')).toBeInTheDocument();
   });
 
   it('explains the epic rule and brings the type back when an estimated task becomes an epic', async () => {

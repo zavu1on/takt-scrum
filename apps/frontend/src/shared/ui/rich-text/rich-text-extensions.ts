@@ -16,7 +16,14 @@ export const richTextExtensions = [
           ? extension.extend({
               addAttributes(this: { parent?: () => Record<string, unknown> }) {
                 const { title: _title, ...attributes } = this.parent?.() ?? {};
-                return attributes;
+                // A stored `target`, `rel` or `class` must never reach the DOM: the link always
+                // gets them from `HTMLAttributes` below, even if old or hostile data says otherwise.
+                return {
+                  ...attributes,
+                  target: { default: null, rendered: false },
+                  rel: { default: null, rendered: false },
+                  class: { default: null, rendered: false },
+                };
               },
             })
           : extension,

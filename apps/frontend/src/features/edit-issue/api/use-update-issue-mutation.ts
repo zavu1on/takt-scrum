@@ -121,9 +121,14 @@ export function useUpdateIssueMutation(
       }
       if (error.status === 404) void queryClient.invalidateQueries({ queryKey: detailKey });
     },
-    onSettled: () => {
+    onSettled: (_card, error) => {
       if (queryClient.isMutating({ mutationKey }) <= 1) {
-        return queryClient.invalidateQueries({ queryKey: backlogKey });
+        // A rollback restores a snapshot that may hold the value of an earlier failed save, so
+        // after a failure the last save of the scope reads the card from the server again.
+        return Promise.all([
+          queryClient.invalidateQueries({ queryKey: backlogKey }),
+          error ? queryClient.invalidateQueries({ queryKey: detailKey }) : undefined,
+        ]);
       }
     },
   });

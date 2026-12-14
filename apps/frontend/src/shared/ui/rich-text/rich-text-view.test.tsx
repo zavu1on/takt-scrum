@@ -39,4 +39,38 @@ describe('RichTextView', () => {
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     expect(document.querySelector('[contenteditable="true"]')).toBeNull();
   });
+
+  it('ignores the target, the rel and the class stored in a link', () => {
+    const hostile: JSONContent = {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            {
+              type: 'text',
+              text: 'Сайт',
+              marks: [
+                {
+                  type: 'link',
+                  attrs: {
+                    href: 'https://example.com',
+                    rel: 'opener',
+                    target: '_self',
+                    class: 'fixed inset-0',
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    render(<RichTextView doc={hostile} />);
+
+    const link = screen.getByRole('link', { name: 'Сайт' });
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer nofollow');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).not.toHaveClass('fixed');
+  });
 });
