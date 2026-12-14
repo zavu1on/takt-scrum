@@ -97,24 +97,28 @@ test('lead edits the title, the description and the criteria and sees them after
 
   await card.getByRole('button', { name: 'Добавьте описание' }).click();
   const editor = card.getByRole('textbox', { name: 'Описание' });
-  await card.getByRole('button', { name: 'Заголовок' }).click();
+  // The comment editor has the same toolbar, so the buttons are scoped to the description form.
+  const descriptionForm = card
+    .locator('form')
+    .filter({ has: page.getByRole('textbox', { name: 'Описание' }) });
+  await descriptionForm.getByRole('button', { name: 'Заголовок' }).click();
   await editor.pressSequentially('Контекст');
   await editor.press('Enter');
-  await card.getByRole('button', { name: 'Маркированный список' }).click();
+  await descriptionForm.getByRole('button', { name: 'Маркированный список' }).click();
   await editor.pressSequentially('Первый пункт');
   await editor.press('Enter');
   await editor.pressSequentially('Второй пункт');
   // A second Enter on an empty item leaves the list.
   await editor.press('Enter');
   await editor.press('Enter');
-  await card.getByRole('button', { name: 'Чек-лист' }).click();
+  await descriptionForm.getByRole('button', { name: 'Чек-лист' }).click();
   await editor.pressSequentially('Проверить логи');
   await editor.press('Enter');
   await editor.press('Enter');
-  await card.getByRole('button', { name: 'Ссылка' }).click();
+  await descriptionForm.getByRole('button', { name: 'Ссылка' }).click();
   await page.getByRole('textbox', { name: 'Адрес ссылки' }).fill('https://example.com');
   await page.getByRole('button', { name: 'Применить' }).click();
-  await card.getByRole('button', { name: 'Сохранить' }).click();
+  await descriptionForm.getByRole('button', { name: 'Сохранить' }).click();
 
   const description = card.locator('.ProseMirror');
   const verifyDescription = async () => {

@@ -204,3 +204,56 @@ test('an issue and the labels of another organization are 404 by UUID and by key
   expect(await betaLabels.json()).not.toContain('чужая');
   expect(await betaLabels.text()).not.toContain('чужая');
 });
+
+test('the comments of an issue of another organization are 404, and a foreign comment is not changed by the address of the own issue', async ({
+  createAccount,
+  verifyEmail,
+  createOrganization,
+  createProject,
+  createIssue,
+}) => {
+  const boris = await createAccount('Борис');
+  await verifyEmail(boris);
+  const beta = await createOrganization(boris, 'Beta');
+  const bet = await createProject(boris, beta, { name: 'Bet', key: 'BET' });
+  const issue = await createIssue(boris, beta, bet, { type: 'task', title: 'Задача Beta' });
+  const headers = { Origin: 'http://localhost:3000' };
+  const betaComments = `${BACKEND_URL}/api/organizations/${beta.id}/projects/BET/issues/${issue.id}/comments`;
+  const body = (text: string) => ({
+    type: 'doc',
+    content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+  });
+  const created = await boris.api.post(betaComments, {
+    headers,
+    data: { body: body('Комментарий Beta') },
+  });
+  expect(created.status()).toBe(201);
+  const commentId = ((await created.json()) as { id: string }).id;
+
+  const gleb = await createAccount('Глеб');
+  await verifyEmail(gleb);
+  const acme = await createOrganization(gleb, 'Acme');
+  const takt = await createProject(gleb, acme, { name: 'Takt', key: 'TKT' });
+  await createIssue(gleb, acme, takt, { type: 'task', title: 'Своя задача' });
+
+  const read = await gleb.api.get(betaComments);
+  expect(read.status()).toBe(404);
+  expect(await read.json()).toMatchObject({ code: 'ORGANIZATION_NOT_FOUND' });
+  const add = await gleb.api.post(betaComments, { headers, data: { body: body('Чужой') } });
+  expect(add.status()).toBe(404);
+  expect(await add.json()).toMatchObject({ code: 'ORGANIZATION_NOT_FOUND' });
+
+  const ownUrl = `${BACKEND_URL}/api/organizations/${acme.id}/projects/${takt.key}/issues/TKT-1/comments/${commentId}`;
+  const change = await gleb.api.patch(ownUrl, { headers, data: { body: body('Взломано') } });
+  expect(change.status()).toBe(404);
+  expect(await change.json()).toMatchObject({ code: 'COMMENT_NOT_FOUND' });
+  const remove = await gleb.api.delete(ownUrl, { headers });
+  expect(remove.status()).toBe(404);
+  expect(await remove.json()).toMatchObject({ code: 'COMMENT_NOT_FOUND' });
+
+  const unchanged = await boris.api.get(betaComments);
+  expect(unchanged.status()).toBe(200);
+  const text = await unchanged.text();
+  expect(text).toContain('Комментарий Beta');
+  expect(text).not.toContain('Взломано');
+});
