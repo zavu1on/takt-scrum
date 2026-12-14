@@ -19,6 +19,7 @@ export function ProjectBacklogPage() {
         organizationId={organization.id}
         projectKey={projectKey}
         canCreate={hasProjectPermission(project, 'edit_issues')}
+        canRank={hasProjectPermission(project, 'rank_backlog')}
       />
     </div>
   );

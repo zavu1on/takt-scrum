@@ -1,12 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { QuickIssueInput, useNewIssueHotkey } from '@/features/create-issue';
-import { BacklogIssueRow, backlogQuery, sectionTotals } from '@/entities/issue';
+import { BacklogIssueRow, backlogQuery, moveTarget, sectionTotals } from '@/entities/issue';
+import { SortableIssueList, useRankIssueMutation } from '@/features/rank-issue';
 import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 import { Skeleton } from '@/shared/ui/skeleton';
+import { useRowFocus } from '../lib/use-row-focus';
 
 const SKELETON_ROWS = 5;
 
@@ -15,6 +17,8 @@ interface BacklogSectionProps {
   projectKey: string;
   /** Whether the user has `edit_issues` in the project. */
   canCreate: boolean;
+  /** Whether the user has `rank_backlog` in the project. */
+  canRank: boolean;
 }
 
 function BacklogSkeleton() {
@@ -28,7 +32,12 @@ function BacklogSkeleton() {
 }
 
 /** The «Бэклог» section of a project: totals, the list of issues and the states of loading, error and emptiness. */
-export function BacklogSection({ organizationId, projectKey, canCreate }: BacklogSectionProps) {
+export function BacklogSection({
+  organizationId,
+  projectKey,
+  canCreate,
+  canRank,
+}: BacklogSectionProps) {
   const { t } = useTranslation('backlog');
   const headingId = useId();
   const [isCreating, setCreating] = useState(false);
@@ -45,6 +54,33 @@ export function BacklogSection({ organizationId, projectKey, canCreate }: Backlo
   );
   const issues = data?.sections.find((section) => section.kind === 'backlog')?.issues;
   const totals = sectionTotals(issues ?? []);
+  const { rowProps, focusRow } = useRowFocus(issues ?? []);
+  const rank = useRankIssueMutation(organizationId, projectKey);
+  const [announcement, setAnnouncement] = useState('');
+  // The issue that was moved by the keyboard: React can drop the focus when it moves the row.
+  const movedId = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!movedId.current) return;
+    const id = movedId.current;
+    movedId.current = null;
+    if (document.activeElement === document.body) focusRow(id);
+  }, [issues]);
+
+  function moveByKey(event: KeyboardEvent<HTMLElement>, index: number) {
+    const step = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
+    if (!event.altKey || step === 0 || event.target !== event.currentTarget) return false;
+    event.preventDefault();
+    const list = issues ?? [];
+    const target = canRank ? moveTarget(list, index, index + step) : null;
+    if (!target) return true;
+    movedId.current = target.issueId;
+    rank.mutate(target);
+    setAnnouncement(
+      t('rank.moved', { key: list[index]?.key, position: index + step + 1, total: list.length }),
+    );
+    return true;
+  }
 
   function renderBody() {
     if (isError && !issues) {
@@ -83,11 +119,34 @@ export function BacklogSection({ organizationId, projectKey, canCreate }: Backlo
       );
     }
     return (
-      <ol aria-label={t('listLabel')} className="rounded-lg border bg-card">
-        {issues.map((issue) => (
-          <BacklogIssueRow key={issue.id} issue={issue} />
-        ))}
-      </ol>
+      <SortableIssueList
+        label={t('listLabel')}
+        issues={issues}
+        canRank={canRank}
+        onMove={(move) => {
+          movedId.current = move.issueId;
+          rank.mutate(move);
+        }}
+        renderRow={(issue, row) => {
+          const props = rowProps(issue.id);
+          const index = issues.findIndex(({ id }) => id === issue.id);
+          return (
+            <BacklogIssueRow
+              key={issue.id}
+              issue={issue}
+              {...props}
+              {...row}
+              ref={(node) => {
+                props.ref(node);
+                if (typeof row.ref === 'function') row.ref(node);
+              }}
+              onKeyDown={(event) => {
+                if (!moveByKey(event, index)) props.onKeyDown(event);
+              }}
+            />
+          );
+        }}
+      />
     );
   }
 
@@ -104,6 +163,9 @@ export function BacklogSection({ organizationId, projectKey, canCreate }: Backlo
         )}
       </div>
       {renderBody()}
+      <p role="status" aria-live="polite" className="sr-only">
+        {announcement}
+      </p>
       {canCreate &&
         (isCreating ? (
           <QuickIssueInput

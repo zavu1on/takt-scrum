@@ -1,4 +1,9 @@
-import type { BacklogResponse, CreateIssueRequest, IssueSummary } from '@takt/contracts';
+import type {
+  BacklogResponse,
+  CreateIssueRequest,
+  IssueSummary,
+  MoveIssueRequest,
+} from '@takt/contracts';
 import { http, HttpResponse } from 'msw';
 
 let counter = 0;
@@ -62,6 +67,28 @@ export const issueIsCreated = (onCreate?: (request: CreateIssueRequest) => void,
 /** Answers `POST .../projects/:key/issues` with an API error. */
 export const issueCreationFails = (status = 500, code?: string) =>
   http.post('*/api/organizations/:orgId/projects/:key/issues', () =>
+    HttpResponse.json(
+      { statusCode: status, error: 'Error', message: code ?? 'Failed', code },
+      { status },
+    ),
+  );
+
+/**
+ * Answers `PUT .../issues/:issueId/backlog-position` with `204` and reports the moved issue id
+ * and the request.
+ */
+export const issueIsMoved = (onMove?: (issueId: string, request: MoveIssueRequest) => void) =>
+  http.put(
+    '*/api/organizations/:orgId/projects/:key/issues/:issueId/backlog-position',
+    async ({ request, params }) => {
+      onMove?.(String(params.issueId), (await request.json()) as MoveIssueRequest);
+      return new HttpResponse(null, { status: 204 });
+    },
+  );
+
+/** Answers `PUT .../issues/:issueId/backlog-position` with an API error. */
+export const issueMoveFails = (status = 500, code?: string) =>
+  http.put('*/api/organizations/:orgId/projects/:key/issues/:issueId/backlog-position', () =>
     HttpResponse.json(
       { statusCode: status, error: 'Error', message: code ?? 'Failed', code },
       { status },

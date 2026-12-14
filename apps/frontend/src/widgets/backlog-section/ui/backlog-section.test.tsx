@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { CreateIssueRequest, IssueSummary } from '@takt/contracts';
+import type { CreateIssueRequest, IssueSummary, MoveIssueRequest } from '@takt/contracts';
 import { delay, http, HttpResponse } from 'msw';
 import {
   makeOrganizationDetail,
@@ -14,6 +14,8 @@ import {
   backlogIs,
   issueCreationFails,
   issueIsCreated,
+  issueIsMoved,
+  issueMoveFails,
   makeIssue,
 } from '@/test/issues';
 import {
@@ -23,6 +25,7 @@ import {
   projectsAre,
   projectVisitsAccepted,
 } from '@/test/projects';
+import { moveIssue } from '@/entities/issue';
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
 import { makeUser, meAs } from '@/test/users';
@@ -340,6 +343,265 @@ describe('BacklogSection', () => {
       await loaded(VIEWER);
       await userEvent.keyboard('n');
       expect(screen.queryByRole('textbox', { name: 'Новая задача' })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('keyboard navigation', () => {
+    const rowOf = (key: string) =>
+      within(screen.getByRole('list', { name: 'Бэклог' }))
+        .getAllByRole('listitem')
+        .find((row) => row.textContent?.includes(key))!;
+
+    /** Tabs through the page chrome until the focus lands in the list. */
+    async function tabIntoList() {
+      for (let step = 0; step < 50; step += 1) {
+        await userEvent.tab();
+        if (document.activeElement?.closest('ol')) return;
+      }
+    }
+
+    async function loadedViewer() {
+      signedIn(VIEWER);
+      server.use(
+        backlogIs([
+          makeIssue({ key: 'TKT-1' }),
+          makeIssue({ key: 'TKT-2' }),
+          makeIssue({ key: 'TKT-3' }),
+        ]),
+      );
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      await screen.findByText('TKT-1');
+    }
+
+    it('enters the list on the first row with Tab', async () => {
+      await loadedViewer();
+      await tabIntoList();
+      expect(rowOf('TKT-1')).toHaveFocus();
+    });
+
+    it('moves the focus with the arrows', async () => {
+      await loadedViewer();
+      await tabIntoList();
+      await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowUp}');
+      expect(rowOf('TKT-2')).toHaveFocus();
+    });
+
+    it('keeps the focus on the last row at the edge', async () => {
+      await loadedViewer();
+      await tabIntoList();
+      await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}');
+      expect(rowOf('TKT-3')).toHaveFocus();
+    });
+
+    it('returns to the row that was focused last', async () => {
+      await loadedViewer();
+      await tabIntoList();
+      await userEvent.keyboard('{ArrowDown}');
+      await userEvent.tab();
+      expect(rowOf('TKT-2')).not.toHaveFocus();
+      await userEvent.tab({ shift: true });
+      expect(rowOf('TKT-2')).toHaveFocus();
+    });
+  });
+
+  describe('moving issues with Alt+arrows', () => {
+    const MEMBER: ProjectAccess = {
+      role: 'member',
+      scrumRole: null,
+      permissions: ['view', 'rank_backlog'],
+    };
+
+    interface Moved {
+      issueId: string;
+      request: MoveIssueRequest;
+    }
+
+    /** A backlog of three issues that follows the moves, like the server one. */
+    function movableBacklog(access: ProjectAccess = LEAD_ACCESS) {
+      signedIn(access);
+      const issues = [
+        makeIssue({ key: 'TKT-1' }),
+        makeIssue({ key: 'TKT-2' }),
+        makeIssue({ key: 'TKT-3' }),
+      ];
+      const moves: Moved[] = [];
+      server.use(
+        backlogIs(issues),
+        issueIsMoved((issueId, request) => {
+          moves.push({ issueId, request });
+          issues.splice(0, issues.length, ...moveIssue(issues, issueId, request.afterIssueId));
+        }),
+      );
+      return { issues, moves };
+    }
+
+    const order = () =>
+      within(screen.getByRole('list', { name: 'Бэклог' }))
+        .getAllByRole('listitem')
+        .map((row) => /TKT-\d/.exec(row.textContent ?? '')?.[0]);
+
+    async function focusRow(key: string) {
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      await screen.findByText(key);
+      for (let step = 0; step < 50; step += 1) {
+        await userEvent.tab();
+        if (document.activeElement?.closest('ol')) break;
+      }
+      while (!document.activeElement?.textContent?.includes(key)) {
+        await userEvent.keyboard('{ArrowDown}');
+      }
+    }
+
+    it('moves the issue up, keeps the focus and sends the issue after the new predecessor', async () => {
+      const { issues, moves } = movableBacklog();
+      await focusRow('TKT-3');
+      await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}');
+      await waitFor(() => expect(order()).toEqual(['TKT-1', 'TKT-3', 'TKT-2']));
+      expect(document.activeElement).toHaveTextContent('TKT-3');
+      await waitFor(() => expect(moves).toHaveLength(1));
+      expect(moves[0]).toEqual({
+        issueId: issues[1]!.id,
+        request: { afterIssueId: issues[0]!.id },
+      });
+    });
+
+    it('sends a null anchor when the issue goes to the first place', async () => {
+      const { issues, moves } = movableBacklog();
+      await focusRow('TKT-2');
+      await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}');
+      await waitFor(() => expect(order()).toEqual(['TKT-2', 'TKT-1', 'TKT-3']));
+      await waitFor(() => expect(moves).toHaveLength(1));
+      expect(moves[0]).toEqual({ issueId: issues[0]!.id, request: { afterIssueId: null } });
+    });
+
+    it('moves the issue down and keeps the focus on it', async () => {
+      const { issues, moves } = movableBacklog();
+      await focusRow('TKT-1');
+      await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}');
+      await waitFor(() => expect(order()).toEqual(['TKT-2', 'TKT-1', 'TKT-3']));
+      expect(document.activeElement).toHaveTextContent('TKT-1');
+      await waitFor(() => expect(moves).toHaveLength(1));
+      expect(moves[0]!.request).toEqual({ afterIssueId: issues[0]!.id });
+    });
+
+    it('sends two requests in the order of two presses', async () => {
+      const { issues, moves } = movableBacklog();
+      await focusRow('TKT-3');
+      await userEvent.keyboard('{Alt>}{ArrowUp}{ArrowUp}{/Alt}');
+      await waitFor(() => expect(moves).toHaveLength(2));
+      expect(moves.map(({ request }) => request.afterIssueId)).toEqual([
+        issues.find(({ key }) => key === 'TKT-1')!.id,
+        null,
+      ]);
+      await waitFor(() => expect(order()).toEqual(['TKT-3', 'TKT-1', 'TKT-2']));
+    });
+
+    it('sends nothing at the edges', async () => {
+      const { moves } = movableBacklog();
+      await focusRow('TKT-1');
+      await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}');
+      await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+      await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}');
+      expect(order()).toEqual(['TKT-1', 'TKT-2', 'TKT-3']);
+      expect(moves).toEqual([]);
+    });
+
+    it('announces the new position', async () => {
+      movableBacklog();
+      await focusRow('TKT-3');
+      await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}');
+      expect(await screen.findByText('Задача TKT-3 перемещена на позицию 2 из 3')).toBeVisible();
+    });
+
+    it('shows the new order before the server answers', async () => {
+      signedIn();
+      server.use(
+        backlogIs([
+          makeIssue({ key: 'TKT-1' }),
+          makeIssue({ key: 'TKT-2' }),
+          makeIssue({ key: 'TKT-3' }),
+        ]),
+        http.put(
+          '*/api/organizations/:orgId/projects/:key/issues/:issueId/backlog-position',
+          () => new Promise(() => {}),
+        ),
+      );
+      await focusRow('TKT-3');
+      await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}');
+      await waitFor(() => expect(order()).toEqual(['TKT-1', 'TKT-3', 'TKT-2']));
+    });
+
+    it('restores the order and tells about the error when the server fails', async () => {
+      signedIn();
+      server.use(
+        backlogIs([
+          makeIssue({ key: 'TKT-1' }),
+          makeIssue({ key: 'TKT-2' }),
+          makeIssue({ key: 'TKT-3' }),
+        ]),
+        issueMoveFails(500),
+      );
+      await focusRow('TKT-3');
+      await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}');
+      expect(await screen.findByText('Не удалось изменить порядок')).toBeInTheDocument();
+      await waitFor(() => expect(order()).toEqual(['TKT-1', 'TKT-2', 'TKT-3']));
+    });
+
+    it('does nothing for a Viewer', async () => {
+      const { moves } = movableBacklog(VIEWER);
+      await focusRow('TKT-2');
+      await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}');
+      expect(order()).toEqual(['TKT-1', 'TKT-2', 'TKT-3']);
+      expect(document.activeElement).toHaveTextContent('TKT-2');
+      expect(moves).toEqual([]);
+    });
+
+    it('moves for a Member with rank_backlog', async () => {
+      movableBacklog(MEMBER);
+      await focusRow('TKT-3');
+      await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}');
+      await waitFor(() => expect(order()).toEqual(['TKT-1', 'TKT-3', 'TKT-2']));
+    });
+  });
+
+  describe('drag handles', () => {
+    const MEMBER: ProjectAccess = {
+      role: 'member',
+      scrumRole: null,
+      permissions: ['view', 'rank_backlog'],
+    };
+    const rowKeys = () =>
+      within(screen.getByRole('list', { name: 'Бэклог' }))
+        .getAllByRole('listitem')
+        .map((row) => /TKT-\d/.exec(row.textContent ?? '')?.[0]);
+
+    async function loaded(access: ProjectAccess) {
+      signedIn(access);
+      server.use(
+        backlogIs([
+          makeIssue({ key: 'TKT-1' }),
+          makeIssue({ key: 'TKT-2' }),
+          makeIssue({ key: 'TKT-3' }),
+        ]),
+      );
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      await screen.findByText('TKT-1');
+    }
+
+    it.each([
+      ['Lead', LEAD_ACCESS],
+      ['Member', MEMBER],
+    ])('gives every row a handle for a %s', async (_role, access) => {
+      await loaded(access);
+      for (const key of ['TKT-1', 'TKT-2', 'TKT-3']) {
+        expect(screen.getByRole('button', { name: `Переместить ${key}` })).toBeInTheDocument();
+      }
+    });
+
+    it('shows a Viewer the same order without handles', async () => {
+      await loaded(VIEWER);
+      expect(rowKeys()).toEqual(['TKT-1', 'TKT-2', 'TKT-3']);
+      expect(screen.queryByRole('button', { name: /Переместить/ })).not.toBeInTheDocument();
     });
   });
 });

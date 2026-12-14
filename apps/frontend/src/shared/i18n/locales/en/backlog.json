@@ -31,5 +31,13 @@
       "storyPointsOutOfScale": "The estimate can be 1, 2, 3, 5, 8, 13 or 21",
       "epicEstimate": "An epic cannot have an estimate"
     }
+  },
+  "rank": {
+    "failed": "Could not change the order",
+    "moved": "Issue {{key}} moved to position {{position}} of {{total}}",
+    "handle": "Move {{key}}",
+    "lifted": "Issue {{key}} lifted, position {{position}} of {{total}}",
+    "cancelled": "Moving {{key}} cancelled",
+    "instructions": "Press space to lift the issue, arrow keys to move, space to drop, Esc to cancel"
   }
 }
