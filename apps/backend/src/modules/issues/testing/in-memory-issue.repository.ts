@@ -53,6 +53,10 @@ export class InMemoryIssueRepository extends IssueRepository {
     return Promise.resolve(issue ?? null);
   }
 
+  async findIdByRef(projectId: string, ref: IssueRef): Promise<string | null> {
+    return (await this.findByRefForUpdate(projectId, ref))?.id ?? null;
+  }
+
   findEpicForShare(projectId: string, epicId: string): Promise<EpicRef | null> {
     const issue = this.stored.find((i) => i.projectId === projectId && i.id === epicId);
     return Promise.resolve(issue ? { id: issue.id, type: issue.type } : null);

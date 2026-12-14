@@ -47,6 +47,9 @@ export abstract class IssueRepository {
    */
   abstract findEpicForShare(projectId: string, epicId: string): Promise<EpicRef | null>;
 
+  /** @returns the id of the issue of the project with this reference, or `null` when there is none */
+  abstract findIdByRef(projectId: string, ref: IssueRef): Promise<string | null>;
+
   /** @returns whether any issue has this one as its epic */
   abstract hasChildren(issueId: string): Promise<boolean>;
 

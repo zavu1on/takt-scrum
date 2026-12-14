@@ -101,6 +101,26 @@ const ROUTES: {
   },
   {
     method: 'get',
+    path: '/api/organizations/:orgId/projects/:projectKey/issues/:issueRef/comments',
+    adminOnly: false,
+  },
+  {
+    method: 'post',
+    path: '/api/organizations/:orgId/projects/:projectKey/issues/:issueRef/comments',
+    adminOnly: false,
+  },
+  {
+    method: 'patch',
+    path: '/api/organizations/:orgId/projects/:projectKey/issues/:issueRef/comments/:commentId',
+    adminOnly: false,
+  },
+  {
+    method: 'delete',
+    path: '/api/organizations/:orgId/projects/:projectKey/issues/:issueRef/comments/:commentId',
+    adminOnly: false,
+  },
+  {
+    method: 'get',
     path: '/api/organizations/:orgId/projects/:projectKey/labels',
     adminOnly: false,
   },
@@ -117,6 +137,7 @@ const withId = (path: string, orgId: string) =>
     .replace(':invitationId', randomUUID())
     .replace(':issueId', randomUUID())
     .replace(':issueRef', randomUUID())
+    .replace(':commentId', randomUUID())
     .replace(':projectKey', 'TKT');
 
 describe('tenant isolation (integration)', () => {
@@ -156,6 +177,10 @@ describe('tenant isolation (integration)', () => {
       orderBy: { id: 'asc' },
     }),
     issues: await kit.prisma.issue.findMany({
+      where: { organizationId },
+      orderBy: { id: 'asc' },
+    }),
+    comments: await kit.prisma.comment.findMany({
       where: { organizationId },
       orderBy: { id: 'asc' },
     }),
@@ -317,6 +342,62 @@ describe('tenant isolation (integration)', () => {
       ]) {
         expect(res.status).toBe(404);
         expect(apiErrorSchema.parse(res.body).code).toBe('ORGANIZATION_NOT_FOUND');
+      }
+      expect(await snapshot(beta.id)).toEqual(before);
+    });
+
+    it('answers 404 ORGANIZATION_NOT_FOUND to reading and adding comments of BET-1 without membership in "Beta"', async () => {
+      const { gleb, beta, betaIssueId } = await issueWorld();
+      const before = await snapshot(beta.id);
+      const url = `/api/organizations/${beta.id}/projects/BET/issues/${betaIssueId}/comments`;
+      const body = {
+        type: 'doc',
+        content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hi' }] }],
+      };
+
+      for (const res of [
+        await kit.send('get', url, gleb.cookie),
+        await kit.send('post', url, gleb.cookie).send({ body }),
+      ]) {
+        expect(res.status).toBe(404);
+        expect(apiErrorSchema.parse(res.body).code).toBe('ORGANIZATION_NOT_FOUND');
+      }
+      expect(await snapshot(beta.id)).toEqual(before);
+    });
+
+    it('answers 404 COMMENT_NOT_FOUND to changing and deleting a comment of "Beta" at the address of TKT in "Acme"', async () => {
+      const { anna, gleb, acme, beta, betaIssueId } = await issueWorld();
+      const body = {
+        type: 'doc',
+        content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Secret' }] }],
+      };
+      const created = await kit
+        .send(
+          'post',
+          `/api/organizations/${beta.id}/projects/BET/issues/${betaIssueId}/comments`,
+          anna.cookie,
+        )
+        .send({ body })
+        .expect(201);
+      const commentId = (created.body as { id: string }).id;
+      await kit
+        .send('post', `/api/organizations/${acme.id}/projects/TKT/issues`, anna.cookie)
+        .send({ type: 'task', title: 'Своя' })
+        .expect(201);
+      const before = await snapshot(beta.id);
+      const url = `/api/organizations/${acme.id}/projects/TKT/issues/TKT-1/comments/${commentId}`;
+
+      for (const res of [
+        await kit.send('patch', url, gleb.cookie).send({
+          body: {
+            ...body,
+            content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hacked' }] }],
+          },
+        }),
+        await kit.send('delete', url, gleb.cookie),
+      ]) {
+        expect(res.status).toBe(404);
+        expect(apiErrorSchema.parse(res.body).code).toBe('COMMENT_NOT_FOUND');
       }
       expect(await snapshot(beta.id)).toEqual(before);
     });

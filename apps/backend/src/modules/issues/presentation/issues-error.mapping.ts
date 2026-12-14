@@ -3,6 +3,10 @@ import type { DomainErrorMapping } from '../../../common/all-exceptions.filter.j
 import {
   AnchorIssueNotFoundError,
   AssigneeNotEligibleError,
+  CommentBodyEmptyError,
+  CommentBodyTooLargeError,
+  CommentNotAuthorError,
+  CommentNotFoundError,
   EpicCannotBeEstimatedError,
   EpicCannotHaveEpicError,
   EpicHasChildrenError,
@@ -39,4 +43,8 @@ export const ISSUE_ERROR_MAPPINGS: readonly IssueErrorMapping[] = [
   { error: IssueNotFoundError, statusCode: 404, code: 'ISSUE_NOT_FOUND' },
   { error: AnchorIssueNotFoundError, statusCode: 404, code: 'ANCHOR_ISSUE_NOT_FOUND' },
   { error: IssueCannotFollowItselfError, statusCode: 400, code: 'ISSUE_CANNOT_FOLLOW_ITSELF' },
+  { error: CommentBodyEmptyError, statusCode: 400 },
+  { error: CommentBodyTooLargeError, statusCode: 400 },
+  { error: CommentNotAuthorError, statusCode: 403, code: 'COMMENT_NOT_AUTHOR' },
+  { error: CommentNotFoundError, statusCode: 404, code: 'COMMENT_NOT_FOUND' },
 ];

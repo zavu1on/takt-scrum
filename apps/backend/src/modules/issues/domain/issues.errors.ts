@@ -50,3 +50,15 @@ export class AssigneeNotEligibleError extends DomainError {}
 
 /** A label chosen for the issue is not a label of the project. */
 export class LabelNotFoundError extends DomainError {}
+
+/** The comment is not on the issue of the request, or it was deleted. */
+export class CommentNotFoundError extends DomainError {}
+
+/** Only the author may edit or delete a comment. */
+export class CommentNotAuthorError extends DomainError {}
+
+/** The comment has no text and no mention. */
+export class CommentBodyEmptyError extends DomainError {}
+
+/** The comment document is larger than 65 536 bytes in JSON. */
+export class CommentBodyTooLargeError extends DomainError {}

@@ -18,6 +18,7 @@ import { ChangeProjectMemberUseCase } from './application/use-cases/change-proje
 import { ListProjectMembersUseCase } from './application/use-cases/list-project-members.use-case.js';
 import { RemoveProjectMemberUseCase } from './application/use-cases/remove-project-member.use-case.js';
 import { RemoveDepartedMembersUseCase } from './application/use-cases/remove-departed-members.use-case.js';
+import { FilterProjectMembersUseCase } from './application/use-cases/filter-project-members.use-case.js';
 import { CheckProjectAssigneeUseCase } from './application/use-cases/check-project-assignee.use-case.js';
 import { ResolveProjectAccessUseCase } from './application/use-cases/resolve-project-access.use-case.js';
 import { GetProjectUseCase } from './application/use-cases/get-project.use-case.js';
@@ -48,6 +49,7 @@ import { ProjectsController } from './presentation/projects.controller.js';
     GetProjectUseCase,
     ResolveProjectAccessUseCase,
     CheckProjectAssigneeUseCase,
+    FilterProjectMembersUseCase,
     ListProjectsUseCase,
     MarkProjectFavoriteUseCase,
     UnmarkProjectFavoriteUseCase,
@@ -58,7 +60,12 @@ import { ProjectsController } from './presentation/projects.controller.js';
     RemoveProjectMemberUseCase,
     RemoveDepartedMembersUseCase,
   ],
-  exports: [ResolveProjectAccessUseCase, CheckProjectAssigneeUseCase, ProjectMemberExitHandlers],
+  exports: [
+    ResolveProjectAccessUseCase,
+    CheckProjectAssigneeUseCase,
+    FilterProjectMembersUseCase,
+    ProjectMemberExitHandlers,
+  ],
 })
 export class ProjectsModule implements OnModuleInit {
   constructor(

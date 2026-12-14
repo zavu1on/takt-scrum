@@ -69,6 +69,20 @@ export class PrismaIssueRepository extends IssueRepository {
     return rows.length === 0 ? null : { id: rows[0]!.id, type: rows[0]!.type as IssueTypes };
   }
 
+  async findIdByRef(projectId: string, ref: IssueRef): Promise<string | null> {
+    const row = await this.prisma.db.issue.findFirst({
+      where: {
+        projectId,
+        ...ref.match<{ id: string } | { number: number }>({
+          byId: (id) => ({ id }),
+          byNumber: (number) => ({ number }),
+        }),
+      },
+      select: { id: true },
+    });
+    return row?.id ?? null;
+  }
+
   async hasChildren(issueId: string): Promise<boolean> {
     return (await this.prisma.db.issue.count({ where: { parentId: issueId } })) > 0;
   }

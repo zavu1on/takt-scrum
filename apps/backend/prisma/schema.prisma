@@ -26,6 +26,7 @@ model User {
   accounts       Account[]
   reportedIssues Issue[]   @relation("IssueReporter")
   assignedIssues Issue[]   @relation("IssueAssignee")
+  comments       Comment[]
 
   @@map("users")
 }
@@ -293,6 +294,7 @@ model Issue {
   epic     Issue?       @relation("IssueEpic", fields: [organizationId, parentId], references: [organizationId, id], onDelete: NoAction)
   children Issue[]      @relation("IssueEpic")
   labels   IssueLabel[]
+  comments Comment[]
 
   @@unique([projectId, number])
   @@unique([organizationId, id])
@@ -300,6 +302,25 @@ model Issue {
   @@index([projectId, assigneeId])
   @@index([parentId])
   @@map("issues")
+}
+
+model Comment {
+  id             String    @id @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  issueId        String    @map("issue_id") @db.Uuid
+  authorId       String    @map("author_id") @db.Uuid
+  body           Json
+  /// Ids of the mentioned users who were members of the project when the comment was saved.
+  mentions       String[]  @default([]) @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  editedAt       DateTime? @map("edited_at") @db.Timestamptz()
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz()
+
+  issue  Issue @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
+  author User  @relation(fields: [authorId], references: [id], onDelete: NoAction)
+
+  @@index([issueId, createdAt])
+  @@map("comments")
 }
 
 model IssueCounter {

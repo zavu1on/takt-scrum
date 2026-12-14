@@ -6,10 +6,18 @@ import { ProjectsModule } from '../projects/projects.module.js';
 import { BacklogQuery } from './application/ports/backlog.query.js';
 import { AssigneePolicy } from './application/ports/assignee-policy.js';
 import { IssueDetailQuery } from './application/ports/issue-detail.query.js';
+import { CommentQuery } from './application/ports/comment.query.js';
+import { CommentRepository } from './application/ports/comment.repository.js';
+import { IssueParticipants } from './application/ports/issue-participants.js';
 import { IssueUserDirectory } from './application/ports/issue-user-directory.js';
 import { LabelRepository } from './application/ports/label.repository.js';
 import { IssueNumberSequence } from './application/ports/issue-number-sequence.js';
 import { IssueRepository } from './application/ports/issue.repository.js';
+import { AddCommentUseCase } from './application/use-cases/add-comment.use-case.js';
+import { CommentCards } from './application/use-cases/comment-cards.js';
+import { DeleteCommentUseCase } from './application/use-cases/delete-comment.use-case.js';
+import { EditCommentUseCase } from './application/use-cases/edit-comment.use-case.js';
+import { ListCommentsUseCase } from './application/use-cases/list-comments.use-case.js';
 import { CreateIssueUseCase } from './application/use-cases/create-issue.use-case.js';
 import { GetBacklogUseCase } from './application/use-cases/get-backlog.use-case.js';
 import { CreateLabelUseCase } from './application/use-cases/create-label.use-case.js';
@@ -18,6 +26,9 @@ import { UpdateIssueUseCase } from './application/use-cases/update-issue.use-cas
 import { GetIssueUseCase } from './application/use-cases/get-issue.use-case.js';
 import { ReleaseAssigneesUseCase } from './application/use-cases/release-assignees.use-case.js';
 import { MoveIssueInBacklogUseCase } from './application/use-cases/move-issue-in-backlog.use-case.js';
+import { ContextIssueParticipants } from './infrastructure/context-issue-participants.js';
+import { PrismaCommentQuery } from './infrastructure/prisma-comment.query.js';
+import { PrismaCommentRepository } from './infrastructure/prisma-comment.repository.js';
 import { PrismaBacklogQuery } from './infrastructure/prisma-backlog.query.js';
 import { AuthIssueUserDirectory } from './infrastructure/auth-issue-user-directory.js';
 import { ProjectsAssigneePolicy } from './infrastructure/projects-assignee-policy.js';
@@ -26,12 +37,13 @@ import { PrismaLabelRepository } from './infrastructure/prisma-label.repository.
 import { PrismaIssueNumberSequence } from './infrastructure/prisma-issue-number-sequence.js';
 import { PrismaIssueRepository } from './infrastructure/prisma-issue.repository.js';
 import { LabelsController } from './presentation/labels.controller.js';
+import { IssueCommentsController } from './presentation/issue-comments.controller.js';
 import { IssuesController } from './presentation/issues.controller.js';
 
 /** Issues bounded context. `UnitOfWork` comes from the global `PrismaModule`. */
 @Module({
   imports: [OrganizationsModule, ProjectsModule],
-  controllers: [IssuesController, LabelsController],
+  controllers: [IssuesController, LabelsController, IssueCommentsController],
   providers: [
     { provide: IssueRepository, useClass: PrismaIssueRepository },
     { provide: IssueNumberSequence, useClass: PrismaIssueNumberSequence },
@@ -40,6 +52,14 @@ import { IssuesController } from './presentation/issues.controller.js';
     { provide: IssueUserDirectory, useClass: AuthIssueUserDirectory },
     { provide: LabelRepository, useClass: PrismaLabelRepository },
     { provide: AssigneePolicy, useClass: ProjectsAssigneePolicy },
+    { provide: CommentRepository, useClass: PrismaCommentRepository },
+    { provide: CommentQuery, useClass: PrismaCommentQuery },
+    { provide: IssueParticipants, useClass: ContextIssueParticipants },
+    CommentCards,
+    AddCommentUseCase,
+    ListCommentsUseCase,
+    EditCommentUseCase,
+    DeleteCommentUseCase,
     CreateIssueUseCase,
     UpdateIssueUseCase,
     GetIssueUseCase,
