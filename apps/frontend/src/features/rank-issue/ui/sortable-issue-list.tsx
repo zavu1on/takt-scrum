@@ -30,6 +30,11 @@ export interface SortableRowProps {
   style?: CSSProperties;
   className?: string;
   handle?: ReactNode;
+  /**
+   * Set for the lifted copy in the drag overlay. The copy is decoration: the row must not give it
+   * the focus, the ref or the key handlers of the real row, and it is hidden from assistive technology.
+   */
+  overlay?: boolean;
 }
 
 interface SortableIssueListProps {
@@ -142,6 +147,7 @@ export function SortableIssueList({
           ? renderRow(activeIssue, {
               className: 'rounded-lg border border-muted-foreground/30 bg-card shadow-lg',
               style: { transform: 'scale(1.02)' },
+              overlay: true,
               handle: (
                 <DragHandle issueKey={activeIssue.key} isDragging tabIndex={-1} aria-hidden />
               ),

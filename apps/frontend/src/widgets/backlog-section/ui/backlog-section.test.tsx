@@ -613,6 +613,53 @@ describe('BacklogSection', () => {
       }
     });
 
+    describe('while an issue is lifted with the keyboard', () => {
+      // Every `li` in the DOM, also the ones hidden from assistive technology.
+      const allRows = () => document.querySelectorAll('li');
+      const rowOf = (key: string) =>
+        screen.getAllByRole('listitem').find((row) => row.textContent?.includes(key))!;
+
+      async function lift(key: string) {
+        await loaded(MEMBER);
+        screen.getByRole('button', { name: `Переместить ${key}` }).focus();
+        await userEvent.keyboard(' ');
+        await waitFor(() => expect(allRows()).toHaveLength(4));
+      }
+
+      it('hides the lifted copy from assistive technology and keeps one tab stop', async () => {
+        await lift('TKT-2');
+        expect(screen.getAllByRole('listitem')).toHaveLength(3);
+        expect(document.querySelectorAll('li[tabindex="0"]')).toHaveLength(1);
+        const copy = [...allRows()].find((row) => !row.closest('ol')?.hasAttribute('aria-label'))!;
+        expect(copy).toHaveAttribute('aria-hidden', 'true');
+        expect(copy).not.toHaveAttribute('tabindex');
+        // Ends the drag, so its document listeners do not leak into the next test.
+        await userEvent.keyboard('{Escape}');
+      });
+
+      it('keeps the arrows working onto the lifted issue after Esc', async () => {
+        await lift('TKT-2');
+        await userEvent.keyboard('{Escape}');
+        await waitFor(() => expect(allRows()).toHaveLength(3));
+        rowOf('TKT-1').focus();
+        await userEvent.keyboard('{ArrowDown}');
+        expect(rowOf('TKT-2')).toHaveFocus();
+        await userEvent.keyboard('{ArrowDown}{ArrowUp}');
+        expect(rowOf('TKT-2')).toHaveFocus();
+      });
+
+      it('keeps the arrows working onto the issue after a drop', async () => {
+        server.use(issueIsMoved(() => {}));
+        await lift('TKT-2');
+        await userEvent.keyboard('{ArrowDown}');
+        await userEvent.keyboard(' ');
+        await waitFor(() => expect(allRows()).toHaveLength(3));
+        rowOf('TKT-1').focus();
+        await userEvent.keyboard('{ArrowDown}');
+        expect(rowOf('TKT-2')).toHaveFocus();
+      });
+    });
+
     it('shows a Viewer the same order without handles', async () => {
       await loaded(VIEWER);
       expect(rowKeys()).toEqual(['TKT-1', 'TKT-2', 'TKT-3']);

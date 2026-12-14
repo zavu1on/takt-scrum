@@ -144,6 +144,18 @@ export function BacklogSection({
           rank.mutate(move);
         }}
         renderRow={(issue, row) => {
+          if (row.overlay) {
+            return (
+              <BacklogIssueRow
+                key={issue.id}
+                issue={issue}
+                className={row.className}
+                style={row.style}
+                handle={row.handle}
+                aria-hidden
+              />
+            );
+          }
           const props = rowProps(issue.id);
           return (
             <BacklogIssueRow
@@ -152,8 +164,12 @@ export function BacklogSection({
               {...props}
               {...row}
               ref={(node) => {
-                props.ref(node);
+                const detach = props.ref(node);
                 if (typeof row.ref === 'function') row.ref(node);
+                return () => {
+                  detach();
+                  if (typeof row.ref === 'function') row.ref(null);
+                };
               }}
               onKeyDown={(event) => {
                 if (!moveByKey(event, issue.id)) props.onKeyDown(event);

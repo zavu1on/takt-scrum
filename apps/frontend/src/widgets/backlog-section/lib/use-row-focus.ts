@@ -19,8 +19,13 @@ export function useRowFocus(issues: IssueSummary[]) {
   function rowProps(issueId: string) {
     return {
       ref: (node: HTMLElement | null) => {
-        if (node) rows.current.set(issueId, node);
-        else rows.current.delete(issueId);
+        if (!node) return () => {};
+        rows.current.set(issueId, node);
+        // Only the node that is still stored may remove its entry, so a late cleanup of an old node
+        // cannot drop the entry of a newer one.
+        return () => {
+          if (rows.current.get(issueId) === node) rows.current.delete(issueId);
+        };
       },
       tabIndex: issueId === activeId ? 0 : -1,
       onFocus: (event: FocusEvent<HTMLElement>) => {
