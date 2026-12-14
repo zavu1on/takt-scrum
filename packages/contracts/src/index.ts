@@ -9,3 +9,4 @@ export * from './issues/issues.js';
 export * from './issues/rich-text.js';
 export * from './issues/comments.js';
 export * from './issues/labels.js';
+export * from './issues/history.js';
