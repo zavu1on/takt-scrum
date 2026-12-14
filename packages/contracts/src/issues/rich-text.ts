@@ -39,80 +39,100 @@ const textNodeSchema = z.strictObject({
 
 const hardBreakNodeSchema = z.strictObject({ type: z.literal('hardBreak') });
 
-const inlineNodeSchema = z.union([textNodeSchema, hardBreakNodeSchema]);
-
-const paragraphNodeSchema = z.strictObject({
-  type: z.literal('paragraph'),
-  content: z.array(inlineNodeSchema).optional(),
+export const mentionNodeSchema = z.strictObject({
+  type: z.literal('mention'),
+  attrs: z.strictObject({
+    id: z.uuid(),
+    label: z.string().min(1).max(100),
+    mentionSuggestionChar: z.literal('@').nullable().optional(),
+  }),
 });
 
-const headingNodeSchema = z.strictObject({
-  type: z.literal('heading'),
-  attrs: z.strictObject({ level: z.union([z.literal(1), z.literal(2), z.literal(3)]) }),
-  content: z.array(inlineNodeSchema).optional(),
-});
+/**
+ * Builds the structure of a document for the given inline nodes. Block nodes
+ * are the same for every document kind, only the inline whitelist differs.
+ */
+const buildStructureSchema = <const Inline extends z.ZodType>(inlineNodeSchema: Inline) => {
+  const paragraphNodeSchema = z.strictObject({
+    type: z.literal('paragraph'),
+    content: z.array(inlineNodeSchema).optional(),
+  });
 
-const codeBlockNodeSchema = z.strictObject({
-  type: z.literal('codeBlock'),
-  attrs: z.strictObject({ language: z.string().nullable().optional() }).optional(),
-  content: z.array(z.strictObject({ type: z.literal('text'), text: z.string().min(1) })).optional(),
-});
+  const headingNodeSchema = z.strictObject({
+    type: z.literal('heading'),
+    attrs: z.strictObject({ level: z.union([z.literal(1), z.literal(2), z.literal(3)]) }),
+    content: z.array(inlineNodeSchema).optional(),
+  });
 
-const horizontalRuleNodeSchema = z.strictObject({ type: z.literal('horizontalRule') });
+  const codeBlockNodeSchema = z.strictObject({
+    type: z.literal('codeBlock'),
+    attrs: z.strictObject({ language: z.string().nullable().optional() }).optional(),
+    content: z
+      .array(z.strictObject({ type: z.literal('text'), text: z.string().min(1) }))
+      .optional(),
+  });
 
-const listItemNodeSchema = z.strictObject({
-  type: z.literal('listItem'),
-  get content() {
-    return z.array(blockNodeSchema).optional();
-  },
-});
+  const horizontalRuleNodeSchema = z.strictObject({ type: z.literal('horizontalRule') });
 
-const taskItemNodeSchema = z.strictObject({
-  type: z.literal('taskItem'),
-  attrs: z.strictObject({ checked: z.boolean() }).optional(),
-  get content() {
-    return z.array(blockNodeSchema).optional();
-  },
-});
+  const listItemNodeSchema = z.strictObject({
+    type: z.literal('listItem'),
+    get content() {
+      return z.array(blockNodeSchema).optional();
+    },
+  });
 
-const bulletListNodeSchema = z.strictObject({
-  type: z.literal('bulletList'),
-  content: z.array(listItemNodeSchema).optional(),
-});
+  const taskItemNodeSchema = z.strictObject({
+    type: z.literal('taskItem'),
+    attrs: z.strictObject({ checked: z.boolean() }).optional(),
+    get content() {
+      return z.array(blockNodeSchema).optional();
+    },
+  });
 
-const orderedListNodeSchema = z.strictObject({
-  type: z.literal('orderedList'),
-  attrs: z
-    .strictObject({
-      start: z.int().min(1).optional(),
-      type: optionalNullableString,
-    })
-    .optional(),
-  content: z.array(listItemNodeSchema).optional(),
-});
+  const bulletListNodeSchema = z.strictObject({
+    type: z.literal('bulletList'),
+    content: z.array(listItemNodeSchema).optional(),
+  });
 
-const taskListNodeSchema = z.strictObject({
-  type: z.literal('taskList'),
-  content: z.array(taskItemNodeSchema).optional(),
-});
+  const orderedListNodeSchema = z.strictObject({
+    type: z.literal('orderedList'),
+    attrs: z
+      .strictObject({
+        start: z.int().min(1).optional(),
+        type: optionalNullableString,
+      })
+      .optional(),
+    content: z.array(listItemNodeSchema).optional(),
+  });
 
-const blockquoteNodeSchema = z.strictObject({
-  type: z.literal('blockquote'),
-  get content() {
-    return z.array(blockNodeSchema).optional();
-  },
-});
+  const taskListNodeSchema = z.strictObject({
+    type: z.literal('taskList'),
+    content: z.array(taskItemNodeSchema).optional(),
+  });
 
-const blockNodeSchema = z.union([
-  paragraphNodeSchema,
-  headingNodeSchema,
-  bulletListNodeSchema,
-  orderedListNodeSchema,
-  taskListNodeSchema,
-  blockquoteNodeSchema,
-  codeBlockNodeSchema,
-  horizontalRuleNodeSchema,
-]);
+  const blockquoteNodeSchema = z.strictObject({
+    type: z.literal('blockquote'),
+    get content() {
+      return z.array(blockNodeSchema).optional();
+    },
+  });
+
+  const blockNodeSchema: z.ZodType<unknown> = z.union([
+    paragraphNodeSchema,
+    headingNodeSchema,
+    bulletListNodeSchema,
+    orderedListNodeSchema,
+    taskListNodeSchema,
+    blockquoteNodeSchema,
+    codeBlockNodeSchema,
+    horizontalRuleNodeSchema,
+  ]);
+
+  return z.strictObject({
+    type: z.literal('doc'),
+    content: z.array(blockNodeSchema).optional(),
+  });
+};
 
 const utf8ByteLength = (value: string): number => {
   let bytes = 0;
@@ -139,10 +159,31 @@ const exceedsDepth = (root: unknown): boolean => {
   return false;
 };
 
-const structureSchema = z.strictObject({
-  type: z.literal('doc'),
-  content: z.array(blockNodeSchema).optional(),
-});
+const structureSchema = buildStructureSchema(z.union([textNodeSchema, hardBreakNodeSchema]));
+const commentStructureSchema = buildStructureSchema(
+  z.union([textNodeSchema, hardBreakNodeSchema, mentionNodeSchema]),
+);
+
+/** Runs the depth and size checks before the structure, so parsing never throws. */
+const guardedDoc = <T extends z.ZodType>(structure: T) =>
+  z
+    .unknown()
+    .superRefine((value, ctx) => {
+      if (exceedsDepth(value)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `Document must not be nested deeper than ${RICH_TEXT_MAX_DEPTH} levels`,
+        });
+        return;
+      }
+      if (utf8ByteLength(JSON.stringify(value) ?? '') > RICH_TEXT_MAX_BYTES) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `Document must not exceed ${RICH_TEXT_MAX_BYTES} bytes`,
+        });
+      }
+    })
+    .pipe(structure);
 
 /**
  * ProseMirror JSON document produced by the Tiptap editor. Only whitelisted
@@ -151,22 +192,29 @@ const structureSchema = z.strictObject({
  * fit in RICH_TEXT_MAX_BYTES of UTF-8. Depth and size are checked first, so
  * parsing never throws on a hostile document.
  */
-export const richTextDocSchema = z
-  .unknown()
-  .superRefine((value, ctx) => {
-    if (exceedsDepth(value)) {
-      ctx.addIssue({
-        code: 'custom',
-        message: `Document must not be nested deeper than ${RICH_TEXT_MAX_DEPTH} levels`,
-      });
-      return;
-    }
-    if (utf8ByteLength(JSON.stringify(value) ?? '') > RICH_TEXT_MAX_BYTES) {
-      ctx.addIssue({
-        code: 'custom',
-        message: `Document must not exceed ${RICH_TEXT_MAX_BYTES} bytes`,
-      });
-    }
-  })
-  .pipe(structureSchema);
+export const richTextDocSchema = guardedDoc(structureSchema);
 export type RichTextDoc = z.infer<typeof structureSchema>;
+
+/** Walks the document without recursion and tells whether it has visible content. */
+const hasTextOrMention = (root: unknown): boolean => {
+  const stack: unknown[] = [root];
+  while (stack.length > 0) {
+    const node = stack.pop() as { type?: string; text?: string; content?: unknown } | null;
+    if (typeof node !== 'object' || node === null) continue;
+    if (node.type === 'mention') return true;
+    if (node.type === 'text' && typeof node.text === 'string' && node.text.trim() !== '') {
+      return true;
+    }
+    if (Array.isArray(node.content)) stack.push(...node.content);
+  }
+  return false;
+};
+
+/**
+ * Comment body: the same document as the description plus the inline `mention`
+ * node. It must hold non-whitespace text or a mention.
+ */
+export const commentDocSchema = guardedDoc(commentStructureSchema).refine(hasTextOrMention, {
+  message: 'Comment must contain text or a mention',
+});
+export type CommentDoc = z.infer<typeof commentStructureSchema>;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RICH_TEXT_MAX_DEPTH, richTextDocSchema } from './rich-text.js';
+import { RICH_TEXT_MAX_DEPTH, commentDocSchema, richTextDocSchema } from './rich-text.js';
 
 const text = (value: string, marks?: unknown[]) =>
   marks ? { type: 'text', text: value, marks } : { type: 'text', text: value };
@@ -162,5 +162,71 @@ describe('richTextDocSchema nesting depth', () => {
   it.each([2000, 5000])('returns a failure instead of throwing for %i nested blockquotes', (n) => {
     const result = richTextDocSchema.safeParse(nestedQuotes(n));
     expect(result.success).toBe(false);
+  });
+});
+
+describe('commentDocSchema', () => {
+  const uuid = '3f2b8c1e-5a4d-4c7e-9b1a-2d6e8f0a1b3c';
+  const mention = (attrs: Record<string, unknown> = { id: uuid, label: 'Vera' }) => ({
+    type: 'mention',
+    attrs,
+  });
+  const doc = (...content: unknown[]) => ({ type: 'doc', content });
+
+  it('accepts bold text, a bullet list, an https link and a mention', () => {
+    const result = commentDocSchema.safeParse(
+      doc(
+        paragraph(
+          text('Hi '),
+          mention({ id: uuid, label: 'Vera', mentionSuggestionChar: '@' }),
+          text(' bold', [{ type: 'bold' }]),
+          text(' site', [{ type: 'link', attrs: { href: 'https://example.com' } }]),
+        ),
+        { type: 'bulletList', content: [{ type: 'listItem', content: [paragraph(text('one'))] }] },
+      ),
+    );
+    expect(result.success).toBe(true);
+  });
+
+  it('accepts a comment that holds only a mention', () => {
+    expect(commentDocSchema.safeParse(doc(paragraph(mention()))).success).toBe(true);
+  });
+
+  it('rejects one empty paragraph', () => {
+    expect(commentDocSchema.safeParse(doc({ type: 'paragraph' })).success).toBe(false);
+  });
+
+  it('rejects a paragraph of spaces', () => {
+    expect(commentDocSchema.safeParse(doc(paragraph(text('   \n ')))).success).toBe(false);
+  });
+
+  it('rejects a javascript link', () => {
+    const result = commentDocSchema.safeParse(
+      doc(paragraph(text('x', [{ type: 'link', attrs: { href: 'javascript:alert(1)' } }]))),
+    );
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects a mention with a non-UUID id', () => {
+    const result = commentDocSchema.safeParse(
+      doc(paragraph(mention({ id: 'vera', label: 'Vera' }))),
+    );
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects a mention with an extra attribute', () => {
+    const result = commentDocSchema.safeParse(
+      doc(paragraph(mention({ id: uuid, label: 'Vera', style: 'x' }))),
+    );
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects a document over 64 KB', () => {
+    const result = commentDocSchema.safeParse(doc(paragraph(text('a'.repeat(70_000)))));
+    expect(result.success).toBe(false);
+  });
+
+  it('richTextDocSchema still rejects the mention node', () => {
+    expect(richTextDocSchema.safeParse(doc(paragraph(mention()))).success).toBe(false);
   });
 });

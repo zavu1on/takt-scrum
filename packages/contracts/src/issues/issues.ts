@@ -153,6 +153,8 @@ export const ISSUE_ERROR_CODES = [
   'ASSIGNEE_NOT_ELIGIBLE',
   'LABEL_NOT_FOUND',
   'LABEL_NAME_TAKEN',
+  'COMMENT_NOT_FOUND',
+  'COMMENT_NOT_AUTHOR',
 ] as const;
 export const issueErrorCodeSchema = z.enum(ISSUE_ERROR_CODES);
 export type IssueErrorCode = z.infer<typeof issueErrorCodeSchema>;
