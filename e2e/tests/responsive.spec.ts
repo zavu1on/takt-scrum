@@ -147,6 +147,59 @@ for (const width of WIDTHS) {
   });
 }
 
+for (const width of WIDTHS) {
+  test(`issue card with a long description fits the window at ${width}px`, async ({
+    createAccount,
+    verifyEmail,
+    createOrganization,
+    createProject,
+    createIssue,
+    updateIssue,
+  }) => {
+    const anna = await createAccount('Анна');
+    await verifyEmail(anna);
+    const acme = await createOrganization(anna, 'Acme');
+    const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+    const issue = await createIssue(anna, acme, takt, { type: 'story', title: 'Карточка' });
+    const paragraph = (text: string) => ({
+      type: 'paragraph',
+      content: [{ type: 'text', text }],
+    });
+    await updateIssue(anna, acme, takt, issue.key, {
+      description: {
+        type: 'doc',
+        content: [
+          paragraph(`Длинное слово ${'сверхдлинное'.repeat(30)} в конце`),
+          ...Array.from({ length: 40 }, (_, index) =>
+            paragraph(`Абзац ${index + 1} ${'текст описания '.repeat(12)}`),
+          ),
+        ],
+      },
+    });
+
+    const page = await anna.openPage();
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`/o/${acme.slug}/p/${takt.key}/issues/${issue.key}`);
+    const card = page.getByRole('dialog');
+    await expect(card).toBeVisible();
+    await expect(card.getByText('Длинное слово')).toBeVisible();
+
+    // The panel slides in, so wait until it rests at the right edge.
+    await expect
+      .poll(async () => {
+        const box = await card.boundingBox();
+        return box && [Math.round(box.x + box.width), Math.round(box.width)];
+      })
+      .toEqual([width, width < 768 ? width : 560]);
+    if (width >= 768) {
+      await expect(
+        page.getByRole('list', { name: 'Бэклог' }).getByRole('listitem').first(),
+      ).toBeVisible();
+    }
+    await expectNoHorizontalScroll(page);
+  });
+}
+
 test('new project dialog fits a phone and keeps the Create button visible', async ({
   createAccount,
   verifyEmail,

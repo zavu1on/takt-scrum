@@ -47,6 +47,20 @@ export interface IssueSummary {
   storyPoints: number | null;
 }
 
+/** The fields of `PATCH .../issues/:issueRef` that the tests change. */
+export interface IssueChanges {
+  title?: string;
+  status?: 'backlog' | 'todo' | 'in_progress' | 'review' | 'done';
+  priority?: 'urgent' | 'high' | 'medium' | 'low';
+  storyPoints?: number | null;
+  assigneeId?: string | null;
+  epicId?: string | null;
+  labelIds?: string[];
+  acceptanceCriteria?: Array<{ text: string; done: boolean }>;
+  /** A ProseMirror document of the rich text editor. */
+  description?: Record<string, unknown> | null;
+}
+
 interface Fixtures {
   /** Registers a user through the API and keeps their session. Contexts are closed after the test. */
   createAccount: (name?: string) => Promise<Account>;
@@ -85,6 +99,14 @@ interface Fixtures {
     project: ProjectSummary,
     issue: { type: 'epic' | 'story' | 'task' | 'bug'; title: string; storyPoints?: number },
   ) => Promise<IssueSummary>;
+  /** Changes fields of an issue (by key or id) as the account. Only the sent fields change. */
+  updateIssue: (
+    account: Account,
+    organization: OrganizationSummary,
+    project: ProjectSummary,
+    issueRef: string,
+    changes: IssueChanges,
+  ) => Promise<void>;
   /** Registers a new user through the API with a unique email. */
   createUser: (name?: string) => Promise<TestUser>;
   /** A page of a context that is already signed in as a fresh user. */
@@ -200,6 +222,17 @@ export const test = base.extend<Fixtures>({
       );
       expect(response.status(), 'issue was not created').toBe(201);
       return (await response.json()) as IssueSummary;
+    });
+  },
+  // Playwright requires an object pattern as the first argument, even when no fixture is used.
+  // oxlint-disable-next-line no-empty-pattern
+  updateIssue: async ({}, use) => {
+    await use(async ({ api }, organization, project, issueRef, changes) => {
+      const response = await api.patch(
+        `${BACKEND_URL}/api/organizations/${organization.id}/projects/${project.key}/issues/${issueRef}`,
+        { headers: { Origin: APP_ORIGIN }, data: changes },
+      );
+      expect(response.status(), 'issue was not updated').toBe(200);
     });
   },
   createUser: async ({ request }, use) => {

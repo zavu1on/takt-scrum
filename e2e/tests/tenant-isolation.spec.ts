@@ -147,3 +147,60 @@ test('the backlog position of an issue in another organization is 404 and the or
   expect(body.sections[0]!.issues.map((issue) => issue.key)).toEqual(['BET-1', 'BET-2', 'BET-3']);
   expect(body.sections[0]!.issues[0]!.id).toBe(first.id);
 });
+
+test('an issue and the labels of another organization are 404 by UUID and by key, and the issue stays', async ({
+  createAccount,
+  verifyEmail,
+  createOrganization,
+  createProject,
+  createIssue,
+}) => {
+  const boris = await createAccount('Борис');
+  await verifyEmail(boris);
+  const beta = await createOrganization(boris, 'Beta');
+  const bet = await createProject(boris, beta, { name: 'Bet', key: 'BET' });
+  const issue = await createIssue(boris, beta, bet, { type: 'task', title: 'Задача Beta' });
+
+  const gleb = await createAccount('Глеб');
+  await verifyEmail(gleb);
+  const acme = await createOrganization(gleb, 'Acme');
+  const takt = await createProject(gleb, acme, { name: 'Takt', key: 'TKT' });
+  const headers = { Origin: 'http://localhost:3000' };
+  const betaProject = `${BACKEND_URL}/api/organizations/${beta.id}/projects/BET`;
+
+  for (const ref of [issue.id, issue.key]) {
+    const read = await gleb.api.get(`${betaProject}/issues/${ref}`);
+    expect(read.status(), `GET ${ref}`).toBe(404);
+    expect(await read.json()).toMatchObject({ code: 'ORGANIZATION_NOT_FOUND' });
+
+    const change = await gleb.api.patch(`${betaProject}/issues/${ref}`, {
+      headers,
+      data: { title: 'Взломано' },
+    });
+    expect(change.status(), `PATCH ${ref}`).toBe(404);
+    expect(await change.json()).toMatchObject({ code: 'ORGANIZATION_NOT_FOUND' });
+  }
+
+  const labels = await gleb.api.get(`${betaProject}/labels`);
+  expect(labels.status()).toBe(404);
+  expect(await labels.json()).toMatchObject({ code: 'ORGANIZATION_NOT_FOUND' });
+  const createLabel = await gleb.api.post(`${betaProject}/labels`, {
+    headers,
+    data: { name: 'чужая' },
+  });
+  expect(createLabel.status()).toBe(404);
+  expect(await createLabel.json()).toMatchObject({ code: 'ORGANIZATION_NOT_FOUND' });
+
+  const foreign = await gleb.api.get(
+    `${BACKEND_URL}/api/organizations/${acme.id}/projects/${takt.key}/issues/${issue.id}`,
+  );
+  expect(foreign.status()).toBe(404);
+  expect(await foreign.json()).toMatchObject({ code: 'ISSUE_NOT_FOUND' });
+
+  const unchanged = await boris.api.get(`${betaProject}/issues/${issue.id}`);
+  expect(unchanged.status()).toBe(200);
+  expect(await unchanged.json()).toMatchObject({ key: 'BET-1', title: 'Задача Beta' });
+  const betaLabels = await boris.api.get(`${betaProject}/labels`);
+  expect(await betaLabels.json()).not.toContain('чужая');
+  expect(await betaLabels.text()).not.toContain('чужая');
+});
