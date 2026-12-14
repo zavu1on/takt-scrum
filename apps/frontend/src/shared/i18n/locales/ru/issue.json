@@ -108,5 +108,17 @@
     "deleteDescription": "Комментарий исчезнет из задачи.",
     "deleteCancel": "Отмена",
     "deleteFailed": "Не удалось удалить комментарий"
+  },
+  "history": {
+    "tab": "История",
+    "list": "История",
+    "empty": "Истории пока нет",
+    "loadFailed": "Не удалось загрузить историю",
+    "formerMember": "бывший участник",
+    "created": "Задача создана",
+    "change": "{{field}}: {{from}} → {{to}}",
+    "labels": "{{field}}: {{changes}}",
+    "descriptionChanged": "Описание изменено",
+    "criteriaChanged": "Критерии приёмки изменены"
   }
 }

@@ -108,5 +108,17 @@
     "deleteDescription": "The comment will disappear from the issue.",
     "deleteCancel": "Cancel",
     "deleteFailed": "Could not delete the comment"
+  },
+  "history": {
+    "tab": "History",
+    "list": "History",
+    "empty": "No history yet",
+    "loadFailed": "Could not load the history",
+    "formerMember": "former member",
+    "created": "Issue created",
+    "change": "{{field}}: {{from}} → {{to}}",
+    "labels": "{{field}}: {{changes}}",
+    "descriptionChanged": "Description changed",
+    "criteriaChanged": "Acceptance criteria changed"
   }
 }

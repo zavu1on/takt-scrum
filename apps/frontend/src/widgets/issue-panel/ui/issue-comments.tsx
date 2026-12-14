@@ -12,6 +12,7 @@ import { Avatar, AvatarFallback } from '@/shared/ui/avatar';
 import { Button } from '@/shared/ui/button';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
+import { IssueHistory } from './issue-history';
 
 interface IssueCommentsProps {
   organizationId: string;
@@ -136,6 +137,9 @@ export function IssueComments({
         <TabsTrigger value="comments" className="flex-none">
           {comments ? `${t('comments.tab')} ${comments.length}` : t('comments.tab')}
         </TabsTrigger>
+        <TabsTrigger value="history" className="flex-none">
+          {t('history.tab')}
+        </TabsTrigger>
       </TabsList>
       <TabsContent value="comments" className="flex flex-col gap-4 pt-2">
         {renderList()}
@@ -147,6 +151,9 @@ export function IssueComments({
             candidates={candidates}
           />
         ) : null}
+      </TabsContent>
+      <TabsContent value="history" className="pt-2">
+        <IssueHistory organizationId={organizationId} projectKey={projectKey} issueKey={issueKey} />
       </TabsContent>
     </Tabs>
   );

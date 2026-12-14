@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { issueCardSchema, issueKeys, type IssueCard } from '@/entities/issue';
+import { issueHistoryKeys } from '@/entities/issue-history';
 import { projectKeys } from '@/entities/project';
 import { ApiRequestError, apiFetch } from '@/shared/api/http';
 import type { UpdateIssueBody } from '../model/update-issue-body';
@@ -105,6 +106,10 @@ export function useUpdateIssueMutation(
       return context;
     },
     onSuccess: (card) => {
+      // The server writes the entry of the history, so the open tab reads it again.
+      void queryClient.invalidateQueries({
+        queryKey: issueHistoryKeys.list(organizationId, projectKey, issueKey),
+      });
       // The answer of an earlier request would hide the change of a later one.
       if (queryClient.isMutating({ mutationKey }) <= 1) queryClient.setQueryData(detailKey, card);
     },
