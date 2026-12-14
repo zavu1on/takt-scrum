@@ -1,3 +1,4 @@
+import { commentsAre } from '@/test/comments';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { IssueSummary, ProjectAccess } from '@takt/contracts';
@@ -49,6 +50,7 @@ async function openCard(
     projectVisitsAccepted(),
     backlogIs(backlog),
     issueDetailIs(card),
+    commentsAre([]),
   );
   renderWithProviders(`/o/acme/p/TKT/issues/${card.key}`);
   const panel = await screen.findByRole('dialog');
@@ -205,12 +207,16 @@ describe('IssuePanel description', () => {
 
     await user.click(within(panel).getByRole('button', { name: 'Добавьте описание' }));
     await user.click(within(panel).getByRole('textbox', { name: 'Описание' }));
+    // The comment form has a toolbar of its own, so the buttons are searched in the description editor.
+    const editor = within(
+      within(panel).getByRole('textbox', { name: 'Описание' }).closest('form') as HTMLElement,
+    );
     await user.keyboard('Контекст');
-    await user.click(within(panel).getByRole('button', { name: 'Заголовок' }));
+    await user.click(editor.getByRole('button', { name: 'Заголовок' }));
     await user.keyboard('{Enter}');
-    await user.click(within(panel).getByRole('button', { name: 'Маркированный список' }));
+    await user.click(editor.getByRole('button', { name: 'Маркированный список' }));
     await user.keyboard('Первый{Enter}Второй{Enter}{Enter}');
-    await user.click(within(panel).getByRole('button', { name: 'Чек-лист' }));
+    await user.click(editor.getByRole('button', { name: 'Чек-лист' }));
     await user.keyboard('Проверить логи');
     await user.click(within(panel).getByRole('button', { name: 'Сохранить' }));
 

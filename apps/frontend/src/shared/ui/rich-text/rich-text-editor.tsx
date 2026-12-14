@@ -11,7 +11,7 @@ import {
   ListOrdered,
   type LucideIcon,
 } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
@@ -19,7 +19,10 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover';
 import { cn } from '@/shared/lib/utils';
 import { normalizeHref } from './normalize-href';
 import { RICH_TEXT_CONTENT_CLASS } from './rich-text-content';
+import type { MentionCandidate } from './mention-list';
+import { createMentionSuggestion } from './mention-suggestion';
 import { richTextExtensions } from './rich-text-extensions';
+import { mentionExtension } from './rich-text-mention';
 
 interface RichTextEditorProps {
   /** The document to edit. `null` starts an empty editor. */
@@ -27,6 +30,11 @@ interface RichTextEditorProps {
   /** Called with the document after each change, or `null` when the document is empty. */
   onChange: (doc: JSONContent | null) => void;
   'aria-label': string;
+  /**
+   * The members the author can mention with `@`. Without it the editor never creates mention nodes.
+   * The caller passes them, because `shared` does not read project data.
+   */
+  mentions?: { candidates: MentionCandidate[] };
   autoFocus?: boolean;
   className?: string;
 }
@@ -55,10 +63,24 @@ const BUTTONS: ToolbarButton[] = [
 ];
 
 /** The rich text editor with a toolbar. Its documents pass `richTextDocSchema`. */
-export function RichTextEditor({ value, onChange, autoFocus, className, ...rest }: RichTextEditorProps) {
+export function RichTextEditor({ value, onChange, autoFocus, mentions, className, ...rest }: RichTextEditorProps) {
   const { t } = useTranslation();
+  const candidatesRef = useRef<MentionCandidate[]>([]);
+  candidatesRef.current = mentions?.candidates ?? [];
+  const hasMentions = mentions !== undefined;
+  // The extensions are read once by useEditor, so the suggestion reads the candidates through a ref.
+  const extensions = useMemo(
+    () =>
+      hasMentions
+        ? [
+            ...richTextExtensions,
+            mentionExtension.configure({ suggestion: createMentionSuggestion(() => candidatesRef.current) }),
+          ]
+        : richTextExtensions,
+    [hasMentions],
+  );
   const editor = useEditor({
-    extensions: richTextExtensions,
+    extensions,
     content: value,
     autofocus: autoFocus ? 'end' : false,
     immediatelyRender: true,

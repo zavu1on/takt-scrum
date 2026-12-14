@@ -16,6 +16,7 @@ import {
   TypePicker,
   useUpdateIssueMutation,
 } from '@/features/edit-issue';
+import { IssueComments } from './issue-comments';
 
 function Property({ name, children }: { name: string; children: ReactNode }) {
   return (
@@ -46,10 +47,18 @@ interface IssueCardBodyProps {
   projectKey: string;
   /** Whether the user has `edit_issues`: the values are lists then, and text otherwise. */
   canEdit: boolean;
+  /** Whether the user has `comment`: the card shows the form of a new comment then. */
+  canComment: boolean;
 }
 
 /** The properties, the description and the criteria of a loaded card. */
-export function IssueCardBody({ card, organizationId, projectKey, canEdit }: IssueCardBodyProps) {
+export function IssueCardBody({
+  card,
+  organizationId,
+  projectKey,
+  canEdit,
+  canComment,
+}: IssueCardBodyProps) {
   const { t } = useTranslation('issue');
   const { t: tBacklog } = useTranslation('backlog');
   const update = useUpdateIssueMutation(organizationId, projectKey, card.key);
@@ -205,6 +214,12 @@ export function IssueCardBody({ card, organizationId, projectKey, canEdit }: Iss
         criteria={card.acceptanceCriteria}
         canEdit={canEdit}
         onChange={(acceptanceCriteria) => update.mutateAsync({ changes: { acceptanceCriteria } })}
+      />
+      <IssueComments
+        organizationId={organizationId}
+        projectKey={projectKey}
+        issueKey={card.key}
+        canComment={canComment}
       />
     </div>
   );

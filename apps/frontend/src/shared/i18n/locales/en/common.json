@@ -70,6 +70,8 @@
     "linkAddress": "Link address",
     "linkInvalid": "Enter an http, https or mailto address",
     "linkApply": "Apply",
-    "linkRemove": "Remove link"
+    "linkRemove": "Remove link",
+    "mentionList": "Project members",
+    "mentionEmpty": "Nobody found"
   }
 }

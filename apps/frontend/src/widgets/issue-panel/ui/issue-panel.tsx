@@ -18,6 +18,8 @@ interface IssuePanelProps {
   issueKey: string;
   /** Whether the user has `edit_issues` in the project. */
   canEdit: boolean;
+  /** Whether the user has `comment` in the project. */
+  canComment: boolean;
   onClose: () => void;
   /** Called when the address names the issue in another form than the key of the card, like `tkt-1`. */
   onKeyResolved?: (key: string) => void;
@@ -42,6 +44,7 @@ export function IssuePanel({
   projectKey,
   issueKey,
   canEdit,
+  canComment,
   onClose,
   onKeyResolved,
 }: IssuePanelProps) {
@@ -81,6 +84,7 @@ export function IssuePanel({
           organizationId={organizationId}
           projectKey={projectKey}
           canEdit={canEdit}
+          canComment={canComment}
         />
       );
     if (isPending) return <PanelSkeleton />;

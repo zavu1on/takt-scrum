@@ -90,5 +90,23 @@
     "text": "Criterion text",
     "tooLong": "The criterion must be 500 characters or fewer",
     "required": "Enter the criterion text"
+  },
+  "comments": {
+    "tab": "Comments",
+    "list": "Comments",
+    "empty": "No comments yet",
+    "loadFailed": "Could not load the comments",
+    "formerMember": "former member",
+    "edited": "edited",
+    "editor": "Comment",
+    "send": "Send",
+    "sendFailed": "Could not send the comment",
+    "edit": "Edit",
+    "delete": "Delete",
+    "editLabel": "Edit comment",
+    "deleteTitle": "Delete the comment?",
+    "deleteDescription": "The comment will disappear from the issue.",
+    "deleteCancel": "Cancel",
+    "deleteFailed": "Could not delete the comment"
   }
 }

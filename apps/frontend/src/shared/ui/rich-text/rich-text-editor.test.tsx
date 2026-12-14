@@ -1,6 +1,6 @@
 import type { JSONContent } from '@tiptap/react';
-import { richTextDocSchema } from '@takt/contracts';
-import { render, screen, waitFor } from '@testing-library/react';
+import { commentDocSchema, richTextDocSchema } from '@takt/contracts';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import type { z } from 'zod';
 import userEvent from '@testing-library/user-event';
 import { RichTextEditor } from './rich-text-editor';
@@ -73,5 +73,112 @@ describe('RichTextEditor', () => {
 
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(editor.doc()).toBeNull();
+  });
+});
+
+const commentSchema = commentDocSchema as unknown as z.ZodType;
+const candidates = [
+  { id: '3f6c1e0a-6a6e-4a0e-9d7e-0d6f6a1d2c11', label: 'Анна', avatarUrl: null },
+  { id: '5b1d2f3c-7a8e-4b9f-8c1d-2e3f4a5b6c7d', label: 'Вера', avatarUrl: null },
+  { id: '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d', label: 'Дина', avatarUrl: null },
+];
+
+/** Renders an editor with the mentions prop, with a parent that observes Escape. */
+function renderMentionEditor() {
+  let last: JSONContent | null = null;
+  const onParentKeyDown = vi.fn();
+  render(
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- observes bubbling of Escape in the test
+    <div onKeyDown={(event) => onParentKeyDown(event.key)}>
+      <RichTextEditor
+        value={null}
+        onChange={(doc) => {
+          last = doc;
+        }}
+        mentions={{ candidates }}
+        aria-label="Комментарий"
+      />
+    </div>,
+  );
+  return { doc: () => last, onParentKeyDown, textbox: () => screen.getByRole('textbox', { name: 'Комментарий' }) };
+}
+
+describe('RichTextEditor mentions', () => {
+  it('inserts a chip of the filtered member on Enter, and the document passes commentDocSchema', async () => {
+    const user = userEvent.setup();
+    const editor = renderMentionEditor();
+    await user.click(editor.textbox());
+    await user.keyboard('@Ве');
+
+    const list = await screen.findByRole('listbox');
+    expect(within(list).getAllByRole('option')).toHaveLength(1);
+    expect(within(list).getByRole('option', { name: 'Вера' })).toBeInTheDocument();
+    await user.keyboard('{Enter}');
+
+    expect(await within(editor.textbox()).findByText('@Вера')).toBeInTheDocument();
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    await waitFor(() => expect(commentSchema.safeParse(editor.doc()).success).toBe(true));
+    expect(JSON.stringify(editor.doc())).toContain('"label":"Вера"');
+  });
+
+  it('opens the list on @ with every candidate, filters case-insensitively and moves the selection', async () => {
+    const user = userEvent.setup();
+    const editor = renderMentionEditor();
+    await user.click(editor.textbox());
+    await user.keyboard('@');
+    expect(await screen.findAllByRole('option')).toHaveLength(3);
+    await user.keyboard('{ArrowDown}{Enter}');
+    expect(await within(editor.textbox()).findByText('@Вера')).toBeInTheDocument();
+  });
+
+  it('matches a part of the name without case', async () => {
+    const user = userEvent.setup();
+    const editor = renderMentionEditor();
+    await user.click(editor.textbox());
+    await user.keyboard('@ИН');
+    expect(await screen.findByRole('option', { name: 'Дина' })).toBeInTheDocument();
+    expect(screen.getAllByRole('option')).toHaveLength(1);
+  });
+
+  it('inserts the chip on click', async () => {
+    const user = userEvent.setup();
+    const editor = renderMentionEditor();
+    await user.click(editor.textbox());
+    await user.keyboard('@');
+    await user.click(await screen.findByRole('option', { name: 'Дина' }));
+    expect(await within(editor.textbox()).findByText('@Дина')).toBeInTheDocument();
+  });
+
+  it('closes only the list on Escape, and keeps the typed text and does not bubble', async () => {
+    const user = userEvent.setup();
+    const editor = renderMentionEditor();
+    await user.click(editor.textbox());
+    await user.keyboard('@Ве');
+    await screen.findByRole('listbox');
+    editor.onParentKeyDown.mockClear();
+    await user.keyboard('{Escape}');
+
+    await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
+    expect(editor.textbox()).toHaveTextContent('@Ве');
+    expect(editor.onParentKeyDown).not.toHaveBeenCalledWith('Escape');
+  });
+
+  it('shows "Никого не найдено" when nobody matches', async () => {
+    const user = userEvent.setup();
+    const editor = renderMentionEditor();
+    await user.click(editor.textbox());
+    await user.keyboard('@Юрий');
+    expect(await screen.findByText('Никого не найдено')).toBeInTheDocument();
+    expect(screen.queryByRole('option')).not.toBeInTheDocument();
+  });
+
+  it('does not open a list or create mentions without the mentions prop', async () => {
+    const user = userEvent.setup();
+    const editor = renderEditor();
+    await user.click(editor.textbox());
+    await user.keyboard('@Ве');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    await waitFor(() => expect(isValidDoc(editor.doc())).toBe(true));
+    expect(JSON.stringify(editor.doc())).not.toContain('mention');
   });
 });

@@ -70,6 +70,8 @@
     "linkAddress": "Адрес ссылки",
     "linkInvalid": "Введите адрес http, https или mailto",
     "linkApply": "Применить",
-    "linkRemove": "Убрать ссылку"
+    "linkRemove": "Убрать ссылку",
+    "mentionList": "Участники проекта",
+    "mentionEmpty": "Никого не найдено"
   }
 }

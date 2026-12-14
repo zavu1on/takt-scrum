@@ -1,3 +1,4 @@
+import { commentsAre } from '@/test/comments';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
@@ -63,7 +64,7 @@ describe('ProjectBacklogPage', () => {
 
     it('shows the backlog and the card of the issue from the address', async () => {
       signedIn();
-      server.use(issueDetailIs(makeIssueDetail({ ...TKT_1 })));
+      server.use(issueDetailIs(makeIssueDetail({ ...TKT_1 })), commentsAre([]));
       renderWithProviders('/o/acme/p/TKT/issues/TKT-1');
       const card = await panel();
       expect(
@@ -75,7 +76,7 @@ describe('ProjectBacklogPage', () => {
 
     it('puts the focus on the title and sizes the panel by the window width', async () => {
       signedIn();
-      server.use(issueDetailIs(makeIssueDetail({ ...TKT_1 })));
+      server.use(issueDetailIs(makeIssueDetail({ ...TKT_1 })), commentsAre([]));
       renderWithProviders('/o/acme/p/TKT/issues/TKT-1');
       const card = await panel();
       const title = await within(card).findByRole('heading', { level: 2, name: 'Падает вход' });
@@ -104,7 +105,7 @@ describe('ProjectBacklogPage', () => {
       renderWithProviders('/o/acme/p/TKT/issues/TKT-1');
       const card = await panel();
       expect(await within(card).findByText('Не удалось загрузить задачу')).toBeInTheDocument();
-      server.use(issueDetailIs(makeIssueDetail({ ...TKT_1 })));
+      server.use(issueDetailIs(makeIssueDetail({ ...TKT_1 })), commentsAre([]));
       await userEvent.click(within(card).getByRole('button', { name: 'Повторить' }));
       expect(
         await within(card).findByRole('heading', { level: 2, name: 'Падает вход' }),
@@ -125,7 +126,7 @@ describe('ProjectBacklogPage', () => {
 
     it('closes by the button and goes to the backlog', async () => {
       signedIn();
-      server.use(issueDetailIs(makeIssueDetail({ ...TKT_1 })));
+      server.use(issueDetailIs(makeIssueDetail({ ...TKT_1 })), commentsAre([]));
       const { router } = renderWithProviders('/o/acme/p/TKT/issues/TKT-1');
       const card = await panel();
       await userEvent.click(within(card).getByRole('button', { name: 'Закрыть' }));
@@ -135,7 +136,7 @@ describe('ProjectBacklogPage', () => {
 
     it('closes by Esc', async () => {
       signedIn();
-      server.use(issueDetailIs(makeIssueDetail({ ...TKT_1 })));
+      server.use(issueDetailIs(makeIssueDetail({ ...TKT_1 })), commentsAre([]));
       const { router } = renderWithProviders('/o/acme/p/TKT/issues/TKT-1');
       const card = await panel();
       await within(card).findByRole('heading', { level: 2, name: 'Падает вход' });

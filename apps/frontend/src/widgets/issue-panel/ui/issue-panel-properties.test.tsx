@@ -1,3 +1,4 @@
+import { commentsAre } from '@/test/comments';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Label } from '@takt/contracts';
@@ -50,6 +51,7 @@ async function openCard(card: IssueCard, backlog: IssueSummary[] = [card]) {
     projectVisitsAccepted(),
     backlogIs(backlog),
     issueDetailIs(card),
+    commentsAre([]),
   );
   renderWithProviders(`/o/acme/p/TKT/issues/${card.key}`);
   const panel = await screen.findByRole('dialog');
