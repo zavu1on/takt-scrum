@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Page, Response } from '@playwright/test';
 import {
   expect,
   test,
@@ -31,6 +31,34 @@ async function createIssues(
     issues.push(await createIssue(anna, org, project, { type: 'task', title }));
   }
   return issues;
+}
+
+/**
+ * Starts listening for the responses of `count` move requests. The frontend ranks optimistically,
+ * so the list changes before the server answers; await the result before reloading the page.
+ * Call it before the action that sends the requests.
+ */
+function collectMoveResponses(page: Page, count: number): Promise<Response[]> {
+  return new Promise((resolve) => {
+    const responses: Response[] = [];
+    const onResponse = (response: Response) => {
+      if (response.request().method() !== 'PUT' || !response.url().includes('/backlog-position')) {
+        return;
+      }
+      responses.push(response);
+      if (responses.length === count) {
+        page.off('response', onResponse);
+        resolve(responses);
+      }
+    };
+    page.on('response', onResponse);
+  });
+}
+
+async function expectMovesSaved(moves: Promise<Response[]>) {
+  for (const response of await moves) {
+    expect(response.status()).toBe(204);
+  }
 }
 
 /** Drags with real mouse events: dnd-kit needs several moves after the 4px activation distance. */
@@ -69,6 +97,7 @@ test('lead drags an issue with the mouse and the keyboard and sees the order aft
   const rows = page.getByRole('list', { name: 'Бэклог' }).getByRole('listitem');
   await expect(rows).toHaveCount(3);
 
+  const moves = collectMoveResponses(page, 2);
   await dragHandleAbove(page, 'Переместить TKT-3', 'TKT-1');
   await expect(rows).toHaveText([/TKT-3/, /TKT-1/, /TKT-2/]);
 
@@ -89,6 +118,7 @@ test('lead drags an issue with the mouse and the keyboard and sees the order aft
   await page.keyboard.press('Escape');
   await expect(rows).toHaveText([/TKT-1/, /TKT-3/, /TKT-2/]);
 
+  await expectMovesSaved(moves);
   await page.reload();
   await expect(rows).toHaveText([/TKT-1/, /TKT-3/, /TKT-2/]);
 });
@@ -120,11 +150,13 @@ test('lead moves an issue with Tab, arrows and Alt+arrows', async ({
   await page.keyboard.press('ArrowDown');
   await expect(rows.filter({ hasText: 'TKT-3' })).toBeFocused();
 
+  const moves = collectMoveResponses(page, 2);
   await page.keyboard.press('Alt+ArrowUp');
   await page.keyboard.press('Alt+ArrowUp');
   await expect(rows).toHaveText([/TKT-3/, /TKT-1/, /TKT-2/]);
   await expect(rows.filter({ hasText: 'TKT-3' })).toBeFocused();
 
+  await expectMovesSaved(moves);
   await page.reload();
   await expect(rows).toHaveText([/TKT-3/, /TKT-1/, /TKT-2/]);
 });
