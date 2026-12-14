@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { richTextDocSchema } from './rich-text.js';
+import { RICH_TEXT_MAX_DEPTH, richTextDocSchema } from './rich-text.js';
 
 const text = (value: string, marks?: unknown[]) =>
   marks ? { type: 'text', text: value, marks } : { type: 'text', text: value };
@@ -114,5 +114,53 @@ describe('richTextDocSchema rejections', () => {
   it('accepts a document just under the limit', () => {
     const doc = docWith(paragraph(text('a'.repeat(60_000))));
     expect(richTextDocSchema.safeParse(doc).success).toBe(true);
+  });
+});
+
+const linkWith = (attrs: Record<string, unknown>) =>
+  docWith(paragraph(text('x', [{ type: 'link', attrs: { href: 'https://a.co', ...attrs } }])));
+
+describe('richTextDocSchema link attributes', () => {
+  it('accepts the link the editor writes', () => {
+    const doc = linkWith({ target: '_blank', rel: 'noopener noreferrer nofollow', class: null });
+    expect(richTextDocSchema.safeParse(doc).success).toBe(true);
+  });
+
+  it('accepts a link without target, rel and class', () => {
+    expect(richTextDocSchema.safeParse(linkWith({})).success).toBe(true);
+  });
+
+  it('rejects rel opener', () => {
+    expect(richTextDocSchema.safeParse(linkWith({ rel: 'opener' })).success).toBe(false);
+  });
+
+  it('rejects another target', () => {
+    expect(richTextDocSchema.safeParse(linkWith({ target: '_self' })).success).toBe(false);
+  });
+
+  it('rejects a non-null class', () => {
+    const doc = linkWith({ class: 'fixed inset-0 z-50 opacity-0' });
+    expect(richTextDocSchema.safeParse(doc).success).toBe(false);
+  });
+});
+
+const nestedQuotes = (levels: number) => {
+  let node: Record<string, unknown> = { type: 'blockquote' };
+  for (let i = 1; i < levels; i++) node = { type: 'blockquote', content: [node] };
+  return { type: 'doc', content: [node] };
+};
+
+describe('richTextDocSchema nesting depth', () => {
+  it('accepts nesting exactly at the depth limit', () => {
+    expect(richTextDocSchema.safeParse(nestedQuotes(RICH_TEXT_MAX_DEPTH)).success).toBe(true);
+  });
+
+  it('rejects nesting one level over the limit', () => {
+    expect(richTextDocSchema.safeParse(nestedQuotes(RICH_TEXT_MAX_DEPTH + 1)).success).toBe(false);
+  });
+
+  it.each([2000, 5000])('returns a failure instead of throwing for %i nested blockquotes', (n) => {
+    const result = richTextDocSchema.safeParse(nestedQuotes(n));
+    expect(result.success).toBe(false);
   });
 });
