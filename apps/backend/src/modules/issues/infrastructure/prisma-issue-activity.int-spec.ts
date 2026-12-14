@@ -136,6 +136,28 @@ describe('PrismaIssueActivityLog and PrismaIssueHistoryQuery', () => {
     expect(ids).toEqual([idA, idB, late.id]);
   });
 
+  it('keeps the order of saving when the clock shows an earlier time for a later event', async () => {
+    const issueId = await anIssueRow();
+    // The clock stepped back. Ids stay increasing, because UUID v7 keeps its own state.
+    const [smaller, larger] = [newId(), newId()].toSorted();
+    const unitOfWork = new PrismaUnitOfWork(prisma);
+    await unitOfWork.run(() =>
+      log.append([IssueCreatedEvent.of(base(issueId, '2026-12-15T10:00:00.500Z', smaller))]),
+    );
+    await unitOfWork.run(() =>
+      log.append([
+        IssueUpdatedEvent.restore(
+          base(issueId, '2026-12-15T09:59:59.500Z', larger),
+          new IssueEventContentChange(IssueFields.Description),
+        ),
+      ]),
+    );
+
+    const ids = (await query.listByIssue(issueId)).map((event) => event.id);
+
+    expect(ids).toEqual([smaller, larger]);
+  });
+
   it('does not list the events of another issue', async () => {
     const issueId = await anIssueRow();
     const otherId = await anIssueRow();
