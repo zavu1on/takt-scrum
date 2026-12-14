@@ -5,6 +5,7 @@ import { CommentBody } from '../../domain/comment-body.js';
 import { Comment } from '../../domain/comment.js';
 import { IssueRef } from '../../domain/issue-ref.js';
 import { IssueNotFoundError } from '../../domain/issues.errors.js';
+import { Clock } from '../ports/clock.js';
 import { CommentRepository } from '../ports/comment.repository.js';
 import { IssueParticipants } from '../ports/issue-participants.js';
 import { IssueRepository } from '../ports/issue.repository.js';
@@ -29,6 +30,7 @@ export class AddCommentUseCase {
     private readonly comments: CommentRepository,
     private readonly participants: IssueParticipants,
     private readonly unitOfWork: UnitOfWork,
+    private readonly clock: Clock,
   ) {}
 
   /**
@@ -55,7 +57,7 @@ export class AddCommentUseCase {
         authorId: command.authorId,
         body,
         mentions,
-        now: new Date(),
+        now: this.clock.now(),
       });
       await this.comments.save(comment);
       return comment;

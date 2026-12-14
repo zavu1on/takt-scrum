@@ -6,6 +6,7 @@ import {
   CommentNotAuthorError,
   CommentNotFoundError,
 } from '../../domain/issues.errors.js';
+import { FixedClock } from '../../testing/fixed-clock.js';
 import { FakeIssueParticipants } from '../../testing/fake-issue-participants.js';
 import { ImmediateUnitOfWork } from '../../testing/immediate-unit-of-work.js';
 import { InMemoryCommentRepository } from '../../testing/in-memory-comment.repository.js';
@@ -43,7 +44,13 @@ describe('EditCommentUseCase', () => {
     const issues = new InMemoryIssueRepository();
     await issues.add(anIssue({ id: 'issue-1', number: 1 }));
     await issues.add(anIssue({ id: 'issue-2', number: 2, rank: 'i00002' }));
-    edit = new EditCommentUseCase(issues, comments, participants, new ImmediateUnitOfWork());
+    edit = new EditCommentUseCase(
+      issues,
+      comments,
+      participants,
+      new ImmediateUnitOfWork(),
+      new FixedClock(new Date('2026-12-15T09:30:00Z')),
+    );
   });
 
   const run = (body: unknown, actorId = 'anna', ref = 'TKT-1', commentId = 'c-1') =>
@@ -61,7 +68,7 @@ describe('EditCommentUseCase', () => {
     const comment = await run(doc(mention('dina', 'Дина')));
 
     expect(comment.mentions).toEqual(['dina']);
-    expect(comment.editedAt).not.toBeNull();
+    expect(comment.editedAt).toEqual(new Date('2026-12-15T09:30:00Z'));
     expect(comment.createdAt).toEqual(new Date('2026-12-14T10:00:00Z'));
   });
 

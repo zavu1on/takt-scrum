@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { CommentBody } from '../../domain/comment-body.js';
 import { Comment } from '../../domain/comment.js';
 import { CommentNotAuthorError, CommentNotFoundError } from '../../domain/issues.errors.js';
+import { FixedClock } from '../../testing/fixed-clock.js';
 import { ImmediateUnitOfWork } from '../../testing/immediate-unit-of-work.js';
 import { InMemoryCommentRepository } from '../../testing/in-memory-comment.repository.js';
 import { InMemoryIssueRepository } from '../../testing/in-memory-issue.repository.js';
@@ -31,7 +32,12 @@ describe('DeleteCommentUseCase', () => {
     const issues = new InMemoryIssueRepository();
     await issues.add(anIssue({ id: 'issue-1', number: 1 }));
     await issues.add(anIssue({ id: 'issue-2', number: 2, rank: 'i00002' }));
-    remove = new DeleteCommentUseCase(issues, comments, new ImmediateUnitOfWork());
+    remove = new DeleteCommentUseCase(
+      issues,
+      comments,
+      new ImmediateUnitOfWork(),
+      new FixedClock(new Date('2026-12-15T09:30:00Z')),
+    );
   });
 
   const run = (actorId = 'vera', ref = 'TKT-1') =>
@@ -40,7 +46,7 @@ describe('DeleteCommentUseCase', () => {
   it('marks the comment of the author as deleted', async () => {
     await run();
 
-    expect(comments.all()[0]?.deletedAt).not.toBeNull();
+    expect(comments.all()[0]?.deletedAt).toEqual(new Date('2026-12-15T09:30:00Z'));
   });
 
   it('keeps the comment when another user deletes it', async () => {

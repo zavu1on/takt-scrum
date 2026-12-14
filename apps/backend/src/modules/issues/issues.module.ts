@@ -6,6 +6,7 @@ import { ProjectsModule } from '../projects/projects.module.js';
 import { BacklogQuery } from './application/ports/backlog.query.js';
 import { AssigneePolicy } from './application/ports/assignee-policy.js';
 import { IssueDetailQuery } from './application/ports/issue-detail.query.js';
+import { Clock } from './application/ports/clock.js';
 import { CommentQuery } from './application/ports/comment.query.js';
 import { CommentRepository } from './application/ports/comment.repository.js';
 import { IssueParticipants } from './application/ports/issue-participants.js';
@@ -27,6 +28,7 @@ import { GetIssueUseCase } from './application/use-cases/get-issue.use-case.js';
 import { ReleaseAssigneesUseCase } from './application/use-cases/release-assignees.use-case.js';
 import { MoveIssueInBacklogUseCase } from './application/use-cases/move-issue-in-backlog.use-case.js';
 import { ContextIssueParticipants } from './infrastructure/context-issue-participants.js';
+import { SystemClock } from './infrastructure/system-clock.js';
 import { PrismaCommentQuery } from './infrastructure/prisma-comment.query.js';
 import { PrismaCommentRepository } from './infrastructure/prisma-comment.repository.js';
 import { PrismaBacklogQuery } from './infrastructure/prisma-backlog.query.js';
@@ -52,6 +54,7 @@ import { IssuesController } from './presentation/issues.controller.js';
     { provide: IssueUserDirectory, useClass: AuthIssueUserDirectory },
     { provide: LabelRepository, useClass: PrismaLabelRepository },
     { provide: AssigneePolicy, useClass: ProjectsAssigneePolicy },
+    { provide: Clock, useClass: SystemClock },
     { provide: CommentRepository, useClass: PrismaCommentRepository },
     { provide: CommentQuery, useClass: PrismaCommentQuery },
     { provide: IssueParticipants, useClass: ContextIssueParticipants },

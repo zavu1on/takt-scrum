@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CommentBodyEmptyError, IssueNotFoundError } from '../../domain/issues.errors.js';
+import { FixedClock } from '../../testing/fixed-clock.js';
 import { FakeIssueParticipants } from '../../testing/fake-issue-participants.js';
 import { ImmediateUnitOfWork } from '../../testing/immediate-unit-of-work.js';
 import { InMemoryCommentRepository } from '../../testing/in-memory-comment.repository.js';
@@ -23,7 +24,13 @@ describe('AddCommentUseCase', () => {
     participants = new FakeIssueParticipants();
     const issues = new InMemoryIssueRepository();
     await issues.add(anIssue({ id: 'issue-1', number: 1 }));
-    addComment = new AddCommentUseCase(issues, comments, participants, new ImmediateUnitOfWork());
+    addComment = new AddCommentUseCase(
+      issues,
+      comments,
+      participants,
+      new ImmediateUnitOfWork(),
+      new FixedClock(new Date('2026-12-15T09:30:00Z')),
+    );
   });
 
   const add = (body: unknown, ref = 'TKT-1') =>
@@ -67,6 +74,7 @@ describe('AddCommentUseCase', () => {
     expect(comment.issueId).toBe('issue-1');
     expect(comment.authorId).toBe('user-anna');
     expect(comment.organizationId).toBe('org-1');
+    expect(comment.createdAt).toEqual(new Date('2026-12-15T09:30:00Z'));
   });
 
   it('rejects an empty comment', async () => {
