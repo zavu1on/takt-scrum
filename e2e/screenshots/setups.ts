@@ -132,6 +132,139 @@ async function openLoaded(page: Page, path: string, loaded: Locator) {
   return `${path}#shot`;
 }
 
+type Doc = { type: 'doc'; content: unknown[] };
+
+function paragraph(...content: unknown[]) {
+  return { type: 'paragraph', content };
+}
+
+function text(value: string) {
+  return { type: 'text', text: value };
+}
+
+function doc(...content: unknown[]): Doc {
+  return { type: 'doc', content };
+}
+
+async function expectOk(response: { ok(): boolean; status(): number }, what: string) {
+  expect(response.ok(), `${what} failed: ${response.status()}`).toBe(true);
+}
+
+interface M2Project {
+  org: Created;
+  /** Issue ids by number, TKT-1 is the epic. */
+  ids: string[];
+  veraUserId: string;
+  veraApi: APIRequestContext;
+  labelIds: string[];
+}
+
+/**
+ * Project TKT for the M2 screenshots: an epic, five issues, two labels and a member Вера
+ * who is a Member of the project. The caller disposes `veraApi`.
+ */
+async function seedM2Project(page: Page): Promise<M2Project> {
+  const org = await ownOrganization(page);
+  await createProject(page, org, 'Takt', 'TKT');
+  const base = `/organizations/${org.id}/projects/TKT`;
+
+  const vera = await otherUser('Вера Крылова');
+  await verify(vera.api, vera.email);
+  await post(page.request, `/organizations/${org.id}/invitations`, {
+    emails: [vera.email],
+    role: 'member',
+  });
+  const incoming = await vera.api.get(`${BACKEND_URL}/api/me/invitations`);
+  const [invitation] = (await incoming.json()) as Array<{ id: string }>;
+  await expectOk(await post(vera.api, `/me/invitations/${invitation!.id}/accept`), 'accept');
+  const members = (await (
+    await page.request.get(`${BACKEND_URL}/api/organizations/${org.id}/members`)
+  ).json()) as Array<{ membershipId: string; email: string }>;
+  const membershipId = members.find((item) => item.email === vera.email)!.membershipId;
+  await expectOk(
+    await post(page.request, `${base}/members`, {
+      membershipId,
+      role: 'member',
+      scrumRole: 'developer',
+    }),
+    'add project member',
+  );
+  const projectMembers = (await (
+    await page.request.get(`${BACKEND_URL}/api/organizations/${org.id}/projects/TKT/members`)
+  ).json()) as Array<{ userId: string; name: string }>;
+  const veraUserId = projectMembers.find((item) => item.name === 'Вера Крылова')!.userId;
+
+  const specs = [
+    { type: 'epic', title: 'Управление проектами' },
+    { type: 'story', title: 'Создание проекта', storyPoints: 5 },
+    { type: 'story', title: 'Участники проекта', storyPoints: 8 },
+    { type: 'task', title: 'Настроить CI', storyPoints: 3 },
+    { type: 'bug', title: 'Падает вход по ссылке', storyPoints: 2 },
+    { type: 'task', title: 'Получить ключи от хостинга', storyPoints: 1 },
+  ];
+  const ids: string[] = [];
+  for (const spec of specs) {
+    const response = await post(page.request, `${base}/issues`, spec);
+    expect(response.status(), `issue "${spec.title}" was not created`).toBe(201);
+    ids.push(((await response.json()) as { id: string }).id);
+  }
+
+  const labelIds: string[] = [];
+  for (const name of ['backend', 'ux']) {
+    const response = await post(page.request, `${base}/labels`, { name });
+    await expectOk(response, `label ${name}`);
+    labelIds.push(((await response.json()) as { id: string }).id);
+  }
+  return { org, ids, veraUserId, veraApi: vera.api, labelIds };
+}
+
+/** Fills the card of TKT-3 with every field and a few changes for the history. */
+async function fillCard(page: Page, project: M2Project) {
+  const url = `${BACKEND_URL}/api/organizations/${project.org.id}/projects/TKT/issues/TKT-3`;
+  const patch = (data: unknown) =>
+    page.request.patch(url, { headers: { Origin: APP_ORIGIN }, data });
+  await expectOk(await patch({ priority: 'high' }), 'priority');
+  await expectOk(await patch({ status: 'in_progress' }), 'status');
+  await expectOk(
+    await patch({
+      description: doc(
+        paragraph(text('Лид или Member добавляет коллегу в проект и выбирает его роль.')),
+        {
+          type: 'bulletList',
+          content: [
+            { type: 'listItem', content: [paragraph(text('Роль Lead, Member или Viewer'))] },
+            { type: 'listItem', content: [paragraph(text('Скрам-роль необязательна'))] },
+          ],
+        },
+      ),
+      acceptanceCriteria: [
+        { text: 'Участник появляется в списке проекта', done: true },
+        { text: 'Viewer не видит кнопок изменения', done: false },
+      ],
+      assigneeId: project.veraUserId,
+      epicId: project.ids[0],
+      labelIds: project.labelIds,
+    }),
+    'card fields',
+  );
+}
+
+/** Scrolls the card to its end, so that the tab content is in the screenshot. */
+async function scrollCardToEnd(page: Page) {
+  await page.getByRole('dialog').evaluate((card) => {
+    for (const element of [card, ...card.querySelectorAll<HTMLElement>('*')]) {
+      if (element.scrollHeight > element.clientHeight) element.scrollTop = element.scrollHeight;
+    }
+  });
+}
+
+async function openCard(page: Page, project: M2Project, loaded: string) {
+  const path = `/o/${project.org.slug}/p/TKT/issues/TKT-3`;
+  await page.goto(path);
+  await expect(page.getByRole('dialog').getByText(loaded).first()).toBeVisible();
+  return `${path}#shot`;
+}
+
 /** Setups by name, referenced from the `setup` field of a route in the routes file. */
 export const screenshotSetups: Record<string, ScreenshotSetup> = {
   /** Signed-in user with a pending invitation from another organization. */
@@ -226,6 +359,107 @@ export const screenshotSetups: Record<string, ScreenshotSetup> = {
       expect(added.ok(), 'project member was not added').toBe(true);
     }
     return openLoaded(page, path.replace(':orgSlug', org.slug), page.getByText('Дмитрий Лебедев'));
+  },
+
+  /** Backlog with ranking handles: the last issue is moved to the top; the path uses `:orgSlug`. */
+  'backlog-ranked': async (page, path) => {
+    const project = await seedM2Project(page);
+    await project.veraApi.dispose();
+    const response = await page.request.put(
+      `${BACKEND_URL}/api/organizations/${project.org.id}/projects/TKT/issues/${project.ids[4]}/backlog-position`,
+      { headers: { Origin: APP_ORIGIN }, data: { afterIssueId: project.ids[0] } },
+    );
+    await expectOk(response, 'move');
+    return openLoaded(
+      page,
+      path.replace(':orgSlug', project.org.slug),
+      page.getByText('Получить ключи от хостинга'),
+    );
+  },
+
+  /** Backlog where TKT-4 is blocked by TKT-6; the path uses `:orgSlug`. */
+  'backlog-blocked': async (page, path) => {
+    const project = await seedM2Project(page);
+    await project.veraApi.dispose();
+    const response = await page.request.put(
+      `${BACKEND_URL}/api/organizations/${project.org.id}/projects/TKT/issues/TKT-4/blocker`,
+      {
+        headers: { Origin: APP_ORIGIN },
+        data: { reason: 'Нужны ключи от хостинга', blockingIssueId: project.ids[5] },
+      },
+    );
+    await expectOk(response, 'block');
+    return openLoaded(
+      page,
+      path.replace(':orgSlug', project.org.slug),
+      page.getByLabel(/^Заблокировано/).first(),
+    );
+  },
+
+  /** Card of TKT-3 over the backlog with every field filled; the path uses `:orgSlug`. */
+  'issue-card': async (page) => {
+    const project = await seedM2Project(page);
+    await project.veraApi.dispose();
+    await fillCard(page, project);
+    return openCard(page, project, 'Участники проекта');
+  },
+
+  /** Comments tab of TKT-3: one comment from Вера with a mention and one from the owner. */
+  'issue-comments': async (page) => {
+    const project = await seedM2Project(page);
+    await fillCard(page, project);
+    const url = `/organizations/${project.org.id}/projects/TKT/issues/TKT-3/comments`;
+    await expectOk(
+      await post(project.veraApi, url, {
+        body: doc(paragraph(text('Начала работу, API участников готов.'))),
+      }),
+      'comment from member',
+    );
+    await project.veraApi.dispose();
+    await expectOk(
+      await post(page.request, url, {
+        body: doc(
+          paragraph(
+            text('Отлично, '),
+            { type: 'mention', attrs: { id: project.veraUserId, label: 'Вера Крылова' } },
+            text(', проверь права Viewer перед ревью.'),
+          ),
+        ),
+      }),
+      'comment with mention',
+    );
+    const resolved = await openCard(page, project, 'Начала работу, API участников готов.');
+    await expect(page.getByRole('dialog').getByText('проверь права Viewer')).toBeVisible();
+    await scrollCardToEnd(page);
+    return resolved;
+  },
+
+  /** History tab of TKT-3 after several changes. */
+  'issue-history': async (page) => {
+    const project = await seedM2Project(page);
+    await project.veraApi.dispose();
+    await fillCard(page, project);
+    const resolved = await openCard(page, project, 'Участники проекта');
+    await page.getByRole('dialog').getByRole('tab', { name: 'История' }).click();
+    await expect(page.getByRole('dialog').getByText('Задача создана')).toBeVisible();
+    await scrollCardToEnd(page);
+    return resolved;
+  },
+
+  /** Card of the blocked TKT-3 with the banner, the reason and the blocking issue. */
+  'issue-blocked': async (page) => {
+    const project = await seedM2Project(page);
+    await project.veraApi.dispose();
+    await fillCard(page, project);
+    const response = await page.request.put(
+      `${BACKEND_URL}/api/organizations/${project.org.id}/projects/TKT/issues/TKT-3/blocker`,
+      {
+        headers: { Origin: APP_ORIGIN },
+        data: { reason: 'Нужны ключи от хостинга', blockingIssueId: project.ids[5] },
+      },
+    );
+    await expectOk(response, 'block');
+    return openCard(page, project, 'Нужны ключи от хостинга');
   },
 
   /** Owner of a fresh organization on the first-project onboarding step. */
