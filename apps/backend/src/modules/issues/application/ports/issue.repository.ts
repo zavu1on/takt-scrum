@@ -17,6 +17,14 @@ export interface ReleasedAssignment {
   assigneeId: string;
 }
 
+/** A block whose link to the deleted issue `clearBlockingLinks` dropped. */
+export interface ClearedBlockingLink {
+  /** The issue that stays blocked. */
+  issueId: string;
+  /** The reason of its block, which stays as it was. */
+  reason: string;
+}
+
 /** Storage of issues. */
 export abstract class IssueRepository {
   /** Saves a new issue. */
@@ -62,6 +70,16 @@ export abstract class IssueRepository {
    */
   abstract findEpicForShare(projectId: string, epicId: string): Promise<EpicRef | null>;
 
+  /**
+   * Finds an issue of the project and takes a shared lock on its row, so that it cannot be
+   * deleted while a block links to it.
+   * @returns the issue, or `null` when the project has no issue with this id
+   */
+  abstract findBlockingIssueForShare(
+    projectId: string,
+    issueId: string,
+  ): Promise<EpicSummary | null>;
+
   /** @returns id, number and title of those of the given issues that belong to the project */
   abstract findEpicSummaries(projectId: string, ids: readonly string[]): Promise<EpicSummary[]>;
 
@@ -77,6 +95,19 @@ export abstract class IssueRepository {
    * of another field is kept.
    */
   abstract save(issue: Issue): Promise<void>;
+
+  /**
+   * Takes the epic off the issues that are not deleted and have this epic.
+   * @returns the ids of the changed issues, ordered by id
+   */
+  abstract detachChildren(epicId: string): Promise<string[]>;
+
+  /**
+   * Drops the link of the issues that are not deleted and are blocked by this issue. Their flag
+   * and reason stay.
+   * @returns the changed blocks, ordered by issue id
+   */
+  abstract clearBlockingLinks(issueId: string): Promise<ClearedBlockingLink[]>;
 
   /**
    * Clears the assignee of the issues of an organization that are assigned to one of the users.

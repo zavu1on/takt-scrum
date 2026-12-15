@@ -14,6 +14,7 @@ export class PrismaIssueDetailQuery extends IssueDetailQuery {
     const row = await this.prisma.db.issue.findFirst({
       where: {
         projectId,
+        deletedAt: null,
         ...ref.match<{ id: string } | { number: number }>({
           byId: (id) => ({ id }),
           byNumber: (number) => ({ number }),
@@ -21,6 +22,7 @@ export class PrismaIssueDetailQuery extends IssueDetailQuery {
       },
       include: {
         epic: { select: { id: true, number: true, title: true } },
+        blockedBy: { select: { id: true, number: true, title: true } },
         labels: {
           select: { label: { select: { id: true, name: true, nameKey: true, color: true } } },
         },
@@ -46,6 +48,10 @@ export class PrismaIssueDetailQuery extends IssueDetailQuery {
       reporterId: row.reporterId,
       assigneeId: row.assigneeId,
       epic: row.epic,
+      blocker:
+        row.blockedReason === null
+          ? null
+          : { reason: row.blockedReason, blockingIssue: row.blockedBy },
       labels,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,

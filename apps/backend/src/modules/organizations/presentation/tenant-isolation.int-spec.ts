@@ -100,6 +100,21 @@ const ROUTES: {
     adminOnly: false,
   },
   {
+    method: 'delete',
+    path: '/api/organizations/:orgId/projects/:projectKey/issues/:issueRef',
+    adminOnly: false,
+  },
+  {
+    method: 'put',
+    path: '/api/organizations/:orgId/projects/:projectKey/issues/:issueRef/blocker',
+    adminOnly: false,
+  },
+  {
+    method: 'delete',
+    path: '/api/organizations/:orgId/projects/:projectKey/issues/:issueRef/blocker',
+    adminOnly: false,
+  },
+  {
     method: 'get',
     path: '/api/organizations/:orgId/projects/:projectKey/issues/:issueRef/comments',
     adminOnly: false,
@@ -451,6 +466,42 @@ describe('tenant isolation (integration)', () => {
         expect(res.status).toBe(404);
         expect(apiErrorSchema.parse(res.body).code).toBe('ISSUE_NOT_FOUND');
       }
+    });
+
+    it('answers 404 ORGANIZATION_NOT_FOUND to blocking, unblocking and deleting BET-1 without membership in "Beta" and keeps it', async () => {
+      const { gleb, beta, betaIssueId } = await issueWorld();
+      const before = await snapshot(beta.id);
+      const base = `/api/organizations/${beta.id}/projects/BET/issues/${betaIssueId}`;
+
+      for (const res of [
+        await kit
+          .send('put', `${base}/blocker`, gleb.cookie)
+          .send({ reason: 'Взлом', blockingIssueId: null }),
+        await kit.send('delete', `${base}/blocker`, gleb.cookie),
+        await kit.send('delete', base, gleb.cookie),
+      ]) {
+        expect(res.status).toBe(404);
+        expect(apiErrorSchema.parse(res.body).code).toBe('ORGANIZATION_NOT_FOUND');
+      }
+      expect(await snapshot(beta.id)).toEqual(before);
+    });
+
+    it('answers 404 ISSUE_NOT_FOUND to blocking, unblocking and deleting the UUID of BET-1 at the address of TKT in "Acme"', async () => {
+      const { anna, acme, beta, betaIssueId } = await issueWorld();
+      const before = await snapshot(beta.id);
+      const base = `/api/organizations/${acme.id}/projects/TKT/issues/${betaIssueId}`;
+
+      for (const res of [
+        await kit
+          .send('put', `${base}/blocker`, anna.cookie)
+          .send({ reason: 'Взлом', blockingIssueId: null }),
+        await kit.send('delete', `${base}/blocker`, anna.cookie),
+        await kit.send('delete', base, anna.cookie),
+      ]) {
+        expect(res.status).toBe(404);
+        expect(apiErrorSchema.parse(res.body).code).toBe('ISSUE_NOT_FOUND');
+      }
+      expect(await snapshot(beta.id)).toEqual(before);
     });
 
     it('answers 404 PROJECT_NOT_FOUND to the key BET-1 at the address of "Acme"', async () => {

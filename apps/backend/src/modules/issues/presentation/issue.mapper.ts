@@ -9,7 +9,7 @@ import {
   updateIssueRequestSchema,
 } from '@takt/contracts';
 import type { z } from 'zod';
-import type { BacklogIssueView } from '../application/ports/backlog.query.js';
+import type { BacklogIssueView, IssueBlockerView } from '../application/ports/backlog.query.js';
 import type { IssueCard } from '../application/use-cases/get-issue.use-case.js';
 import type { BacklogSection } from '../application/use-cases/backlog-section.js';
 import type { Issue } from '../domain/issue.js';
@@ -26,7 +26,25 @@ export function toIssueSummary(issue: Issue, projectKey: string): IssueSummary {
     status: issue.status,
     priority: issue.priority,
     storyPoints: issue.storyPoints?.value ?? null,
+    // A created issue is never blocked, and the aggregate does not know the key of a blocker.
+    blocker: null,
   });
+}
+
+function toBlocker(blocker: IssueBlockerView | null, projectKey: string): IssueSummary['blocker'] {
+  if (blocker === null) return null;
+  const { blockingIssue } = blocker;
+  return {
+    reason: blocker.reason,
+    blockingIssue:
+      blockingIssue === null
+        ? null
+        : {
+            id: blockingIssue.id,
+            key: `${projectKey}-${blockingIssue.number}`,
+            title: blockingIssue.title,
+          },
+  };
 }
 
 function toBacklogIssue(view: BacklogIssueView, projectKey: string): IssueSummary {
@@ -39,6 +57,7 @@ function toBacklogIssue(view: BacklogIssueView, projectKey: string): IssueSummar
     status: view.status,
     priority: view.priority,
     storyPoints: view.storyPoints as IssueSummary['storyPoints'],
+    blocker: toBlocker(view.blocker, projectKey),
   };
 }
 
@@ -79,6 +98,7 @@ export function toIssueDetail(card: IssueCard, projectKey: string): unknown {
       issue.epic === null
         ? null
         : { id: issue.epic.id, key: `${projectKey}-${issue.epic.number}`, title: issue.epic.title },
+    blocker: toBlocker(issue.blocker, projectKey),
     labels: issue.labels,
     sprint: null,
     createdAt: issue.createdAt.toISOString(),

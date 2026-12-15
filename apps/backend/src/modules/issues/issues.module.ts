@@ -26,6 +26,9 @@ import { CreateIssueUseCase } from './application/use-cases/create-issue.use-cas
 import { GetBacklogUseCase } from './application/use-cases/get-backlog.use-case.js';
 import { CreateLabelUseCase } from './application/use-cases/create-label.use-case.js';
 import { ListLabelsUseCase } from './application/use-cases/list-labels.use-case.js';
+import { BlockIssueUseCase } from './application/use-cases/block-issue.use-case.js';
+import { DeleteIssueUseCase } from './application/use-cases/delete-issue.use-case.js';
+import { UnblockIssueUseCase } from './application/use-cases/unblock-issue.use-case.js';
 import { UpdateIssueUseCase } from './application/use-cases/update-issue.use-case.js';
 import { GetIssueUseCase } from './application/use-cases/get-issue.use-case.js';
 import { ReleaseAssigneesUseCase } from './application/use-cases/release-assignees.use-case.js';
@@ -79,6 +82,9 @@ import { IssuesController } from './presentation/issues.controller.js';
     DeleteCommentUseCase,
     CreateIssueUseCase,
     UpdateIssueUseCase,
+    BlockIssueUseCase,
+    UnblockIssueUseCase,
+    DeleteIssueUseCase,
     GetIssueUseCase,
     ListLabelsUseCase,
     CreateLabelUseCase,

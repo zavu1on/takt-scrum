@@ -62,3 +62,9 @@ export class CommentBodyEmptyError extends DomainError {}
 
 /** The comment document is larger than 65 536 bytes in JSON. */
 export class CommentBodyTooLargeError extends DomainError {}
+
+/** The block reason is empty or longer than 500 characters after trimming. */
+export class InvalidBlockReasonError extends DomainError {}
+
+/** The issue chosen as the blocker is not an issue of the project, or it is the issue itself. */
+export class BlockingIssueNotFoundError extends DomainError {}

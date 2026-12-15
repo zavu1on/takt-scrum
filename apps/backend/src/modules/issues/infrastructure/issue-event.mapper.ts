@@ -5,13 +5,17 @@ import {
   type IssueValueField,
 } from '../domain/issue-change.js';
 import {
+  IssueBlockedEvent,
   IssueCreatedEvent,
+  IssueDeletedEvent,
   IssueEventContentChange,
   IssueEventEpicChange,
   IssueEventLabelsChange,
   IssueEventTypes,
   IssueEventValueChange,
+  IssueUnblockedEvent,
   IssueUpdatedEvent,
+  type BlockingIssueSnapshot,
   type EpicSnapshot,
   type IssueEvent,
   type IssueEventBase,
@@ -65,6 +69,26 @@ function parseEpic(value: unknown): EpicSnapshot | null {
     return { id: value.id, key: value.key, title: value.title };
   }
   return fail('an epic snapshot is malformed');
+}
+
+function parseBlockingIssue(value: unknown): BlockingIssueSnapshot | null {
+  if (value === null) return null;
+  if (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.key === 'string' &&
+    typeof value.title === 'string'
+  ) {
+    return { id: value.id, key: value.key, title: value.title };
+  }
+  return fail('a blocking issue snapshot is malformed');
+}
+
+function parseBlocked(base: IssueEventBase, payload: unknown): IssueBlockedEvent {
+  if (!isRecord(payload) || typeof payload.reason !== 'string') {
+    return fail('a block event has no reason');
+  }
+  return IssueBlockedEvent.of(base, payload.reason, parseBlockingIssue(payload.blockingIssue));
 }
 
 function parseLabels(value: unknown): LabelSnapshot[] {
@@ -124,6 +148,17 @@ function payloadOf(change: IssueEventChange): Prisma.InputJsonObject {
   return { field: change.field };
 }
 
+function payloadOfEvent(event: IssueEvent): Prisma.InputJsonObject {
+  if (event instanceof IssueUpdatedEvent) return payloadOf(event.change);
+  if (event instanceof IssueBlockedEvent) {
+    return {
+      reason: event.reason,
+      blockingIssue: event.blockingIssue === null ? null : { ...event.blockingIssue },
+    };
+  }
+  return {};
+}
+
 /** Converts between `IssueEvent` and a row of `activity_events`. */
 export const issueEventMapper = {
   toRow(event: IssueEvent): Prisma.ActivityEventUncheckedCreateInput {
@@ -134,7 +169,7 @@ export const issueEventMapper = {
       issueId: event.issueId,
       actorId: event.actorId,
       type: event.type,
-      payload: event instanceof IssueUpdatedEvent ? payloadOf(event.change) : {},
+      payload: payloadOfEvent(event),
       createdAt: event.occurredAt,
     };
   },
@@ -154,6 +189,9 @@ export const issueEventMapper = {
     if (row.type === IssueEventTypes.IssueUpdated) {
       return IssueUpdatedEvent.restore(base, parseChange(row.payload));
     }
+    if (row.type === IssueEventTypes.IssueBlocked) return parseBlocked(base, row.payload);
+    if (row.type === IssueEventTypes.IssueUnblocked) return IssueUnblockedEvent.of(base);
+    if (row.type === IssueEventTypes.IssueDeleted) return IssueDeletedEvent.of(base);
     return fail(`unknown type ${row.type}`);
   },
 };

@@ -11,6 +11,10 @@ interface BacklogRow {
   status: string;
   priority: string;
   story_points: number | null;
+  blocked_reason: string | null;
+  blocking_id: string | null;
+  blocking_number: number | null;
+  blocking_title: string | null;
 }
 
 @Injectable()
@@ -22,11 +26,13 @@ export class PrismaBacklogQuery extends BacklogQuery {
   async backlogIssues(projectId: string): Promise<BacklogIssueView[]> {
     // Ranks are compared by character code, and the ORM cannot set the collation of a sort.
     const rows = await this.prisma.db.$queryRaw<BacklogRow[]>`
-      SELECT id, number, type::text AS type, title, status::text AS status,
-             priority::text AS priority, story_points
-      FROM issues
-      WHERE project_id = ${projectId}::uuid
-      ORDER BY backlog_rank COLLATE "C", number`;
+      SELECT i.id, i.number, i.type::text AS type, i.title, i.status::text AS status,
+             i.priority::text AS priority, i.story_points, i.blocked_reason,
+             b.id AS blocking_id, b.number AS blocking_number, b.title AS blocking_title
+      FROM issues i
+      LEFT JOIN issues b ON b.id = i.blocked_by_issue_id
+      WHERE i.project_id = ${projectId}::uuid AND i.deleted_at IS NULL
+      ORDER BY i.backlog_rank COLLATE "C", i.number`;
     return rows.map((row) => ({
       id: row.id,
       number: row.number,
@@ -36,6 +42,20 @@ export class PrismaBacklogQuery extends BacklogQuery {
       status: row.status as IssueStatuses,
       priority: row.priority as IssuePriorities,
       storyPoints: row.story_points,
+      blocker:
+        row.blocked_reason === null
+          ? null
+          : {
+              reason: row.blocked_reason,
+              blockingIssue:
+                row.blocking_id === null
+                  ? null
+                  : {
+                      id: row.blocking_id,
+                      number: row.blocking_number!,
+                      title: row.blocking_title!,
+                    },
+            },
     }));
   }
 }

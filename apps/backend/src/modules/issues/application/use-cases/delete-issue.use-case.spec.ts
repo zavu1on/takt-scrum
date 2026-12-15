@@ -1,0 +1,133 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { IssueTypes } from '../../domain/issue-enums.js';
+import { IssueRefByNumber } from '../../domain/issue-ref.js';
+import {
+  IssueBlockedEvent,
+  IssueDeletedEvent,
+  IssueEventEpicChange,
+  IssueUpdatedEvent,
+} from '../../domain/issue-event.js';
+import { IssueNotFoundError } from '../../domain/issues.errors.js';
+import { FixedClock } from '../../testing/fixed-clock.js';
+import { ImmediateUnitOfWork } from '../../testing/immediate-unit-of-work.js';
+import { InMemoryIssueActivityLog } from '../../testing/in-memory-issue-activity.log.js';
+import { InMemoryIssueRepository } from '../../testing/in-memory-issue.repository.js';
+import { anIssue } from '../../testing/issue.factory.js';
+import { DeleteIssueUseCase } from './delete-issue.use-case.js';
+
+describe('DeleteIssueUseCase', () => {
+  let issues: InMemoryIssueRepository;
+  let activity: InMemoryIssueActivityLog;
+  const now = new Date('2026-12-15T10:00:00Z');
+  let deleteIssue: DeleteIssueUseCase;
+
+  beforeEach(() => {
+    issues = new InMemoryIssueRepository();
+    activity = new InMemoryIssueActivityLog();
+    deleteIssue = new DeleteIssueUseCase(
+      issues,
+      new ImmediateUnitOfWork(),
+      activity,
+      new FixedClock(now),
+    );
+  });
+
+  const remove = (ref = 'TKT-1') =>
+    deleteIssue.execute({
+      organizationId: 'org-1',
+      projectId: 'project-1',
+      projectKey: 'TKT',
+      ref,
+      actorUserId: 'user-vera',
+    });
+
+  it('marks the issue deleted and writes one event with the author and the time', async () => {
+    await issues.add(anIssue({ number: 1 }));
+
+    await remove();
+
+    expect(await issues.findByRefForUpdate('project-1', new IssueRefByNumber(1))).toBeNull();
+    expect(activity.all()).toHaveLength(1);
+    const [event] = activity.all();
+    expect(event).toBeInstanceOf(IssueDeletedEvent);
+    expect(event).toMatchObject({ issueId: 'issue-1', actorId: 'user-vera', occurredAt: now });
+  });
+
+  it('does not find an issue that is already deleted', async () => {
+    await issues.add(anIssue({ number: 1 }));
+    await remove();
+
+    await expect(remove()).rejects.toThrow(IssueNotFoundError);
+    expect(activity.all()).toHaveLength(1);
+  });
+
+  it('does not find an issue that is not in the project', async () => {
+    await expect(remove('TKT-99')).rejects.toThrow(IssueNotFoundError);
+  });
+
+  it('takes the epic off the children of a deleted epic and writes an event for each', async () => {
+    await issues.add(anIssue({ number: 1, epicId: 'issue-2', rank: 'i00000' }));
+    await issues.add(
+      anIssue({ number: 2, type: IssueTypes.Epic, title: 'Онбординг', rank: 'i00001' }),
+    );
+    await issues.add(anIssue({ number: 3, epicId: 'issue-2', rank: 'i00002' }));
+    await issues.add(anIssue({ number: 4, rank: 'i00003' }));
+
+    await remove('TKT-2');
+
+    const child = await issues.findByRefForUpdate('project-1', new IssueRefByNumber(1));
+    expect(child?.epicId).toBeNull();
+    const events = activity.all();
+    expect(events.map((event) => event.issueId)).toEqual(['issue-1', 'issue-3', 'issue-2']);
+    const first = events[0] as IssueUpdatedEvent;
+    expect(first.change).toEqual(
+      new IssueEventEpicChange({ id: 'issue-2', key: 'TKT-2', title: 'Онбординг' }, null),
+    );
+    expect(events.every((event) => event.actorId === 'user-vera' && event.occurredAt === now)).toBe(
+      true,
+    );
+    expect(events[2]).toBeInstanceOf(IssueDeletedEvent);
+  });
+
+  it('drops the link of the issues it blocks and keeps their reasons', async () => {
+    await issues.add(
+      anIssue({
+        number: 1,
+        rank: 'i00000',
+        blocker: { reason: 'Нужны ключи', blockingIssueId: 'issue-5' },
+      }),
+    );
+    await issues.add(
+      anIssue({
+        number: 3,
+        rank: 'i00002',
+        blocker: { reason: 'Нужен стенд', blockingIssueId: 'issue-5' },
+      }),
+    );
+    await issues.add(
+      anIssue({
+        number: 4,
+        rank: 'i00003',
+        blocker: { reason: 'Другое', blockingIssueId: 'issue-4' },
+      }),
+    );
+    await issues.add(anIssue({ number: 5, rank: 'i00004' }));
+
+    await remove('TKT-5');
+
+    const one = await issues.findByRefForUpdate('project-1', new IssueRefByNumber(1));
+    expect(one?.blocker?.reason.value).toBe('Нужны ключи');
+    expect(one?.blocker?.blockingIssueId).toBeNull();
+    const events = activity.all();
+    expect(events).toHaveLength(3);
+    expect(events[0]).toBeInstanceOf(IssueBlockedEvent);
+    expect(events[0]).toMatchObject({
+      issueId: 'issue-1',
+      reason: 'Нужны ключи',
+      blockingIssue: null,
+      actorId: 'user-vera',
+    });
+    expect(events[1]).toMatchObject({ issueId: 'issue-3', reason: 'Нужен стенд' });
+    expect(events[2]).toBeInstanceOf(IssueDeletedEvent);
+  });
+});

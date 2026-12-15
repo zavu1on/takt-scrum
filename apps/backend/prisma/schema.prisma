@@ -287,6 +287,13 @@ model Issue {
   assigneeId         String?       @map("assignee_id") @db.Uuid
   /// The epic of the issue; the domain calls it `epicId`.
   parentId           String?       @map("parent_id") @db.Uuid
+  /// Derived from `blockedReason` in the domain; a CHECK constraint keeps the two in step.
+  isBlocked          Boolean       @default(false) @map("is_blocked")
+  blockedReason      String?       @map("blocked_reason")
+  /// The issue that blocks this one; the link is dropped when that issue is deleted.
+  blockedByIssueId   String?       @map("blocked_by_issue_id") @db.Uuid
+  /// Soft delete: the row keeps its rank and number.
+  deletedAt          DateTime?     @map("deleted_at") @db.Timestamptz()
   createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz()
 
@@ -295,6 +302,8 @@ model Issue {
   assignee       User?           @relation("IssueAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
   epic           Issue?          @relation("IssueEpic", fields: [organizationId, parentId], references: [organizationId, id], onDelete: NoAction)
   children       Issue[]         @relation("IssueEpic")
+  blockedBy      Issue?          @relation("IssueBlocker", fields: [organizationId, blockedByIssueId], references: [organizationId, id], onDelete: NoAction)
+  blocking       Issue[]         @relation("IssueBlocker")
   labels         IssueLabel[]
   comments       Comment[]
   activityEvents ActivityEvent[]
@@ -304,6 +313,7 @@ model Issue {
   @@unique([projectId, backlogRank])
   @@index([projectId, assigneeId])
   @@index([parentId])
+  @@index([blockedByIssueId])
   @@map("issues")
 }
 

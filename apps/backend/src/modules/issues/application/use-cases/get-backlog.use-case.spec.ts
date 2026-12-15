@@ -34,6 +34,7 @@ describe('GetBacklogUseCase', () => {
         status: IssueStatuses.Backlog,
         priority: IssuePriorities.Medium,
         storyPoints: 5,
+        blocker: null,
       },
     ]);
   });

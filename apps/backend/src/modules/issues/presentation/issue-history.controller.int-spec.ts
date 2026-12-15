@@ -63,7 +63,7 @@ describe('issue history (integration)', () => {
 
     const entries = issueHistoryResponseSchema.parse(res.body);
     expect(
-      entries.map((entry) => (entry.kind === 'created' ? 'created' : entry.change.field)),
+      entries.map((entry) => (entry.kind === 'updated' ? entry.change.field : entry.kind)),
     ).toEqual(['created', 'title', 'priority', 'assignee']);
     expect(entries[0]?.actor).toMatchObject({ name: 'Анна', formerMember: false });
     const last = entries[3];

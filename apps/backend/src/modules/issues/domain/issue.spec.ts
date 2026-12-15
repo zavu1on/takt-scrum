@@ -3,7 +3,10 @@ import { anIssue } from '../testing/issue.factory.js';
 import { BacklogRank } from './backlog-rank.js';
 import { IssuePriorities, IssueStatuses, IssueTypes } from './issue-enums.js';
 import { IssueTitle } from './issue-title.js';
+import { BlockReason } from './block-reason.js';
+import { IssueBlocker } from './issue-blocker.js';
 import {
+  BlockingIssueNotFoundError,
   EpicCannotBeEstimatedError,
   EpicCannotHaveEpicError,
   EpicHasChildrenError,
@@ -358,5 +361,71 @@ describe('Issue changes list', () => {
       EpicCannotBeEstimatedError,
     );
     expect(issue.type).toBe(IssueTypes.Task);
+  });
+});
+
+describe('Issue blocker', () => {
+  it('is not blocked when created', () => {
+    expect(createIssue(IssueTypes.Task).blocker).toBeNull();
+  });
+
+  it('is blocked with a reason and no blocking issue', () => {
+    const issue = anIssue();
+    const changed = issue.block(IssueBlocker.of(BlockReason.of('Ждём доступ'), null));
+    expect(changed).toBe(true);
+    expect(issue.blocker?.reason.value).toBe('Ждём доступ');
+    expect(issue.blocker?.blockingIssueId).toBeNull();
+  });
+
+  it('is blocked with a reason and a blocking issue', () => {
+    const issue = anIssue({ id: 'issue-1' });
+    issue.block(IssueBlocker.of(BlockReason.of('Ждём'), 'issue-2'));
+    expect(issue.blocker?.blockingIssueId).toBe('issue-2');
+  });
+
+  it('replaces the reason and the blocking issue of a blocked issue', () => {
+    const issue = anIssue({ blocker: { reason: 'Старая', blockingIssueId: null } });
+    const changed = issue.block(IssueBlocker.of(BlockReason.of('Новая'), 'issue-2'));
+    expect(changed).toBe(true);
+    expect(issue.blocker?.reason.value).toBe('Новая');
+    expect(issue.blocker?.blockingIssueId).toBe('issue-2');
+  });
+
+  it('reports no change when blocked again with the same reason and blocking issue', () => {
+    const issue = anIssue({ blocker: { reason: 'Ждём', blockingIssueId: 'issue-2' } });
+    expect(issue.block(IssueBlocker.of(BlockReason.of('Ждём'), 'issue-2'))).toBe(false);
+  });
+
+  it('cannot be blocked by itself', () => {
+    const issue = anIssue({ id: 'issue-1' });
+    expect(() => issue.block(IssueBlocker.of(BlockReason.of('Ждём'), 'issue-1'))).toThrow(
+      BlockingIssueNotFoundError,
+    );
+    expect(issue.blocker).toBeNull();
+  });
+
+  it('clears the blocker when unblocked', () => {
+    const issue = anIssue({ blocker: { reason: 'Ждём', blockingIssueId: 'issue-2' } });
+    expect(issue.unblock()).toBe(true);
+    expect(issue.blocker).toBeNull();
+  });
+
+  it('reports no change when unblocking an issue that is not blocked', () => {
+    const issue = anIssue();
+    expect(issue.unblock()).toBe(false);
+    expect(issue.blocker).toBeNull();
+  });
+});
+
+describe('Issue deletion', () => {
+  it('is not deleted when created', () => {
+    expect(createIssue(IssueTypes.Task).deletedAt).toBeNull();
+  });
+
+  it('keeps the time of the deletion', () => {
+    const issue = anIssue();
+    const at = new Date('2026-12-15T10:00:00Z');
+    issue.delete(at);
+    expect(issue.deletedAt).toEqual(at);
   });
 });

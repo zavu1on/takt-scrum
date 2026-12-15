@@ -1,5 +1,6 @@
 import { AcceptanceCriteria } from './acceptance-criteria.js';
 import type { BacklogRank } from './backlog-rank.js';
+import type { IssueBlocker } from './issue-blocker.js';
 import {
   IssueContentChange,
   IssueFields,
@@ -12,6 +13,7 @@ import type { IssueDescription } from './issue-description.js';
 import { IssueLabels } from './issue-labels.js';
 import type { IssueTitle } from './issue-title.js';
 import {
+  BlockingIssueNotFoundError,
   EpicCannotBeEstimatedError,
   EpicCannotHaveEpicError,
   EpicHasChildrenError,
@@ -36,6 +38,8 @@ export interface IssueState {
   assigneeId: string | null;
   epicId: string | null;
   labelIds: IssueLabels;
+  blocker: IssueBlocker | null;
+  deletedAt: Date | null;
 }
 
 export type CreateIssueInput = Omit<
@@ -47,6 +51,8 @@ export type CreateIssueInput = Omit<
   | 'assigneeId'
   | 'epicId'
   | 'labelIds'
+  | 'blocker'
+  | 'deletedAt'
 >;
 
 /** An issue found by the use case as the epic of another issue. */
@@ -87,6 +93,8 @@ export class Issue {
       assigneeId: null,
       epicId: null,
       labelIds: IssueLabels.empty(),
+      blocker: null,
+      deletedAt: null,
     });
   }
 
@@ -98,6 +106,33 @@ export class Issue {
   /** Gives the issue a new rank. */
   moveTo(rank: BacklogRank): void {
     this.state.rank = rank;
+  }
+
+  /**
+   * Blocks the issue, or replaces the reason and the blocking issue of a blocked one.
+   * The use case checks that the blocking issue exists; the issue only knows its own id.
+   * @returns false when the issue already had this blocker
+   * @throws BlockingIssueNotFoundError when the issue is its own blocker
+   */
+  block(blocker: IssueBlocker): boolean {
+    if (blocker.blockingIssueId === this.state.id) {
+      throw new BlockingIssueNotFoundError('An issue cannot block itself');
+    }
+    if (this.state.blocker !== null && this.state.blocker.equals(blocker)) return false;
+    this.state.blocker = blocker;
+    return true;
+  }
+
+  /** Marks the issue as deleted. Adapters do not return deleted issues, so this runs once. */
+  delete(at: Date): void {
+    this.state.deletedAt = at;
+  }
+
+  /** @returns false when the issue was not blocked */
+  unblock(): boolean {
+    if (this.state.blocker === null) return false;
+    this.state.blocker = null;
+    return true;
   }
 
   /**
@@ -251,5 +286,11 @@ export class Issue {
   }
   get labelIds(): IssueLabels {
     return this.state.labelIds;
+  }
+  get blocker(): IssueBlocker | null {
+    return this.state.blocker;
+  }
+  get deletedAt(): Date | null {
+    return this.state.deletedAt;
   }
 }

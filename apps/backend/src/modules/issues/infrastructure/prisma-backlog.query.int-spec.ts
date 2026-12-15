@@ -104,6 +104,7 @@ describe('PrismaBacklogQuery', () => {
         status: 'backlog',
         priority: 'medium',
         storyPoints: 5,
+        blocker: null,
       },
     ]);
   });

@@ -1,5 +1,20 @@
 import { type BacklogIssueView, BacklogQuery } from '../application/ports/backlog.query.js';
+import type { IssueBlocker } from '../domain/issue-blocker.js';
+import type { Issue } from '../domain/issue.js';
 import type { InMemoryIssueRepository } from './in-memory-issue.repository.js';
+
+/** Builds the blocker of the read model; the blocking issue is looked up among `issues`. */
+export function blockerView(issues: readonly Issue[], blocker: IssueBlocker | null) {
+  if (blocker === null) return null;
+  const blocking = issues.find((issue) => issue.id === blocker.blockingIssueId);
+  return {
+    reason: blocker.reason.value,
+    blockingIssue:
+      blocking === undefined
+        ? null
+        : { id: blocking.id, number: blocking.number, title: blocking.title.value },
+  };
+}
 
 /** Fake of the backlog read model over the issues of an in-memory repository. */
 export class InMemoryBacklogQuery extends BacklogQuery {
@@ -17,6 +32,7 @@ export class InMemoryBacklogQuery extends BacklogQuery {
         status: issue.status,
         priority: issue.priority,
         storyPoints: issue.storyPoints?.value ?? null,
+        blocker: blockerView(this.issues.inProject(projectId), issue.blocker),
       })),
     );
   }

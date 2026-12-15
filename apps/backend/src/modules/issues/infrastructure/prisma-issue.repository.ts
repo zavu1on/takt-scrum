@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import {
   IssueRepository,
+  type ClearedBlockingLink,
   type EpicSummary,
   type ReleasedAssignment,
 } from '../application/ports/issue.repository.js';
@@ -44,7 +45,7 @@ export class PrismaIssueRepository extends IssueRepository {
 
   async findInProject(projectId: string, issueId: string): Promise<Issue | null> {
     const row = await this.prisma.db.issue.findFirst({
-      where: { id: issueId, projectId },
+      where: { id: issueId, projectId, deletedAt: null },
       include: WITH_LABELS,
     });
     return row === null ? null : this.read(row);
@@ -55,11 +56,12 @@ export class PrismaIssueRepository extends IssueRepository {
       byId: (id) =>
         this.prisma.db.$queryRaw<{ id: string }[]>`
           SELECT id FROM issues
-          WHERE project_id = ${projectId}::uuid AND id = ${id}::uuid FOR UPDATE`,
+          WHERE project_id = ${projectId}::uuid AND id = ${id}::uuid AND deleted_at IS NULL FOR UPDATE`,
       byNumber: (number) =>
         this.prisma.db.$queryRaw<{ id: string }[]>`
           SELECT id FROM issues
-          WHERE project_id = ${projectId}::uuid AND number = ${number} FOR UPDATE`,
+          WHERE project_id = ${projectId}::uuid AND number = ${number} AND deleted_at IS NULL
+          FOR UPDATE`,
     });
     if (locked.length === 0) return null;
     return this.findInProject(projectId, locked[0]!.id);
@@ -68,9 +70,18 @@ export class PrismaIssueRepository extends IssueRepository {
   async findEpicForShare(projectId: string, epicId: string): Promise<EpicRef | null> {
     const rows = await this.prisma.db.$queryRaw<{ id: string; type: string }[]>`
       SELECT id, type::text AS type FROM issues
-      WHERE project_id = ${projectId}::uuid AND id = ${epicId}::uuid FOR SHARE`;
+      WHERE project_id = ${projectId}::uuid AND id = ${epicId}::uuid AND deleted_at IS NULL
+      FOR SHARE`;
     // The database enum and the domain enum hold the same literal values.
     return rows.length === 0 ? null : { id: rows[0]!.id, type: rows[0]!.type as IssueTypes };
+  }
+
+  async findBlockingIssueForShare(projectId: string, issueId: string): Promise<EpicSummary | null> {
+    const rows = await this.prisma.db.$queryRaw<EpicSummary[]>`
+      SELECT id, number, title FROM issues
+      WHERE project_id = ${projectId}::uuid AND id = ${issueId}::uuid AND deleted_at IS NULL
+      FOR SHARE`;
+    return rows[0] ?? null;
   }
 
   async findEpicSummaries(projectId: string, ids: readonly string[]): Promise<EpicSummary[]> {
@@ -86,6 +97,7 @@ export class PrismaIssueRepository extends IssueRepository {
     const row = await this.prisma.db.issue.findFirst({
       where: {
         projectId,
+        deletedAt: null,
         ...ref.match<{ id: string } | { number: number }>({
           byId: (id) => ({ id }),
           byNumber: (number) => ({ number }),
@@ -97,7 +109,9 @@ export class PrismaIssueRepository extends IssueRepository {
   }
 
   async hasChildren(issueId: string): Promise<boolean> {
-    return (await this.prisma.db.issue.count({ where: { parentId: issueId } })) > 0;
+    return (
+      (await this.prisma.db.issue.count({ where: { parentId: issueId, deletedAt: null } })) > 0
+    );
   }
 
   async save(issue: Issue): Promise<void> {
@@ -121,6 +135,36 @@ export class PrismaIssueRepository extends IssueRepository {
     this.loaded.set(issue, { columns, labelIds: [...labelIds].toSorted() });
   }
 
+  async detachChildren(epicId: string): Promise<string[]> {
+    const rows = await this.prisma.db.$queryRaw<{ id: string }[]>`
+      UPDATE issues SET parent_id = NULL, updated_at = now()
+      FROM (
+        SELECT id FROM issues
+        WHERE parent_id = ${epicId}::uuid AND deleted_at IS NULL
+        ORDER BY id
+        FOR UPDATE
+      ) AS child
+      WHERE issues.id = child.id
+      RETURNING issues.id`;
+    return rows.map((row) => row.id).toSorted();
+  }
+
+  async clearBlockingLinks(issueId: string): Promise<ClearedBlockingLink[]> {
+    const rows = await this.prisma.db.$queryRaw<{ id: string; blocked_reason: string }[]>`
+      UPDATE issues SET blocked_by_issue_id = NULL, updated_at = now()
+      FROM (
+        SELECT id FROM issues
+        WHERE blocked_by_issue_id = ${issueId}::uuid AND deleted_at IS NULL
+        ORDER BY id
+        FOR UPDATE
+      ) AS blocked
+      WHERE issues.id = blocked.id
+      RETURNING issues.id, issues.blocked_reason`;
+    return rows
+      .map((row) => ({ issueId: row.id, reason: row.blocked_reason }))
+      .toSorted((a, b) => (a.issueId < b.issueId ? -1 : 1));
+  }
+
   async releaseAssignees(
     organizationId: string,
     projectId: string | null,
@@ -136,6 +180,7 @@ export class PrismaIssueRepository extends IssueRepository {
         SELECT id, assignee_id FROM issues
         WHERE organization_id = ${organizationId}::uuid
           AND (${projectId}::uuid IS NULL OR project_id = ${projectId}::uuid)
+          AND deleted_at IS NULL
           AND assignee_id = ANY(${[...userIds]}::uuid[])
         ORDER BY id
         FOR UPDATE

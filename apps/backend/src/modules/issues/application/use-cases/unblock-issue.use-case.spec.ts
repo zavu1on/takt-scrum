@@ -1,0 +1,65 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { IssueRefByNumber } from '../../domain/issue-ref.js';
+import { IssueEventTypes } from '../../domain/issue-event.js';
+import { IssueNotFoundError } from '../../domain/issues.errors.js';
+import { FixedClock } from '../../testing/fixed-clock.js';
+import { ImmediateUnitOfWork } from '../../testing/immediate-unit-of-work.js';
+import { InMemoryIssueActivityLog } from '../../testing/in-memory-issue-activity.log.js';
+import { InMemoryIssueRepository } from '../../testing/in-memory-issue.repository.js';
+import { anIssue } from '../../testing/issue.factory.js';
+import { UnblockIssueUseCase } from './unblock-issue.use-case.js';
+
+describe('UnblockIssueUseCase', () => {
+  let issues: InMemoryIssueRepository;
+  let activity: InMemoryIssueActivityLog;
+  const now = new Date('2026-12-15T10:00:00Z');
+  let unblockIssue: UnblockIssueUseCase;
+
+  beforeEach(() => {
+    issues = new InMemoryIssueRepository();
+    activity = new InMemoryIssueActivityLog();
+    unblockIssue = new UnblockIssueUseCase(
+      issues,
+      new ImmediateUnitOfWork(),
+      activity,
+      new FixedClock(now),
+    );
+  });
+
+  const unblock = (ref = 'TKT-1') =>
+    unblockIssue.execute({
+      organizationId: 'org-1',
+      projectId: 'project-1',
+      projectKey: 'TKT',
+      ref,
+      actorUserId: 'user-vera',
+    });
+
+  it('clears the block and writes one event with the author', async () => {
+    await issues.add(anIssue({ number: 1, blocker: { reason: 'Ждём', blockingIssueId: null } }));
+
+    await unblock();
+
+    const issue = await issues.findByRefForUpdate('project-1', new IssueRefByNumber(1));
+    expect(issue?.blocker).toBeNull();
+    expect(activity.all()).toHaveLength(1);
+    expect(activity.all()[0]).toMatchObject({
+      type: IssueEventTypes.IssueUnblocked,
+      issueId: 'issue-1',
+      actorId: 'user-vera',
+      occurredAt: now,
+    });
+  });
+
+  it('writes no event for an issue that is not blocked', async () => {
+    await issues.add(anIssue({ number: 1 }));
+
+    await unblock();
+
+    expect(activity.all()).toEqual([]);
+  });
+
+  it('does not find an issue that is not in the project', async () => {
+    await expect(unblock('TKT-99')).rejects.toThrow(IssueNotFoundError);
+  });
+});

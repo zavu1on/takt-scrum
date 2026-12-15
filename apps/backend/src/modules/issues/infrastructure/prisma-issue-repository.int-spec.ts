@@ -9,6 +9,8 @@ import { IssuePriorities, IssueTypes } from '../domain/issue-enums.js';
 import { IssueLabels } from '../domain/issue-labels.js';
 import type { Issue } from '../domain/issue.js';
 import { StoryPoints } from '../domain/story-points.js';
+import { BlockReason } from '../domain/block-reason.js';
+import { IssueBlocker } from '../domain/issue-blocker.js';
 import { anIssue } from '../testing/issue.factory.js';
 import { PrismaIssueRepository } from './prisma-issue.repository.js';
 
@@ -251,5 +253,73 @@ describe('PrismaIssueRepository', () => {
 
     expect(await assignee(inWeb.id)).toBeNull();
     expect(await assignee(inOther.id)).toBe(leaver);
+  });
+
+  describe('blocking and deletion columns', () => {
+    it('saves and reads back a blocker with a blocking issue', async () => {
+      const project = await aProject('TKT');
+      const blocking = await store(project, { number: 1 });
+      const stored = await store(project, { number: 2 });
+      const loaded = (await issues.findInProject(project.projectId, stored.id))!;
+
+      loaded.block(IssueBlocker.of(BlockReason.of('Ждём API'), blocking.id));
+      await issues.save(loaded);
+
+      const row = await prisma.issue.findUniqueOrThrow({ where: { id: stored.id } });
+      expect(row).toMatchObject({
+        isBlocked: true,
+        blockedReason: 'Ждём API',
+        blockedByIssueId: blocking.id,
+      });
+      const again = (await issues.findInProject(project.projectId, stored.id))!;
+      expect(again.blocker?.reason.value).toBe('Ждём API');
+      expect(again.blocker?.blockingIssueId).toBe(blocking.id);
+    });
+
+    it('clears the columns when the issue is unblocked', async () => {
+      const project = await aProject('TKT');
+      const stored = await store(project, {
+        number: 1,
+        blocker: { reason: 'Ждём', blockingIssueId: null },
+      });
+      const loaded = (await issues.findInProject(project.projectId, stored.id))!;
+      expect(loaded.blocker?.reason.value).toBe('Ждём');
+
+      loaded.unblock();
+      await issues.save(loaded);
+
+      const row = await prisma.issue.findUniqueOrThrow({ where: { id: stored.id } });
+      expect(row).toMatchObject({ isBlocked: false, blockedReason: null, blockedByIssueId: null });
+    });
+
+    it('saves the time of the deletion', async () => {
+      const project = await aProject('TKT');
+      const stored = await store(project, { number: 1 });
+      const loaded = (await issues.findInProject(project.projectId, stored.id))!;
+
+      loaded.delete(new Date('2026-12-15T10:00:00Z'));
+      await issues.save(loaded);
+
+      const row = await prisma.issue.findUniqueOrThrow({ where: { id: stored.id } });
+      expect(row.deletedAt).toEqual(new Date('2026-12-15T10:00:00Z'));
+    });
+
+    it('refuses a row that is blocked without a reason', async () => {
+      const project = await aProject('TKT');
+      const stored = await store(project, { number: 1 });
+
+      await expect(
+        prisma.issue.update({ where: { id: stored.id }, data: { isBlocked: true } }),
+      ).rejects.toThrow(/issues_blocked_check/);
+    });
+
+    it('refuses a row that has a reason but is not blocked', async () => {
+      const project = await aProject('TKT');
+      const stored = await store(project, { number: 1 });
+
+      await expect(
+        prisma.issue.update({ where: { id: stored.id }, data: { blockedReason: 'Ждём' } }),
+      ).rejects.toThrow(/issues_blocked_check/);
+    });
   });
 });

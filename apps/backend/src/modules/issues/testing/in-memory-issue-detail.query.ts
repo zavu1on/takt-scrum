@@ -3,6 +3,7 @@ import {
   type IssueDetailView,
   IssueDetailQuery,
 } from '../application/ports/issue-detail.query.js';
+import { blockerView } from './in-memory-backlog.query.js';
 import type { IssueRef } from '../domain/issue-ref.js';
 import type { InMemoryIssueRepository } from './in-memory-issue.repository.js';
 import type { InMemoryLabelRepository } from './in-memory-label.repository.js';
@@ -39,6 +40,7 @@ export class InMemoryIssueDetailQuery extends IssueDetailQuery {
       reporterId: issue.reporterId,
       assigneeId: issue.assigneeId,
       epic: epic === null ? null : { id: epic.id, number: epic.number, title: epic.title.value },
+      blocker: blockerView(this.issues.inProject(projectId), issue.blocker),
       labels,
       createdAt: STORED_AT,
       updatedAt: STORED_AT,

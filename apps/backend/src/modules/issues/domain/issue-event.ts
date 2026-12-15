@@ -11,6 +11,9 @@ import {
 export enum IssueEventTypes {
   IssueCreated = 'issue_created',
   IssueUpdated = 'issue_updated',
+  IssueBlocked = 'issue_blocked',
+  IssueUnblocked = 'issue_unblocked',
+  IssueDeleted = 'issue_deleted',
 }
 
 /** The epic as it was when the issue changed. The title is not updated when the epic is renamed. */
@@ -61,6 +64,71 @@ export class IssueCreatedEvent extends IssueEvent {
 
   static of(base: IssueEventBase): IssueCreatedEvent {
     return new IssueCreatedEvent(
+      base.id,
+      base.organizationId,
+      base.projectId,
+      base.issueId,
+      base.actorId,
+      base.occurredAt,
+    );
+  }
+}
+
+/** The blocking issue as it was when the block was set. The title is not updated later. */
+export interface BlockingIssueSnapshot {
+  id: string;
+  key: string;
+  title: string;
+}
+
+/** The issue was blocked, or the reason or the blocking issue of its block changed. */
+export class IssueBlockedEvent extends IssueEvent {
+  readonly type = IssueEventTypes.IssueBlocked;
+
+  private constructor(
+    base: IssueEventBase,
+    readonly reason: string,
+    readonly blockingIssue: BlockingIssueSnapshot | null,
+  ) {
+    super(
+      base.id,
+      base.organizationId,
+      base.projectId,
+      base.issueId,
+      base.actorId,
+      base.occurredAt,
+    );
+  }
+
+  static of(
+    base: IssueEventBase,
+    reason: string,
+    blockingIssue: BlockingIssueSnapshot | null,
+  ): IssueBlockedEvent {
+    return new IssueBlockedEvent(base, reason, blockingIssue);
+  }
+}
+
+export class IssueUnblockedEvent extends IssueEvent {
+  readonly type = IssueEventTypes.IssueUnblocked;
+
+  static of(base: IssueEventBase): IssueUnblockedEvent {
+    return new IssueUnblockedEvent(
+      base.id,
+      base.organizationId,
+      base.projectId,
+      base.issueId,
+      base.actorId,
+      base.occurredAt,
+    );
+  }
+}
+
+export class IssueDeletedEvent extends IssueEvent {
+  readonly type = IssueEventTypes.IssueDeleted;
+
+  static of(base: IssueEventBase): IssueDeletedEvent {
+    return new IssueDeletedEvent(
       base.id,
       base.organizationId,
       base.projectId,

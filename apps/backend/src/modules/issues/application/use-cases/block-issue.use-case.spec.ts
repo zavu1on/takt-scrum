@@ -1,0 +1,121 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { IssueRefByNumber } from '../../domain/issue-ref.js';
+import { IssueBlockedEvent, IssueEventTypes } from '../../domain/issue-event.js';
+import {
+  BlockingIssueNotFoundError,
+  InvalidBlockReasonError,
+  IssueNotFoundError,
+} from '../../domain/issues.errors.js';
+import { FixedClock } from '../../testing/fixed-clock.js';
+import { ImmediateUnitOfWork } from '../../testing/immediate-unit-of-work.js';
+import { InMemoryIssueActivityLog } from '../../testing/in-memory-issue-activity.log.js';
+import { InMemoryIssueRepository } from '../../testing/in-memory-issue.repository.js';
+import { anIssue } from '../../testing/issue.factory.js';
+import { BlockIssueUseCase } from './block-issue.use-case.js';
+
+describe('BlockIssueUseCase', () => {
+  let issues: InMemoryIssueRepository;
+  let activity: InMemoryIssueActivityLog;
+  const now = new Date('2026-12-15T10:00:00Z');
+  let blockIssue: BlockIssueUseCase;
+
+  beforeEach(() => {
+    issues = new InMemoryIssueRepository();
+    activity = new InMemoryIssueActivityLog();
+    blockIssue = new BlockIssueUseCase(
+      issues,
+      new ImmediateUnitOfWork(),
+      activity,
+      new FixedClock(now),
+    );
+  });
+
+  const block = (reason: string, blockingIssueId: string | null = null, ref = 'TKT-1') =>
+    blockIssue.execute({
+      organizationId: 'org-1',
+      projectId: 'project-1',
+      projectKey: 'TKT',
+      ref,
+      actorUserId: 'user-anna',
+      reason,
+      blockingIssueId,
+    });
+
+  const storedIssue = async (number: number) =>
+    (await issues.findByRefForUpdate('project-1', new IssueRefByNumber(number)))!;
+
+  it('blocks the issue and writes one event with the reason and no blocking issue', async () => {
+    await issues.add(anIssue({ number: 1 }));
+
+    await block('  Ждём API  ');
+
+    expect((await storedIssue(1)).blocker?.reason.value).toBe('Ждём API');
+    const [event] = activity.all();
+    expect(activity.all()).toHaveLength(1);
+    expect(event).toBeInstanceOf(IssueBlockedEvent);
+    expect(event).toMatchObject({
+      type: IssueEventTypes.IssueBlocked,
+      reason: 'Ждём API',
+      blockingIssue: null,
+      issueId: 'issue-1',
+      actorId: 'user-anna',
+      occurredAt: now,
+    });
+  });
+
+  it('keeps a snapshot of the blocking issue in the event', async () => {
+    await issues.add(anIssue({ number: 1 }));
+    await issues.add(anIssue({ number: 2, title: 'API', rank: 'i00001' }));
+
+    await block('Ждём', 'issue-2');
+
+    expect((await storedIssue(1)).blocker?.blockingIssueId).toBe('issue-2');
+    expect(activity.all()[0]).toMatchObject({
+      blockingIssue: { id: 'issue-2', key: 'TKT-2', title: 'API' },
+    });
+  });
+
+  it('writes a new event when the reason is replaced', async () => {
+    await issues.add(anIssue({ number: 1, blocker: { reason: 'Старая', blockingIssueId: null } }));
+
+    await block('Новая');
+
+    expect((await storedIssue(1)).blocker?.reason.value).toBe('Новая');
+    expect(activity.all()).toHaveLength(1);
+  });
+
+  it('writes no event when the same block is set again', async () => {
+    await issues.add(anIssue({ number: 1, blocker: { reason: 'Ждём', blockingIssueId: null } }));
+
+    await block('Ждём');
+
+    expect(activity.all()).toEqual([]);
+  });
+
+  it('rejects an empty reason', async () => {
+    await issues.add(anIssue({ number: 1 }));
+
+    await expect(block('   ')).rejects.toThrow(InvalidBlockReasonError);
+    expect(activity.all()).toEqual([]);
+  });
+
+  it('rejects a blocking issue that is not in the project', async () => {
+    await issues.add(anIssue({ number: 1 }));
+    await issues.add(anIssue({ number: 2, projectId: 'project-2', rank: 'i00001' }));
+
+    await expect(block('Ждём', 'issue-2')).rejects.toThrow(BlockingIssueNotFoundError);
+    await expect(block('Ждём', 'no-such-issue')).rejects.toThrow(BlockingIssueNotFoundError);
+    expect((await storedIssue(1)).blocker).toBeNull();
+  });
+
+  it('rejects the issue itself as its blocking issue', async () => {
+    await issues.add(anIssue({ number: 1 }));
+
+    await expect(block('Ждём', 'issue-1')).rejects.toThrow(BlockingIssueNotFoundError);
+    expect(activity.all()).toEqual([]);
+  });
+
+  it('does not find an issue that is not in the project', async () => {
+    await expect(block('Ждём', null, 'TKT-99')).rejects.toThrow(IssueNotFoundError);
+  });
+});

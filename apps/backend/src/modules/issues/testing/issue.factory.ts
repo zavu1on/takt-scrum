@@ -2,6 +2,8 @@ import { AcceptanceCriteria } from '../domain/acceptance-criteria.js';
 import { BacklogRank } from '../domain/backlog-rank.js';
 import { IssuePriorities, IssueStatuses, IssueTypes } from '../domain/issue-enums.js';
 import { IssueDescription } from '../domain/issue-description.js';
+import { BlockReason } from '../domain/block-reason.js';
+import { IssueBlocker } from '../domain/issue-blocker.js';
 import { IssueLabels } from '../domain/issue-labels.js';
 import { IssueTitle } from '../domain/issue-title.js';
 import { Issue } from '../domain/issue.js';
@@ -24,6 +26,8 @@ export interface AnIssueOptions {
   assigneeId?: string | null;
   epicId?: string | null;
   labelIds?: string[];
+  blocker?: { reason: string; blockingIssueId: string | null } | null;
+  deletedAt?: Date | null;
 }
 
 /** Builds a stored issue. Only the fields that matter to a test are set. */
@@ -46,5 +50,12 @@ export function anIssue(options: AnIssueOptions = {}): Issue {
     assigneeId: options.assigneeId ?? null,
     epicId: options.epicId ?? null,
     labelIds: IssueLabels.restore(options.labelIds ?? []),
+    blocker: options.blocker
+      ? IssueBlocker.of(
+          BlockReason.restore(options.blocker.reason),
+          options.blocker.blockingIssueId,
+        )
+      : null,
+    deletedAt: options.deletedAt ?? null,
   });
 }

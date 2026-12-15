@@ -348,6 +348,545 @@ describe('issues (integration)', () => {
       expect(errorOf(res.body).code).toBe('PROJECT_NOT_FOUND');
     });
   });
+  describe('blocker in reads', () => {
+    /** Blocks TKT-2 by TKT-1 with a write to the database, as the blocking routes do not exist yet. */
+    const blockedWorld = async () => {
+      const w = await world();
+      await w.create(w.anna.cookie, { type: 'task', title: 'API' }).expect(201);
+      await w.create(w.anna.cookie, { type: 'task', title: 'Клиент' }).expect(201);
+      await w.create(w.anna.cookie, { type: 'task', title: 'Другое' }).expect(201);
+      const rows = await kit.prisma.issue.findMany({
+        where: { organizationId: w.org.id },
+        orderBy: { number: 'asc' },
+      });
+      await kit.prisma.issue.update({
+        where: { id: rows[1]!.id },
+        data: { isBlocked: true, blockedReason: 'Ждём API', blockedByIssueId: rows[0]!.id },
+      });
+      await kit.prisma.issue.update({
+        where: { id: rows[2]!.id },
+        data: { isBlocked: true, blockedReason: 'Без ссылки' },
+      });
+      return w;
+    };
+
+    it('shows the reason and the blocking issue in the backlog and null for the others', async () => {
+      const w = await blockedWorld();
+
+      const res = await w.backlog(w.anna.cookie).expect(200);
+
+      const { issues } = backlogResponseSchema.parse(res.body).sections[0]!;
+      expect(issues.map((issue) => issue.blocker)).toEqual([
+        null,
+        {
+          reason: 'Ждём API',
+          blockingIssue: { id: expect.any(String), key: 'TKT-1', title: 'API' },
+        },
+        { reason: 'Без ссылки', blockingIssue: null },
+      ]);
+    });
+
+    it('shows the reason and the blocking issue in the issue card', async () => {
+      const w = await blockedWorld();
+
+      const blocked = await kit
+        .send('get', `${w.issuesUrl('TKT')}/TKT-2`, w.anna.cookie)
+        .expect(200);
+      const free = await kit.send('get', `${w.issuesUrl('TKT')}/TKT-1`, w.anna.cookie).expect(200);
+
+      expect(blocked.body.blocker).toEqual({
+        reason: 'Ждём API',
+        blockingIssue: { id: expect.any(String), key: 'TKT-1', title: 'API' },
+      });
+      expect(free.body.blocker).toBeNull();
+    });
+  });
+
+  describe('PUT and DELETE /issues/:issueRef/blocker', () => {
+    const blockerUrl = (w: Awaited<ReturnType<typeof world>>, ref: string, key = 'TKT') =>
+      `${w.issuesUrl(key)}/${ref}/blocker`;
+    const put = (
+      w: Awaited<ReturnType<typeof world>>,
+      cookie: string[],
+      ref: string,
+      body: object,
+    ) => kit.send('put', blockerUrl(w, ref), cookie).send(body);
+    const remove = (w: Awaited<ReturnType<typeof world>>, cookie: string[], ref: string) =>
+      kit.send('delete', blockerUrl(w, ref), cookie);
+    const twoIssues = async () => {
+      const w = await world();
+      const first = await w.create(w.anna.cookie, { type: 'task', title: 'API' }).expect(201);
+      const second = await w.create(w.anna.cookie, { type: 'task', title: 'Клиент' }).expect(201);
+      return { w, first: first.body.id as string, second: second.body.id as string };
+    };
+
+    it('blocks an issue with a reason and shows the blocking issue', async () => {
+      const { w, first, second } = await twoIssues();
+
+      const res = await put(w, w.anna.cookie, 'TKT-2', {
+        reason: '  Ждём API  ',
+        blockingIssueId: first,
+      }).expect(200);
+
+      const card = parseCard(res.body) as Card & { blocker: unknown };
+      expect(card.blocker).toEqual({
+        reason: 'Ждём API',
+        blockingIssue: { id: first, key: 'TKT-1', title: 'API' },
+      });
+      const rows = await historyRows(second);
+      expect(rows.map((row) => row.type)).toEqual(['issue_created', 'issue_blocked']);
+      expect(rows[1]).toMatchObject({
+        actorId: await userIdOf(w.anna.email),
+        payload: {
+          reason: 'Ждём API',
+          blockingIssue: { id: first, key: 'TKT-1', title: 'API' },
+        },
+      });
+    });
+
+    it('blocks an issue without a blocking issue and keeps its status', async () => {
+      const { w } = await twoIssues();
+
+      const res = await put(w, w.anna.cookie, 'TKT-1', {
+        reason: 'Ждём доступ',
+        blockingIssueId: null,
+      }).expect(200);
+
+      expect(res.body).toMatchObject({
+        status: 'backlog',
+        blocker: { reason: 'Ждём доступ', blockingIssue: null },
+      });
+    });
+
+    it('lets a Member of the project and an Owner outside the project block an issue', async () => {
+      const { w } = await twoIssues();
+
+      const byMember = await put(w, w.gleb.cookie, 'TKT-1', {
+        reason: 'Глеб',
+        blockingIssueId: null,
+      }).expect(200);
+      const byOwner = await put(w, w.boris.cookie, 'TKT-2', {
+        reason: 'Борис',
+        blockingIssueId: null,
+      }).expect(200);
+
+      expect(byMember.body.blocker.reason).toBe('Глеб');
+      expect(byOwner.body.blocker.reason).toBe('Борис');
+    });
+
+    it('replaces the reason and writes a second event', async () => {
+      const { w, first, second } = await twoIssues();
+      await put(w, w.anna.cookie, 'TKT-2', { reason: 'Старая', blockingIssueId: first }).expect(
+        200,
+      );
+
+      const res = await put(w, w.anna.cookie, 'TKT-2', {
+        reason: 'Новая',
+        blockingIssueId: first,
+      }).expect(200);
+
+      expect(res.body.blocker.reason).toBe('Новая');
+      expect((await historyRows(second)).map((row) => row.type)).toEqual([
+        'issue_created',
+        'issue_blocked',
+        'issue_blocked',
+      ]);
+    });
+
+    it('writes no event when the same block is set again', async () => {
+      const { w, second } = await twoIssues();
+      const body = { reason: 'Ждём', blockingIssueId: null };
+      await put(w, w.anna.cookie, 'TKT-2', body).expect(200);
+
+      await put(w, w.anna.cookie, 'TKT-2', body).expect(200);
+
+      expect(await historyRows(second)).toHaveLength(2);
+    });
+
+    it.each([
+      ['spaces', '   '],
+      ['501 characters', 'а'.repeat(501)],
+    ])('answers 400 for a reason of %s and keeps the issue unblocked', async (_name, reason) => {
+      const { w, second } = await twoIssues();
+
+      await put(w, w.anna.cookie, 'TKT-2', { reason, blockingIssueId: null }).expect(400);
+
+      expect((await kit.prisma.issue.findUniqueOrThrow({ where: { id: second } })).isBlocked).toBe(
+        false,
+      );
+      expect(await historyRows(second)).toHaveLength(1);
+    });
+
+    it('answers 400 BLOCKING_ISSUE_NOT_FOUND for an issue of another project, itself, or an unknown id', async () => {
+      const { w, second } = await twoIssues();
+      const web = await w.create(w.anna.cookie, { type: 'task', title: 'Веб' }, 'WEB').expect(201);
+
+      for (const blockingIssueId of [web.body.id, second, '0198a3c2-0000-7000-8000-000000000000']) {
+        const res = await put(w, w.anna.cookie, 'TKT-2', {
+          reason: 'Ждём',
+          blockingIssueId,
+        }).expect(400);
+        expect(errorOf(res.body).code).toBe('BLOCKING_ISSUE_NOT_FOUND');
+      }
+      expect((await kit.prisma.issue.findUniqueOrThrow({ where: { id: second } })).isBlocked).toBe(
+        false,
+      );
+    });
+
+    it('answers 403 FORBIDDEN_PROJECT_ROLE for an implicit Viewer and changes nothing', async () => {
+      const { w, second } = await twoIssues();
+
+      const res = await put(w, w.vera.cookie, 'TKT-2', {
+        reason: 'Ждём',
+        blockingIssueId: null,
+      }).expect(403);
+
+      expect(errorOf(res.body).code).toBe('FORBIDDEN_PROJECT_ROLE');
+      expect(await historyRows(second)).toHaveLength(1);
+    });
+
+    it('answers 404 ISSUE_NOT_FOUND for an issue that does not exist', async () => {
+      const { w } = await twoIssues();
+
+      const res = await put(w, w.anna.cookie, 'TKT-99', {
+        reason: 'Ждём',
+        blockingIssueId: null,
+      }).expect(404);
+
+      expect(errorOf(res.body).code).toBe('ISSUE_NOT_FOUND');
+    });
+
+    it('keeps the block when the blocking issue goes to done', async () => {
+      const { w, first } = await twoIssues();
+      await put(w, w.anna.cookie, 'TKT-2', { reason: 'Ждём', blockingIssueId: first }).expect(200);
+
+      await kit
+        .send('patch', `${w.issuesUrl()}/TKT-1`, w.anna.cookie)
+        .send({ status: 'done' })
+        .expect(200);
+
+      const res = await kit.send('get', `${w.issuesUrl()}/TKT-2`, w.anna.cookie).expect(200);
+      expect(res.body.blocker).toMatchObject({ reason: 'Ждём', blockingIssue: { key: 'TKT-1' } });
+    });
+
+    it('removes the block and writes an event with the author', async () => {
+      const { w, second } = await twoIssues();
+      await kit
+        .send('post', `/api/organizations/${w.org.id}/projects/TKT/members`, w.anna.cookie)
+        .send({ membershipId: await kit.membershipIdOf(w.org.id, w.vera.email), role: 'member' })
+        .expect(201);
+      await put(w, w.anna.cookie, 'TKT-2', { reason: 'Ждём', blockingIssueId: null }).expect(200);
+
+      const res = await remove(w, w.vera.cookie, 'TKT-2').expect(200);
+
+      expect(res.body.blocker).toBeNull();
+      const rows = await historyRows(second);
+      expect(rows.map((row) => row.type)).toEqual([
+        'issue_created',
+        'issue_blocked',
+        'issue_unblocked',
+      ]);
+      expect(rows[2]).toMatchObject({ actorId: await userIdOf(w.vera.email), payload: {} });
+      const row = await kit.prisma.issue.findUniqueOrThrow({ where: { id: second } });
+      expect(row).toMatchObject({ isBlocked: false, blockedReason: null, blockedByIssueId: null });
+    });
+
+    it('answers 200 and writes no event for an issue that is not blocked', async () => {
+      const { w, second } = await twoIssues();
+
+      const res = await remove(w, w.anna.cookie, 'TKT-2').expect(200);
+
+      expect(res.body.blocker).toBeNull();
+      expect(await historyRows(second)).toHaveLength(1);
+    });
+
+    it('answers 403 FORBIDDEN_PROJECT_ROLE to an implicit Viewer who removes the block', async () => {
+      const { w } = await twoIssues();
+      await put(w, w.anna.cookie, 'TKT-2', { reason: 'Ждём', blockingIssueId: null }).expect(200);
+
+      const res = await remove(w, w.vera.cookie, 'TKT-2').expect(403);
+
+      expect(errorOf(res.body).code).toBe('FORBIDDEN_PROJECT_ROLE');
+      const card = await kit.send('get', `${w.issuesUrl()}/TKT-2`, w.anna.cookie).expect(200);
+      expect(card.body.blocker).not.toBeNull();
+    });
+  });
+
+  describe('DELETE /issues/:issueRef', () => {
+    const remove = (w: Awaited<ReturnType<typeof world>>, cookie: string[], ref: string) =>
+      kit.send('delete', `${w.issuesUrl()}/${ref}`, cookie);
+    const addVeraToProject = async (w: Awaited<ReturnType<typeof world>>) =>
+      kit
+        .send('post', `/api/organizations/${w.org.id}/projects/TKT/members`, w.anna.cookie)
+        .send({ membershipId: await kit.membershipIdOf(w.org.id, w.vera.email), role: 'member' })
+        .expect(201);
+    const seed = async (w: Awaited<ReturnType<typeof world>>, bodies: object[]) => {
+      const ids: string[] = [];
+      for (const body of bodies) {
+        ids.push((await w.create(w.anna.cookie, body).expect(201)).body.id as string);
+      }
+      return ids;
+    };
+    const backlogOf = async (w: Awaited<ReturnType<typeof world>>) =>
+      backlogResponseSchema.parse((await w.backlog(w.anna.cookie).expect(200)).body).sections[0]!
+        .issues;
+    const doc = (text: string) => ({
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+    });
+
+    it('answers 204 for a Member, removes the issue from the backlog and its estimate from the sum', async () => {
+      const w = await world();
+      await seed(w, [
+        { type: 'task', title: 'Первая', storyPoints: 3 },
+        { type: 'task', title: 'Вторая', storyPoints: 5 },
+      ]);
+      await addVeraToProject(w);
+
+      await remove(w, w.vera.cookie, 'TKT-1').expect(204);
+
+      const issues = await backlogOf(w);
+      expect(issues.map((issue) => issue.key)).toEqual(['TKT-2']);
+      expect(issues.reduce((sum, issue) => sum + (issue.storyPoints ?? 0), 0)).toBe(5);
+    });
+
+    it('writes an issue_deleted row with the author', async () => {
+      const w = await world();
+      const [first] = await seed(w, [{ type: 'task', title: 'Первая' }]);
+      await addVeraToProject(w);
+
+      await remove(w, w.vera.cookie, 'TKT-1').expect(204);
+
+      const rows = await historyRows(first!);
+      expect(rows.map((row) => row.type)).toEqual(['issue_created', 'issue_deleted']);
+      expect(rows[1]).toMatchObject({ actorId: await userIdOf(w.vera.email), payload: {} });
+    });
+
+    it('lets an Owner outside the project delete an issue', async () => {
+      const w = await world();
+      await seed(w, [{ type: 'task', title: 'Первая' }]);
+
+      await remove(w, w.boris.cookie, 'TKT-1').expect(204);
+
+      expect(await backlogOf(w)).toEqual([]);
+    });
+
+    it.each(['vera', 'dina'] as const)(
+      'answers 403 FORBIDDEN_PROJECT_ROLE for the Viewer %s and writes no history row',
+      async (name) => {
+        const w = await world();
+        const [first] = await seed(w, [{ type: 'task', title: 'Первая' }]);
+
+        const res = await remove(w, w[name].cookie, 'TKT-1').expect(403);
+
+        expect(errorOf(res.body).code).toBe('FORBIDDEN_PROJECT_ROLE');
+        expect(await backlogOf(w)).toHaveLength(1);
+        expect(await historyRows(first!)).toHaveLength(1);
+      },
+    );
+
+    it('answers 404 ISSUE_NOT_FOUND for an issue that does not exist and for a second deletion', async () => {
+      const w = await world();
+      await seed(w, [{ type: 'task', title: 'Первая' }]);
+      await remove(w, w.anna.cookie, 'TKT-1').expect(204);
+
+      for (const ref of ['TKT-1', 'TKT-99']) {
+        const res = await remove(w, w.anna.cookie, ref).expect(404);
+        expect(errorOf(res.body).code).toBe('ISSUE_NOT_FOUND');
+      }
+    });
+
+    it('answers 404 ISSUE_NOT_FOUND by key and by UUID for a deleted issue', async () => {
+      const w = await world();
+      const [first] = await seed(w, [{ type: 'task', title: 'Первая' }]);
+      await remove(w, w.anna.cookie, 'TKT-1').expect(204);
+
+      for (const ref of ['TKT-1', first!]) {
+        const res = await kit.send('get', `${w.issuesUrl()}/${ref}`, w.anna.cookie).expect(404);
+        expect(errorOf(res.body).code).toBe('ISSUE_NOT_FOUND');
+      }
+    });
+
+    it('answers 404 ISSUE_NOT_FOUND for every action on a deleted issue', async () => {
+      const w = await world();
+      await seed(w, [
+        { type: 'task', title: 'Первая' },
+        { type: 'task', title: 'Вторая' },
+      ]);
+      await remove(w, w.anna.cookie, 'TKT-1').expect(204);
+      const url = `${w.issuesUrl()}/TKT-1`;
+
+      const responses = [
+        await kit.send('patch', url, w.anna.cookie).send({ priority: 'high' }),
+        await kit.send('get', `${url}/history`, w.anna.cookie),
+        await kit.send('get', `${url}/comments`, w.anna.cookie),
+        await kit.send('post', `${url}/comments`, w.anna.cookie).send({ body: doc('Привет') }),
+        await kit
+          .send('put', `${url}/blocker`, w.anna.cookie)
+          .send({ reason: 'Ждём', blockingIssueId: null }),
+        await kit.send('delete', `${url}/blocker`, w.anna.cookie),
+      ];
+
+      for (const res of responses) {
+        expect(res.status).toBe(404);
+        expect(errorOf(res.body).code).toBe('ISSUE_NOT_FOUND');
+      }
+    });
+
+    it('answers 404 ISSUE_NOT_FOUND when a deleted issue is moved', async () => {
+      const w = await world();
+      const [first] = await seed(w, [
+        { type: 'task', title: 'Первая' },
+        { type: 'task', title: 'Вторая' },
+      ]);
+      await remove(w, w.anna.cookie, 'TKT-1').expect(204);
+
+      const res = await kit
+        .send('put', `${w.issuesUrl()}/${first}/backlog-position`, w.anna.cookie)
+        .send({ afterIssueId: null })
+        .expect(404);
+
+      expect(errorOf(res.body).code).toBe('ISSUE_NOT_FOUND');
+    });
+
+    it('answers 400 EPIC_NOT_FOUND for a deleted epic', async () => {
+      const w = await world();
+      const [, epic] = await seed(w, [
+        { type: 'task', title: 'Задача' },
+        { type: 'epic', title: 'Эпик' },
+      ]);
+      await remove(w, w.anna.cookie, 'TKT-2').expect(204);
+
+      const res = await kit
+        .send('patch', `${w.issuesUrl()}/TKT-1`, w.anna.cookie)
+        .send({ epicId: epic })
+        .expect(400);
+
+      expect(errorOf(res.body).code).toBe('EPIC_NOT_FOUND');
+    });
+
+    it('answers 404 ANCHOR_ISSUE_NOT_FOUND for a deleted anchor', async () => {
+      const w = await world();
+      const [first, , third] = await seed(w, [
+        { type: 'task', title: 'Первая' },
+        { type: 'task', title: 'Вторая' },
+        { type: 'task', title: 'Третья' },
+      ]);
+      await remove(w, w.anna.cookie, 'TKT-1').expect(204);
+
+      const res = await kit
+        .send('put', `${w.issuesUrl()}/${third}/backlog-position`, w.anna.cookie)
+        .send({ afterIssueId: first })
+        .expect(404);
+
+      expect(errorOf(res.body).code).toBe('ANCHOR_ISSUE_NOT_FOUND');
+    });
+
+    it('answers 400 BLOCKING_ISSUE_NOT_FOUND for a deleted blocking issue', async () => {
+      const w = await world();
+      const [first, second] = await seed(w, [
+        { type: 'task', title: 'Первая' },
+        { type: 'task', title: 'Вторая' },
+      ]);
+      await remove(w, w.anna.cookie, 'TKT-2').expect(204);
+
+      const res = await kit
+        .send('put', `${w.issuesUrl()}/${first}/blocker`, w.anna.cookie)
+        .send({ reason: 'Ждём', blockingIssueId: second })
+        .expect(400);
+
+      expect(errorOf(res.body).code).toBe('BLOCKING_ISSUE_NOT_FOUND');
+    });
+
+    it('does not reuse the number of the deleted last issue and puts the new issue last', async () => {
+      const w = await world();
+      await seed(w, [
+        { type: 'task', title: 'Первая' },
+        { type: 'task', title: 'Вторая' },
+        { type: 'task', title: 'Третья' },
+      ]);
+      await remove(w, w.anna.cookie, 'TKT-3').expect(204);
+
+      const created = await w.create(w.anna.cookie, { type: 'task', title: 'Новая' }).expect(201);
+
+      expect(created.body.key).toBe('TKT-4');
+      expect((await backlogOf(w)).map((issue) => issue.key)).toEqual(['TKT-1', 'TKT-2', 'TKT-4']);
+    });
+
+    it('keeps the children of a deleted epic in place without the epic and writes their history', async () => {
+      const w = await world();
+      const [first, epic, third] = await seed(w, [
+        { type: 'task', title: 'Первая' },
+        { type: 'epic', title: 'Онбординг' },
+        { type: 'task', title: 'Третья' },
+      ]);
+      for (const ref of ['TKT-1', 'TKT-3']) {
+        await kit
+          .send('patch', `${w.issuesUrl()}/${ref}`, w.anna.cookie)
+          .send({ epicId: epic })
+          .expect(200);
+      }
+
+      await remove(w, w.anna.cookie, 'TKT-2').expect(204);
+
+      const issues = await backlogOf(w);
+      expect(issues.map((issue) => issue.key)).toEqual(['TKT-1', 'TKT-3']);
+      for (const ref of ['TKT-1', 'TKT-3']) {
+        const card = await kit.send('get', `${w.issuesUrl()}/${ref}`, w.anna.cookie).expect(200);
+        expect(card.body.epic).toBeNull();
+      }
+      for (const id of [first!, third!]) {
+        const last = (await historyRows(id)).at(-1)!;
+        expect(last).toMatchObject({
+          type: 'issue_updated',
+          actorId: await userIdOf(w.anna.email),
+          payload: {
+            field: 'epic',
+            from: { id: epic, key: 'TKT-2', title: 'Онбординг' },
+            to: null,
+          },
+        });
+      }
+    });
+
+    it('keeps the issues blocked by the deleted issue blocked, without the link', async () => {
+      const w = await world();
+      const ids = await seed(
+        w,
+        Array.from({ length: 5 }, (_, i) => ({ type: 'task', title: `Задача ${i + 1}` })),
+      );
+      await kit
+        .send('post', `/api/organizations/${w.org.id}/projects/TKT/members`, w.anna.cookie)
+        .send({ membershipId: await kit.membershipIdOf(w.org.id, w.vera.email), role: 'member' })
+        .expect(201);
+      const block = (ref: string, reason: string) =>
+        kit
+          .send('put', `${w.issuesUrl()}/${ref}/blocker`, w.anna.cookie)
+          .send({ reason, blockingIssueId: ids[4] })
+          .expect(200);
+      await block('TKT-1', 'Нужны ключи');
+      await block('TKT-3', 'Нужен стенд');
+
+      await remove(w, w.vera.cookie, 'TKT-5').expect(204);
+
+      const blockers = (await backlogOf(w)).map((issue) => issue.blocker);
+      expect(blockers).toEqual([
+        { reason: 'Нужны ключи', blockingIssue: null },
+        null,
+        { reason: 'Нужен стенд', blockingIssue: null },
+        null,
+      ]);
+      for (const id of [ids[0]!, ids[2]!]) {
+        const last = (await historyRows(id)).at(-1)!;
+        expect(last).toMatchObject({
+          type: 'issue_blocked',
+          actorId: await userIdOf(w.vera.email),
+          payload: { blockingIssue: null },
+        });
+      }
+    });
+  });
+
   describe('GET /issues/:issueRef', () => {
     const read = (
       w: Awaited<ReturnType<typeof world>>,

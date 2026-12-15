@@ -6,11 +6,14 @@ import { PrismaService } from '../../../prisma/prisma.service.js';
 import { newId } from '../../../shared/domain/id.js';
 import { IssueFields } from '../domain/issue-change.js';
 import {
+  IssueBlockedEvent,
   IssueCreatedEvent,
+  IssueDeletedEvent,
   IssueEventContentChange,
   IssueEventEpicChange,
   IssueEventLabelsChange,
   IssueEventValueChange,
+  IssueUnblockedEvent,
   IssueUpdatedEvent,
   type IssueEvent,
   type IssueEventBase,
@@ -111,6 +114,50 @@ describe('PrismaIssueActivityLog and PrismaIssueHistoryQuery', () => {
     expect(await query.listByIssue(issueId)).toEqual(
       events.toSorted((a, b) => (a.id < b.id ? -1 : 1)),
     );
+  });
+
+  it('saves and reads back the events of blocking and deletion', async () => {
+    const issueId = await anIssueRow();
+    const blocking = { id: newId(), key: 'TKT-9', title: 'API' };
+    const events: IssueEvent[] = [
+      IssueBlockedEvent.of(base(issueId, '2026-12-15T10:00:00Z'), 'Ждём API', blocking),
+      IssueBlockedEvent.of(base(issueId, '2026-12-15T10:01:00Z'), 'Ждём', null),
+      IssueUnblockedEvent.of(base(issueId, '2026-12-15T10:02:00Z')),
+      IssueDeletedEvent.of(base(issueId, '2026-12-15T10:03:00Z')),
+    ];
+    await log.append(events);
+
+    expect(await query.listByIssue(issueId)).toEqual(
+      events.toSorted((a, b) => (a.occurredAt < b.occurredAt ? -1 : 1)),
+    );
+    const rows = await prisma.activityEvent.findMany({
+      where: { issueId },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(rows.map((row) => [row.type, row.payload])).toEqual([
+      ['issue_blocked', { reason: 'Ждём API', blockingIssue: blocking }],
+      ['issue_blocked', { reason: 'Ждём', blockingIssue: null }],
+      ['issue_unblocked', {}],
+      ['issue_deleted', {}],
+    ]);
+  });
+
+  it('throws on a stored block event with a malformed payload', async () => {
+    const issueId = await anIssueRow();
+    await prisma.activityEvent.create({
+      data: {
+        id: newId(),
+        organizationId,
+        projectId,
+        issueId,
+        actorId: userId,
+        type: 'issue_blocked',
+        payload: { reason: 5 },
+        createdAt: new Date(),
+      },
+    });
+
+    await expect(query.listByIssue(issueId)).rejects.toThrow('Invalid activity event');
   });
 
   it('lists the events of an issue by time and then by id', async () => {

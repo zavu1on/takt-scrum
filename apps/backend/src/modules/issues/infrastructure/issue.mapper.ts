@@ -2,6 +2,8 @@ import { Prisma, type Issue as IssueRow } from '../../../generated/prisma/client
 import { AcceptanceCriteria, type AcceptanceCriterion } from '../domain/acceptance-criteria.js';
 import { BacklogRank } from '../domain/backlog-rank.js';
 import type { IssuePriorities, IssueStatuses, IssueTypes } from '../domain/issue-enums.js';
+import { BlockReason } from '../domain/block-reason.js';
+import { IssueBlocker } from '../domain/issue-blocker.js';
 import { IssueDescription } from '../domain/issue-description.js';
 import { IssueLabels } from '../domain/issue-labels.js';
 import { IssueTitle } from '../domain/issue-title.js';
@@ -37,6 +39,11 @@ export const issueMapper = {
       assigneeId: row.assigneeId,
       epicId: row.parentId,
       labelIds: IssueLabels.restore(row.labels.map((label) => label.labelId).toSorted()),
+      blocker:
+        row.blockedReason === null
+          ? null
+          : IssueBlocker.of(BlockReason.restore(row.blockedReason), row.blockedByIssueId),
+      deletedAt: row.deletedAt,
     });
   },
 
@@ -60,6 +67,10 @@ export const issueMapper = {
       acceptanceCriteria: issue.acceptanceCriteria.items.map(({ text, done }) => ({ text, done })),
       assigneeId: issue.assigneeId,
       parentId: issue.epicId,
+      isBlocked: issue.blocker !== null,
+      blockedReason: issue.blocker?.reason.value ?? null,
+      blockedByIssueId: issue.blocker?.blockingIssueId ?? null,
+      deletedAt: issue.deletedAt,
     };
   },
 };

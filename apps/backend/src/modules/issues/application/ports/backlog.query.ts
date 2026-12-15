@@ -1,5 +1,11 @@
 import type { IssuePriorities, IssueStatuses, IssueTypes } from '../../domain/issue-enums.js';
 
+/** Why an issue is blocked, with the blocking issue as the read model finds it now. */
+export interface IssueBlockerView {
+  reason: string;
+  blockingIssue: { id: string; number: number; title: string } | null;
+}
+
 export interface BacklogIssueView {
   id: string;
   number: number;
@@ -8,6 +14,7 @@ export interface BacklogIssueView {
   status: IssueStatuses;
   priority: IssuePriorities;
   storyPoints: number | null;
+  blocker: IssueBlockerView | null;
 }
 
 /** Read model of the backlog. */

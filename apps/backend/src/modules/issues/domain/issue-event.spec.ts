@@ -6,12 +6,15 @@ import {
   IssueValueChange,
 } from './issue-change.js';
 import {
+  IssueBlockedEvent,
   IssueCreatedEvent,
+  IssueDeletedEvent,
   IssueEventContentChange,
   IssueEventEpicChange,
   IssueEventLabelsChange,
   IssueEventTypes,
   IssueEventValueChange,
+  IssueUnblockedEvent,
   IssueUpdatedEvent,
   MissingSnapshotError,
 } from './issue-event.js';
@@ -100,5 +103,36 @@ describe('Issue event', () => {
       base,
     );
     expect(event.change).toEqual(new IssueEventContentChange(IssueFields.Description));
+  });
+});
+
+describe('Issue blocking events', () => {
+  it('records a block with the reason and a snapshot of the blocking issue', () => {
+    const event = IssueBlockedEvent.of(base, 'Ждём API', {
+      id: 'issue-2',
+      key: 'TKT-2',
+      title: 'API',
+    });
+    expect(event.type).toBe(IssueEventTypes.IssueBlocked);
+    expect(event.reason).toBe('Ждём API');
+    expect(event.blockingIssue).toEqual({ id: 'issue-2', key: 'TKT-2', title: 'API' });
+    expect(event.actorId).toBe('user-1');
+  });
+
+  it('records a block without a blocking issue', () => {
+    const event = IssueBlockedEvent.of(base, 'Ждём', null);
+    expect(event.blockingIssue).toBeNull();
+  });
+
+  it('records the removal of a block', () => {
+    const event = IssueUnblockedEvent.of(base);
+    expect(event.type).toBe(IssueEventTypes.IssueUnblocked);
+    expect(event.issueId).toBe('issue-1');
+  });
+
+  it('records the deletion of an issue with the time of the deletion', () => {
+    const event = IssueDeletedEvent.of(base);
+    expect(event.type).toBe(IssueEventTypes.IssueDeleted);
+    expect(event.occurredAt).toEqual(new Date('2026-12-15T10:00:00Z'));
   });
 });
