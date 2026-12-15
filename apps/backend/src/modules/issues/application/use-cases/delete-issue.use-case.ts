@@ -40,11 +40,15 @@ export class DeleteIssueUseCase {
   ) {}
 
   /**
+   * The backlog lock comes first, so deletions of a project run one after another and two issues
+   * that block each other cannot wait for each other. The issue row follows, then the rows of the
+   * epic children and blocked issues, which the update and block use cases lock before their own.
    * @throws IssueNotFoundError when the project has no issue with this reference, or it is deleted
    */
   async execute(command: DeleteIssueCommand): Promise<void> {
     const ref = IssueRef.parse(command.ref, command.projectKey);
     await this.unitOfWork.run(async () => {
+      await this.issues.lockBacklog(command.projectId);
       const issue = await this.issues.findByRefForUpdate(command.projectId, ref);
       if (issue === null) throw new IssueNotFoundError('The issue is not found in the project');
 

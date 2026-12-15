@@ -66,8 +66,9 @@ export class UpdateIssueUseCase {
   ) {}
 
   /**
-   * The project row is locked before the issue row, in the same order as the removal of a project
-   * member, so the two never wait for each other.
+   * The locks go from the referenced row to the referencing one: the project row `FOR SHARE`
+   * (as the removal of a project member takes it), the epic row `FOR SHARE`, then the issue row
+   * `FOR UPDATE`. `DeleteIssueUseCase` locks in the same direction, so they never wait for each other.
    * @throws IssueNotFoundError when the project has no issue with this reference
    * @throws AssigneeNotEligibleError when the assignee is not a Lead or a Member of the project
    * @throws EpicNotFoundError when the epic is not an epic of the project
@@ -91,11 +92,15 @@ export class UpdateIssueUseCase {
           throw new AssigneeNotEligibleError('The user cannot be assigned in this project');
         }
       }
+      // The epic is locked before the issue, because deleting the epic locks it first.
+      const epic =
+        typeof changes.epicId === 'string'
+          ? await this.issues.findEpicForShare(command.projectId, changes.epicId)
+          : null;
       const issue = await this.issues.findByRefForUpdate(command.projectId, ref);
       if (issue === null) throw new IssueNotFoundError('The issue is not found in the project');
 
       if (typeof changes.epicId === 'string') {
-        const epic = await this.issues.findEpicForShare(command.projectId, changes.epicId);
         if (epic === null) throw new EpicNotFoundError('The epic is not found in the project');
         checked.epic = epic;
       }

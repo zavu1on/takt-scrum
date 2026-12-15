@@ -33,7 +33,8 @@ export class BlockIssueUseCase {
   ) {}
 
   /**
-   * The issue row is locked before the blocking issue row, in the order of `UpdateIssueUseCase`.
+   * The blocking issue row is locked `FOR SHARE` before the issue row `FOR UPDATE`: the referenced
+   * row comes before the referencing one, as in `UpdateIssueUseCase` and `DeleteIssueUseCase`.
    * @throws InvalidBlockReasonError when the reason is empty or longer than 500 characters
    * @throws IssueNotFoundError when the project has no issue with this reference
    * @throws BlockingIssueNotFoundError when the blocking issue is not in the project or is the issue itself
@@ -42,15 +43,16 @@ export class BlockIssueUseCase {
     const ref = IssueRef.parse(command.ref, command.projectKey);
     const reason = BlockReason.of(command.reason);
     await this.unitOfWork.run(async () => {
+      // The blocking issue is locked before the issue, because deleting it locks it first.
+      const blocking =
+        command.blockingIssueId === null
+          ? null
+          : await this.issues.findBlockingIssueForShare(command.projectId, command.blockingIssueId);
       const issue = await this.issues.findByRefForUpdate(command.projectId, ref);
       if (issue === null) throw new IssueNotFoundError('The issue is not found in the project');
 
       let snapshot: BlockingIssueSnapshot | null = null;
       if (command.blockingIssueId !== null) {
-        const blocking = await this.issues.findBlockingIssueForShare(
-          command.projectId,
-          command.blockingIssueId,
-        );
         if (blocking === null) {
           throw new BlockingIssueNotFoundError('The blocking issue is not found in the project');
         }
