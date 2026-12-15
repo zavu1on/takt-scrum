@@ -1,3 +1,4 @@
+import type { BacklogResponse } from '@takt/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -8,7 +9,7 @@ import { ApiRequestError, apiFetch } from '@/shared/api/http';
 
 /**
  * Sends `DELETE .../issues/:issueKey`. The mutation is not optimistic: the dialog waits for the
- * answer. After `204` the card leaves the cache, the backlog is read again and a toast says the
+ * answer. After `204` the card and its row leave the cache, the backlog is read again and a toast says the
  * issue is deleted. A `404` means the issue is already gone, so the card and the backlog are read
  * again and the panel shows «Задача не найдена».
  */
@@ -30,6 +31,18 @@ export function useDeleteIssueMutation(
       ),
     onSuccess: () => {
       queryClient.removeQueries({ queryKey: detailKey });
+      // The row leaves the cache at once, so the first row is already right when the focus lands.
+      queryClient.setQueryData<BacklogResponse>(
+        backlogKey,
+        (backlog) =>
+          backlog && {
+            ...backlog,
+            sections: backlog.sections.map((section) => ({
+              ...section,
+              issues: section.issues.filter(({ key }) => key !== issueKey),
+            })),
+          },
+      );
       void queryClient.invalidateQueries({ queryKey: backlogKey });
       toast.success(t('delete.deleted', { key: issueKey }));
     },

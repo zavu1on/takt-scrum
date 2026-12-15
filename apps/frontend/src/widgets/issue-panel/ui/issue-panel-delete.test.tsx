@@ -2,13 +2,14 @@ import type { ProjectAccess } from '@takt/contracts';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import type { IssueCard } from '@/entities/issue';
+import { moveIssue, type IssueCard } from '@/entities/issue';
 import { commentsAre } from '@/test/comments';
 import {
   deletionFails,
   issueDetailIs,
   issueNotFound,
   issueIsDeleted,
+  issueIsMoved,
   labelsAre,
   makeIssue,
   makeIssueDetail,
@@ -97,6 +98,36 @@ describe('IssuePanel deletion', () => {
     const list = screen.getByRole('list', { name: 'Бэклог' });
     await waitFor(() => expect(within(list).queryByText('TKT-1')).not.toBeInTheDocument());
     expect(within(list).getByText('TKT-2')).toBeInTheDocument();
+  });
+
+  it('focuses the first remaining row once and does not take the focus back when that row is moved', async () => {
+    const { panel, rows } = await openCard();
+    rows.current = [...rows.current, makeIssue({ key: 'TKT-3', title: 'Третья' })];
+    server.use(
+      issueIsDeleted(() => {
+        rows.current = rows.current.filter((row) => row.key !== 'TKT-1');
+      }),
+      issueIsMoved((issueId, request) => {
+        rows.current = moveIssue(rows.current, issueId, request.afterIssueId);
+      }),
+    );
+    const { user, dialog } = await openDeleteDialog(panel);
+    await user.click(within(dialog).getByRole('button', { name: 'Удалить' }));
+
+    const list = await screen.findByRole('list', { name: 'Бэклог' });
+    await waitFor(() => expect(within(list).queryByText('TKT-1')).not.toBeInTheDocument());
+    await waitFor(() => expect(document.activeElement).toHaveTextContent('TKT-2'));
+
+    await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
+
+    await waitFor(() =>
+      expect(
+        within(list)
+          .getAllByRole('listitem')
+          .map((row) => /TKT-\d/.exec(row.textContent ?? '')?.[0]),
+      ).toEqual(['TKT-3', 'TKT-2']),
+    );
+    expect(document.activeElement).toHaveTextContent('TKT-2');
   });
 
   it('keeps the card and the row when «Отмена» is pressed, and sends nothing', async () => {

@@ -33,7 +33,7 @@ interface BacklogSectionProps {
   onOpenIssue?: (issueKey: string) => void;
   /** The key of a row that takes the focus once, like the issue whose card was just closed. */
   focusIssueKey?: string;
-  /** Puts the focus on the list once, like after the open issue was deleted. */
+  /** Puts the focus on the first row once, like after the open issue was deleted. */
   focusList?: boolean;
 }
 
@@ -96,9 +96,14 @@ export function BacklogSection({
   }, [focusIssueKey, hasIssues]);
 
   const firstId = issues?.[0]?.id;
+  const listFocused = useRef(false);
   useEffect(() => {
-    if (focusList && firstId) focusRow(firstId);
-    // The first row can change when a deleted row leaves the list, and then the focus follows.
+    if (!focusList) listFocused.current = false;
+    else if (firstId && !listFocused.current) {
+      listFocused.current = true;
+      focusRow(firstId);
+    }
+    // The router state keeps `focusList` until the next navigation, so the focus moves only once.
   }, [focusList, firstId]);
 
   /** The backlog as the cache holds it now, which is newer than the render after a quick press. */
