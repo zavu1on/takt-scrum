@@ -289,3 +289,48 @@ test('the history of an issue of another organization is 404, and a foreign issu
   expect(foreignUuid.status()).toBe(404);
   expect(await foreignUuid.json()).toMatchObject({ code: 'ISSUE_NOT_FOUND' });
 });
+
+test('blocking and deleting an issue of another organization is 404, and a foreign issue UUID in the own project is ISSUE_NOT_FOUND', async ({
+  createAccount,
+  verifyEmail,
+  createOrganization,
+  createProject,
+  createIssue,
+}) => {
+  const headers = { Origin: 'http://localhost:3000' };
+  const boris = await createAccount('Борис');
+  await verifyEmail(boris);
+  const beta = await createOrganization(boris, 'Beta');
+  const bet = await createProject(boris, beta, { name: 'Bet', key: 'BET' });
+  const issue = await createIssue(boris, beta, bet, { type: 'task', title: 'Задача Beta' });
+
+  const gleb = await createAccount('Глеб');
+  await verifyEmail(gleb);
+  const acme = await createOrganization(gleb, 'Acme');
+  const takt = await createProject(gleb, acme, { name: 'Takt', key: 'TKT' });
+  await createIssue(gleb, acme, takt, { type: 'task', title: 'Своя задача' });
+
+  const data = { reason: 'Взлом', blockingIssueId: null };
+  const betaUrl = `${BACKEND_URL}/api/organizations/${beta.id}/projects/BET/issues/${issue.id}`;
+  const acmeUrl = `${BACKEND_URL}/api/organizations/${acme.id}/projects/${takt.key}/issues/${issue.id}`;
+  const attempts = [
+    { name: 'block', send: (url: string) => gleb.api.put(`${url}/blocker`, { headers, data }) },
+    { name: 'unblock', send: (url: string) => gleb.api.delete(`${url}/blocker`, { headers }) },
+    { name: 'delete', send: (url: string) => gleb.api.delete(url, { headers }) },
+  ];
+  for (const { name, send } of attempts) {
+    const foreignOrg = await send(betaUrl);
+    expect(foreignOrg.status(), `${name} by the address of Beta`).toBe(404);
+    expect(await foreignOrg.json()).toMatchObject({ code: 'ORGANIZATION_NOT_FOUND' });
+
+    const foreignUuid = await send(acmeUrl);
+    expect(foreignUuid.status(), `${name} by the UUID in Acme`).toBe(404);
+    expect(await foreignUuid.json()).toMatchObject({ code: 'ISSUE_NOT_FOUND' });
+  }
+
+  const backlog = await boris.api.get(
+    `${BACKEND_URL}/api/organizations/${beta.id}/projects/BET/issues/${issue.id}`,
+  );
+  expect(backlog.status()).toBe(200);
+  expect(await backlog.json()).toMatchObject({ key: 'BET-1', blocker: null });
+});
