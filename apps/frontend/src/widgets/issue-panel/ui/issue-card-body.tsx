@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { IssueStatusIcon, IssueTypeIcon, type IssueCard } from '@/entities/issue';
 import { LabelChip } from '@/entities/label';
 import { UserAvatar } from '@/entities/user';
+import { BlockIssuePopover, UnblockIssueButton } from '@/features/block-issue';
 import {
   AcceptanceCriteria,
   AssigneePicker,
@@ -16,6 +17,8 @@ import {
   TypePicker,
   useUpdateIssueMutation,
 } from '@/features/edit-issue';
+import { Button } from '@/shared/ui/button';
+import { IssueBlockerBanner } from './issue-blocker-banner';
 import { IssueComments } from './issue-comments';
 
 function Property({ name, children }: { name: string; children: ReactNode }) {
@@ -94,6 +97,32 @@ export function IssueCardBody({
     );
   return (
     <div className="flex flex-col gap-6 p-4">
+      {card.blocker && (
+        <IssueBlockerBanner
+          blocker={card.blocker}
+          actions={
+            canEdit && (
+              <div className="flex flex-wrap gap-2">
+                <BlockIssuePopover
+                  organizationId={organizationId}
+                  projectKey={projectKey}
+                  issueKey={card.key}
+                  blocker={card.blocker}
+                >
+                  <Button variant="outline" size="sm">
+                    {t('blocker.edit')}
+                  </Button>
+                </BlockIssuePopover>
+                <UnblockIssueButton
+                  organizationId={organizationId}
+                  projectKey={projectKey}
+                  issueKey={card.key}
+                />
+              </div>
+            )
+          }
+        />
+      )}
       <dl className="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 text-sm">
         <Property name={t('fields.status')}>
           {canEdit ? (

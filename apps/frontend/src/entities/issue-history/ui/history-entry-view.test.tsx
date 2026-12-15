@@ -98,4 +98,41 @@ describe('HistoryEntryView', () => {
     expect(screen.getByText('Удалённый пользователь')).toBeInTheDocument();
     expect(screen.queryByText('бывший участник')).not.toBeInTheDocument();
   });
+
+  it('shows a block with the reason and the blocking issue in a second line', () => {
+    render(
+      <HistoryEntryView
+        entry={makeHistoryEntry({
+          kind: 'blocked',
+          blocker: {
+            reason: 'Нужны ключи',
+            blockingIssue: { id: EPIC_ID, key: 'TKT-5', title: 'Выдать ключи API' },
+          },
+        })}
+      />,
+    );
+    const item = screen.getByRole('article');
+    expect(within(item).getByText('Заблокировано: Нужны ключи')).toBeInTheDocument();
+    expect(
+      within(item).getByText('Блокирующая задача: TKT-5 Выдать ключи API'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows a block without a blocking issue with one line only', () => {
+    render(
+      <HistoryEntryView
+        entry={makeHistoryEntry({
+          kind: 'blocked',
+          blocker: { reason: 'Ждём дизайн', blockingIssue: null },
+        })}
+      />,
+    );
+    expect(screen.getByText('Заблокировано: Ждём дизайн')).toBeInTheDocument();
+    expect(screen.queryByText(/Блокирующая задача/)).not.toBeInTheDocument();
+  });
+
+  it('shows «Блокировка снята» for an unblocked issue', () => {
+    render(<HistoryEntryView entry={makeHistoryEntry({ kind: 'unblocked' })} />);
+    expect(screen.getByText('Блокировка снята')).toBeInTheDocument();
+  });
 });

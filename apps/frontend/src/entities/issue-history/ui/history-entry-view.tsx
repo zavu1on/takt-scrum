@@ -29,10 +29,19 @@ export function HistoryEntryView({ entry, avatar }: HistoryEntryViewProps) {
           </time>
         </header>
         <p className="text-sm break-words">
-          {entry.kind === 'created'
-            ? t('history.created')
-            : describeHistoryChange(entry.change, { t, tBacklog })}
+          {entry.kind === 'created' && t('history.created')}
+          {entry.kind === 'updated' && describeHistoryChange(entry.change, { t, tBacklog })}
+          {entry.kind === 'blocked' && t('history.blocked', { reason: entry.blocker.reason })}
+          {entry.kind === 'unblocked' && t('history.unblocked')}
         </p>
+        {entry.kind === 'blocked' && entry.blocker.blockingIssue && (
+          <p className="text-sm break-words text-muted-foreground">
+            {t('history.blockedBy', {
+              key: entry.blocker.blockingIssue.key,
+              title: entry.blocker.blockingIssue.title,
+            })}
+          </p>
+        )}
       </div>
     </article>
   );

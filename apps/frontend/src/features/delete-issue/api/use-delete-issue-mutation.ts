@@ -1,0 +1,50 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
+import { z } from 'zod';
+import { issueKeys } from '@/entities/issue';
+import { projectKeys } from '@/entities/project';
+import { ApiRequestError, apiFetch } from '@/shared/api/http';
+
+/**
+ * Sends `DELETE .../issues/:issueKey`. The mutation is not optimistic: the dialog waits for the
+ * answer. After `204` the card leaves the cache, the backlog is read again and a toast says the
+ * issue is deleted. A `404` means the issue is already gone, so the card and the backlog are read
+ * again and the panel shows «Задача не найдена».
+ */
+export function useDeleteIssueMutation(
+  organizationId: string,
+  projectKey: string,
+  issueKey: string,
+) {
+  const { t } = useTranslation('issue');
+  const queryClient = useQueryClient();
+  const detailKey = issueKeys.detail(organizationId, projectKey, issueKey);
+  const backlogKey = issueKeys.backlog(organizationId, projectKey);
+
+  return useMutation<void, Error, void>({
+    mutationFn: () =>
+      apiFetch(
+        `/organizations/${organizationId}/projects/${encodeURIComponent(projectKey)}/issues/${encodeURIComponent(issueKey)}`,
+        { method: 'DELETE', schema: z.void() },
+      ),
+    onSuccess: () => {
+      queryClient.removeQueries({ queryKey: detailKey });
+      void queryClient.invalidateQueries({ queryKey: backlogKey });
+      toast.success(t('delete.deleted', { key: issueKey }));
+    },
+    onError: (error) => {
+      if (!(error instanceof ApiRequestError)) return;
+      if (error.status === 404) {
+        void queryClient.invalidateQueries({ queryKey: detailKey });
+        void queryClient.invalidateQueries({ queryKey: backlogKey });
+      }
+      // The role could have changed, so the cached permissions of the project are stale.
+      if (error.status === 403) {
+        void queryClient.invalidateQueries({
+          queryKey: projectKeys.detail(organizationId, projectKey),
+        });
+      }
+    },
+  });
+}

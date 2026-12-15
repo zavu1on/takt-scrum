@@ -34,6 +34,15 @@ export function BacklogIssueRow({ issue, handle, className, ...rowProps }: Backl
       </span>{' '}
       <span className="shrink-0 text-sm font-medium text-muted-foreground">{issue.key}</span>{' '}
       <span className="min-w-0 flex-1 basis-40 break-words">{issue.title}</span>{' '}
+      {issue.blocker && (
+        <Badge
+          variant="destructive"
+          title={issue.blocker.reason}
+          aria-label={t('blockedLabel', { reason: issue.blocker.reason })}
+        >
+          {t('blocked')}
+        </Badge>
+      )}{' '}
       {issue.storyPoints !== null && (
         <Badge variant="secondary" aria-label={t('points', { points: issue.storyPoints })}>
           {issue.storyPoints}

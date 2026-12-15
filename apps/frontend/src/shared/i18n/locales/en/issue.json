@@ -119,6 +119,38 @@
     "change": "{{field}}: {{from}} → {{to}}",
     "labels": "{{field}}: {{changes}}",
     "descriptionChanged": "Description changed",
-    "criteriaChanged": "Acceptance criteria changed"
+    "criteriaChanged": "Acceptance criteria changed",
+    "blocked": "Blocked: {{reason}}",
+    "blockedBy": "Blocking issue: {{key}} {{title}}",
+    "unblocked": "Block removed"
+  },
+  "blocker": {
+    "title": "Blocked",
+    "blockedBy": "Blocking issue: {{key}} {{title}}",
+    "block": "Block",
+    "edit": "Edit",
+    "unblock": "Remove block",
+    "reason": "Reason",
+    "reasonRequired": "Enter a reason",
+    "reasonTooLong": "The reason must be at most 500 characters",
+    "counter": "{{length}} / {{max}}",
+    "blockingIssue": "Blocking issue",
+    "noBlockingIssue": "No blocking issue",
+    "search": "Find an issue",
+    "empty": "No issues found",
+    "blockingIssueNotFound": "The blocking issue was not found. Choose another one",
+    "saveFailed": "Could not save. Try again",
+    "unblockFailed": "Could not remove the block"
+  },
+  "delete": {
+    "menu": "More actions",
+    "item": "Delete issue",
+    "title": "Delete issue {{key}}?",
+    "description": "The issue will disappear from the backlog. It cannot be restored",
+    "epicDescription": "The child issues stay in the backlog without an epic",
+    "confirm": "Delete",
+    "cancel": "Cancel",
+    "failed": "Could not delete the issue. Try again",
+    "deleted": "Issue {{key}} deleted"
   }
 }

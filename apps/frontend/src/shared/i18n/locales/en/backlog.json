@@ -10,6 +10,8 @@
     "bug": "Bug"
   },
   "points": "Estimate: {{points}}",
+  "blocked": "Blocked",
+  "blockedLabel": "Blocked: {{reason}}",
   "empty": {
     "withCreate": "The backlog is empty. Press <kbd>N</kbd> to create an issue",
     "readOnly": "The backlog is empty"

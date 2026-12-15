@@ -1,6 +1,7 @@
 import type { IssueCard } from '@/entities/issue';
 import type {
   BacklogResponse,
+  BlockIssueRequest,
   CreateIssueRequest,
   IssueSummary,
   Label,
@@ -39,6 +40,7 @@ export function makeIssue(overrides: Partial<IssueSummary> = {}): IssueSummary {
     status: 'backlog',
     priority: 'medium',
     storyPoints: null,
+    blocker: null,
     ...overrides,
   };
 }
@@ -77,6 +79,7 @@ export const issueIsCreated = (onCreate?: (request: CreateIssueRequest) => void,
         status: 'backlog',
         priority: 'medium',
         storyPoints: body.storyPoints ?? null,
+        blocker: null,
       };
       return HttpResponse.json(issue, { status: 201 });
     },
@@ -217,3 +220,61 @@ export const labelIsCreated = (
     onCreate?.(name);
     return HttpResponse.json(makeLabel({ name, color }), { status: 201 });
   });
+
+const BLOCKER_PATH = `${ISSUE_PATH}/blocker`;
+
+/**
+ * Answers `PUT .../issues/:issueRef/blocker` with the card of `base` blocked as asked, and reports
+ * the request. `candidates` are the issues the blocking issue id is resolved against.
+ */
+export const issueIsBlocked = (
+  base: IssueCard,
+  candidates: IssueSummary[] = [],
+  onBlock?: (request: BlockIssueRequest) => void,
+) =>
+  http.put(BLOCKER_PATH, async ({ request }) => {
+    const body = (await request.json()) as BlockIssueRequest;
+    onBlock?.(body);
+    const blocking = candidates.find((issue) => issue.id === body.blockingIssueId);
+    const blocked: IssueCard = {
+      ...base,
+      blocker: {
+        reason: body.reason.trim(),
+        blockingIssue: blocking
+          ? { id: blocking.id, key: blocking.key, title: blocking.title }
+          : null,
+      },
+    };
+    return HttpResponse.json(blocked);
+  });
+
+/** Answers `PUT .../issues/:issueRef/blocker` with an API error. */
+export const blockingFails = (status = 500, code?: string) =>
+  http.put(BLOCKER_PATH, () =>
+    HttpResponse.json(
+      { statusCode: status, error: 'Error', message: code ?? 'Failed', code },
+      { status },
+    ),
+  );
+
+/** Answers `DELETE .../issues/:issueRef/blocker` with an API error. */
+export const unblockingFails = (status = 500) =>
+  http.delete(BLOCKER_PATH, () =>
+    HttpResponse.json({ statusCode: status, error: 'Error', message: 'Failed' }, { status }),
+  );
+
+/** Answers `DELETE .../issues/:issueRef` with `204` and reports the deleted issue ref. */
+export const issueIsDeleted = (onDelete?: (issueRef: string) => void) =>
+  http.delete(ISSUE_PATH, ({ params }) => {
+    onDelete?.(String(params.issueRef));
+    return new HttpResponse(null, { status: 204 });
+  });
+
+/** Answers `DELETE .../issues/:issueRef` with an API error. */
+export const deletionFails = (status = 500, code?: string) =>
+  http.delete(ISSUE_PATH, () =>
+    HttpResponse.json(
+      { statusCode: status, error: 'Error', message: code ?? 'Failed', code },
+      { status },
+    ),
+  );

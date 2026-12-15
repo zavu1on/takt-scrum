@@ -13,7 +13,8 @@ export function ProjectBacklogPage() {
   const { projectKey = '', issueKey } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const focusIssueKey = (location.state as { focusIssueKey?: string } | null)?.focusIssueKey;
+  const state = location.state as { focusIssueKey?: string; focusList?: boolean } | null;
+  const focusIssueKey = state?.focusIssueKey;
   const { organization } = useCurrentOrganization();
   const { data: project } = useQuery({
     ...projectQuery(organization?.id ?? '', projectKey),
@@ -30,6 +31,7 @@ export function ProjectBacklogPage() {
         openIssueKey={issueKey}
         onOpenIssue={(key) => void navigate(`../issues/${encodeURIComponent(key)}`)}
         focusIssueKey={focusIssueKey}
+        focusList={state?.focusList}
       />
       {issueKey && (
         <IssuePanel
@@ -41,6 +43,7 @@ export function ProjectBacklogPage() {
           onKeyResolved={(key) =>
             void navigate(`../issues/${encodeURIComponent(key)}`, { replace: true })
           }
+          onDeleted={() => void navigate('../backlog', { state: { focusList: true } })}
           onClose={() => void navigate('../backlog', { state: { focusIssueKey: issueKey } })}
         />
       )}

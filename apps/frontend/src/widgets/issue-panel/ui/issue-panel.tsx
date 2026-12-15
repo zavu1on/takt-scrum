@@ -8,7 +8,9 @@ import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 import { Sheet, SheetContent, SheetTitle } from '@/shared/ui/sheet';
 import { Skeleton } from '@/shared/ui/skeleton';
+import { BlockIssuePopover } from '@/features/block-issue';
 import { EditableTitle, useUpdateIssueMutation } from '@/features/edit-issue';
+import { IssueActionsMenu } from './issue-actions-menu';
 import { IssueCardBody } from './issue-card-body';
 
 interface IssuePanelProps {
@@ -21,6 +23,8 @@ interface IssuePanelProps {
   /** Whether the user has `comment` in the project. */
   canComment: boolean;
   onClose: () => void;
+  /** Called after the issue is deleted: the caller leaves the card and shows the backlog. */
+  onDeleted: () => void;
   /** Called when the address names the issue in another form than the key of the card, like `tkt-1`. */
   onKeyResolved?: (key: string) => void;
 }
@@ -46,6 +50,7 @@ export function IssuePanel({
   canEdit,
   canComment,
   onClose,
+  onDeleted,
   onKeyResolved,
 }: IssuePanelProps) {
   const { t } = useTranslation('issue');
@@ -53,16 +58,14 @@ export function IssuePanel({
   const headerId = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const {
-    data: card,
-    error,
-    isPending,
-    isRefetching,
-    refetch,
-  } = useQuery(issueDetailQuery(organizationId, projectKey, issueKey));
+  const { data, error, isPending, isRefetching, refetch } = useQuery(
+    issueDetailQuery(organizationId, projectKey, issueKey),
+  );
   // The card is cached under the address, so the writes use the same key until the address is the key of the card.
   const update = useUpdateIssueMutation(organizationId, projectKey, issueKey);
   const notFound = error instanceof ApiRequestError && error.status === 404;
+  // A `404` on a reread means the issue was deleted meanwhile, so the cached card is not shown.
+  const card = notFound ? undefined : data;
   const hasCard = Boolean(card);
 
   // The focus goes to the title when a card is shown, otherwise to the panel itself.
@@ -136,14 +139,14 @@ export function IssuePanel({
           onClose();
         }}
       >
-        <header id={headerId} className="flex items-start gap-3 border-b p-4">
+        <header id={headerId} className="flex flex-wrap items-start gap-x-3 gap-y-2 border-b p-4">
           {card && (
             <span className="mt-1 flex">
               <IssueTypeIcon type={card.type} />
               <span className="sr-only">{tBacklog(`types.${card.type}`)}</span>
             </span>
           )}
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
             <span className="text-sm font-medium text-muted-foreground">{issueKey}</span>
             {card ? (
               <EditableTitle
@@ -157,10 +160,35 @@ export function IssuePanel({
               <SheetTitle className="sr-only">{issueKey}</SheetTitle>
             )}
           </div>
-          <Button variant="ghost" size="sm" onClick={onClose}>
-            <X aria-hidden />
-            {t('close')}
-          </Button>
+          <div className="ml-auto flex items-center gap-1">
+            {card && canEdit && !card.blocker && (
+              <BlockIssuePopover
+                organizationId={organizationId}
+                projectKey={projectKey}
+                issueKey={card.key}
+                blocker={null}
+                align="end"
+              >
+                <Button variant="outline" size="sm">
+                  {t('blocker.block')}
+                </Button>
+              </BlockIssuePopover>
+            )}
+            {card && canEdit && (
+              <IssueActionsMenu
+                organizationId={organizationId}
+                projectKey={projectKey}
+                issueKey={card.key}
+                title={card.title}
+                isEpic={card.type === 'epic'}
+                onDeleted={onDeleted}
+              />
+            )}
+            <Button variant="ghost" size="sm" onClick={onClose}>
+              <X aria-hidden />
+              {t('close')}
+            </Button>
+          </div>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto">{renderBody()}</div>
       </SheetContent>

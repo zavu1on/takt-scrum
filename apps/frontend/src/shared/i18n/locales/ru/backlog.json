@@ -12,6 +12,8 @@
     "bug": "Bug"
   },
   "points": "Оценка: {{points}}",
+  "blocked": "Заблокировано",
+  "blockedLabel": "Заблокировано: {{reason}}",
   "empty": {
     "withCreate": "Бэклог пуст. Нажмите <kbd>N</kbd>, чтобы создать задачу",
     "readOnly": "Бэклог пуст"

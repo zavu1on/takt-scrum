@@ -25,4 +25,26 @@ describe('BacklogIssueRow', () => {
     expect(screen.queryByLabelText(/Оценка/)).not.toBeInTheDocument();
     expect(screen.getByRole('listitem')).toHaveTextContent('Story');
   });
+
+  it('marks a blocked issue «Заблокировано» with the reason in the title and the name', () => {
+    render(
+      <ol>
+        <BacklogIssueRow
+          issue={makeIssue({ blocker: { reason: 'Нужны ключи', blockingIssue: null } })}
+        />
+      </ol>,
+    );
+    const mark = screen.getByLabelText('Заблокировано: Нужны ключи');
+    expect(mark).toHaveTextContent('Заблокировано');
+    expect(mark).toHaveAttribute('title', 'Нужны ключи');
+  });
+
+  it('has no mark on an issue that is not blocked', () => {
+    render(
+      <ol>
+        <BacklogIssueRow issue={makeIssue()} />
+      </ol>,
+    );
+    expect(screen.queryByText('Заблокировано')).not.toBeInTheDocument();
+  });
 });
