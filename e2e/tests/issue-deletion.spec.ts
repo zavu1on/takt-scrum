@@ -43,7 +43,13 @@ test('lead deletes an epic from the card, its children stay and the key is not r
   await expect(rows.filter({ hasText: 'TKT-1' })).toBeVisible();
 
   await page.goto(`/o/${acme.slug}/p/TKT/issues/TKT-1`);
-  await expect(page.getByRole('dialog').getByText('Эпик', { exact: true })).toBeHidden();
+  const childCard = page.getByRole('dialog');
+  await expect(childCard.getByRole('heading', { name: 'Дочерняя' })).toBeVisible();
+  const epicValue = childCard
+    .locator('dt')
+    .filter({ hasText: /^Эпик$/ })
+    .locator('xpath=following-sibling::dd[1]');
+  await expect(epicValue).toHaveText('Без эпика');
 
   await page.goto(`/o/${acme.slug}/p/TKT/issues/TKT-3`);
   const banner = page.getByRole('dialog').getByRole('region', { name: 'Заблокировано' });
