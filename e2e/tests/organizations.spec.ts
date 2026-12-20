@@ -1,10 +1,13 @@
+import type { Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { expect, test, TEST_PASSWORD, type Account, type OrganizationSummary } from '../fixtures';
 import { extractLink, waitForMail } from '../support/mailpit';
 
-test('new user signs up, creates the organization Acme, skips colleagues and is its owner', async ({
-  page,
-}) => {
+const BACKEND_URL = 'http://localhost:5000';
+const APP_ORIGIN = 'http://localhost:3000';
+
+/** Signs up Anna, confirms her email and walks the wizard through steps 1 and 2. Ends on step 3. */
+async function reachFirstProjectStep(page: Page) {
   const email = `user-${randomUUID()}@example.com`;
 
   await page.goto('/signup');
@@ -23,7 +26,7 @@ test('new user signs up, creates the organization Acme, skips colleagues and is 
   await page.getByRole('link', { name: 'Создать организацию' }).click();
 
   await expect(page).toHaveURL('/onboarding/new');
-  await expect(page.getByText('Шаг 1 из 2. Организация')).toBeVisible();
+  await expect(page.getByText('Шаг 1 из 3. Организация')).toBeVisible();
   await page.getByLabel('Название').fill('Acme');
 
   // The address is globally unique, so a database that already has «acme» offers «acme-N».
@@ -38,7 +41,18 @@ test('new user signs up, creates the organization Acme, skips colleagues and is 
   await page.getByRole('button', { name: 'Создать', exact: true }).click();
 
   await expect(page).toHaveURL(`/onboarding/new/${slug}/colleagues`);
-  await expect(page.getByText('Шаг 2 из 2. Коллеги')).toBeVisible();
+  await expect(page.getByText('Шаг 2 из 3. Коллеги')).toBeVisible();
+  await page.getByRole('button', { name: 'Пропустить' }).click();
+
+  await expect(page).toHaveURL(`/onboarding/new/${slug}/project`);
+  await expect(page.getByText('Шаг 3 из 3. Первый проект')).toBeVisible();
+  return { email, slug };
+}
+
+test('new user signs up, creates the organization Acme, skips colleagues and the first project and is its owner', async ({
+  page,
+}) => {
+  const { email, slug } = await reachFirstProjectStep(page);
   await page.getByRole('button', { name: 'Пропустить' }).click();
 
   await expect(page).toHaveURL(`/o/${slug}`);
@@ -51,10 +65,35 @@ test('new user signs up, creates the organization Acme, skips colleagues and is 
 
   await page.goto(`/o/${slug}/settings/invitations`);
   await expect(page.getByText('Приглашений пока нет', { exact: true })).toBeVisible();
+
+  await page.goto(`/o/${slug}/projects`);
+  await expect(page.getByRole('link', { name: /TKT/ })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Создать проект' }).first()).toBeVisible();
 });
 
-const BACKEND_URL = 'http://localhost:5000';
-const APP_ORIGIN = 'http://localhost:3000';
+test('new user creates the first project Takt in the wizard and becomes its Lead', async ({
+  page,
+}) => {
+  const { slug } = await reachFirstProjectStep(page);
+  await expect(page.getByText('Проект объединяет бэклог и спринты команды')).toBeVisible();
+  await page.getByLabel('Название').fill('Takt');
+  await expect(page.getByLabel('Ключ')).toHaveValue('TKT');
+  await expect(page.getByText('Ключ свободен')).toBeVisible();
+  await page.getByRole('button', { name: 'Создать', exact: true }).click();
+
+  await expect(page).toHaveURL(`/o/${slug}/p/TKT/backlog`);
+
+  const organizations = await page.request.get(`${BACKEND_URL}/api/organizations`);
+  const organization = ((await organizations.json()) as OrganizationSummary[]).find(
+    (item) => item.slug === slug,
+  );
+  expect(organization, 'organization is not listed').toBeDefined();
+  const project = await page.request.get(
+    `${BACKEND_URL}/api/organizations/${organization!.id}/projects/TKT`,
+  );
+  expect(project.ok(), `project request failed: ${project.status()}`).toBe(true);
+  expect(((await project.json()) as { myRole: string }).myRole).toBe('lead');
+});
 
 /** Invites the member by email and accepts the invitation as them, all through the API. */
 async function addMember(

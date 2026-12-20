@@ -1,0 +1,163 @@
+{
+  "status": {
+    "backlog": "Backlog",
+    "todo": "To Do",
+    "in_progress": "In Progress",
+    "review": "Review",
+    "done": "Done"
+  },
+  "priority": {
+    "urgent": "Urgent",
+    "high": "High",
+    "medium": "Medium",
+    "low": "Low"
+  },
+  "fields": {
+    "status": "Status",
+    "priority": "Priority",
+    "type": "Type",
+    "estimate": "Estimate",
+    "assignee": "Assignee",
+    "epic": "Epic",
+    "labels": "Labels",
+    "reporter": "Reporter",
+    "sprint": "Sprint"
+  },
+  "empty": {
+    "assignee": "Unassigned",
+    "epic": "No epic",
+    "labels": "No labels",
+    "sprint": "Not in a sprint",
+    "estimate": "No estimate",
+    "reporter": "Unknown",
+    "description": "No description",
+    "criteria": "No criteria"
+  },
+  "sections": {
+    "description": "Description",
+    "criteria": "Acceptance criteria"
+  },
+  "notFound": {
+    "title": "Issue not found",
+    "description": "It may have been deleted, or the key in the address is wrong"
+  },
+  "error": {
+    "title": "Could not load the issue",
+    "retry": "Retry"
+  },
+  "close": "Close",
+  "deletedUser": "Deleted user",
+  "notApplicable": "—",
+  "save": {
+    "failed": "Could not save",
+    "epicCannotBeEstimated": "Remove the estimate to make the issue an epic",
+    "epicHasChildren": "You cannot change the type of an epic that has issues"
+  },
+  "picker": {
+    "trigger": "{{field}}: {{value}}",
+    "selected": "Selected"
+  },
+  "assignee": {
+    "search": "Find a member",
+    "empty": "Nobody found"
+  },
+  "epic": {
+    "search": "Find an epic",
+    "empty": "No epics found"
+  },
+  "labels": {
+    "search": "Find a label",
+    "empty": "No labels",
+    "create": "Create label “{{name}}”"
+  },
+  "edit": {
+    "save": "Save",
+    "cancel": "Cancel"
+  },
+  "title": {
+    "label": "Title",
+    "required": "Enter a title",
+    "tooLong": "The title must be 255 characters or fewer"
+  },
+  "description": {
+    "label": "Description",
+    "add": "Add a description",
+    "edit": "Edit the description"
+  },
+  "criteria": {
+    "add": "Add a criterion",
+    "remove": "Remove criterion",
+    "text": "Criterion text",
+    "tooLong": "The criterion must be 500 characters or fewer",
+    "required": "Enter the criterion text"
+  },
+  "comments": {
+    "tab": "Comments",
+    "list": "Comments",
+    "empty": "No comments yet",
+    "loadFailed": "Could not load the comments",
+    "formerMember": "former member",
+    "edited": "edited",
+    "editor": "Comment",
+    "send": "Send",
+    "sendFailed": "Could not send the comment",
+    "edit": "Edit",
+    "delete": "Delete",
+    "editLabel": "Edit comment",
+    "deleteTitle": "Delete the comment?",
+    "deleteDescription": "The comment will disappear from the issue.",
+    "deleteCancel": "Cancel",
+    "deleteFailed": "Could not delete the comment"
+  },
+  "history": {
+    "tab": "History",
+    "list": "History",
+    "empty": "No history yet",
+    "loadFailed": "Could not load the history",
+    "formerMember": "former member",
+    "created": "Issue created",
+    "change": "{{field}}: {{from}} → {{to}}",
+    "labels": "{{field}}: {{changes}}",
+    "descriptionChanged": "Description changed",
+    "criteriaChanged": "Acceptance criteria changed",
+    "blocked": "Blocked: {{reason}}",
+    "blockedBy": "Blocking issue: {{key}} {{title}}",
+    "unblocked": "Block removed"
+  },
+  "blocker": {
+    "title": "Blocked",
+    "blockedBy": "Blocking issue: {{key}} {{title}}",
+    "block": "Block",
+    "edit": "Edit",
+    "unblock": "Remove block",
+    "reason": "Reason",
+    "reasonRequired": "Enter a reason",
+    "reasonTooLong": "The reason must be at most 500 characters",
+    "counter": "{{length}} / {{max}}",
+    "blockingIssue": "Blocking issue",
+    "noBlockingIssue": "No blocking issue",
+    "search": "Find an issue",
+    "empty": "No issues found",
+    "blockingIssueNotFound": "The blocking issue was not found. Choose another one",
+    "saveFailed": "Could not save. Try again",
+    "unblockFailed": "Could not remove the block"
+  },
+  "delete": {
+    "menu": "More actions",
+    "item": "Delete issue",
+    "title": "Delete issue {{key}}?",
+    "description": "The issue will disappear from the backlog. It cannot be restored",
+    "epicDescription": "The child issues stay in the backlog without an epic",
+    "confirm": "Delete",
+    "cancel": "Cancel",
+    "failed": "Could not delete the issue. Try again",
+    "deleted": "Issue {{key}} deleted"
+  },
+  "issueSearch": {
+    "label": "Search issues",
+    "placeholder": "Search…",
+    "loading": "Searching…",
+    "empty": "Nothing found",
+    "error": "Search failed"
+  }
+}

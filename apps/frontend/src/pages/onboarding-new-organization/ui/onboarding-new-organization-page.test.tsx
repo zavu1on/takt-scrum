@@ -46,7 +46,7 @@ describe('OnboardingNewOrganizationPage', () => {
   it('shows step 1 with the name and address fields', async () => {
     useApi();
     renderWithProviders('/onboarding/new');
-    expect(await screen.findByText('Шаг 1 из 2. Организация')).toBeInTheDocument();
+    expect(await screen.findByText('Шаг 1 из 3. Организация')).toBeInTheDocument();
     expect(screen.getByLabelText('Название')).toBeInTheDocument();
     expect(screen.getByLabelText('Адрес')).toBeInTheDocument();
   });
@@ -78,7 +78,7 @@ describe('OnboardingNewOrganizationPage', () => {
     await user().type(await screen.findByLabelText('Название'), 'Acme');
     await user().click(screen.getByRole('button', { name: 'Создать' }));
 
-    expect(await screen.findByText('Шаг 2 из 2. Коллеги')).toBeInTheDocument();
+    expect(await screen.findByText('Шаг 2 из 3. Коллеги')).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/onboarding/new/acme/colleagues');
   });
 });

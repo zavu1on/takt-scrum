@@ -10,12 +10,21 @@ import {
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
 import { makeUser, meAs } from '@/test/users';
+import { backlogIs } from '@/test/issues';
+import { makeProject, projectsAre } from '@/test/projects';
 import { setViewportWidth } from '@/test/viewport';
 
 const acme = makeOrganizationItem({ name: 'Acme', slug: 'acme' });
 
 function signedIn() {
-  server.use(meAs(makeUser()), organizationsAre([acme]), visitsAccepted());
+  server.use(
+    meAs(makeUser()),
+    organizationsAre([acme]),
+    visitsAccepted(),
+    organizationDetailIs(makeOrganizationDetail(acme)),
+    projectsAre([]),
+    backlogIs([]),
+  );
 }
 
 describe('OrgSidebar on a wide screen', () => {
@@ -36,6 +45,70 @@ describe('OrgSidebar on a wide screen', () => {
     const settings = within(nav).getByRole('link', { name: 'Настройки организации' });
     expect(settings).toHaveAttribute('href', '/o/acme/settings');
     expect(settings).not.toHaveAttribute('aria-current');
+  });
+
+  it('lists favorites first and then the other projects, with the create button', async () => {
+    signedIn();
+    server.use(
+      projectsAre([
+        makeProject({ key: 'TKT', name: 'Takt' }),
+        makeProject({ key: 'WEB', name: 'Сайт', isFavorite: true }),
+      ]),
+    );
+    renderWithProviders('/o/acme');
+    const nav = await screen.findByRole('navigation', { name: 'Организация' });
+    const heading = await within(nav).findByRole('link', { name: 'Проекты' });
+    expect(heading).toHaveAttribute('href', '/o/acme/projects');
+    const links = await within(nav).findAllByRole('link', { name: /^(WEB|TKT)/ });
+    expect(links.map((link) => link.textContent)).toEqual(['WEBСайт', 'TKTTakt']);
+    expect(within(nav).getByRole('button', { name: '+ Проект' })).toBeInTheDocument();
+  });
+
+  it('shows ten of twelve projects and keeps the heading link to the full list', async () => {
+    signedIn();
+    const keys = ['AA', 'AB', 'AC', 'AD', 'AE', 'AF', 'AG', 'AH', 'AI', 'AJ', 'AK', 'AL'];
+    server.use(projectsAre(keys.map((key) => makeProject({ key, name: `Project ${key}` }))));
+    renderWithProviders('/o/acme');
+    const nav = await screen.findByRole('navigation', { name: 'Организация' });
+    await within(nav).findByRole('link', { name: /Project AA/ });
+    expect(within(nav).getAllByRole('link', { name: /Project / })).toHaveLength(10);
+    expect(within(nav).getByRole('link', { name: 'Проекты' })).toHaveAttribute(
+      'href',
+      '/o/acme/projects',
+    );
+  });
+
+  it('marks the current project', async () => {
+    signedIn();
+    server.use(projectsAre([makeProject({ key: 'TKT', name: 'Takt' })]));
+    renderWithProviders('/o/acme/p/TKT/backlog');
+    const nav = await screen.findByRole('navigation', { name: 'Организация' });
+    expect(await within(nav).findByRole('link', { name: /Takt/ })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  });
+
+  it('has no create button for a member when the organization forbids it', async () => {
+    const member = { ...acme, role: 'member' as const };
+    server.use(
+      meAs(makeUser()),
+      organizationsAre([member]),
+      visitsAccepted(),
+      organizationDetailIs(makeOrganizationDetail(member, { membersCanCreateProjects: false })),
+      projectsAre([makeProject({ key: 'TKT', name: 'Takt' })]),
+    );
+    renderWithProviders('/o/acme');
+    const nav = await screen.findByRole('navigation', { name: 'Организация' });
+    await within(nav).findByRole('link', { name: /Takt/ });
+    expect(within(nav).queryByRole('button', { name: '+ Проект' })).not.toBeInTheDocument();
+  });
+
+  it('opens the new project dialog from the create button', async () => {
+    signedIn();
+    renderWithProviders('/o/acme');
+    await userEvent.click(await screen.findByRole('button', { name: '+ Проект' }));
+    expect(await screen.findByRole('dialog', { name: 'Новый проект' })).toBeInTheDocument();
   });
 
   it('has no menu button in the header', async () => {
@@ -84,6 +157,21 @@ describe('OrgSidebar on a narrow screen', () => {
     await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
+  it('closes after a project is chosen, even the current one', async () => {
+    signedIn();
+    server.use(projectsAre([makeProject({ key: 'TKT', name: 'Takt' })]));
+    const { router } = renderWithProviders('/o/acme');
+    await userEvent.click(await screen.findByRole('button', { name: 'Меню' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(await within(dialog).findByRole('link', { name: /Takt/ }));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe('/o/acme/p/TKT/backlog'));
+    await vi.waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: 'Навигация по организации' }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
   it('closes on Escape', async () => {
     signedIn();
     renderWithProviders('/o/acme');
@@ -103,7 +191,7 @@ describe('OrgSidebar on a narrow screen', () => {
   it('has no menu button on the wizard step of a known organization', async () => {
     signedIn();
     renderWithProviders('/onboarding/new/acme/colleagues');
-    await screen.findByText('Шаг 2 из 2. Коллеги');
+    await screen.findByText('Шаг 2 из 3. Коллеги');
     expect(screen.queryByRole('button', { name: 'Меню' })).not.toBeInTheDocument();
   });
 });

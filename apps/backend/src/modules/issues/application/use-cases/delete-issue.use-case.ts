@@ -1,0 +1,83 @@
+import { Injectable } from '@nestjs/common';
+import { UnitOfWork } from '../../../../prisma/unit-of-work.js';
+import { newId } from '../../../../shared/domain/id.js';
+import {
+  IssueBlockedEvent,
+  IssueDeletedEvent,
+  IssueEventEpicChange,
+  IssueUpdatedEvent,
+  type IssueEvent,
+  type IssueEventBase,
+} from '../../domain/issue-event.js';
+import { IssueTypes } from '../../domain/issue-enums.js';
+import { IssueRef } from '../../domain/issue-ref.js';
+import { IssueNotFoundError } from '../../domain/issues.errors.js';
+import { Clock } from '../ports/clock.js';
+import { IssueActivityLog } from '../ports/issue-activity-log.js';
+import { IssueRepository } from '../ports/issue.repository.js';
+
+export interface DeleteIssueCommand {
+  organizationId: string;
+  projectId: string;
+  projectKey: string;
+  /** The segment of the address: a UUID or a key like `TKT-1`. */
+  ref: string;
+  /** The current user, the author of all events of the deletion. */
+  actorUserId: string;
+}
+
+/**
+ * Deletes an issue. The row stays with its rank and number. The children of a deleted epic lose
+ * the epic, and the issues blocked by the deleted issue lose the link, in the same transaction.
+ */
+@Injectable()
+export class DeleteIssueUseCase {
+  constructor(
+    private readonly issues: IssueRepository,
+    private readonly unitOfWork: UnitOfWork,
+    private readonly activity: IssueActivityLog,
+    private readonly clock: Clock,
+  ) {}
+
+  /**
+   * The backlog lock comes first, so deletions of a project run one after another and two issues
+   * that block each other cannot wait for each other. The issue row follows, then the rows of the
+   * epic children and blocked issues, which the update and block use cases lock before their own.
+   * @throws IssueNotFoundError when the project has no issue with this reference, or it is deleted
+   */
+  async execute(command: DeleteIssueCommand): Promise<void> {
+    const ref = IssueRef.parse(command.ref, command.projectKey);
+    await this.unitOfWork.run(async () => {
+      await this.issues.lockBacklog(command.projectId);
+      const issue = await this.issues.findByRefForUpdate(command.projectId, ref);
+      if (issue === null) throw new IssueNotFoundError('The issue is not found in the project');
+
+      const occurredAt = this.clock.now();
+      issue.delete(occurredAt);
+      await this.issues.save(issue);
+
+      const base = (issueId: string): IssueEventBase => ({
+        id: newId(),
+        organizationId: issue.organizationId,
+        projectId: issue.projectId,
+        issueId,
+        actorId: command.actorUserId,
+        occurredAt,
+      });
+      const events: IssueEvent[] = [];
+      if (issue.type === IssueTypes.Epic) {
+        const epic = { id: issue.id, key: issue.key(command.projectKey), title: issue.title.value };
+        for (const childId of await this.issues.detachChildren(issue.id)) {
+          events.push(
+            IssueUpdatedEvent.restore(base(childId), new IssueEventEpicChange(epic, null)),
+          );
+        }
+      }
+      for (const cleared of await this.issues.clearBlockingLinks(issue.id)) {
+        events.push(IssueBlockedEvent.of(base(cleared.issueId), cleared.reason, null));
+      }
+      events.push(IssueDeletedEvent.of(base(issue.id)));
+      await this.activity.append(events);
+    });
+  }
+}

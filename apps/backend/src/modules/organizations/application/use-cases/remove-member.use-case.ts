@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { UnitOfWork } from '../../../../prisma/unit-of-work.js';
 import { Clock } from '../ports/clock.js';
 import { OrganizationRepository } from '../ports/organization.repository.js';
+import { MemberDepartureHandlers } from '../member-departure-handlers.js';
 import { activeMemberById } from './member-view.js';
 import { asMember } from './organization-as-member.js';
 
@@ -19,6 +20,7 @@ export class RemoveMemberUseCase {
     private readonly organizations: OrganizationRepository,
     private readonly unitOfWork: UnitOfWork,
     private readonly clock: Clock,
+    private readonly departures: MemberDepartureHandlers,
   ) {}
 
   /**
@@ -36,6 +38,12 @@ export class RemoveMemberUseCase {
       const target = activeMemberById(organization, command.targetMembershipId);
       organization.removeMember(membership, target, this.clock.now());
       await this.organizations.save(organization);
+      await this.departures.notify({
+        organizationId: organization.id,
+        membershipIds: [target.id],
+        userIds: [target.userId],
+        actorUserId: membership.userId,
+      });
     });
   }
 }

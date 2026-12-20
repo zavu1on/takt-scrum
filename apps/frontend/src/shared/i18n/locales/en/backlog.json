@@ -1,0 +1,62 @@
+{
+  "title": "Backlog",
+  "totals_one": "{{count}} issue · {{points}} SP",
+  "totals_other": "{{count}} issues · {{points}} SP",
+  "totalsFiltered_one": "{{shown}} of {{count}} issue · {{points}} SP",
+  "totalsFiltered_other": "{{shown}} of {{count}} issues · {{points}} SP",
+  "listLabel": "Backlog",
+  "types": {
+    "epic": "Epic",
+    "story": "Story",
+    "task": "Task",
+    "bug": "Bug"
+  },
+  "points": "Estimate: {{points}}",
+  "blocked": "Blocked",
+  "blockedLabel": "Blocked: {{reason}}",
+  "empty": {
+    "withCreate": "The backlog is empty. Press <kbd>N</kbd> to create an issue",
+    "readOnly": "The backlog is empty"
+  },
+  "error": {
+    "title": "Could not load the backlog",
+    "retry": "Retry"
+  },
+  "create": {
+    "button": "Create issue"
+  },
+  "quick": {
+    "label": "New issue",
+    "hint": "/epic, /story, /task, /bug set the type, #5 sets the estimate. Esc closes.",
+    "failed": "Could not create the issue",
+    "errors": {
+      "titleRequired": "Enter an issue title",
+      "titleTooLong": "The title must be at most 255 characters",
+      "storyPointsOutOfScale": "The estimate can be 1, 2, 3, 5, 8, 13 or 21",
+      "epicEstimate": "An epic cannot have an estimate"
+    }
+  },
+  "rank": {
+    "failed": "Could not change the order",
+    "moved": "Issue {{key}} moved to position {{position}} of {{total}}",
+    "handle": "Move {{key}}",
+    "lifted": "Issue {{key}} lifted, position {{position}} of {{total}}",
+    "cancelled": "Moving {{key}} cancelled",
+    "instructions": "Press space to lift the issue, arrow keys to move, space to drop, Esc to cancel"
+  },
+  "filters": {
+    "search": "Search by title and key",
+    "type": "Type",
+    "epic": "Epic",
+    "assignee": "Assignee",
+    "label": "Label",
+    "priority": "Priority",
+    "ready": "Ready for sprint",
+    "reset": "Reset filters",
+    "count": "{{name}} · {{count}}",
+    "noAssignee": "No assignee",
+    "selected": "Selected",
+    "empty": "Nothing found",
+    "noMatch": "No issues match the selected filters"
+  }
+}

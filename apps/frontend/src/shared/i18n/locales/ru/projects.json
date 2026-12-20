@@ -1,0 +1,137 @@
+{
+  "title": "Проекты",
+  "newProject": "+ Проект",
+  "createProject": "Создать проект",
+  "key": {
+    "label": "Ключ",
+    "hint": "2–6 латинских букв, не меняется после создания",
+    "checking": "Проверяем…",
+    "free": "Ключ свободен",
+    "taken": "Ключ {{key}} занят",
+    "useSuggestion": "Использовать {{suggestion}}",
+    "format": "От 2 до 6 латинских букв"
+  },
+  "create": {
+    "title": "Новый проект",
+    "name": "Название",
+    "description": "Описание",
+    "sprintLength": "Длительность спринта",
+    "sprintOption_one": "{{count}} неделя",
+    "sprintOption_few": "{{count}} недели",
+    "sprintOption_many": "{{count}} недель",
+    "sprintOption_other": "{{count}} недели",
+    "cancel": "Отмена",
+    "submit": "Создать",
+    "nameRequired": "Введите название",
+    "nameLength": "Название должно быть от 2 до 64 символов",
+    "descriptionMax": "Описание не должно быть длиннее 2000 символов",
+    "failed": "Не удалось создать проект. Попробуйте ещё раз",
+    "forbidden": "Недостаточно прав для создания проекта"
+  },
+  "favorite": {
+    "add": "Добавить в избранное",
+    "remove": "Убрать из избранного"
+  },
+  "list": {
+    "tabsLabel": "Фильтр проектов",
+    "tabs": {
+      "recent": "Недавние",
+      "favorites": "Избранные",
+      "archived": "Архивные"
+    },
+    "empty": {
+      "none": {
+        "title": "Проектов пока нет",
+        "description": "Проект объединяет бэклог и спринты команды."
+      },
+      "favorites": {
+        "title": "Отметьте проект звёздочкой, чтобы он появился здесь"
+      },
+      "archived": {
+        "title": "Архивных проектов нет"
+      }
+    },
+    "error": {
+      "title": "Не удалось загрузить проекты",
+      "retry": "Повторить"
+    }
+  },
+  "project": {
+    "notFound": {
+      "title": "Проект не найден",
+      "description": "Такого проекта нет в этой организации.",
+      "action": "К списку проектов"
+    },
+    "tabsLabel": "Разделы проекта",
+    "tabs": {
+      "backlog": "Бэклог",
+      "settings": "Настройки"
+    },
+    "error": {
+      "title": "Не удалось загрузить проект"
+    }
+  },
+  "settings": {
+    "title": "Настройки проекта",
+    "membersTitle": "Участники проекта"
+  },
+  "members": {
+    "tableLabel": "Участники проекта",
+    "columns": {
+      "member": "Участник",
+      "email": "Email",
+      "role": "Роль",
+      "scrumRole": "Скрам-роль",
+      "actions": "Действия"
+    },
+    "you": "Вы",
+    "noScrumRole": "Без скрам-роли",
+    "noScrumRoleShort": "—",
+    "implicitLeadsHint": "Owner и Admin организации управляют всеми проектами.",
+    "loadFailed": "Не удалось загрузить участников проекта",
+    "retry": "Повторить",
+    "roles": {
+      "lead": "Lead",
+      "member": "Member",
+      "viewer": "Viewer"
+    },
+    "scrumRoles": {
+      "product_owner": "Product Owner",
+      "scrum_master": "Scrum Master",
+      "developer": "Developer"
+    },
+    "add": {
+      "button": "Добавить участника",
+      "title": "Добавить участника",
+      "member": "Участник",
+      "memberPlaceholder": "Выберите из списка",
+      "memberSearch": "Поиск по имени или email",
+      "memberEmpty": "Никого не найдено",
+      "memberRequired": "Выберите участника",
+      "allInProject": "Все участники организации уже в проекте",
+      "role": "Роль",
+      "scrumRole": "Скрам-роль",
+      "submit": "Добавить",
+      "cancel": "Отмена",
+      "notFound": "Участник не найден в организации",
+      "alreadyMember": "Участник уже состоит в проекте",
+      "failed": "Не удалось добавить участника"
+    },
+    "roleOf": "Роль: {{name}}",
+    "scrumRoleOf": "Скрам-роль: {{name}}",
+    "errors": {
+      "lastLead": "В проекте должен остаться хотя бы один Lead",
+      "forbidden": "Недостаточно прав для управления участниками",
+      "changeFailed": "Не удалось изменить участника"
+    },
+    "remove": {
+      "label": "Убрать из проекта",
+      "labelOf": "Убрать из проекта: {{name}}",
+      "title": "Убрать {{name}} из проекта?",
+      "description": "Участник потеряет доступ к проекту. Его можно добавить снова.",
+      "confirm": "Убрать",
+      "cancel": "Отмена",
+      "failed": "Не удалось убрать участника"
+    }
+  }
+}

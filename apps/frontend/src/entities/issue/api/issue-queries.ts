@@ -1,0 +1,53 @@
+import {
+  backlogResponseSchema,
+  issueDetailSchema,
+  issueSearchResponseSchema,
+} from '@takt/contracts';
+import { keepPreviousData, queryOptions } from '@tanstack/react-query';
+import type { z } from 'zod';
+import { apiFetch } from '@/shared/api/http';
+import type { IssueCard } from '../model/issue-card';
+
+// `z.infer` of the card schema fails with TS2589 because the rich text schema is recursive.
+export const issueCardSchema = issueDetailSchema as unknown as z.ZodType;
+
+export const issueKeys = {
+  all: (orgId: string) => ['issues', orgId] as const,
+  backlog: (orgId: string, key: string) => [...issueKeys.all(orgId), 'backlog', key] as const,
+  detail: (orgId: string, projectKey: string, issueKey: string) =>
+    [...issueKeys.all(orgId), 'detail', projectKey, issueKey] as const,
+  search: (orgId: string, text: string) => [...issueKeys.all(orgId), 'search', text] as const,
+};
+
+/** Loads the backlog of a project: a list of sections. */
+export const backlogQuery = (orgId: string, key: string) =>
+  queryOptions({
+    queryKey: issueKeys.backlog(orgId, key),
+    queryFn: () =>
+      apiFetch(`/organizations/${orgId}/projects/${encodeURIComponent(key)}/backlog`, {
+        schema: backlogResponseSchema,
+      }),
+  });
+
+/** Loads the full card of an issue. `issueKey` is a key like `TKT-12`. */
+export const issueDetailQuery = (orgId: string, projectKey: string, issueKey: string) =>
+  queryOptions({
+    queryKey: issueKeys.detail(orgId, projectKey, issueKey),
+    queryFn: async (): Promise<IssueCard> => {
+      const path = `/organizations/${orgId}/projects/${encodeURIComponent(projectKey)}/issues/${encodeURIComponent(issueKey)}`;
+      const card: unknown = await apiFetch(path, { schema: issueCardSchema });
+      return card as IssueCard;
+    },
+  });
+
+/** Searches the issues of the organization by a part of the key or title. The previous results stay while the next ones load. */
+export const issueSearchQuery = (orgId: string, text: string) =>
+  queryOptions({
+    queryKey: issueKeys.search(orgId, text),
+    queryFn: () =>
+      apiFetch(`/organizations/${orgId}/issues/search?q=${encodeURIComponent(text)}`, {
+        schema: issueSearchResponseSchema,
+      }),
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+  });

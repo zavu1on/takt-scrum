@@ -1,8 +1,10 @@
+import type { OrganizationRole } from '@takt/contracts';
 import { Home, Menu, Settings } from 'lucide-react';
 import { createContext, use, useMemo, useState, type ComponentType, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavLink, useLocation, useMatch } from 'react-router';
 import { useCurrentOrganization } from '@/entities/organization';
+import { SidebarProjects } from './sidebar-projects';
 import { cn } from '@/shared/lib/utils';
 import { useMediaQuery } from '@/shared/lib/use-media-query';
 import { Button } from '@/shared/ui/button';
@@ -62,38 +64,59 @@ export function OrgSidebarTrigger() {
   );
 }
 
-const NAV_ITEMS: readonly {
+type NavItemKey = 'sidebar.home' | 'sidebar.settings';
+
+function SidebarNavItem({
+  to,
+  labelKey,
+  Icon,
+  end,
+}: {
   to: string;
-  labelKey: 'sidebar.home' | 'sidebar.settings';
+  labelKey: NavItemKey;
   Icon: ComponentType;
   end: boolean;
-}[] = [
-  { to: '', labelKey: 'sidebar.home', Icon: Home, end: true },
-  { to: '/settings', labelKey: 'sidebar.settings', Icon: Settings, end: false },
-];
-
-function SidebarContent({ slug, switcher }: { slug: string; switcher?: ReactNode }) {
+}) {
   const { t } = useTranslation('organizations');
+  return (
+    <NavLink
+      to={to}
+      end={end}
+      className={({ isActive }) =>
+        cn(
+          'flex h-9 items-center gap-2 rounded-md px-2.5 text-sm font-medium outline-none transition-colors duration-(--duration-micro) hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-4',
+          isActive ? 'bg-muted text-foreground' : 'text-muted-foreground',
+        )
+      }
+    >
+      <Icon />
+      {t(labelKey)}
+    </NavLink>
+  );
+}
+
+function SidebarContent({
+  organization,
+  switcher,
+}: {
+  organization: { id: string; slug: string; role: OrganizationRole };
+  switcher?: ReactNode;
+}) {
+  const { t } = useTranslation('organizations');
+  const { setOpen } = useSidebarState();
+  const base = `/o/${organization.slug}`;
   return (
     <div className="flex flex-col gap-4 p-2">
       {switcher}
-      <nav aria-label={t('sidebar.navLabel')} className="flex flex-col gap-1">
-        {NAV_ITEMS.map(({ to, labelKey, Icon, end }) => (
-          <NavLink
-            key={labelKey}
-            to={`/o/${slug}${to}`}
-            end={end}
-            className={({ isActive }) =>
-              cn(
-                'flex h-9 items-center gap-2 rounded-md px-2.5 text-sm font-medium outline-none transition-colors duration-(--duration-micro) hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-4',
-                isActive ? 'bg-muted text-foreground' : 'text-muted-foreground',
-              )
-            }
-          >
-            <Icon />
-            {t(labelKey)}
-          </NavLink>
-        ))}
+      <nav aria-label={t('sidebar.navLabel')} className="flex flex-col gap-4">
+        <SidebarNavItem to={base} labelKey="sidebar.home" Icon={Home} end />
+        <SidebarProjects organization={organization} onNavigate={() => setOpen(false)} />
+        <SidebarNavItem
+          to={`${base}/settings`}
+          labelKey="sidebar.settings"
+          Icon={Settings}
+          end={false}
+        />
       </nav>
     </div>
   );
@@ -110,7 +133,7 @@ export function OrgSidebar({ switcher }: { switcher?: ReactNode }) {
   const { isOpen, setOpen } = useSidebarState();
 
   if (!organization) return null;
-  const content = <SidebarContent slug={organization.slug} switcher={switcher} />;
+  const content = <SidebarContent organization={organization} switcher={switcher} />;
 
   if (isWide) {
     return (

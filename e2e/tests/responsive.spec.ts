@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '../fixtures';
 import { waitForInvitation } from '../support/mailpit';
+import { joinOrganization, membershipIdOf } from '../support/organization-members';
 
 const WIDTHS = [390, 768, 1280];
 const GUEST_PAGES = ['/login', '/signup', '/forgot'];
@@ -30,10 +31,24 @@ for (const width of WIDTHS) {
     verifyEmail,
     createOrganization,
     inviteMembers,
+    createProject,
+    addProjectMember,
+    createIssue,
   }) => {
     const anna = await createAccount('Анна');
     await verifyEmail(anna);
     const acme = await createOrganization(anna, 'Acme');
+    const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+    const vera = await createAccount('Вера');
+    await verifyEmail(vera);
+    await joinOrganization(vera, acme, (emails) => inviteMembers(anna, acme, emails));
+    await addProjectMember(anna, acme, takt, {
+      membershipId: await membershipIdOf(anna, acme, vera),
+      role: 'member',
+    });
+    const longTitle = `Очень длинное название задачи ${'сверхдлинное'.repeat(12)} без пробелов в конце`;
+    await createIssue(anna, acme, takt, { type: 'story', title: longTitle, storyPoints: 8 });
+    await createIssue(anna, acme, takt, { type: 'bug', title: 'Короткая задача' });
     const inviteeEmail = `vera-${randomUUID()}@example.com`;
     await inviteMembers(anna, acme, [inviteeEmail]);
     const { link } = await waitForInvitation(inviteeEmail, 'Анна', 'Acme');
@@ -44,7 +59,11 @@ for (const width of WIDTHS) {
     const orgPages = [
       '/onboarding/new',
       `/onboarding/new/${acme.slug}/colleagues`,
+      `/onboarding/new/${acme.slug}/project`,
       `/o/${acme.slug}`,
+      `/o/${acme.slug}/projects`,
+      `/o/${acme.slug}/p/${takt.key}/backlog`,
+      `/o/${acme.slug}/p/${takt.key}/settings`,
       `/o/${acme.slug}/settings/general`,
       `/o/${acme.slug}/settings/members`,
       `/o/${acme.slug}/settings/invitations`,
@@ -62,6 +81,14 @@ for (const width of WIDTHS) {
     await expect(page.getByRole('heading', { name: 'Анна приглашает вас в Acme' })).toBeVisible();
     await expectNoHorizontalScroll(page);
 
+    await annaPage.goto(`/o/${acme.slug}/p/${takt.key}/backlog`);
+    const rows = annaPage.getByRole('list', { name: 'Бэклог' }).getByRole('listitem');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.first()).toBeVisible();
+    await expect(rows.last()).toBeVisible();
+    await expect(rows.first()).toContainText(longTitle);
+    await expectNoHorizontalScroll(annaPage);
+
     await annaPage.goto(`/o/${acme.slug}/settings/members`);
     const members = annaPage.getByRole('list', { name: 'Участники организации' });
     const membersTable = annaPage.getByRole('table', { name: 'Участники организации' });
@@ -77,6 +104,22 @@ for (const width of WIDTHS) {
     } else {
       await expect(invitationsTable).toBeVisible();
       await expect(invitations).toBeHidden();
+    }
+    await annaPage.goto(`/o/${acme.slug}/p/${takt.key}/settings`);
+    const projectMembers = annaPage.getByRole('list', { name: 'Участники проекта' });
+    const projectMembersTable = annaPage.getByRole('table', { name: 'Участники проекта' });
+    if (width === 390) {
+      const veraCard = projectMembers.getByRole('listitem').filter({ hasText: vera.user.email });
+      await expect(veraCard.getByText('Вера')).toBeVisible();
+      await expect(veraCard.getByRole('combobox', { name: 'Роль: Вера', exact: true })).toHaveText(
+        'Member',
+      );
+      await expect(veraCard.getByRole('button', { name: 'Убрать из проекта: Вера' })).toBeVisible();
+      await expect(projectMembersTable).toBeHidden();
+      await expectNoHorizontalScroll(annaPage);
+    } else if (width === 768) {
+      await expect(projectMembersTable).toBeVisible();
+      await expect(projectMembers).toBeHidden();
     }
     if (width === 390) {
       await annaPage.goto(`/o/${acme.slug}/settings/members`);
@@ -103,6 +146,84 @@ for (const width of WIDTHS) {
     }
   });
 }
+
+for (const width of WIDTHS) {
+  test(`issue card with a long description fits the window at ${width}px`, async ({
+    createAccount,
+    verifyEmail,
+    createOrganization,
+    createProject,
+    createIssue,
+    updateIssue,
+  }) => {
+    const anna = await createAccount('Анна');
+    await verifyEmail(anna);
+    const acme = await createOrganization(anna, 'Acme');
+    const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+    const issue = await createIssue(anna, acme, takt, { type: 'story', title: 'Карточка' });
+    const paragraph = (text: string) => ({
+      type: 'paragraph',
+      content: [{ type: 'text', text }],
+    });
+    await updateIssue(anna, acme, takt, issue.key, {
+      description: {
+        type: 'doc',
+        content: [
+          paragraph(`Длинное слово ${'сверхдлинное'.repeat(30)} в конце`),
+          ...Array.from({ length: 40 }, (_, index) =>
+            paragraph(`Абзац ${index + 1} ${'текст описания '.repeat(12)}`),
+          ),
+        ],
+      },
+    });
+
+    const page = await anna.openPage();
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`/o/${acme.slug}/p/${takt.key}/issues/${issue.key}`);
+    const card = page.getByRole('dialog');
+    await expect(card).toBeVisible();
+    await expect(card.getByText('Длинное слово')).toBeVisible();
+
+    // The panel slides in, so wait until it rests at the right edge.
+    await expect
+      .poll(async () => {
+        const box = await card.boundingBox();
+        return box && [Math.round(box.x + box.width), Math.round(box.width)];
+      })
+      .toEqual([width, width < 768 ? width : 560]);
+    if (width >= 768) {
+      await expect(
+        page.getByRole('list', { name: 'Бэклог' }).getByRole('listitem').first(),
+      ).toBeVisible();
+    }
+    await expectNoHorizontalScroll(page);
+  });
+}
+
+test('new project dialog fits a phone and keeps the Create button visible', async ({
+  createAccount,
+  verifyEmail,
+  createOrganization,
+}) => {
+  const anna = await createAccount('Анна');
+  await verifyEmail(anna);
+  const acme = await createOrganization(anna, 'Acme');
+
+  const page = await anna.openPage();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto(`/o/${acme.slug}/projects`);
+  await page.getByRole('button', { name: 'Создать проект' }).first().click();
+
+  const dialog = page.getByRole('dialog', { name: 'Новый проект' });
+  await expect(dialog).toBeVisible();
+  const box = await dialog.boundingBox();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+  await expect(dialog.getByLabel('Название')).toBeInViewport();
+  await expect(dialog.getByLabel('Ключ')).toBeInViewport();
+  await expect(dialog.getByRole('button', { name: 'Создать', exact: true })).toBeInViewport();
+  await expectNoHorizontalScroll(page);
+});
 
 test('sign-in shows the brand panel on a wide screen', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });

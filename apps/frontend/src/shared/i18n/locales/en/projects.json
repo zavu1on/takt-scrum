@@ -1,0 +1,135 @@
+{
+  "title": "Projects",
+  "newProject": "+ Project",
+  "createProject": "Create project",
+  "key": {
+    "label": "Key",
+    "hint": "2–6 latin letters, cannot be changed after creation",
+    "checking": "Checking…",
+    "free": "Key is available",
+    "taken": "Key {{key}} is taken",
+    "useSuggestion": "Use {{suggestion}}",
+    "format": "2 to 6 latin letters"
+  },
+  "create": {
+    "title": "New project",
+    "name": "Name",
+    "description": "Description",
+    "sprintLength": "Sprint length",
+    "sprintOption_one": "{{count}} week",
+    "sprintOption_other": "{{count}} weeks",
+    "cancel": "Cancel",
+    "submit": "Create",
+    "nameRequired": "Enter a name",
+    "nameLength": "The name must be 2 to 64 characters long",
+    "descriptionMax": "The description must not be longer than 2000 characters",
+    "failed": "Could not create the project. Try again",
+    "forbidden": "Not enough rights to create a project"
+  },
+  "favorite": {
+    "add": "Add to favorites",
+    "remove": "Remove from favorites"
+  },
+  "list": {
+    "tabsLabel": "Project filter",
+    "tabs": {
+      "recent": "Recent",
+      "favorites": "Favorites",
+      "archived": "Archived"
+    },
+    "empty": {
+      "none": {
+        "title": "No projects yet",
+        "description": "A project brings together the backlog and sprints of a team."
+      },
+      "favorites": {
+        "title": "Star a project to see it here"
+      },
+      "archived": {
+        "title": "No archived projects"
+      }
+    },
+    "error": {
+      "title": "Could not load the projects",
+      "retry": "Retry"
+    }
+  },
+  "project": {
+    "notFound": {
+      "title": "Project not found",
+      "description": "There is no such project in this organization.",
+      "action": "Back to projects"
+    },
+    "tabsLabel": "Project sections",
+    "tabs": {
+      "backlog": "Backlog",
+      "settings": "Settings"
+    },
+    "error": {
+      "title": "Could not load the project"
+    }
+  },
+  "settings": {
+    "title": "Project settings",
+    "membersTitle": "Project members"
+  },
+  "members": {
+    "tableLabel": "Project members",
+    "columns": {
+      "member": "Member",
+      "email": "Email",
+      "role": "Role",
+      "scrumRole": "Scrum role",
+      "actions": "Actions"
+    },
+    "you": "You",
+    "noScrumRole": "No scrum role",
+    "noScrumRoleShort": "—",
+    "implicitLeadsHint": "Owners and admins of the organization manage all projects.",
+    "loadFailed": "Could not load the project members",
+    "retry": "Retry",
+    "roles": {
+      "lead": "Lead",
+      "member": "Member",
+      "viewer": "Viewer"
+    },
+    "scrumRoles": {
+      "product_owner": "Product Owner",
+      "scrum_master": "Scrum Master",
+      "developer": "Developer"
+    },
+    "add": {
+      "button": "Add member",
+      "title": "Add member",
+      "member": "Member",
+      "memberPlaceholder": "Select from the list",
+      "memberSearch": "Search by name or email",
+      "memberEmpty": "Nobody found",
+      "memberRequired": "Select a member",
+      "allInProject": "All organization members are already in the project",
+      "role": "Role",
+      "scrumRole": "Scrum role",
+      "submit": "Add",
+      "cancel": "Cancel",
+      "notFound": "The member is not found in the organization",
+      "alreadyMember": "The member is already in the project",
+      "failed": "Could not add the member"
+    },
+    "roleOf": "Role: {{name}}",
+    "scrumRoleOf": "Scrum role: {{name}}",
+    "errors": {
+      "lastLead": "The project must keep at least one Lead",
+      "forbidden": "Not enough rights to manage members",
+      "changeFailed": "Could not change the member"
+    },
+    "remove": {
+      "label": "Remove from project",
+      "labelOf": "Remove from project: {{name}}",
+      "title": "Remove {{name}} from the project?",
+      "description": "The member loses access to the project. You can add them again.",
+      "confirm": "Remove",
+      "cancel": "Cancel",
+      "failed": "Could not remove the member"
+    }
+  }
+}

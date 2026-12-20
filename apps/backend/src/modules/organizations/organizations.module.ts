@@ -6,6 +6,8 @@ import { InvitationLinks } from './application/ports/invitation-links.js';
 import { InvitationMailer } from './application/ports/invitation-mailer.js';
 import { InvitationRepository } from './application/ports/invitation.repository.js';
 import { InvitationTokens } from './application/ports/invitation-tokens.js';
+import { MemberDepartureHandlers } from './application/member-departure-handlers.js';
+import { FindActiveMembershipUseCase } from './application/use-cases/find-active-membership.use-case.js';
 import { MembershipLookup } from './application/ports/membership-lookup.js';
 import { OrganizationRepository } from './application/ports/organization.repository.js';
 import { UserDirectory } from './application/ports/user-directory.js';
@@ -76,6 +78,7 @@ import { OrganizationsController } from './presentation/organizations.controller
     { provide: InvitationLinks, useClass: AppInvitationLinks },
     { provide: InvitationMailer, useClass: MailQueueInvitationMailer },
     OrganizationAccessGuard,
+    MemberDepartureHandlers,
     CreateOrganizationUseCase,
     CheckSlugAvailabilityUseCase,
     ListMyOrganizationsUseCase,
@@ -101,12 +104,17 @@ import { OrganizationsController } from './presentation/organizations.controller
     ListIncomingInvitationsUseCase,
     FindBlockingOwnershipsUseCase,
     DepartAllOrganizationsUseCase,
+    FindActiveMembershipUseCase,
   ],
   exports: [
     OrganizationAccessGuard,
     MembershipLookup,
+    MemberDepartureHandlers,
+    GetOrganizationUseCase,
+    ListMembersUseCase,
     FindBlockingOwnershipsUseCase,
     DepartAllOrganizationsUseCase,
+    FindActiveMembershipUseCase,
   ],
 })
 export class OrganizationsModule {}

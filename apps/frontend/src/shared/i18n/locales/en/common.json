@@ -55,5 +55,23 @@
       "security": "Security",
       "account": "Account"
     }
+  },
+  "richText": {
+    "toolbar": "Formatting",
+    "heading": "Heading",
+    "bold": "Bold",
+    "italic": "Italic",
+    "code": "Code",
+    "codeBlock": "Code block",
+    "bulletList": "Bullet list",
+    "orderedList": "Numbered list",
+    "taskList": "Checklist",
+    "link": "Link",
+    "linkAddress": "Link address",
+    "linkInvalid": "Enter an http, https or mailto address",
+    "linkApply": "Apply",
+    "linkRemove": "Remove link",
+    "mentionList": "Project members",
+    "mentionEmpty": "Nobody found"
   }
 }

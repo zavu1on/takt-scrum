@@ -39,12 +39,127 @@ const ROUTES: {
     path: '/api/organizations/:orgId/invitations/:invitationId/link',
     adminOnly: true,
   },
+  { method: 'get', path: '/api/organizations/:orgId/projects', adminOnly: false },
+  { method: 'post', path: '/api/organizations/:orgId/projects', adminOnly: false },
+  { method: 'get', path: '/api/organizations/:orgId/projects/key-availability', adminOnly: false },
+  { method: 'get', path: '/api/organizations/:orgId/projects/:projectKey', adminOnly: false },
+  { method: 'get', path: '/api/organizations/:orgId/issues/search', adminOnly: false },
+  {
+    method: 'put',
+    path: '/api/organizations/:orgId/projects/:projectKey/favorite',
+    adminOnly: false,
+  },
+  {
+    method: 'delete',
+    path: '/api/organizations/:orgId/projects/:projectKey/favorite',
+    adminOnly: false,
+  },
+  { method: 'put', path: '/api/organizations/:orgId/projects/:projectKey/visit', adminOnly: false },
+  {
+    method: 'get',
+    path: '/api/organizations/:orgId/projects/:projectKey/members',
+    adminOnly: false,
+  },
+  {
+    method: 'post',
+    path: '/api/organizations/:orgId/projects/:projectKey/members',
+    adminOnly: false,
+  },
+  {
+    method: 'patch',
+    path: '/api/organizations/:orgId/projects/:projectKey/members/:membershipId',
+    adminOnly: false,
+  },
+  {
+    method: 'delete',
+    path: '/api/organizations/:orgId/projects/:projectKey/members/:membershipId',
+    adminOnly: false,
+  },
+  {
+    method: 'post',
+    path: '/api/organizations/:orgId/projects/:projectKey/issues',
+    adminOnly: false,
+  },
+  {
+    method: 'get',
+    path: '/api/organizations/:orgId/projects/:projectKey/backlog',
+    adminOnly: false,
+  },
+  {
+    method: 'put',
+    path: '/api/organizations/:orgId/projects/:projectKey/issues/:issueId/backlog-position',
+    adminOnly: false,
+  },
+  {
+    method: 'get',
+    path: '/api/organizations/:orgId/projects/:projectKey/issues/:issueRef',
+    adminOnly: false,
+  },
+  {
+    method: 'patch',
+    path: '/api/organizations/:orgId/projects/:projectKey/issues/:issueRef',
+    adminOnly: false,
+  },
+  {
+    method: 'delete',
+    path: '/api/organizations/:orgId/projects/:projectKey/issues/:issueRef',
+    adminOnly: false,
+  },
+  {
+    method: 'put',
+    path: '/api/organizations/:orgId/projects/:projectKey/issues/:issueRef/blocker',
+    adminOnly: false,
+  },
+  {
+    method: 'delete',
+    path: '/api/organizations/:orgId/projects/:projectKey/issues/:issueRef/blocker',
+    adminOnly: false,
+  },
+  {
+    method: 'get',
+    path: '/api/organizations/:orgId/projects/:projectKey/issues/:issueRef/comments',
+    adminOnly: false,
+  },
+  {
+    method: 'post',
+    path: '/api/organizations/:orgId/projects/:projectKey/issues/:issueRef/comments',
+    adminOnly: false,
+  },
+  {
+    method: 'patch',
+    path: '/api/organizations/:orgId/projects/:projectKey/issues/:issueRef/comments/:commentId',
+    adminOnly: false,
+  },
+  {
+    method: 'delete',
+    path: '/api/organizations/:orgId/projects/:projectKey/issues/:issueRef/comments/:commentId',
+    adminOnly: false,
+  },
+  {
+    method: 'get',
+    path: '/api/organizations/:orgId/projects/:projectKey/issues/:issueRef/history',
+    adminOnly: false,
+  },
+  {
+    method: 'get',
+    path: '/api/organizations/:orgId/projects/:projectKey/labels',
+    adminOnly: false,
+  },
+  {
+    method: 'post',
+    path: '/api/organizations/:orgId/projects/:projectKey/labels',
+    adminOnly: false,
+  },
 ];
 const withId = (path: string, orgId: string) =>
   path
     .replace(':orgId', orgId)
     .replace(':membershipId', randomUUID())
-    .replace(':invitationId', randomUUID());
+    .replace(':invitationId', randomUUID())
+    .replace(':issueId', randomUUID())
+    .replace(':issueRef', randomUUID())
+    .replace(':commentId', randomUUID())
+    .replace(':projectKey', 'TKT');
 
 describe('tenant isolation (integration)', () => {
   let app: INestApplication;
@@ -74,6 +189,38 @@ describe('tenant isolation (integration)', () => {
       where: { organizationId },
       orderBy: { id: 'asc' },
     }),
+    projects: await kit.prisma.project.findMany({
+      where: { organizationId },
+      orderBy: { id: 'asc' },
+    }),
+    projectMembers: await kit.prisma.projectMember.findMany({
+      where: { organizationId },
+      orderBy: { id: 'asc' },
+    }),
+    issues: await kit.prisma.issue.findMany({
+      where: { organizationId },
+      orderBy: { id: 'asc' },
+    }),
+    comments: await kit.prisma.comment.findMany({
+      where: { organizationId },
+      orderBy: { id: 'asc' },
+    }),
+    activityEvents: await kit.prisma.activityEvent.findMany({
+      where: { organizationId },
+      orderBy: { id: 'asc' },
+    }),
+    labels: await kit.prisma.label.findMany({
+      where: { organizationId },
+      orderBy: { id: 'asc' },
+    }),
+    issueLabels: await kit.prisma.issueLabel.findMany({
+      where: { organizationId },
+      orderBy: [{ issueId: 'asc' }, { labelId: 'asc' }],
+    }),
+    projectUserStates: await kit.prisma.projectUserState.findMany({
+      where: { organizationId },
+      orderBy: { projectId: 'asc' },
+    }),
     invitations: await kit.prisma.invitation.findMany({
       where: { organizationId },
       orderBy: { id: 'asc' },
@@ -90,6 +237,17 @@ describe('tenant isolation (integration)', () => {
         .send('post', `/api/organizations/${org.id}/invitations`, owner.cookie)
         .send({ emails: [uniqueEmail('vera')], role: 'member' })
         .expect(201);
+      await kit
+        .send('post', `/api/organizations/${org.id}/projects`, owner.cookie)
+        .send({ name: 'Takt', key: 'TKT' })
+        .expect(201);
+      // Two issues, so that a move would change a stored rank.
+      for (const title of ['Первая', 'Вторая']) {
+        await kit
+          .send('post', `/api/organizations/${org.id}/projects/TKT/issues`, owner.cookie)
+          .send({ type: 'task', title })
+          .expect(201);
+      }
       const before = await snapshot(org.id);
 
       expect(await hidden(route, (await kit.signUp()).cookie, org.id)).toEqual(NOT_FOUND);
@@ -163,6 +321,237 @@ describe('tenant isolation (integration)', () => {
         glebMembershipId: await kit.membershipIdOf(beta.id, gleb.email),
       };
     };
+
+    /**
+     * Anna owns "Acme" with `TKT` and "Beta" with `BET`, the issue `BET-1` and a label.
+     * Gleb is a member of "Acme" only, so "Beta" is closed to him. Anna is the Owner of both.
+     */
+    const issueWorld = async () => {
+      const anna = await kit.signUp();
+      const acme = await kit.createOrganization(anna.cookie, 'Acme');
+      const beta = await kit.createOrganization(anna.cookie, 'Beta');
+      const gleb = await kit.signUp();
+      await kit.addMember(acme.id, gleb.email, 'member');
+      for (const [org, key] of [
+        [acme, 'TKT'],
+        [beta, 'BET'],
+      ] as const) {
+        await kit
+          .send('post', `/api/organizations/${org.id}/projects`, anna.cookie)
+          .send({ name: key, key })
+          .expect(201);
+      }
+      const created = await kit
+        .send('post', `/api/organizations/${beta.id}/projects/BET/issues`, anna.cookie)
+        .send({ type: 'task', title: 'Чужая' })
+        .expect(201);
+      await kit
+        .send('post', `/api/organizations/${beta.id}/projects/BET/labels`, anna.cookie)
+        .send({ name: 'secret' })
+        .expect(201);
+      return { anna, gleb, acme, beta, betaIssueId: (created.body as { id: string }).id };
+    };
+
+    it('answers 404 ORGANIZATION_NOT_FOUND to reading and changing BET-1 by UUID without membership in "Beta"', async () => {
+      const { gleb, beta, betaIssueId } = await issueWorld();
+      const before = await snapshot(beta.id);
+      const base = `/api/organizations/${beta.id}/projects/BET`;
+
+      for (const res of [
+        await kit.send('get', `${base}/issues/${betaIssueId}`, gleb.cookie),
+        await kit
+          .send('patch', `${base}/issues/${betaIssueId}`, gleb.cookie)
+          .send({ title: 'Взлом' }),
+        await kit.send('get', `${base}/labels`, gleb.cookie),
+        await kit.send('post', `${base}/labels`, gleb.cookie).send({ name: 'hack' }),
+      ]) {
+        expect(res.status).toBe(404);
+        expect(apiErrorSchema.parse(res.body).code).toBe('ORGANIZATION_NOT_FOUND');
+      }
+      expect(await snapshot(beta.id)).toEqual(before);
+    });
+
+    it('answers 404 ORGANIZATION_NOT_FOUND to reading and adding comments of BET-1 without membership in "Beta"', async () => {
+      const { gleb, beta, betaIssueId } = await issueWorld();
+      const before = await snapshot(beta.id);
+      const url = `/api/organizations/${beta.id}/projects/BET/issues/${betaIssueId}/comments`;
+      const body = {
+        type: 'doc',
+        content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hi' }] }],
+      };
+
+      for (const res of [
+        await kit.send('get', url, gleb.cookie),
+        await kit.send('post', url, gleb.cookie).send({ body }),
+      ]) {
+        expect(res.status).toBe(404);
+        expect(apiErrorSchema.parse(res.body).code).toBe('ORGANIZATION_NOT_FOUND');
+      }
+      expect(await snapshot(beta.id)).toEqual(before);
+    });
+
+    it('answers 404 ORGANIZATION_NOT_FOUND to searching "Beta" without membership in it', async () => {
+      const { gleb, beta } = await issueWorld();
+
+      const res = await kit
+        .send('get', `/api/organizations/${beta.id}/issues/search`, gleb.cookie)
+        .query({ q: 'Чужая' });
+
+      expect(res.status).toBe(404);
+      expect(apiErrorSchema.parse(res.body).code).toBe('ORGANIZATION_NOT_FOUND');
+    });
+
+    it('does not find the issue of "Beta" when searching the address of "Acme" as a member of both', async () => {
+      const { anna, acme } = await issueWorld();
+
+      const res = await kit
+        .send('get', `/api/organizations/${acme.id}/issues/search`, anna.cookie)
+        .query({ q: 'Чужая' })
+        .expect(200);
+
+      expect(res.body).toEqual([]);
+    });
+
+    it('answers 404 ORGANIZATION_NOT_FOUND to the history of BET-1 without membership in "Beta"', async () => {
+      const { gleb, beta, betaIssueId } = await issueWorld();
+      const before = await snapshot(beta.id);
+
+      for (const ref of [betaIssueId, 'BET-1']) {
+        const res = await kit.send(
+          'get',
+          `/api/organizations/${beta.id}/projects/BET/issues/${ref}/history`,
+          gleb.cookie,
+        );
+        expect(res.status).toBe(404);
+        expect(apiErrorSchema.parse(res.body).code).toBe('ORGANIZATION_NOT_FOUND');
+      }
+      expect(await snapshot(beta.id)).toEqual(before);
+    });
+
+    it('answers 404 ISSUE_NOT_FOUND to the history of the UUID of BET-1 at the address of TKT in "Acme"', async () => {
+      const { anna, acme, betaIssueId } = await issueWorld();
+
+      const res = await kit.send(
+        'get',
+        `/api/organizations/${acme.id}/projects/TKT/issues/${betaIssueId}/history`,
+        anna.cookie,
+      );
+
+      expect(res.status).toBe(404);
+      expect(apiErrorSchema.parse(res.body).code).toBe('ISSUE_NOT_FOUND');
+    });
+
+    it('answers 404 COMMENT_NOT_FOUND to changing and deleting a comment of "Beta" at the address of TKT in "Acme"', async () => {
+      const { anna, gleb, acme, beta, betaIssueId } = await issueWorld();
+      const body = {
+        type: 'doc',
+        content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Secret' }] }],
+      };
+      const created = await kit
+        .send(
+          'post',
+          `/api/organizations/${beta.id}/projects/BET/issues/${betaIssueId}/comments`,
+          anna.cookie,
+        )
+        .send({ body })
+        .expect(201);
+      const commentId = (created.body as { id: string }).id;
+      await kit
+        .send('post', `/api/organizations/${acme.id}/projects/TKT/issues`, anna.cookie)
+        .send({ type: 'task', title: 'Своя' })
+        .expect(201);
+      const before = await snapshot(beta.id);
+      const url = `/api/organizations/${acme.id}/projects/TKT/issues/TKT-1/comments/${commentId}`;
+
+      for (const res of [
+        await kit.send('patch', url, gleb.cookie).send({
+          body: {
+            ...body,
+            content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hacked' }] }],
+          },
+        }),
+        await kit.send('delete', url, gleb.cookie),
+      ]) {
+        expect(res.status).toBe(404);
+        expect(apiErrorSchema.parse(res.body).code).toBe('COMMENT_NOT_FOUND');
+      }
+      expect(await snapshot(beta.id)).toEqual(before);
+    });
+
+    it('answers 404 ISSUE_NOT_FOUND to the UUID of BET-1 at the address of TKT in "Acme"', async () => {
+      const { anna, acme, betaIssueId } = await issueWorld();
+      const base = `/api/organizations/${acme.id}/projects/TKT/issues/${betaIssueId}`;
+
+      const read = await kit.send('get', base, anna.cookie);
+      const write = await kit.send('patch', base, anna.cookie).send({ title: 'Взлом' });
+
+      for (const res of [read, write]) {
+        expect(res.status).toBe(404);
+        expect(apiErrorSchema.parse(res.body).code).toBe('ISSUE_NOT_FOUND');
+      }
+    });
+
+    it('answers 404 ORGANIZATION_NOT_FOUND to blocking, unblocking and deleting BET-1 without membership in "Beta" and keeps it', async () => {
+      const { gleb, beta, betaIssueId } = await issueWorld();
+      const before = await snapshot(beta.id);
+      const base = `/api/organizations/${beta.id}/projects/BET/issues/${betaIssueId}`;
+
+      for (const res of [
+        await kit
+          .send('put', `${base}/blocker`, gleb.cookie)
+          .send({ reason: 'Взлом', blockingIssueId: null }),
+        await kit.send('delete', `${base}/blocker`, gleb.cookie),
+        await kit.send('delete', base, gleb.cookie),
+      ]) {
+        expect(res.status).toBe(404);
+        expect(apiErrorSchema.parse(res.body).code).toBe('ORGANIZATION_NOT_FOUND');
+      }
+      expect(await snapshot(beta.id)).toEqual(before);
+    });
+
+    it('answers 404 ISSUE_NOT_FOUND to blocking, unblocking and deleting the UUID of BET-1 at the address of TKT in "Acme"', async () => {
+      const { anna, acme, beta, betaIssueId } = await issueWorld();
+      const before = await snapshot(beta.id);
+      const base = `/api/organizations/${acme.id}/projects/TKT/issues/${betaIssueId}`;
+
+      for (const res of [
+        await kit
+          .send('put', `${base}/blocker`, anna.cookie)
+          .send({ reason: 'Взлом', blockingIssueId: null }),
+        await kit.send('delete', `${base}/blocker`, anna.cookie),
+        await kit.send('delete', base, anna.cookie),
+      ]) {
+        expect(res.status).toBe(404);
+        expect(apiErrorSchema.parse(res.body).code).toBe('ISSUE_NOT_FOUND');
+      }
+      expect(await snapshot(beta.id)).toEqual(before);
+    });
+
+    it('answers 404 PROJECT_NOT_FOUND to the key BET-1 at the address of "Acme"', async () => {
+      const { anna, acme } = await issueWorld();
+      const base = `/api/organizations/${acme.id}/projects/BET/issues/BET-1`;
+
+      const read = await kit.send('get', base, anna.cookie);
+      const write = await kit.send('patch', base, anna.cookie).send({ title: 'Взлом' });
+
+      for (const res of [read, write]) {
+        expect(res.status).toBe(404);
+        expect(apiErrorSchema.parse(res.body).code).toBe('PROJECT_NOT_FOUND');
+      }
+    });
+
+    it('answers 404 to the labels of the project of the other organization', async () => {
+      const { anna, acme } = await issueWorld();
+      const base = `/api/organizations/${acme.id}/projects/BET/labels`;
+
+      for (const res of [
+        await kit.send('get', base, anna.cookie),
+        await kit.send('post', base, anna.cookie).send({ name: 'hack' }),
+      ]) {
+        expect(res.status).toBe(404);
+        expect(apiErrorSchema.parse(res.body).code).toBe('PROJECT_NOT_FOUND');
+      }
+    });
 
     it('answers 404 to the removal of a member of the other organization and keeps the member', async () => {
       const { anna, acme, beta, glebMembershipId } = await twoOrganizations();

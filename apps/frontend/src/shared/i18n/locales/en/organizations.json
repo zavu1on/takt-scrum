@@ -34,7 +34,7 @@
     "format": "Lowercase Latin letters, digits and single hyphens inside, 3 to 40 characters"
   },
   "create": {
-    "step": "Step 1 of 2. Organization",
+    "step": "Step 1 of 3. Organization",
     "name": "Name",
     "submit": "Create",
     "nameRequired": "Enter a name",
@@ -43,10 +43,16 @@
     "title": "New organization"
   },
   "colleagues": {
-    "step": "Step 2 of 2. Colleagues",
+    "step": "Step 2 of 3. Colleagues",
     "title": "Invite colleagues",
     "skip": "Skip",
     "continue": "Continue"
+  },
+  "firstProject": {
+    "step": "Step 3 of 3. First project",
+    "title": "First project",
+    "description": "A project joins the backlog and sprints of a team",
+    "skip": "Skip"
   },
   "settings": {
     "title": "Organization settings",

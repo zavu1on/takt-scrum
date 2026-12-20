@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { UnitOfWork } from '../../../../prisma/unit-of-work.js';
 import { Clock } from '../ports/clock.js';
 import { OrganizationRepository } from '../ports/organization.repository.js';
+import { MemberDepartureHandlers } from '../member-departure-handlers.js';
 import { asMember } from './organization-as-member.js';
 
 export interface LeaveOrganizationCommand {
@@ -16,6 +17,7 @@ export class LeaveOrganizationUseCase {
     private readonly organizations: OrganizationRepository,
     private readonly unitOfWork: UnitOfWork,
     private readonly clock: Clock,
+    private readonly departures: MemberDepartureHandlers,
   ) {}
 
   /**
@@ -30,6 +32,12 @@ export class LeaveOrganizationUseCase {
       );
       organization.leave(membership, this.clock.now());
       await this.organizations.save(organization);
+      await this.departures.notify({
+        organizationId: organization.id,
+        membershipIds: [membership.id],
+        userIds: [membership.userId],
+        actorUserId: membership.userId,
+      });
     });
   }
 }

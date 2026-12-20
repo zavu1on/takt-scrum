@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { timezoneSchema } from '../auth/auth.js';
+import { transliterate } from '../common/transliteration.js';
 import { AVATAR_MIME_TYPES } from '../profile/profile.js';
 
 export const SLUG_MIN = 3;
@@ -13,42 +14,6 @@ export const slugSchema = z
   .max(SLUG_MAX);
 export type Slug = z.infer<typeof slugSchema>;
 
-const CYRILLIC_TO_LATIN: Readonly<Record<string, string>> = {
-  а: 'a',
-  б: 'b',
-  в: 'v',
-  г: 'g',
-  д: 'd',
-  е: 'e',
-  ё: 'e',
-  ж: 'zh',
-  з: 'z',
-  и: 'i',
-  й: 'y',
-  к: 'k',
-  л: 'l',
-  м: 'm',
-  н: 'n',
-  о: 'o',
-  п: 'p',
-  р: 'r',
-  с: 's',
-  т: 't',
-  у: 'u',
-  ф: 'f',
-  х: 'kh',
-  ц: 'ts',
-  ч: 'ch',
-  ш: 'sh',
-  щ: 'shch',
-  ъ: '',
-  ы: 'y',
-  ь: '',
-  э: 'e',
-  ю: 'yu',
-  я: 'ya',
-};
-
 /**
  * Builds a suggested slug from an organization name. The client and the server use this one function.
  * @param name Organization name as typed by the user.
@@ -56,10 +21,7 @@ const CYRILLIC_TO_LATIN: Readonly<Record<string, string>> = {
  * @example slugify('Ромашка и Ко') // 'romashka-i-ko'
  */
 export function slugify(name: string): string {
-  const transliterated = Array.from(
-    name.toLowerCase(),
-    (char) => CYRILLIC_TO_LATIN[char] ?? char,
-  ).join('');
+  const transliterated = transliterate(name.toLowerCase());
   const slug = transliterated
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')

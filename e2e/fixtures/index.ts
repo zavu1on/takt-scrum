@@ -33,6 +33,34 @@ export interface OrganizationSummary {
   slug: string;
 }
 
+export interface ProjectSummary {
+  id: string;
+  key: string;
+  name: string;
+}
+
+export interface IssueSummary {
+  id: string;
+  key: string;
+  type: 'epic' | 'story' | 'task' | 'bug';
+  title: string;
+  storyPoints: number | null;
+}
+
+/** The fields of `PATCH .../issues/:issueRef` that the tests change. */
+export interface IssueChanges {
+  title?: string;
+  status?: 'backlog' | 'todo' | 'in_progress' | 'review' | 'done';
+  priority?: 'urgent' | 'high' | 'medium' | 'low';
+  storyPoints?: number | null;
+  assigneeId?: string | null;
+  epicId?: string | null;
+  labelIds?: string[];
+  acceptanceCriteria?: Array<{ text: string; done: boolean }>;
+  /** A ProseMirror document of the rich text editor. */
+  description?: Record<string, unknown> | null;
+}
+
 interface Fixtures {
   /** Registers a user through the API and keeps their session. Contexts are closed after the test. */
   createAccount: (name?: string) => Promise<Account>;
@@ -46,6 +74,38 @@ interface Fixtures {
     organization: OrganizationSummary,
     emails: string[],
     role?: 'admin' | 'member',
+  ) => Promise<void>;
+  /** Creates a project in the organization as the account. */
+  createProject: (
+    account: Account,
+    organization: OrganizationSummary,
+    project: { name: string; key: string },
+  ) => Promise<ProjectSummary>;
+  /** Adds an organization member to the project as the account (it needs the permission to manage members). */
+  addProjectMember: (
+    account: Account,
+    organization: OrganizationSummary,
+    project: ProjectSummary,
+    member: {
+      membershipId: string;
+      role: 'lead' | 'member' | 'viewer';
+      scrumRole?: 'product_owner' | 'scrum_master' | 'developer';
+    },
+  ) => Promise<void>;
+  /** Creates an issue in the project backlog as the account. */
+  createIssue: (
+    account: Account,
+    organization: OrganizationSummary,
+    project: ProjectSummary,
+    issue: { type: 'epic' | 'story' | 'task' | 'bug'; title: string; storyPoints?: number },
+  ) => Promise<IssueSummary>;
+  /** Changes fields of an issue (by key or id) as the account. Only the sent fields change. */
+  updateIssue: (
+    account: Account,
+    organization: OrganizationSummary,
+    project: ProjectSummary,
+    issueRef: string,
+    changes: IssueChanges,
   ) => Promise<void>;
   /** Registers a new user through the API with a unique email. */
   createUser: (name?: string) => Promise<TestUser>;
@@ -123,6 +183,56 @@ export const test = base.extend<Fixtures>({
         { headers: { Origin: APP_ORIGIN }, data: { emails, role } },
       );
       expect(response.status(), 'invitations were not created').toBe(201);
+    });
+  },
+  // Playwright requires an object pattern as the first argument, even when no fixture is used.
+  // oxlint-disable-next-line no-empty-pattern
+  createProject: async ({}, use) => {
+    await use(async ({ api }, organization, { name, key }) => {
+      const response = await api.post(
+        `${BACKEND_URL}/api/organizations/${organization.id}/projects`,
+        {
+          headers: { Origin: APP_ORIGIN },
+          data: { name, key },
+        },
+      );
+      expect(response.status(), 'project was not created').toBe(201);
+      const body = (await response.json()) as ProjectSummary;
+      return { id: body.id, key: body.key, name: body.name };
+    });
+  },
+  // Playwright requires an object pattern as the first argument, even when no fixture is used.
+  // oxlint-disable-next-line no-empty-pattern
+  addProjectMember: async ({}, use) => {
+    await use(async ({ api }, organization, project, member) => {
+      const response = await api.post(
+        `${BACKEND_URL}/api/organizations/${organization.id}/projects/${project.key}/members`,
+        { headers: { Origin: APP_ORIGIN }, data: member },
+      );
+      expect(response.status(), 'project member was not added').toBe(201);
+    });
+  },
+  // Playwright requires an object pattern as the first argument, even when no fixture is used.
+  // oxlint-disable-next-line no-empty-pattern
+  createIssue: async ({}, use) => {
+    await use(async ({ api }, organization, project, issue) => {
+      const response = await api.post(
+        `${BACKEND_URL}/api/organizations/${organization.id}/projects/${project.key}/issues`,
+        { headers: { Origin: APP_ORIGIN }, data: issue },
+      );
+      expect(response.status(), 'issue was not created').toBe(201);
+      return (await response.json()) as IssueSummary;
+    });
+  },
+  // Playwright requires an object pattern as the first argument, even when no fixture is used.
+  // oxlint-disable-next-line no-empty-pattern
+  updateIssue: async ({}, use) => {
+    await use(async ({ api }, organization, project, issueRef, changes) => {
+      const response = await api.patch(
+        `${BACKEND_URL}/api/organizations/${organization.id}/projects/${project.key}/issues/${issueRef}`,
+        { headers: { Origin: APP_ORIGIN }, data: changes },
+      );
+      expect(response.status(), 'issue was not updated').toBe(200);
     });
   },
   createUser: async ({ request }, use) => {
