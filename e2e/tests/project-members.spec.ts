@@ -111,7 +111,7 @@ test('organization member outside the project sees the members without any actio
   await expect(annaRow).toBeVisible();
   await expect(annaRow.getByText('Lead', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Добавить участника' })).toBeHidden();
-  await expect(page.getByRole('combobox')).toBeHidden();
+  await expect(page.getByRole('main').getByRole('combobox')).toBeHidden();
   await expect(page.getByRole('button', { name: /Убрать из проекта/ })).toBeHidden();
 
   const response = await gleb.api.get(`${BACKEND_URL}/api/organizations/${acme.id}/projects/TKT`);

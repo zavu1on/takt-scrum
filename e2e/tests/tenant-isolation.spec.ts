@@ -334,3 +334,24 @@ test('blocking and deleting an issue of another organization is 404, and a forei
   expect(backlog.status()).toBe(200);
   expect(await backlog.json()).toMatchObject({ key: 'BET-1', blocker: null });
 });
+
+test('the issue search of another organization is 404', async ({
+  createAccount,
+  verifyEmail,
+  createOrganization,
+  createProject,
+  createIssue,
+}) => {
+  const boris = await createAccount('Борис');
+  await verifyEmail(boris);
+  const beta = await createOrganization(boris, 'Beta');
+  const bet = await createProject(boris, beta, { name: 'Bet', key: 'BET' });
+  await createIssue(boris, beta, bet, { type: 'task', title: 'Вход через SSO' });
+
+  const gleb = await createAccount('Глеб');
+  const response = await gleb.api.get(
+    `${BACKEND_URL}/api/organizations/${beta.id}/issues/search?q=${encodeURIComponent('вход')}`,
+  );
+  expect(response.status()).toBe(404);
+  expect(await response.json()).toMatchObject({ code: 'ORGANIZATION_NOT_FOUND' });
+});
