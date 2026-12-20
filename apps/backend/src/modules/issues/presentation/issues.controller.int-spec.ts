@@ -325,6 +325,95 @@ describe('issues (integration)', () => {
       expect(res.body.sections[0].issues).toHaveLength(1);
     });
 
+    describe('assignee, epic, labels and readiness', () => {
+      const description = { type: 'doc', content: [] };
+      const criteria = [{ text: 'Есть тесты', done: false }];
+      const patch = (w: Awaited<ReturnType<typeof world>>, ref: string, body: object) =>
+        kit.send('patch', `${w.issuesUrl()}/${ref}`, w.anna.cookie).send(body);
+      const issuesOf = async (w: Awaited<ReturnType<typeof world>>) =>
+        backlogResponseSchema.parse((await w.backlog(w.anna.cookie).expect(200)).body).sections[0]!
+          .issues;
+
+      it('shows the assignee, the epic and both labels of TKT-2 and empty values for TKT-3', async () => {
+        const w = await world();
+        await w.create(w.anna.cookie, { type: 'epic', title: 'Эпик' }).expect(201);
+        await w.create(w.anna.cookie, { type: 'task', title: 'Полная' }).expect(201);
+        await w.create(w.anna.cookie, { type: 'task', title: 'Пустая' }).expect(201);
+        await kit
+          .send('post', `/api/organizations/${w.org.id}/projects/TKT/members`, w.anna.cookie)
+          .send({ membershipId: await kit.membershipIdOf(w.org.id, w.vera.email), role: 'member' })
+          .expect(201);
+        const labels: string[] = [];
+        for (const name of ['backend', 'срочно']) {
+          const res = await kit
+            .send('post', `/api/organizations/${w.org.id}/projects/TKT/labels`, w.anna.cookie)
+            .send({ name })
+            .expect(201);
+          labels.push(res.body.id);
+        }
+        const epic = await kit.prisma.issue.findFirstOrThrow({
+          where: { organizationId: w.org.id, number: 1 },
+        });
+        const vera = await userIdOf(w.vera.email);
+        await patch(w, 'TKT-2', { assigneeId: vera, epicId: epic.id, labelIds: labels }).expect(
+          200,
+        );
+
+        const issues = await issuesOf(w);
+
+        expect(issues[1]).toMatchObject({
+          key: 'TKT-2',
+          assigneeId: vera,
+          epicId: epic.id,
+          labelIds: labels.toSorted(),
+        });
+        expect(issues[2]).toMatchObject({
+          key: 'TKT-3',
+          assigneeId: null,
+          epicId: null,
+          labelIds: [],
+        });
+      });
+
+      it('marks a ready issue, then clears the mark with the description, then restores it', async () => {
+        const w = await world();
+        await w
+          .create(w.anna.cookie, { type: 'task', title: 'Готовая', storyPoints: 3 })
+          .expect(201);
+        await patch(w, 'TKT-1', { description, acceptanceCriteria: criteria }).expect(200);
+        await w
+          .create(w.anna.cookie, { type: 'task', title: 'Без критериев', storyPoints: 2 })
+          .expect(201);
+        expect((await issuesOf(w)).map((issue) => issue.ready)).toEqual([true, false]);
+        expect(Object.keys((await issuesOf(w))[0]!)).not.toContain('hasDescription');
+
+        await patch(w, 'TKT-1', { description: null }).expect(200);
+        expect((await issuesOf(w))[0]!.ready).toBe(false);
+
+        await patch(w, 'TKT-1', { description }).expect(200);
+        expect((await issuesOf(w))[0]!.ready).toBe(true);
+      });
+
+      it('turns ready after the first acceptance criterion is added', async () => {
+        const w = await world();
+        await w.create(w.anna.cookie, { type: 'task', title: 'Почти', storyPoints: 3 }).expect(201);
+        await patch(w, 'TKT-1', { description }).expect(200);
+        expect((await issuesOf(w))[0]!.ready).toBe(false);
+
+        await patch(w, 'TKT-1', { acceptanceCriteria: criteria }).expect(200);
+
+        expect((await issuesOf(w))[0]!.ready).toBe(true);
+      });
+
+      it('never marks an epic as ready', async () => {
+        const w = await world();
+        await w.create(w.anna.cookie, { type: 'epic', title: 'Эпик' }).expect(201);
+        await patch(w, 'TKT-1', { description, acceptanceCriteria: criteria }).expect(200);
+
+        expect((await issuesOf(w))[0]!.ready).toBe(false);
+      });
+    });
+
     it('does not show the issues of another project', async () => {
       const w = await world();
       await w.create(w.anna.cookie, { type: 'task', title: 'X' }, 'WEB').expect(201);

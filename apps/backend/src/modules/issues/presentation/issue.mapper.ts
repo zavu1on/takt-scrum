@@ -1,4 +1,5 @@
 import {
+  type BacklogIssue,
   type BacklogResponse,
   type IssueSummary,
   type Label as LabelBody,
@@ -9,9 +10,12 @@ import {
   updateIssueRequestSchema,
 } from '@takt/contracts';
 import type { z } from 'zod';
-import type { BacklogIssueView, IssueBlockerView } from '../application/ports/backlog.query.js';
+import type { IssueBlockerView } from '../application/ports/backlog.query.js';
 import type { IssueCard } from '../application/use-cases/get-issue.use-case.js';
-import type { BacklogSection } from '../application/use-cases/backlog-section.js';
+import type {
+  BacklogSection,
+  BacklogSectionIssue,
+} from '../application/use-cases/backlog-section.js';
 import type { Issue } from '../domain/issue.js';
 import type { Label } from '../domain/label.js';
 
@@ -47,7 +51,7 @@ function toBlocker(blocker: IssueBlockerView | null, projectKey: string): IssueS
   };
 }
 
-function toBacklogIssue(view: BacklogIssueView, projectKey: string): IssueSummary {
+function toBacklogIssue(view: BacklogSectionIssue, projectKey: string): BacklogIssue {
   return {
     id: view.id,
     key: `${projectKey}-${view.number}`,
@@ -58,6 +62,10 @@ function toBacklogIssue(view: BacklogIssueView, projectKey: string): IssueSummar
     priority: view.priority,
     storyPoints: view.storyPoints as IssueSummary['storyPoints'],
     blocker: toBlocker(view.blocker, projectKey),
+    assigneeId: view.assigneeId,
+    epicId: view.epicId,
+    labelIds: view.labelIds,
+    ready: view.ready,
   };
 }
 

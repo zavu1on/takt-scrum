@@ -15,6 +15,11 @@ interface BacklogRow {
   blocking_id: string | null;
   blocking_number: number | null;
   blocking_title: string | null;
+  assignee_id: string | null;
+  epic_id: string | null;
+  has_description: boolean;
+  criteria_count: number;
+  label_ids: string[];
 }
 
 @Injectable()
@@ -28,7 +33,12 @@ export class PrismaBacklogQuery extends BacklogQuery {
     const rows = await this.prisma.db.$queryRaw<BacklogRow[]>`
       SELECT i.id, i.number, i.type::text AS type, i.title, i.status::text AS status,
              i.priority::text AS priority, i.story_points, i.blocked_reason,
-             b.id AS blocking_id, b.number AS blocking_number, b.title AS blocking_title
+             b.id AS blocking_id, b.number AS blocking_number, b.title AS blocking_title,
+             i.assignee_id, i.parent_id AS epic_id,
+             i.description IS NOT NULL AS has_description,
+             jsonb_array_length(i.acceptance_criteria)::int AS criteria_count,
+             ARRAY(SELECT il.label_id FROM issue_labels il WHERE il.issue_id = i.id
+                   ORDER BY il.label_id) AS label_ids
       FROM issues i
       LEFT JOIN issues b ON b.id = i.blocked_by_issue_id
       WHERE i.project_id = ${projectId}::uuid AND i.deleted_at IS NULL
@@ -42,6 +52,11 @@ export class PrismaBacklogQuery extends BacklogQuery {
       status: row.status as IssueStatuses,
       priority: row.priority as IssuePriorities,
       storyPoints: row.story_points,
+      assigneeId: row.assignee_id,
+      epicId: row.epic_id,
+      labelIds: row.label_ids,
+      hasDescription: row.has_description,
+      acceptanceCriteriaCount: row.criteria_count,
       blocker:
         row.blocked_reason === null
           ? null

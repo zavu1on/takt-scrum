@@ -15,6 +15,12 @@ export interface BacklogIssueView {
   priority: IssuePriorities;
   storyPoints: number | null;
   blocker: IssueBlockerView | null;
+  assigneeId: string | null;
+  epicId: string | null;
+  labelIds: string[];
+  /** Facts for the Definition of Ready; the backlog section does not expose them. */
+  hasDescription: boolean;
+  acceptanceCriteriaCount: number;
 }
 
 /** Read model of the backlog. */

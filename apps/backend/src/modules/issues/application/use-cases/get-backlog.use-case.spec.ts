@@ -35,7 +35,68 @@ describe('GetBacklogUseCase', () => {
         priority: IssuePriorities.Medium,
         storyPoints: 5,
         blocker: null,
+        assigneeId: null,
+        epicId: null,
+        labelIds: [],
+        ready: false,
       },
     ]);
+  });
+
+  it('shows the assignee, the epic and the labels of an issue', async () => {
+    const issues = new InMemoryIssueRepository();
+    await issues.add(anIssue({ id: 'e1', number: 1, type: IssueTypes.Epic, rank: 'i00000' }));
+    await issues.add(
+      anIssue({
+        id: 'i2',
+        number: 2,
+        rank: 'i00001',
+        assigneeId: 'user-vera',
+        epicId: 'e1',
+        labelIds: ['label-a', 'label-b'],
+      }),
+    );
+    const [section] = await new GetBacklogUseCase(new InMemoryBacklogQuery(issues)).execute({
+      projectId: 'project-1',
+    });
+    expect(section?.issues[1]).toMatchObject({
+      assigneeId: 'user-vera',
+      epicId: 'e1',
+      labelIds: ['label-a', 'label-b'],
+    });
+  });
+
+  it('marks an issue with an estimate, a description and a criterion as ready', async () => {
+    const issues = new InMemoryIssueRepository();
+    await issues.add(
+      anIssue({
+        id: 'i1',
+        storyPoints: 3,
+        description: { type: 'doc', content: [{ type: 'paragraph' }] },
+        acceptanceCriteria: [{ text: 'Works', done: false }],
+      }),
+    );
+    const [section] = await new GetBacklogUseCase(new InMemoryBacklogQuery(issues)).execute({
+      projectId: 'project-1',
+    });
+    expect(section?.issues[0]?.ready).toBe(true);
+    expect(section?.issues[0]).not.toHaveProperty('hasDescription');
+    expect(section?.issues[0]).not.toHaveProperty('acceptanceCriteriaCount');
+  });
+
+  it('does not mark an epic as ready', async () => {
+    const issues = new InMemoryIssueRepository();
+    await issues.add(
+      anIssue({
+        id: 'e1',
+        type: IssueTypes.Epic,
+        description: { type: 'doc', content: [{ type: 'paragraph' }] },
+        acceptanceCriteria: [{ text: 'Works', done: false }],
+      }),
+    );
+    const [section] = await new GetBacklogUseCase(new InMemoryBacklogQuery(issues)).execute({
+      projectId: 'project-1',
+    });
+    expect(section?.issues[0]?.ready).toBe(false);
   });
 });

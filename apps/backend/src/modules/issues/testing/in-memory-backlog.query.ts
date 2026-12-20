@@ -33,6 +33,11 @@ export class InMemoryBacklogQuery extends BacklogQuery {
         priority: issue.priority,
         storyPoints: issue.storyPoints?.value ?? null,
         blocker: blockerView(this.issues.inProject(projectId), issue.blocker),
+        assigneeId: issue.assigneeId,
+        epicId: issue.epicId,
+        labelIds: [...issue.labelIds.ids],
+        hasDescription: issue.description !== null,
+        acceptanceCriteriaCount: issue.acceptanceCriteria.items.length,
       })),
     );
   }
