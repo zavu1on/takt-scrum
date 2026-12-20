@@ -13,7 +13,7 @@ describe('GetBacklogUseCase', () => {
       new InMemoryBacklogQuery(new InMemoryIssueRepository()),
       new FakeBacklogSprints(),
     );
-    expect(await getBacklog.execute({ projectId: 'project-1' })).toEqual([
+    expect((await getBacklog.execute({ projectId: 'project-1' })).sections).toEqual([
       { kind: BacklogSectionKinds.Backlog, issues: [] },
     ]);
   });
@@ -24,12 +24,12 @@ describe('GetBacklogUseCase', () => {
       anIssue({ id: 'i1', number: 1, type: IssueTypes.Bug, title: 'Падает вход', storyPoints: 5 }),
     );
     await issues.add(anIssue({ id: 'i2', number: 1, projectId: 'other', rank: 'i00000' }));
-    const [section] = await new GetBacklogUseCase(
+    const {
+      sections: [section],
+    } = await new GetBacklogUseCase(
       new InMemoryBacklogQuery(issues),
       new FakeBacklogSprints(),
-    ).execute({
-      projectId: 'project-1',
-    });
+    ).execute({ projectId: 'project-1' });
     expect(section?.issues).toEqual([
       {
         id: 'i1',
@@ -61,12 +61,12 @@ describe('GetBacklogUseCase', () => {
         labelIds: ['label-a', 'label-b'],
       }),
     );
-    const [section] = await new GetBacklogUseCase(
+    const {
+      sections: [section],
+    } = await new GetBacklogUseCase(
       new InMemoryBacklogQuery(issues),
       new FakeBacklogSprints(),
-    ).execute({
-      projectId: 'project-1',
-    });
+    ).execute({ projectId: 'project-1' });
     expect(section?.issues[1]).toMatchObject({
       assigneeId: 'user-vera',
       epicId: 'e1',
@@ -84,12 +84,12 @@ describe('GetBacklogUseCase', () => {
         acceptanceCriteria: [{ text: 'Works', done: false }],
       }),
     );
-    const [section] = await new GetBacklogUseCase(
+    const {
+      sections: [section],
+    } = await new GetBacklogUseCase(
       new InMemoryBacklogQuery(issues),
       new FakeBacklogSprints(),
-    ).execute({
-      projectId: 'project-1',
-    });
+    ).execute({ projectId: 'project-1' });
     expect(section?.issues[0]?.ready).toBe(true);
     expect(section?.issues[0]).not.toHaveProperty('hasDescription');
     expect(section?.issues[0]).not.toHaveProperty('acceptanceCriteriaCount');
@@ -105,12 +105,12 @@ describe('GetBacklogUseCase', () => {
         acceptanceCriteria: [{ text: 'Works', done: false }],
       }),
     );
-    const [section] = await new GetBacklogUseCase(
+    const {
+      sections: [section],
+    } = await new GetBacklogUseCase(
       new InMemoryBacklogQuery(issues),
       new FakeBacklogSprints(),
-    ).execute({
-      projectId: 'project-1',
-    });
+    ).execute({ projectId: 'project-1' });
     expect(section?.issues[0]?.ready).toBe(false);
   });
 
@@ -136,9 +136,10 @@ describe('GetBacklogUseCase', () => {
     sprints.add('other', { ...sprint1, id: 's3' });
     const issues = new InMemoryIssueRepository();
     await issues.add(anIssue({ id: 'i1', number: 1 }));
-    const sections = await new GetBacklogUseCase(new InMemoryBacklogQuery(issues), sprints).execute(
-      { projectId: 'project-1' },
-    );
+    const { sections } = await new GetBacklogUseCase(
+      new InMemoryBacklogQuery(issues),
+      sprints,
+    ).execute({ projectId: 'project-1' });
     expect(sections.map((section) => section.kind)).toEqual([
       BacklogSectionKinds.Sprint,
       BacklogSectionKinds.Sprint,
@@ -147,5 +148,57 @@ describe('GetBacklogUseCase', () => {
     expect(sections[0]).toEqual({ kind: BacklogSectionKinds.Sprint, sprint: sprint2, issues: [] });
     expect(sections[1]).toEqual({ kind: BacklogSectionKinds.Sprint, sprint: sprint1, issues: [] });
     expect(sections[2]?.issues.map((issue) => issue.id)).toEqual(['i1']);
+  });
+
+  describe('sprint sections', () => {
+    const sprint1 = {
+      id: 's1',
+      number: 1,
+      name: 'Спринт 1',
+      status: 'planned',
+      startDate: '2027-01-04',
+      endDate: '2027-01-17',
+    };
+
+    it('lists the issues of a sprint in its section in rank order', async () => {
+      const sprints = new FakeBacklogSprints();
+      sprints.add('project-1', sprint1);
+      const issues = new InMemoryIssueRepository();
+      await issues.add(anIssue({ id: 'i1', number: 1, rank: 'i00002', sprintId: 's1' }));
+      await issues.add(anIssue({ id: 'i2', number: 2, rank: 'i00003' }));
+      await issues.add(anIssue({ id: 'i3', number: 3, rank: 'i00001', sprintId: 's1' }));
+      const { sections } = await new GetBacklogUseCase(
+        new InMemoryBacklogQuery(issues),
+        sprints,
+      ).execute({ projectId: 'project-1' });
+      expect(sections[0]?.issues.map((issue) => issue.id)).toEqual(['i3', 'i1']);
+      expect(sections[1]?.issues.map((issue) => issue.id)).toEqual(['i2']);
+      expect(sections[0]?.issues[0]).not.toHaveProperty('sprintId');
+    });
+
+    it('leaves out the issues of a sprint that is not planned', async () => {
+      const sprints = new FakeBacklogSprints();
+      sprints.add('project-1', { ...sprint1, status: 'completed' });
+      const issues = new InMemoryIssueRepository();
+      await issues.add(anIssue({ id: 'i1', number: 1, rank: 'i00001', sprintId: 's1' }));
+      await issues.add(anIssue({ id: 'i2', number: 2, rank: 'i00002' }));
+      const { sections } = await new GetBacklogUseCase(
+        new InMemoryBacklogQuery(issues),
+        sprints,
+      ).execute({ projectId: 'project-1' });
+      expect(sections.map((section) => section.kind)).toEqual([BacklogSectionKinds.Backlog]);
+      expect(sections[0]?.issues.map((issue) => issue.id)).toEqual(['i2']);
+    });
+
+    it('returns the velocity of the project from the port', async () => {
+      const sprints = new FakeBacklogSprints();
+      sprints.setVelocity('project-1', 20);
+      const getBacklog = new GetBacklogUseCase(
+        new InMemoryBacklogQuery(new InMemoryIssueRepository()),
+        sprints,
+      );
+      expect((await getBacklog.execute({ projectId: 'project-1' })).velocity).toBe(20);
+      expect((await getBacklog.execute({ projectId: 'other' })).velocity).toBeNull();
+    });
   });
 });

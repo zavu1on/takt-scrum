@@ -53,8 +53,8 @@ export abstract class IssueRepository {
     excludingIssueId: string,
   ): Promise<BacklogRank | null>;
 
-  /** Saves the new rank of an existing issue. */
-  abstract updateRank(issue: Issue): Promise<void>;
+  /** Saves the rank and the sprint of an existing issue. `save` does not write the sprint. */
+  abstract updatePlacement(issue: Issue): Promise<void>;
 
   /**
    * Finds an issue of the project by key number or UUID and locks its row until the end of the

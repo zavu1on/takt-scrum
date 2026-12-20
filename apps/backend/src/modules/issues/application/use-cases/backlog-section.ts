@@ -9,7 +9,7 @@ export enum BacklogSectionKinds {
 /** An issue of the backlog without the readiness facts, with the Definition of Ready result. */
 export type BacklogSectionIssue = Omit<
   BacklogIssueView,
-  'hasDescription' | 'acceptanceCriteriaCount'
+  'hasDescription' | 'acceptanceCriteriaCount' | 'sprintId'
 > & {
   ready: boolean;
 };

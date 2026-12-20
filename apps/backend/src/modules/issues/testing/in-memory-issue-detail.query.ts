@@ -39,6 +39,7 @@ export class InMemoryIssueDetailQuery extends IssueDetailQuery {
       acceptanceCriteria: issue.acceptanceCriteria.items.map(({ text, done }) => ({ text, done })),
       reporterId: issue.reporterId,
       assigneeId: issue.assigneeId,
+      sprintId: issue.sprintId,
       epic: epic === null ? null : { id: epic.id, number: epic.number, title: epic.title.value },
       blocker: blockerView(this.issues.inProject(projectId), issue.blocker),
       labels,

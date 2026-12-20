@@ -137,4 +137,84 @@ describe('PrismaSprintRepository and PrismaSprintNumberSequence', () => {
 
     expect(listed.map((sprint) => sprint.number)).toEqual([2, 3, 1]);
   });
+
+  const complete = async (
+    project: { organizationId: string; projectId: string },
+    number: number,
+    completedPoints: number | null,
+    completedAt: string,
+  ) => {
+    const sprint = await store(project, { number });
+    await prisma.sprint.update({
+      where: { id: sprint.id },
+      data: { status: 'completed', completedPoints, completedAt: new Date(completedAt) },
+    });
+    return sprint;
+  };
+
+  it('returns the completed points of the three latest completed sprints, newest first', async () => {
+    const project = await aProject();
+    await complete(project, 1, 10, '2027-01-17T12:00:00Z');
+    await complete(project, 2, 20, '2027-01-31T12:00:00Z');
+    await complete(project, 3, 21, '2027-02-14T12:00:00Z');
+    await complete(project, 4, 22, '2027-02-28T12:00:00Z');
+
+    expect(await sprints.recentCompletedPoints(project.projectId, 3)).toEqual([22, 21, 20]);
+  });
+
+  it('orders by completion time, not by sprint number', async () => {
+    const project = await aProject();
+    await complete(project, 1, 5, '2027-03-01T12:00:00Z');
+    await complete(project, 2, 7, '2027-02-01T12:00:00Z');
+
+    expect(await sprints.recentCompletedPoints(project.projectId, 1)).toEqual([5]);
+  });
+
+  it('keeps null completed points of a completed sprint', async () => {
+    const project = await aProject();
+    await complete(project, 1, 30, '2027-01-17T12:00:00Z');
+    await complete(project, 2, null, '2027-01-31T12:00:00Z');
+
+    expect(await sprints.recentCompletedPoints(project.projectId, 3)).toEqual([null, 30]);
+  });
+
+  it('skips planned sprints and sprints of other projects when reading completed points', async () => {
+    const project = await aProject();
+    const other = await aProject();
+    await store(project, { number: 1 });
+    await complete(other, 1, 40, '2027-01-17T12:00:00Z');
+
+    expect(await sprints.recentCompletedPoints(project.projectId, 3)).toEqual([]);
+  });
+
+  it('finds a sprint of the project by id', async () => {
+    const project = await aProject();
+    const sprint = await store(project, { number: 1 });
+
+    const found = await sprints.findInProject(project.projectId, sprint.id);
+
+    expect(found?.id).toBe(sprint.id);
+    expect(found?.number).toBe(1);
+  });
+
+  it('does not find a sprint through another project, even of the same organization', async () => {
+    const project = await aProject();
+    const other = await aProject();
+    const sprint = await store(other, { number: 1 });
+
+    expect(await sprints.findInProject(project.projectId, sprint.id)).toBeNull();
+  });
+
+  it('does not find a sprint of another organization', async () => {
+    const acme = await aProject();
+    const beta = await aProject();
+    const sprint = await store(beta, { number: 1 });
+
+    expect(await sprints.findInProject(acme.projectId, sprint.id)).toBeNull();
+  });
+
+  it('returns null for an identifier that is not a UUID', async () => {
+    const project = await aProject();
+    expect(await sprints.findInProject(project.projectId, 'not-a-uuid')).toBeNull();
+  });
 });

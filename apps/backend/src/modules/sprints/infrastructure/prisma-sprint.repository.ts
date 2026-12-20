@@ -6,6 +6,8 @@ import { SprintStatuses } from '../domain/sprint-statuses.js';
 import type { Sprint } from '../domain/sprint.js';
 import { sprintMapper } from './sprint.mapper.js';
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 @Injectable()
 export class PrismaSprintRepository extends SprintRepository {
   constructor(private readonly prisma: PrismaService) {
@@ -31,5 +33,24 @@ export class PrismaSprintRepository extends SprintRepository {
       orderBy: [{ startDate: 'asc' }, { number: 'asc' }],
     });
     return rows.map((row) => sprintMapper.toDomain(row));
+  }
+
+  async findInProject(projectId: string, sprintId: string): Promise<Sprint | null> {
+    // The id column is a UUID, so PostgreSQL would reject any other text.
+    if (!UUID_PATTERN.test(sprintId)) {
+      return null;
+    }
+    const row = await this.prisma.db.sprint.findFirst({ where: { id: sprintId, projectId } });
+    return row === null ? null : sprintMapper.toDomain(row);
+  }
+
+  async recentCompletedPoints(projectId: string, limit: number): Promise<(number | null)[]> {
+    const rows = await this.prisma.db.sprint.findMany({
+      where: { projectId, status: SprintStatuses.Completed },
+      orderBy: [{ completedAt: { sort: 'desc', nulls: 'last' } }, { number: 'desc' }],
+      take: limit,
+      select: { completedPoints: true },
+    });
+    return rows.map((row) => row.completedPoints);
   }
 }

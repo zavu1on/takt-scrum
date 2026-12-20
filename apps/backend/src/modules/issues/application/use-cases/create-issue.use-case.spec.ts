@@ -95,7 +95,7 @@ describe('CreateIssueUseCase', () => {
     await expect(create({ type: IssueTypes.Epic, storyPoints: 5 })).rejects.toThrow(
       EpicCannotBeEstimatedError,
     );
-    expect(await getBacklog.execute({ projectId: 'project-tkt' })).toEqual([
+    expect((await getBacklog.execute({ projectId: 'project-tkt' })).sections).toEqual([
       { kind: 'backlog', issues: [] },
     ]);
   });
@@ -104,7 +104,9 @@ describe('CreateIssueUseCase', () => {
     await create({ title: 'Б' });
     await create({ title: 'А' });
     await create({ title: 'В' });
-    const [section] = await getBacklog.execute({ projectId: 'project-tkt' });
+    const {
+      sections: [section],
+    } = await getBacklog.execute({ projectId: 'project-tkt' });
     expect(section?.issues.map((issue) => issue.title)).toEqual(['Б', 'А', 'В']);
   });
 });

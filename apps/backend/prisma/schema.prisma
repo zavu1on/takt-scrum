@@ -294,6 +294,8 @@ model Issue {
   blockedReason      String?       @map("blocked_reason")
   /// The issue that blocks this one; the link is dropped when that issue is deleted.
   blockedByIssueId   String?       @map("blocked_by_issue_id") @db.Uuid
+  /// The planned sprint of the issue; null means the backlog. Written only by the move, not by `save`.
+  sprintId           String?       @map("sprint_id") @db.Uuid
   /// Soft delete: the row keeps its rank and number.
   deletedAt          DateTime?     @map("deleted_at") @db.Timestamptz()
   createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz()
@@ -306,6 +308,7 @@ model Issue {
   children       Issue[]         @relation("IssueEpic")
   blockedBy      Issue?          @relation("IssueBlocker", fields: [organizationId, blockedByIssueId], references: [organizationId, id], onDelete: NoAction)
   blocking       Issue[]         @relation("IssueBlocker")
+  sprint         Sprint?         @relation(fields: [projectId, sprintId], references: [projectId, id], onDelete: NoAction)
   labels         IssueLabel[]
   comments       Comment[]
   activityEvents ActivityEvent[]
@@ -316,6 +319,7 @@ model Issue {
   @@index([projectId, assigneeId])
   @@index([parentId])
   @@index([blockedByIssueId])
+  @@index([sprintId])
   @@map("issues")
 }
 
@@ -424,8 +428,10 @@ model Sprint {
   updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz()
 
   project Project @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+  issues  Issue[]
 
   @@unique([projectId, number])
+  @@unique([projectId, id])
   @@index([projectId, startDate])
   @@map("sprints")
 }

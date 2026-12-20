@@ -15,6 +15,7 @@ import type { IssueTitle } from './issue-title.js';
 import {
   BlockingIssueNotFoundError,
   EpicCannotBeEstimatedError,
+  EpicCannotBeInSprintError,
   EpicCannotHaveEpicError,
   EpicHasChildrenError,
   EpicNotFoundError,
@@ -33,6 +34,7 @@ export interface IssueState {
   storyPoints: StoryPoints | null;
   reporterId: string;
   rank: BacklogRank;
+  sprintId: string | null;
   description: IssueDescription | null;
   acceptanceCriteria: AcceptanceCriteria;
   assigneeId: string | null;
@@ -52,6 +54,7 @@ export type CreateIssueInput = Omit<
   | 'epicId'
   | 'labelIds'
   | 'blocker'
+  | 'sprintId'
   | 'deletedAt'
 >;
 
@@ -94,6 +97,7 @@ export class Issue {
       epicId: null,
       labelIds: IssueLabels.empty(),
       blocker: null,
+      sprintId: null,
       deletedAt: null,
     });
   }
@@ -101,6 +105,18 @@ export class Issue {
   /** Rebuilds a stored issue without checking the creation rules. */
   static restore(state: IssueState): Issue {
     return new Issue(state);
+  }
+
+  /**
+   * Puts the issue into a sprint, or into the backlog when `sprintId` is null, with a new rank.
+   * @throws EpicCannotBeInSprintError when the issue is an epic and `sprintId` is set
+   */
+  placeIn(sprintId: string | null, rank: BacklogRank): void {
+    if (sprintId !== null && this.state.type === IssueTypes.Epic) {
+      throw new EpicCannotBeInSprintError('An epic cannot be in a sprint');
+    }
+    this.state.sprintId = sprintId;
+    this.state.rank = rank;
   }
 
   /** Gives the issue a new rank. */
@@ -141,6 +157,7 @@ export class Issue {
    * @returns one change for each field whose value is new, in the fixed order of fields
    * @param context.hasChildren whether the issue is the epic of other issues; needed only when the type changes
    * @throws EpicNotFoundError when `changes.epic` is not an epic
+   * @throws EpicCannotBeInSprintError when the final state is an epic in a sprint; checked before the other epic rules
    * @throws EpicCannotBeEstimatedError when the final state is an epic with an estimate
    * @throws EpicCannotHaveEpicError when the final state is an epic with an epic
    * @throws EpicHasChildrenError when an epic with child issues changes its type
@@ -169,6 +186,9 @@ export class Issue {
       context.hasChildren
     ) {
       throw new EpicHasChildrenError('An epic with child issues cannot change its type');
+    }
+    if (next.type === IssueTypes.Epic && next.sprintId !== null) {
+      throw new EpicCannotBeInSprintError('An issue of a sprint cannot become an epic');
     }
     if (next.type === IssueTypes.Epic && next.storyPoints !== null) {
       throw new EpicCannotBeEstimatedError('An epic cannot be estimated');
@@ -271,6 +291,9 @@ export class Issue {
   }
   get rank(): BacklogRank {
     return this.state.rank;
+  }
+  get sprintId(): string | null {
+    return this.state.sprintId;
   }
   get description(): IssueDescription | null {
     return this.state.description;

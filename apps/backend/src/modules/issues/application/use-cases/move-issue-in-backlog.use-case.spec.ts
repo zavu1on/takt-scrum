@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   AnchorIssueNotFoundError,
+  EpicCannotBeInSprintError,
   IssueCannotFollowItselfError,
   IssueNotFoundError,
+  SprintNotFoundError,
+  SprintNotPlannedError,
 } from '../../domain/issues.errors.js';
 import { IssueTypes } from '../../domain/issue-enums.js';
 import { FixedClock } from '../../testing/fixed-clock.js';
@@ -21,6 +24,7 @@ describe('MoveIssueInBacklogUseCase', () => {
   let createIssue: CreateIssueUseCase;
   let getBacklog: GetBacklogUseCase;
   let moveIssue: MoveIssueInBacklogUseCase;
+  let sprints: FakeBacklogSprints;
   const ids = new Map<string, string>();
 
   beforeEach(() => {
@@ -33,8 +37,9 @@ describe('MoveIssueInBacklogUseCase', () => {
       new InMemoryIssueActivityLog(),
       new FixedClock(new Date('2026-12-15T10:00:00Z')),
     );
-    getBacklog = new GetBacklogUseCase(new InMemoryBacklogQuery(issues), new FakeBacklogSprints());
-    moveIssue = new MoveIssueInBacklogUseCase(issues, new ImmediateUnitOfWork());
+    sprints = new FakeBacklogSprints();
+    getBacklog = new GetBacklogUseCase(new InMemoryBacklogQuery(issues), sprints);
+    moveIssue = new MoveIssueInBacklogUseCase(issues, sprints, new ImmediateUnitOfWork());
   });
 
   /** Creates issues in order and remembers their ids by key. */
@@ -52,11 +57,17 @@ describe('MoveIssueInBacklogUseCase', () => {
     }
   };
 
-  const move = (key: string, afterKey: string | null, projectId = 'project-tkt') =>
+  const move = (
+    key: string,
+    afterKey: string | null,
+    projectId = 'project-tkt',
+    sprintId: string | null = null,
+  ) =>
     moveIssue.execute({
       organizationId: 'org-1',
       projectId,
       issueId: ids.get(key) ?? key,
+      sprintId,
       afterIssueId: afterKey === null ? null : (ids.get(afterKey) ?? afterKey),
     });
 
@@ -97,7 +108,9 @@ describe('MoveIssueInBacklogUseCase', () => {
   it('reads the new order through the backlog', async () => {
     await seed(3);
     await move('TKT-3', null);
-    const [section] = await getBacklog.execute({ projectId: 'project-tkt' });
+    const {
+      sections: [section],
+    } = await getBacklog.execute({ projectId: 'project-tkt' });
     expect(section?.issues.map((issue) => issue.title)).toEqual([
       'Задача 3',
       'Задача 1',
@@ -170,5 +183,131 @@ describe('MoveIssueInBacklogUseCase', () => {
     const before = ranks();
     await expect(move('TKT-1', 'WEB-1')).rejects.toThrow(AnchorIssueNotFoundError);
     expect(ranks()).toEqual(before);
+  });
+  describe('between sections', () => {
+    const addSprint = (id: string, status = 'planned', projectId = 'project-tkt') =>
+      sprints.add(projectId, {
+        id,
+        number: 1,
+        name: `Sprint ${id}`,
+        status,
+        startDate: '2026-12-01',
+        endDate: '2026-12-14',
+      });
+    const sectionOf = (sprintId: string | null) =>
+      issues
+        .inProject('project-tkt')
+        .filter((issue) => issue.sprintId === sprintId)
+        .map((issue) => issue.key('TKT'))
+        .join(' ');
+    const intoSprint = (key: string, afterKey: string | null, sprintId: string) =>
+      move(key, afterKey, 'project-tkt', sprintId);
+
+    it('moves an issue from the backlog into an empty sprint', async () => {
+      await seed(3);
+      addSprint('s1');
+      await intoSprint('TKT-2', null, 's1');
+      expect(sectionOf('s1')).toBe('TKT-2');
+      expect(sectionOf(null)).toBe('TKT-1 TKT-3');
+    });
+
+    it('moves an issue into a sprint after the anchor', async () => {
+      await seed(3);
+      addSprint('s1');
+      await intoSprint('TKT-1', null, 's1');
+      await intoSprint('TKT-2', 'TKT-1', 's1');
+      await intoSprint('TKT-3', 'TKT-1', 's1');
+      expect(sectionOf('s1')).toBe('TKT-1 TKT-3 TKT-2');
+    });
+
+    it('moves an issue from a sprint to the top of the backlog', async () => {
+      await seed(3);
+      addSprint('s1');
+      await intoSprint('TKT-1', null, 's1');
+      await move('TKT-1', null);
+      expect(sectionOf('s1')).toBe('');
+      expect(sectionOf(null)).toBe('TKT-1 TKT-2 TKT-3');
+    });
+
+    it('moves an issue from one sprint to another after the anchor', async () => {
+      await seed(2);
+      addSprint('s1');
+      addSprint('s2');
+      await intoSprint('TKT-1', null, 's1');
+      await intoSprint('TKT-2', null, 's2');
+      await intoSprint('TKT-1', 'TKT-2', 's2');
+      expect(sectionOf('s1')).toBe('');
+      expect(sectionOf('s2')).toBe('TKT-2 TKT-1');
+    });
+
+    it('reorders an issue inside a sprint', async () => {
+      await seed(3);
+      addSprint('s1');
+      for (const key of ['TKT-3', 'TKT-2', 'TKT-1']) await intoSprint(key, null, 's1');
+      await intoSprint('TKT-3', null, 's1');
+      expect(sectionOf('s1')).toBe('TKT-3 TKT-1 TKT-2');
+    });
+
+    it('writes nothing when the issue already stands in place', async () => {
+      await seed(2);
+      addSprint('s1');
+      await intoSprint('TKT-2', null, 's1');
+      await intoSprint('TKT-1', null, 's1');
+      const before = ranks();
+      await intoSprint('TKT-2', 'TKT-1', 's1');
+      expect(ranks()).toEqual(before);
+      expect(sectionOf('s1')).toBe('TKT-1 TKT-2');
+    });
+
+    it('does not find an unknown sprint and leaves the issue', async () => {
+      await seed(1);
+      await expect(intoSprint('TKT-1', null, 'missing')).rejects.toThrow(SprintNotFoundError);
+      expect(sectionOf(null)).toBe('TKT-1');
+    });
+
+    it('does not move an issue into a completed sprint', async () => {
+      await seed(1);
+      addSprint('s1', 'completed');
+      await expect(intoSprint('TKT-1', null, 's1')).rejects.toThrow(SprintNotPlannedError);
+      expect(sectionOf(null)).toBe('TKT-1');
+    });
+
+    it('does not accept an anchor from another section', async () => {
+      await seed(3);
+      addSprint('s1');
+      await intoSprint('TKT-2', null, 's1');
+      const before = ranks();
+      await expect(intoSprint('TKT-3', 'TKT-1', 's1')).rejects.toThrow(AnchorIssueNotFoundError);
+      expect(ranks()).toEqual(before);
+      expect(sectionOf(null)).toBe('TKT-1 TKT-3');
+    });
+
+    it('does not move an epic into a sprint', async () => {
+      const epic = await createIssue.execute({
+        organizationId: 'org-1',
+        projectId: 'project-tkt',
+        type: IssueTypes.Epic,
+        title: 'Epic',
+        storyPoints: null,
+        reporterId: 'user-anna',
+      });
+      addSprint('s1');
+      await expect(
+        moveIssue.execute({
+          organizationId: 'org-1',
+          projectId: 'project-tkt',
+          issueId: epic.id,
+          sprintId: 's1',
+          afterIssueId: null,
+        }),
+      ).rejects.toThrow(EpicCannotBeInSprintError);
+      expect(epic.sprintId).toBeNull();
+    });
+
+    it('does not find a sprint of another project', async () => {
+      await seed(1);
+      addSprint('s1', 'planned', 'project-web');
+      await expect(intoSprint('TKT-1', null, 's1')).rejects.toThrow(SprintNotFoundError);
+    });
   });
 });

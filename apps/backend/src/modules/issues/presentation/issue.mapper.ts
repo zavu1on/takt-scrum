@@ -13,10 +13,10 @@ import type { z } from 'zod';
 import type { IssueBlockerView } from '../application/ports/backlog.query.js';
 import type { IssueCard } from '../application/use-cases/get-issue.use-case.js';
 import {
-  type BacklogSection,
   type BacklogSectionIssue,
   BacklogSectionKinds,
 } from '../application/use-cases/backlog-section.js';
+import type { Backlog } from '../application/use-cases/get-backlog.use-case.js';
 import type { Issue } from '../domain/issue.js';
 import type { Label } from '../domain/label.js';
 
@@ -71,8 +71,12 @@ function toBacklogIssue(view: BacklogSectionIssue, projectKey: string): BacklogI
 }
 
 /** Builds the backlog body; the project key makes the issue keys. */
-export function toBacklogResponse(sections: BacklogSection[], projectKey: string): BacklogResponse {
+export function toBacklogResponse(
+  { sections, velocity }: Backlog,
+  projectKey: string,
+): BacklogResponse {
   return backlogResponseSchema.parse({
+    velocity,
     sections: sections.map((section) => {
       const issues = section.issues.map((view) => toBacklogIssue(view, projectKey));
       return section.kind === BacklogSectionKinds.Sprint
@@ -90,7 +94,7 @@ export const updateIssueBodySchema = updateIssueRequestSchema as unknown as z.Zo
 
 /** Builds the body of the issue card; the project key makes the keys of the issue and its epic. */
 export function toIssueDetail(card: IssueCard, projectKey: string): unknown {
-  const { issue, reporter, assignee } = card;
+  const { issue, reporter, assignee, sprint } = card;
   // Checking the card against the recursive rich text schema is too deep for TypeScript.
   const body = {
     id: issue.id,
@@ -111,7 +115,7 @@ export function toIssueDetail(card: IssueCard, projectKey: string): unknown {
         : { id: issue.epic.id, key: `${projectKey}-${issue.epic.number}`, title: issue.epic.title },
     blocker: toBlocker(issue.blocker, projectKey),
     labels: issue.labels,
-    sprint: null,
+    sprint,
     createdAt: issue.createdAt.toISOString(),
     updatedAt: issue.updatedAt.toISOString(),
   };

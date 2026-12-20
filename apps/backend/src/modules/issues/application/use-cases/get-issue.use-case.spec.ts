@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { IssueTypes } from '../../domain/issue-enums.js';
 import { IssueNotFoundError } from '../../domain/issues.errors.js';
+import { anIssue } from '../../testing/issue.factory.js';
+import { FakeBacklogSprints } from '../../testing/fake-backlog-sprints.js';
 import { FixedClock } from '../../testing/fixed-clock.js';
 import { InMemoryIssueActivityLog } from '../../testing/in-memory-issue-activity.log.js';
 import { FakeIssueNumberSequence } from '../../testing/fake-issue-number-sequence.js';
@@ -16,6 +18,7 @@ describe('GetIssueUseCase', () => {
   let issues: InMemoryIssueRepository;
   let users: FakeIssueUserDirectory;
   let createIssue: CreateIssueUseCase;
+  let sprints: FakeBacklogSprints;
   let getIssue: GetIssueUseCase;
 
   beforeEach(() => {
@@ -29,9 +32,11 @@ describe('GetIssueUseCase', () => {
       new InMemoryIssueActivityLog(),
       new FixedClock(new Date('2026-12-15T10:00:00Z')),
     );
+    sprints = new FakeBacklogSprints();
     getIssue = new GetIssueUseCase(
       new InMemoryIssueDetailQuery(issues, new InMemoryLabelRepository()),
       users,
+      sprints,
     );
   });
 
@@ -68,6 +73,40 @@ describe('GetIssueUseCase', () => {
     });
     expect(card.reporter).toEqual({ userId: 'user-anna', name: 'Анна', avatarUrl: null });
     expect(card.assignee).toBeNull();
+    expect(card.sprint).toBeNull();
+  });
+
+  it('shows the sprint of an issue that lies in a sprint', async () => {
+    sprints.add('project-tkt', {
+      id: 'sprint-1',
+      number: 1,
+      name: 'Релиз 1.0',
+      status: 'planned',
+      startDate: '2027-01-04',
+      endDate: '2027-01-17',
+    });
+    await issues.add(
+      anIssue({
+        id: 'i1',
+        number: 1,
+        projectId: 'project-tkt',
+        reporterId: 'user-anna',
+        sprintId: 'sprint-1',
+      }),
+    );
+
+    const card = await getIssue.execute({
+      projectId: 'project-tkt',
+      projectKey: 'TKT',
+      ref: 'TKT-1',
+    });
+
+    expect(card.sprint).toEqual({
+      id: 'sprint-1',
+      number: 1,
+      name: 'Релиз 1.0',
+      status: 'planned',
+    });
   });
 
   it('has no author when the author deleted the account', async () => {
@@ -76,6 +115,7 @@ describe('GetIssueUseCase', () => {
     const reader = new GetIssueUseCase(
       new InMemoryIssueDetailQuery(issues, new InMemoryLabelRepository()),
       emptyDirectory,
+      sprints,
     );
 
     const card = await reader.execute({

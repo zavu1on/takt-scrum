@@ -47,6 +47,7 @@ export class PrismaIssueDetailQuery extends IssueDetailQuery {
       acceptanceCriteria: row.acceptanceCriteria as { text: string; done: boolean }[],
       reporterId: row.reporterId,
       assigneeId: row.assigneeId,
+      sprintId: row.sprintId,
       epic: row.epic,
       blocker:
         row.blockedReason === null

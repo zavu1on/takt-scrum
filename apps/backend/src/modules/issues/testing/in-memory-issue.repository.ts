@@ -47,7 +47,7 @@ export class InMemoryIssueRepository extends IssueRepository {
   }
 
   /** Issues are stored by reference, so the moved issue is already saved. */
-  updateRank(): Promise<void> {
+  updatePlacement(): Promise<void> {
     return Promise.resolve();
   }
 

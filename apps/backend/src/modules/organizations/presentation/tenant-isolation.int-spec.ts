@@ -385,6 +385,27 @@ describe('tenant isolation (integration)', () => {
       expect(await snapshot(beta.id)).toEqual(before);
     });
 
+    it('answers 404 ORGANIZATION_NOT_FOUND to moving BET-1 into a sprint of "Beta" without membership in "Beta"', async () => {
+      const { anna, gleb, beta, betaIssueId } = await issueWorld();
+      const sprint = await kit
+        .send('post', `/api/organizations/${beta.id}/projects/BET/sprints`, anna.cookie)
+        .send({ name: 'Спринт 1', startDate: '2027-01-04', endDate: '2027-01-17' })
+        .expect(201);
+      const before = await snapshot(beta.id);
+
+      const res = await kit
+        .send(
+          'put',
+          `/api/organizations/${beta.id}/projects/BET/issues/${betaIssueId}/backlog-position`,
+          gleb.cookie,
+        )
+        .send({ sprintId: (sprint.body as { id: string }).id, afterIssueId: null });
+
+      expect(res.status).toBe(404);
+      expect(apiErrorSchema.parse(res.body).code).toBe('ORGANIZATION_NOT_FOUND');
+      expect(await snapshot(beta.id)).toEqual(before);
+    });
+
     it('answers 404 ORGANIZATION_NOT_FOUND to reading and adding comments of BET-1 without membership in "Beta"', async () => {
       const { gleb, beta, betaIssueId } = await issueWorld();
       const before = await snapshot(beta.id);

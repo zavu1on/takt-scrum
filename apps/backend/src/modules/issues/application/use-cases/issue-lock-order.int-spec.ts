@@ -11,9 +11,11 @@ import { PrismaLabelRepository } from '../../infrastructure/prisma-label.reposit
 import { FakeAssigneePolicy } from '../../testing/fake-assignee-policy.js';
 import { FixedClock } from '../../testing/fixed-clock.js';
 import { anIssue, type AnIssueOptions } from '../../testing/issue.factory.js';
+import { FakeBacklogSprints } from '../../testing/fake-backlog-sprints.js';
 import { IssueRepository } from '../ports/issue.repository.js';
 import { BlockIssueUseCase } from './block-issue.use-case.js';
 import { DeleteIssueUseCase } from './delete-issue.use-case.js';
+import { MoveIssueInBacklogUseCase } from './move-issue-in-backlog.use-case.js';
 import { UpdateIssueUseCase } from './update-issue.use-case.js';
 
 const LOCK_METHODS = [
@@ -247,5 +249,51 @@ describe('lock order of the issue use cases', () => {
     expect(errors).toEqual([null, null]);
     const rows = await prisma.issue.findMany({ where: { projectId: project.projectId } });
     expect(rows.every((row) => row.deletedAt !== null)).toBe(true);
+  });
+
+  it('queues two moves into one sprint after the same anchor and gives them different ranks', async () => {
+    const project = await aProject();
+    const sprintId = newId();
+    await prisma.sprint.create({
+      data: {
+        id: sprintId,
+        organizationId: project.organizationId,
+        projectId: project.projectId,
+        number: 1,
+        name: 'Спринт 1',
+        status: 'planned',
+        startDate: new Date('2027-01-04'),
+        endDate: new Date('2027-01-17'),
+      },
+    });
+    const anchor = await store(project, 1);
+    const second = await store(project, 2);
+    const third = await store(project, 3);
+    await prisma.issue.update({ where: { id: anchor.id }, data: { sprintId } });
+    const sprints = new FakeBacklogSprints();
+    sprints.add(project.projectId, {
+      id: sprintId,
+      number: 1,
+      name: 'Спринт 1',
+      status: 'planned',
+      startDate: '2027-01-04',
+      endDate: '2027-01-17',
+    });
+    const move = new MoveIssueInBacklogUseCase(real, sprints, unitOfWork);
+
+    const errors = await settle(
+      move.execute({ ...project, issueId: second.id, sprintId, afterIssueId: anchor.id }),
+      move.execute({ ...project, issueId: third.id, sprintId, afterIssueId: anchor.id }),
+    );
+
+    expect(errors).toEqual([null, null]);
+    const rows = await prisma.issue.findMany({
+      where: { projectId: project.projectId },
+      orderBy: { number: 'asc' },
+    });
+    expect(rows.every((row) => row.sprintId === sprintId)).toBe(true);
+    expect(new Set(rows.map((row) => row.backlogRank)).size).toBe(3);
+    const ordered = [...rows].sort((a, b) => (a.backlogRank < b.backlogRank ? -1 : 1));
+    expect(ordered[0]!.id).toBe(anchor.id);
   });
 });

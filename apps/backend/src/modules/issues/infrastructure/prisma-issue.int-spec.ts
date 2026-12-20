@@ -13,6 +13,7 @@ import { SystemClock } from './system-clock.js';
 import { PrismaIssueActivityLog } from './prisma-issue-activity.log.js';
 import { PrismaIssueRepository } from './prisma-issue.repository.js';
 import { anIssue } from '../testing/issue.factory.js';
+import { FakeBacklogSprints } from '../testing/fake-backlog-sprints.js';
 
 describe('PrismaIssueNumberSequence and PrismaIssueRepository', () => {
   let app: INestApplication;
@@ -150,7 +151,7 @@ describe('PrismaIssueNumberSequence and PrismaIssueRepository', () => {
     const before = await prisma.issue.findUniqueOrThrow({ where: { id: second!.id } });
     second!.moveTo(BacklogRank.between(null, first!.rank));
 
-    await issues.updateRank(second!);
+    await issues.updatePlacement(second!);
 
     const after = await prisma.issue.findUniqueOrThrow({ where: { id: second!.id } });
     expect(after.backlogRank).toBe(second!.rank.toString());
@@ -163,18 +164,18 @@ describe('PrismaIssueNumberSequence and PrismaIssueRepository', () => {
     const [first, second] = await seedIssues(project, 2);
     second!.moveTo(first!.rank);
 
-    await expect(issues.updateRank(second!)).rejects.toMatchObject({ code: 'P2002' });
+    await expect(issues.updatePlacement(second!)).rejects.toMatchObject({ code: 'P2002' });
   });
 
   it('gives different ranks to two parallel moves after the same anchor', async () => {
     const project = await aProject('TKT');
     const [tkt1, tkt2, tkt3, tkt4] = await seedIssues(project, 4);
-    const move = new MoveIssueInBacklogUseCase(issues, unitOfWork);
+    const move = new MoveIssueInBacklogUseCase(issues, new FakeBacklogSprints(), unitOfWork);
     const base = { organizationId: project.organizationId, projectId: project.projectId };
 
     await Promise.all([
-      move.execute({ ...base, issueId: tkt3!.id, afterIssueId: tkt1!.id }),
-      move.execute({ ...base, issueId: tkt4!.id, afterIssueId: tkt1!.id }),
+      move.execute({ ...base, issueId: tkt3!.id, afterIssueId: tkt1!.id, sprintId: null }),
+      move.execute({ ...base, issueId: tkt4!.id, afterIssueId: tkt1!.id, sprintId: null }),
     ]);
 
     const order = await orderOf(project.projectId);
@@ -191,7 +192,7 @@ describe('PrismaIssueNumberSequence and PrismaIssueRepository', () => {
   it('keeps the order when a move to the top runs together with a creation', async () => {
     const project = await aProject('TKT');
     const [, tkt2] = await seedIssues(project, 2);
-    const move = new MoveIssueInBacklogUseCase(issues, unitOfWork);
+    const move = new MoveIssueInBacklogUseCase(issues, new FakeBacklogSprints(), unitOfWork);
     const create = new CreateIssueUseCase(
       issues,
       sequence,
@@ -206,6 +207,7 @@ describe('PrismaIssueNumberSequence and PrismaIssueRepository', () => {
         projectId: project.projectId,
         issueId: tkt2!.id,
         afterIssueId: null,
+        sprintId: null,
       }),
       create.execute({
         organizationId: project.organizationId,

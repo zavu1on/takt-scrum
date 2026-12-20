@@ -6,6 +6,7 @@ import { PrismaUnitOfWork } from '../../../prisma/prisma-unit-of-work.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { newId } from '../../../shared/domain/id.js';
 import { IssuePriorities, IssueTypes } from '../domain/issue-enums.js';
+import { BacklogRank } from '../domain/backlog-rank.js';
 import { IssueLabels } from '../domain/issue-labels.js';
 import type { Issue } from '../domain/issue.js';
 import { StoryPoints } from '../domain/story-points.js';
@@ -320,6 +321,95 @@ describe('PrismaIssueRepository', () => {
       await expect(
         prisma.issue.update({ where: { id: stored.id }, data: { blockedReason: 'Ждём' } }),
       ).rejects.toThrow(/issues_blocked_check/);
+    });
+  });
+
+  describe('sprint of an issue', () => {
+    const aSprint = async (project: { organizationId: string; projectId: string }, number = 1) => {
+      const id = newId();
+      await prisma.sprint.create({
+        data: {
+          id,
+          organizationId: project.organizationId,
+          projectId: project.projectId,
+          number,
+          name: `Sprint ${number}`,
+          startDate: new Date('2026-12-21'),
+          endDate: new Date('2026-12-28'),
+        },
+      });
+      return id;
+    };
+
+    const putInSprint = (issueId: string, sprintId: string) =>
+      prisma.issue.update({ where: { id: issueId }, data: { sprintId } });
+
+    it('reads the sprint of an issue and leaves the backlog issue without one', async () => {
+      const project = await aProject('TKT');
+      const sprintId = await aSprint(project);
+      const inSprint = await store(project, { number: 1 });
+      const inBacklog = await store(project, { number: 2 });
+      await putInSprint(inSprint.id, sprintId);
+
+      expect((await issues.findInProject(project.projectId, inSprint.id))?.sprintId).toBe(sprintId);
+      expect((await issues.findInProject(project.projectId, inBacklog.id))?.sprintId).toBeNull();
+    });
+
+    it('saves the sprint and the rank of the moved issue only', async () => {
+      const project = await aProject('TKT');
+      const sprintId = await aSprint(project);
+      const sprintIssue = await store(project, { number: 4 });
+      await putInSprint(sprintIssue.id, sprintId);
+      const first = await store(project, { number: 1 });
+      const second = await store(project, { number: 2 });
+      const third = await store(project, { number: 3 });
+      const moved = (await issues.findInProject(project.projectId, second.id))!;
+
+      moved.placeIn(sprintId, BacklogRank.between(sprintIssue.rank, null));
+      await issues.updatePlacement(moved);
+
+      const rows = await prisma.issue.findMany({ where: { projectId: project.projectId } });
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      expect(byId.get(second.id)).toMatchObject({
+        sprintId,
+        backlogRank: moved.rank.toString(),
+      });
+      expect(byId.get(first.id)).toMatchObject({
+        sprintId: null,
+        backlogRank: first.rank.toString(),
+      });
+      expect(byId.get(third.id)).toMatchObject({
+        sprintId: null,
+        backlogRank: third.rank.toString(),
+      });
+      expect(byId.get(sprintIssue.id)).toMatchObject({
+        sprintId,
+        backlogRank: sprintIssue.rank.toString(),
+      });
+    });
+
+    it('does not overwrite the sprint when a stale issue is saved', async () => {
+      const project = await aProject('TKT');
+      const sprintId = await aSprint(project);
+      const stored = await store(project, { number: 1 });
+      const stale = (await issues.findInProject(project.projectId, stored.id))!;
+      await putInSprint(stored.id, sprintId);
+
+      stale.apply({ priority: IssuePriorities.High }, { hasChildren: false });
+      await issues.save(stale);
+
+      const row = await prisma.issue.findUniqueOrThrow({ where: { id: stored.id } });
+      expect(row.priority).toBe('high');
+      expect(row.sprintId).toBe(sprintId);
+    });
+
+    it('refuses a sprint of another project', async () => {
+      const tkt = await aProject('TKT');
+      const web = await aProject('WEB', tkt.organizationId);
+      const webSprintId = await aSprint(web);
+      const stored = await store(tkt, { number: 1 });
+
+      await expect(putInSprint(stored.id, webSprintId)).rejects.toMatchObject({ code: 'P2003' });
     });
   });
 });

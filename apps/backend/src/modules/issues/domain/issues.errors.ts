@@ -68,3 +68,12 @@ export class InvalidBlockReasonError extends DomainError {}
 
 /** The issue chosen as the blocker is not an issue of the project, or it is the issue itself. */
 export class BlockingIssueNotFoundError extends DomainError {}
+
+/** An epic cannot be in a sprint, and an issue of a sprint cannot become an epic. */
+export class EpicCannotBeInSprintError extends DomainError {}
+
+/** The sprint is not a sprint of the project of the request. */
+export class SprintNotFoundError extends DomainError {}
+
+/** Issues can be moved only into a planned sprint. */
+export class SprintNotPlannedError extends DomainError {}

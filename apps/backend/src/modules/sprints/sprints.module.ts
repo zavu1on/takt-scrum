@@ -5,7 +5,9 @@ import { Clock } from './application/ports/clock.js';
 import { OrganizationTimeZone } from './application/ports/organization-time-zone.js';
 import { SprintNumberSequence } from './application/ports/sprint-number-sequence.js';
 import { SprintRepository } from './application/ports/sprint.repository.js';
+import { GetProjectVelocityUseCase } from './application/use-cases/get-project-velocity.use-case.js';
 import { GetSprintDefaultsUseCase } from './application/use-cases/get-sprint-defaults.use-case.js';
+import { GetSprintUseCase } from './application/use-cases/get-sprint.use-case.js';
 import { ListPlannedSprintsUseCase } from './application/use-cases/list-planned-sprints.use-case.js';
 import { PlanSprintUseCase } from './application/use-cases/plan-sprint.use-case.js';
 import { OrganizationsTimeZone } from './infrastructure/organizations-time-zone.js';
@@ -26,7 +28,9 @@ import { SprintsController } from './presentation/sprints.controller.js';
     PlanSprintUseCase,
     GetSprintDefaultsUseCase,
     ListPlannedSprintsUseCase,
+    GetSprintUseCase,
+    GetProjectVelocityUseCase,
   ],
-  exports: [ListPlannedSprintsUseCase],
+  exports: [ListPlannedSprintsUseCase, GetSprintUseCase, GetProjectVelocityUseCase],
 })
 export class SprintsModule {}

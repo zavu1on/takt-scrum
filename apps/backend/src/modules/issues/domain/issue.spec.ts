@@ -8,6 +8,7 @@ import { IssueBlocker } from './issue-blocker.js';
 import {
   BlockingIssueNotFoundError,
   EpicCannotBeEstimatedError,
+  EpicCannotBeInSprintError,
   EpicCannotHaveEpicError,
   EpicHasChildrenError,
   EpicNotFoundError,
@@ -427,5 +428,50 @@ describe('Issue deletion', () => {
     const at = new Date('2026-12-15T10:00:00Z');
     issue.delete(at);
     expect(issue.deletedAt).toEqual(at);
+  });
+});
+
+describe('Issue sprint', () => {
+  it('is in no sprint when it is created', () => {
+    expect(createIssue(IssueTypes.Task).sprintId).toBeNull();
+  });
+
+  it('moves into a sprint and back to the backlog together with its rank', () => {
+    const issue = anIssue({ type: IssueTypes.Task });
+    issue.placeIn('sprint-1', BacklogRank.of('m'));
+    expect(issue.sprintId).toBe('sprint-1');
+    expect(issue.rank.toString()).toBe('m');
+    issue.placeIn(null, BacklogRank.of('a'));
+    expect(issue.sprintId).toBeNull();
+    expect(issue.rank.toString()).toBe('a');
+  });
+
+  it('does not put an epic into a sprint and leaves the epic as it was', () => {
+    const epic = anIssue({ type: IssueTypes.Epic, rank: 'i' });
+    expect(() => epic.placeIn('sprint-1', BacklogRank.of('m'))).toThrow(EpicCannotBeInSprintError);
+    expect(epic.sprintId).toBeNull();
+    expect(epic.rank.toString()).toBe('i');
+  });
+
+  it('moves an epic inside the backlog', () => {
+    const epic = anIssue({ type: IssueTypes.Epic });
+    epic.placeIn(null, BacklogRank.of('a'));
+    expect(epic.rank.toString()).toBe('a');
+  });
+
+  it('does not change the type of a sprint issue to epic', () => {
+    const issue = anIssue({ type: IssueTypes.Task, sprintId: 'sprint-1' });
+    expect(() => issue.apply({ type: IssueTypes.Epic }, { hasChildren: false })).toThrow(
+      EpicCannotBeInSprintError,
+    );
+    expect(issue.type).toBe(IssueTypes.Task);
+  });
+
+  it('reports the sprint rule before the estimate rule when both break', () => {
+    const issue = anIssue({ type: IssueTypes.Task, sprintId: 'sprint-1', storyPoints: 3 });
+    expect(() =>
+      issue.apply({ type: IssueTypes.Epic, storyPoints: null }, { hasChildren: false }),
+    ).toThrow(EpicCannotBeInSprintError);
+    expect(issue.storyPoints?.value).toBe(3);
   });
 });

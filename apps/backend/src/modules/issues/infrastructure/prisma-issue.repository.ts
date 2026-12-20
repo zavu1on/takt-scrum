@@ -234,11 +234,11 @@ export class PrismaIssueRepository extends IssueRepository {
     return rows.length === 0 ? null : BacklogRank.of(rows[0]!.backlog_rank);
   }
 
-  async updateRank(issue: Issue): Promise<void> {
-    // `updated_at` changes with the rank, because the issue changed.
+  async updatePlacement(issue: Issue): Promise<void> {
+    // `updated_at` changes with the placement, because the issue changed.
     await this.prisma.db.issue.update({
       where: { id: issue.id },
-      data: { backlogRank: issue.rank.toString() },
+      data: { backlogRank: issue.rank.toString(), sprintId: issue.sprintId },
     });
   }
 }

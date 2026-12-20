@@ -32,6 +32,7 @@ export const issueMapper = {
       storyPoints: row.storyPoints === null ? null : StoryPoints.restore(row.storyPoints),
       reporterId: row.reporterId,
       rank: BacklogRank.of(row.backlogRank),
+      sprintId: row.sprintId,
       description: row.description === null ? null : IssueDescription.restore(row.description),
       acceptanceCriteria: AcceptanceCriteria.restore(
         row.acceptanceCriteria as unknown as AcceptanceCriterion[],

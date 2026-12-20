@@ -6,6 +6,12 @@ import { SprintStatuses } from '../domain/sprint-statuses.js';
 /** Fake of the sprint repository that keeps sprints in memory. */
 export class InMemorySprintRepository extends SprintRepository {
   private readonly sprints: Sprint[] = [];
+  private readonly completions = new Map<string, { points: number | null; completedAt: Date }>();
+
+  /** Test helper: records when a stored sprint was completed and with how many points. */
+  recordCompletion(sprintId: string, points: number | null, completedAt: Date): void {
+    this.completions.set(sprintId, { points, completedAt });
+  }
 
   add(sprint: Sprint): Promise<void> {
     this.sprints.push(sprint);
@@ -31,6 +37,27 @@ export class InMemorySprintRepository extends SprintRepository {
       return byStart !== 0 ? byStart : a.number - b.number;
     });
     return Promise.resolve(planned);
+  }
+
+  findInProject(projectId: string, sprintId: string): Promise<Sprint | null> {
+    return Promise.resolve(
+      this.inProject(projectId).find((sprint) => sprint.id === sprintId) ?? null,
+    );
+  }
+
+  recentCompletedPoints(projectId: string, limit: number): Promise<(number | null)[]> {
+    const completed = this.inProject(projectId)
+      .filter((sprint) => sprint.status === SprintStatuses.Completed)
+      .map((sprint) => ({ sprint, completion: this.completions.get(sprint.id) }));
+    completed.sort((a, b) => {
+      const byDate =
+        (b.completion?.completedAt.getTime() ?? -Infinity) -
+        (a.completion?.completedAt.getTime() ?? -Infinity);
+      return byDate !== 0 && !Number.isNaN(byDate) ? byDate : b.sprint.number - a.sprint.number;
+    });
+    return Promise.resolve(
+      completed.slice(0, limit).map((entry) => entry.completion?.points ?? null),
+    );
   }
 
   /** @returns the highest number in the project, or 0 */
