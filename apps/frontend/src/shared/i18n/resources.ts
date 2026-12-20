@@ -9,6 +9,7 @@ import enOrganizations from './locales/en/organizations.json';
 import enProfile from './locales/en/profile.json';
 import enProjects from './locales/en/projects.json';
 import enSecurity from './locales/en/security.json';
+import enSprints from './locales/en/sprints.json';
 import ruAccount from './locales/ru/account.json';
 import ruAuth from './locales/ru/auth.json';
 import ruBacklog from './locales/ru/backlog.json';
@@ -20,6 +21,7 @@ import ruOrganizations from './locales/ru/organizations.json';
 import ruProfile from './locales/ru/profile.json';
 import ruProjects from './locales/ru/projects.json';
 import ruSecurity from './locales/ru/security.json';
+import ruSprints from './locales/ru/sprints.json';
 
 /** All dictionaries by language and namespace. They are bundled statically, there are few of them. */
 export const resources = {
@@ -35,6 +37,7 @@ export const resources = {
     projects: ruProjects,
     backlog: ruBacklog,
     issue: ruIssue,
+    sprints: ruSprints,
   },
   en: {
     common: enCommon,
@@ -48,5 +51,6 @@ export const resources = {
     projects: enProjects,
     backlog: enBacklog,
     issue: enIssue,
+    sprints: enSprints,
   },
 } as const;

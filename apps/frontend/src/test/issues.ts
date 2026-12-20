@@ -8,6 +8,8 @@ import type {
   IssueSummary,
   Label,
   MoveIssueRequest,
+  SprintBacklogSection,
+  Sprint,
 } from '@takt/contracts';
 import { http, HttpResponse } from 'msw';
 
@@ -51,6 +53,30 @@ export function makeIssue(overrides: Partial<BacklogIssue> = {}): BacklogIssue {
   };
 }
 
+let sprintCounter = 0;
+
+/** A planned sprint «Спринт n» of 4–17 January 2027 by default. */
+export function makeSprint(overrides: Partial<Sprint> = {}): Sprint {
+  sprintCounter += 1;
+  return {
+    id: `6d2e3f63-7b1b-4b4c-8e72-${String(sprintCounter).padStart(12, '0')}`,
+    number: sprintCounter,
+    name: `Спринт ${sprintCounter}`,
+    status: 'planned',
+    startDate: '2027-01-04',
+    endDate: '2027-01-17',
+    ...overrides,
+  };
+}
+
+/** A backlog section of a planned sprint. */
+export function makeSprintSection(
+  sprint: Sprint = makeSprint(),
+  issues: BacklogIssue[] = [],
+): SprintBacklogSection {
+  return { kind: 'sprint', sprint, issues };
+}
+
 /**
  * Answers `GET .../projects/:key/backlog` with one backlog section holding the given issues.
  * An issue without the filter fields gets the defaults of a new issue: no assignee, epic or labels.
@@ -73,6 +99,12 @@ export const backlogIs = (issues: (IssueSummary | BacklogIssue)[]) =>
     };
     return HttpResponse.json(body);
   });
+
+/** Answers `GET .../projects/:key/backlog` with the given sections as they are. */
+export const backlogSectionsAre = (sections: BacklogResponse['sections']) =>
+  http.get('*/api/organizations/:orgId/projects/:key/backlog', () =>
+    HttpResponse.json({ sections } satisfies BacklogResponse),
+  );
 
 /** Answers `GET .../projects/:key/backlog` with an API error. */
 export const backlogFails = (status = 500) =>

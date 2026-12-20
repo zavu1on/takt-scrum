@@ -1,0 +1,26 @@
+{
+  "defaultName": "Sprint {{number}}",
+  "create": {
+    "button": "Create sprint",
+    "title": "New sprint",
+    "name": "Name",
+    "startDate": "Start",
+    "endDate": "End",
+    "submit": "Create",
+    "cancel": "Cancel",
+    "failed": "Could not create the sprint",
+    "defaultsFailed": "Could not load the default values",
+    "retry": "Retry"
+  },
+  "form": {
+    "errors": {
+      "nameRequired": "Enter a sprint name",
+      "nameTooLong": "The name must be at most 64 characters",
+      "dateRequired": "Enter a date",
+      "endBeforeStart": "The sprint end cannot be before the start"
+    }
+  },
+  "section": {
+    "empty": "No issues in this sprint yet"
+  }
+}

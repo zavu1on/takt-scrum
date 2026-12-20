@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { useCurrentOrganization } from '@/entities/organization';
 import { hasProjectPermission, projectQuery } from '@/entities/project';
+import { PlannedSprintSections } from '@/widgets/planned-sprint-sections';
 import { BacklogSection } from '@/widgets/backlog-section';
 import { IssuePanel } from '@/widgets/issue-panel';
 
@@ -26,6 +27,11 @@ export function ProjectBacklogPage() {
   if (!organization) return null;
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-6 md:px-6">
+      <PlannedSprintSections
+        organizationId={organization.id}
+        projectKey={projectKey}
+        canManageSprints={hasProjectPermission(project, 'manage_sprints')}
+      />
       <BacklogSection
         organizationId={organization.id}
         projectKey={projectKey}

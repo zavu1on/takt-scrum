@@ -10,6 +10,7 @@ import {
 } from '@/test/organizations';
 import {
   backlogIs,
+  backlogSectionsAre,
   issueDetailFails,
   issueDetailIs,
   issueNotFound,
@@ -18,9 +19,14 @@ import {
   makeIssue,
   makeIssueDetail,
   makeLabel,
+  makeSprint,
+  makeSprintSection,
 } from '@/test/issues';
+import { sprintDefaultsAre, sprintIsCreated } from '@/test/sprints';
+import type { ProjectAccess } from '@takt/contracts';
 import { http, HttpResponse } from 'msw';
 import {
+  LEAD_ACCESS,
   makeProject,
   makeProjectMember,
   projectDetailIs,
@@ -324,6 +330,91 @@ describe('ProjectBacklogPage', () => {
         await userEvent.click(await screen.findByRole('button', { name: 'Закрыть' }));
         await vi.waitFor(async () => expect(await row('Падает вход')).toHaveFocus());
       });
+    });
+  });
+
+  describe('sprint sections', () => {
+    const SCRUM_MASTER: ProjectAccess = {
+      role: 'member',
+      scrumRole: 'scrum_master',
+      permissions: ['view', 'comment', 'edit_issues', 'manage_sprints'],
+    };
+    const DEVELOPER: ProjectAccess = {
+      role: 'member',
+      scrumRole: 'developer',
+      permissions: ['view', 'comment', 'edit_issues'],
+    };
+    const VIEWER: ProjectAccess = { role: 'viewer', scrumRole: null, permissions: ['view'] };
+
+    function signedInAs(access: ProjectAccess) {
+      server.use(
+        meAs(makeUser()),
+        organizationsAre([acme]),
+        visitsAccepted(),
+        organizationDetailIs(makeOrganizationDetail(acme)),
+        projectsAre([tkt]),
+        projectDetailIs(tkt, access),
+        projectVisitsAccepted(),
+        projectMembersAre([]),
+        labelsAre([]),
+        backlogSectionsAre([
+          makeSprintSection(makeSprint({ name: 'Спринт 1' })),
+          { kind: 'backlog', issues: [] },
+        ]),
+      );
+    }
+
+    it.each([
+      ['Lead', LEAD_ACCESS, true],
+      ['Scrum Master', SCRUM_MASTER, true],
+      ['Developer', DEVELOPER, false],
+      ['Viewer', VIEWER, false],
+    ])('shows the create button to %s: %s', async (_role, access, visible) => {
+      signedInAs(access);
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      await screen.findByRole('region', { name: /Спринт 1/ });
+      expect(screen.queryAllByRole('button', { name: 'Создать спринт' })).toHaveLength(
+        visible ? 1 : 0,
+      );
+    });
+
+    it('puts the sprint section above the backlog section', async () => {
+      signedInAs(LEAD_ACCESS);
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      const sprint = await screen.findByRole('region', { name: /Спринт 1/ });
+      const backlog = await screen.findByRole('region', { name: 'Бэклог' });
+      expect(
+        sprint.compareDocumentPosition(backlog) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+
+    it('shows a created sprint above the backlog section', async () => {
+      signedInAs(LEAD_ACCESS);
+      server.use(
+        sprintDefaultsAre({ number: 2, startDate: '2027-01-18', endDate: '2027-01-31' }),
+        // After the creation the server lists the new sprint, as the refetch of the backlog shows.
+        sprintIsCreated((request) =>
+          server.use(
+            backlogSectionsAre([
+              makeSprintSection(makeSprint({ name: 'Спринт 1' })),
+              makeSprintSection(makeSprint({ ...request, number: 2 })),
+              { kind: 'backlog', issues: [] },
+            ]),
+          ),
+        ),
+      );
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      await userEvent.click(await screen.findByRole('button', { name: 'Создать спринт' }));
+      const name = await screen.findByLabelText('Название');
+      await vi.waitFor(() => expect(name).toHaveValue('Спринт 2'));
+      await userEvent.clear(name);
+      await userEvent.type(name, 'Релиз 1.0');
+      await userEvent.click(screen.getByRole('button', { name: 'Создать' }));
+      const created = await screen.findByRole('region', { name: /Релиз 1\.0/ });
+      const backlog = screen.getByRole('region', { name: 'Бэклог' });
+      expect(
+        created.compareDocumentPosition(backlog) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
     });
   });
 });
