@@ -148,9 +148,19 @@ export const BACKLOG_SECTION_KINDS = ['backlog'] as const;
 export const backlogSectionKindSchema = z.enum(BACKLOG_SECTION_KINDS);
 export type BacklogSectionKind = z.infer<typeof backlogSectionKindSchema>;
 
+/** A backlog row: the issue summary plus the fields the backlog filters need. */
+export const backlogIssueSchema = issueSummarySchema.extend({
+  // User ids come from Better Auth, like issueUserSchema.userId.
+  assigneeId: z.string().nullable(),
+  epicId: z.uuid().nullable(),
+  labelIds: z.array(z.uuid()),
+  ready: z.boolean(),
+});
+export type BacklogIssue = z.infer<typeof backlogIssueSchema>;
+
 export const backlogSectionSchema = z.object({
   kind: backlogSectionKindSchema,
-  issues: z.array(issueSummarySchema),
+  issues: z.array(backlogIssueSchema),
 });
 export type BacklogSection = z.infer<typeof backlogSectionSchema>;
 

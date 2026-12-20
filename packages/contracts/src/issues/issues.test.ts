@@ -95,7 +95,56 @@ describe('backlogResponseSchema', () => {
     priority: 'medium',
     storyPoints: null,
     blocker: null,
+    assigneeId: null,
+    epicId: null,
+    labelIds: [],
+    ready: false,
   };
+  const uuid = '7d1c2a40-3b5e-4f6a-8c9d-0e1f2a3b4c5d';
+
+  const parseIssue = (override: Record<string, unknown>) =>
+    backlogResponseSchema.safeParse({
+      sections: [{ kind: 'backlog', issues: [{ ...issue, ...override }] }],
+    });
+
+  it('keeps assignee, epic, labels and readiness of a backlog issue', () => {
+    const result = parseIssue({
+      assigneeId: 'user-vera',
+      epicId: uuid,
+      labelIds: [uuid],
+      ready: true,
+    });
+    expect(result.success && result.data.sections[0]?.issues[0]).toMatchObject({
+      assigneeId: 'user-vera',
+      epicId: uuid,
+      labelIds: [uuid],
+      ready: true,
+    });
+  });
+
+  it('accepts an issue without assignee, epic and labels', () => {
+    expect(parseIssue({}).success).toBe(true);
+  });
+
+  it.each(['assigneeId', 'epicId', 'labelIds', 'ready'])('rejects an issue without %s', (key) => {
+    const { [key]: _omitted, ...rest } = issue as Record<string, unknown>;
+    const result = backlogResponseSchema.safeParse({
+      sections: [{ kind: 'backlog', issues: [rest] }],
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects an epicId that is not a UUID', () => {
+    expect(parseIssue({ epicId: 'TKT-1' }).success).toBe(false);
+  });
+
+  it('rejects a label id that is not a UUID', () => {
+    expect(parseIssue({ labelIds: [uuid, 'backend'] }).success).toBe(false);
+  });
+
+  it('rejects a non-boolean ready', () => {
+    expect(parseIssue({ ready: 'yes' }).success).toBe(false);
+  });
 
   it('accepts a backlog section without issues', () => {
     const result = backlogResponseSchema.safeParse({ sections: [{ kind: 'backlog', issues: [] }] });

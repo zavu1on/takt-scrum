@@ -2,7 +2,7 @@
 
 ## 1. [contracts] Задача бэклога с полями фильтров
 
-- [ ] 1.1 [contracts] Добавить в `src/issues/issues.ts` по design D1 `backlogIssueSchema` и тип `BacklogIssue`, перевести `backlogSectionSchema` на `backlogIssueSchema`, реэкспортировать новые имена из `src/index.ts` и собрать пакет; тесты принимают элемент секции с `assigneeId` строкой или `null`, `epicId` UUID или `null`, массивом `labelIds` из UUID и булевым `ready`, отклоняют элемент без любого из четырёх полей, `epicId` и элемент `labelIds`, которые не являются UUID, и `ready` не булевого типа (covers backlog: Исполнитель, эпик и метки в секции). `verify: pnpm --filter @takt/contracts test issues && pnpm --filter @takt/contracts build`
+- [x] 1.1 [contracts] Добавить в `src/issues/issues.ts` по design D1 `backlogIssueSchema` и тип `BacklogIssue`, перевести `backlogSectionSchema` на `backlogIssueSchema`, реэкспортировать новые имена из `src/index.ts` и собрать пакет; тесты принимают элемент секции с `assigneeId` строкой или `null`, `epicId` UUID или `null`, массивом `labelIds` из UUID и булевым `ready`, отклоняют элемент без любого из четырёх полей, `epicId` и элемент `labelIds`, которые не являются UUID, и `ready` не булевого типа (covers backlog: Исполнитель, эпик и метки в секции). `verify: pnpm --filter @takt/contracts test issues && pnpm --filter @takt/contracts build`
 
 ## 2. [backend] Готовность к спринту и поля фильтров в бэклоге
 
