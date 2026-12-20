@@ -11,3 +11,4 @@ export * from './issues/comments.js';
 export * from './issues/labels.js';
 export * from './issues/history.js';
 export * from './issues/search.js';
+export * from './sprints/sprints.js';

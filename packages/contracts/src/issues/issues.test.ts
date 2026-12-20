@@ -158,8 +158,37 @@ describe('backlogResponseSchema', () => {
     expect(result.success && result.data.sections[0]?.issues[0]?.key).toBe('TKT-1');
   });
 
-  it('rejects a section of unknown kind', () => {
+  const plannedSprint = {
+    id: uuid,
+    number: 1,
+    name: 'Спринт 1',
+    status: 'planned',
+    startDate: '2027-01-04',
+    endDate: '2027-01-17',
+  };
+
+  it('accepts a sprint section with the sprint data and no issues', () => {
+    const result = backlogResponseSchema.safeParse({
+      sections: [
+        { kind: 'sprint', sprint: plannedSprint, issues: [] },
+        { kind: 'backlog', issues: [] },
+      ],
+    });
+    expect(result.success).toBe(true);
+    expect(result.success && result.data.sections[0]).toEqual({
+      kind: 'sprint',
+      sprint: plannedSprint,
+      issues: [],
+    });
+  });
+
+  it('rejects a sprint section without the sprint', () => {
     const result = backlogResponseSchema.safeParse({ sections: [{ kind: 'sprint', issues: [] }] });
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects a section of unknown kind', () => {
+    const result = backlogResponseSchema.safeParse({ sections: [{ kind: 'archive', issues: [] }] });
     expect(result.success).toBe(false);
   });
 

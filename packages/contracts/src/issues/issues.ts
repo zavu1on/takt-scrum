@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { labelSchema } from './labels.js';
 import { richTextDocSchema } from './rich-text.js';
+import { sprintSchema } from '../sprints/sprints.js';
 
 export const ISSUE_TYPES = ['epic', 'story', 'task', 'bug'] as const;
 export const issueTypeSchema = z.enum(ISSUE_TYPES);
@@ -144,7 +145,7 @@ export const updateIssueRequestSchema = z
   });
 export type UpdateIssueRequest = z.infer<typeof updateIssueRequestSchema>;
 
-export const BACKLOG_SECTION_KINDS = ['backlog'] as const;
+export const BACKLOG_SECTION_KINDS = ['sprint', 'backlog'] as const;
 export const backlogSectionKindSchema = z.enum(BACKLOG_SECTION_KINDS);
 export type BacklogSectionKind = z.infer<typeof backlogSectionKindSchema>;
 
@@ -158,10 +159,24 @@ export const backlogIssueSchema = issueSummarySchema.extend({
 });
 export type BacklogIssue = z.infer<typeof backlogIssueSchema>;
 
-export const backlogSectionSchema = z.object({
-  kind: backlogSectionKindSchema,
+/** A planned sprint with its issues. */
+export const sprintBacklogSectionSchema = z.object({
+  kind: z.literal('sprint'),
+  sprint: sprintSchema,
   issues: z.array(backlogIssueSchema),
 });
+export type SprintBacklogSection = z.infer<typeof sprintBacklogSectionSchema>;
+
+export const productBacklogSectionSchema = z.object({
+  kind: z.literal('backlog'),
+  issues: z.array(backlogIssueSchema),
+});
+export type ProductBacklogSection = z.infer<typeof productBacklogSectionSchema>;
+
+export const backlogSectionSchema = z.discriminatedUnion('kind', [
+  sprintBacklogSectionSchema,
+  productBacklogSectionSchema,
+]);
 export type BacklogSection = z.infer<typeof backlogSectionSchema>;
 
 export const backlogResponseSchema = z.object({
