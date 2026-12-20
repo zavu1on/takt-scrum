@@ -43,6 +43,7 @@ const ROUTES: {
   { method: 'post', path: '/api/organizations/:orgId/projects', adminOnly: false },
   { method: 'get', path: '/api/organizations/:orgId/projects/key-availability', adminOnly: false },
   { method: 'get', path: '/api/organizations/:orgId/projects/:projectKey', adminOnly: false },
+  { method: 'get', path: '/api/organizations/:orgId/issues/search', adminOnly: false },
   {
     method: 'put',
     path: '/api/organizations/:orgId/projects/:projectKey/favorite',
@@ -387,6 +388,28 @@ describe('tenant isolation (integration)', () => {
         expect(apiErrorSchema.parse(res.body).code).toBe('ORGANIZATION_NOT_FOUND');
       }
       expect(await snapshot(beta.id)).toEqual(before);
+    });
+
+    it('answers 404 ORGANIZATION_NOT_FOUND to searching "Beta" without membership in it', async () => {
+      const { gleb, beta } = await issueWorld();
+
+      const res = await kit
+        .send('get', `/api/organizations/${beta.id}/issues/search`, gleb.cookie)
+        .query({ q: 'Чужая' });
+
+      expect(res.status).toBe(404);
+      expect(apiErrorSchema.parse(res.body).code).toBe('ORGANIZATION_NOT_FOUND');
+    });
+
+    it('does not find the issue of "Beta" when searching the address of "Acme" as a member of both', async () => {
+      const { anna, acme } = await issueWorld();
+
+      const res = await kit
+        .send('get', `/api/organizations/${acme.id}/issues/search`, anna.cookie)
+        .query({ q: 'Чужая' })
+        .expect(200);
+
+      expect(res.body).toEqual([]);
     });
 
     it('answers 404 ORGANIZATION_NOT_FOUND to the history of BET-1 without membership in "Beta"', async () => {

@@ -16,6 +16,10 @@ import { IssueUserDirectory } from './application/ports/issue-user-directory.js'
 import { LabelRepository } from './application/ports/label.repository.js';
 import { IssueNumberSequence } from './application/ports/issue-number-sequence.js';
 import { IssueRepository } from './application/ports/issue.repository.js';
+import { IssueSearchQuery } from './application/ports/issue-search.query.js';
+import { SearchIssuesUseCase } from './application/use-cases/search-issues.use-case.js';
+import { PrismaIssueSearchQuery } from './infrastructure/prisma-issue-search.query.js';
+import { IssueSearchController } from './presentation/issue-search.controller.js';
 import { AddCommentUseCase } from './application/use-cases/add-comment.use-case.js';
 import { CommentCards } from './application/use-cases/comment-cards.js';
 import { DeleteCommentUseCase } from './application/use-cases/delete-comment.use-case.js';
@@ -59,11 +63,13 @@ import { IssuesController } from './presentation/issues.controller.js';
     LabelsController,
     IssueCommentsController,
     IssueHistoryController,
+    IssueSearchController,
   ],
   providers: [
     { provide: IssueRepository, useClass: PrismaIssueRepository },
     { provide: IssueNumberSequence, useClass: PrismaIssueNumberSequence },
     { provide: BacklogQuery, useClass: PrismaBacklogQuery },
+    { provide: IssueSearchQuery, useClass: PrismaIssueSearchQuery },
     { provide: IssueDetailQuery, useClass: PrismaIssueDetailQuery },
     { provide: IssueUserDirectory, useClass: AuthIssueUserDirectory },
     { provide: LabelRepository, useClass: PrismaLabelRepository },
@@ -89,6 +95,7 @@ import { IssuesController } from './presentation/issues.controller.js';
     ListLabelsUseCase,
     CreateLabelUseCase,
     GetBacklogUseCase,
+    SearchIssuesUseCase,
     MoveIssueInBacklogUseCase,
     ReleaseAssigneesUseCase,
   ],
