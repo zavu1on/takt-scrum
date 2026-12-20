@@ -16,12 +16,14 @@ import {
   issueIsCreated,
   issueIsMoved,
   issueMoveFails,
+  labelsAre,
   makeIssue,
 } from '@/test/issues';
 import {
   LEAD_ACCESS,
   makeProject,
   projectDetailIs,
+  projectMembersAre,
   projectsAre,
   projectVisitsAccepted,
 } from '@/test/projects';
@@ -44,10 +46,24 @@ function signedIn(access: ProjectAccess = LEAD_ACCESS) {
     projectsAre([tkt]),
     projectDetailIs(tkt, access),
     projectVisitsAccepted(),
+    projectMembersAre([]),
+    labelsAre([]),
   );
 }
 
 const section = () => screen.findByRole('region', { name: 'Бэклог' });
+
+/** Picks values of a filter of the bar, like «Тип», and closes the list. */
+async function choose(filter: string, ...values: (string | RegExp)[]) {
+  await userEvent.click(await screen.findByRole('button', { name: new RegExp(`^${filter}`) }));
+  for (const name of values) await userEvent.click(await screen.findByRole('option', { name }));
+  await userEvent.keyboard('{Escape}');
+}
+
+const listedKeys = () =>
+  within(screen.getByRole('list', { name: 'Бэклог' }))
+    .queryAllByRole('listitem')
+    .map((row) => /TKT-\d+/.exec(row.textContent ?? '')?.[0]);
 
 describe('BacklogSection', () => {
   it('lists the issues in the order of the backlog with the totals', async () => {
@@ -128,6 +144,267 @@ describe('BacklogSection', () => {
     expect(await screen.findByText('Первая')).toBeInTheDocument();
     expect(screen.getByText('1 задача · 2 SP')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Создать задачу' })).not.toBeInTheDocument();
+  });
+
+  describe('filters', () => {
+    it('shows only the issues of the two chosen types', async () => {
+      signedIn();
+      server.use(
+        backlogIs([
+          makeIssue({ key: 'TKT-1', type: 'bug' }),
+          makeIssue({ key: 'TKT-2', type: 'story' }),
+          makeIssue({ key: 'TKT-3', type: 'task' }),
+        ]),
+      );
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      await screen.findByText('TKT-3');
+      await choose('Тип', 'Bug', 'Story');
+      await waitFor(() => expect(listedKeys()).toEqual(['TKT-1', 'TKT-2']));
+    });
+
+    it('combines the type with the priority', async () => {
+      signedIn();
+      server.use(
+        backlogIs([
+          makeIssue({ key: 'TKT-1', type: 'bug', priority: 'high' }),
+          makeIssue({ key: 'TKT-2', type: 'bug', priority: 'low' }),
+          makeIssue({ key: 'TKT-3', type: 'story', priority: 'high' }),
+        ]),
+      );
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      await screen.findByText('TKT-3');
+      await choose('Тип', 'Bug');
+      await choose('Приоритет', 'Высокий');
+      await waitFor(() => expect(listedKeys()).toEqual(['TKT-1']));
+    });
+
+    it('combines the type with the search text', async () => {
+      signedIn();
+      server.use(
+        backlogIs([
+          makeIssue({ key: 'TKT-1', type: 'bug', title: 'Падает вход' }),
+          makeIssue({ key: 'TKT-2', type: 'bug', title: 'Падает экспорт' }),
+          makeIssue({ key: 'TKT-3', type: 'story', title: 'Вход через GitHub' }),
+        ]),
+      );
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      await screen.findByText('TKT-3');
+      await choose('Тип', 'Bug');
+      await userEvent.type(
+        screen.getByRole('searchbox', { name: 'Поиск по названию и ключу' }),
+        'вход',
+      );
+      expect(listedKeys()).toEqual(['TKT-1']);
+    });
+
+    it('shows only the ready issues while «Готово к спринту» is on', async () => {
+      signedIn();
+      server.use(
+        backlogIs([
+          makeIssue({ key: 'TKT-1', ready: true }),
+          makeIssue({ key: 'TKT-2' }),
+          makeIssue({ key: 'TKT-3', type: 'epic' }),
+        ]),
+      );
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      await screen.findByText('TKT-3');
+      const toggle = screen.getByRole('button', { name: 'Готово к спринту' });
+      await userEvent.click(toggle);
+      await waitFor(() => expect(listedKeys()).toEqual(['TKT-1']));
+      await userEvent.click(toggle);
+      await waitFor(() => expect(listedKeys()).toEqual(['TKT-1', 'TKT-2', 'TKT-3']));
+    });
+
+    it('counts the visible issues and the points in the header and returns the totals on reset', async () => {
+      signedIn();
+      server.use(
+        backlogIs([
+          makeIssue({ type: 'bug', storyPoints: 3 }),
+          makeIssue({ type: 'bug', storyPoints: 5 }),
+          makeIssue({ type: 'story', storyPoints: 1 }),
+          makeIssue({ type: 'story', storyPoints: 5 }),
+          makeIssue({ type: 'story', storyPoints: 8 }),
+        ]),
+      );
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      expect(await screen.findByText('5 задач · 22 SP')).toBeInTheDocument();
+      await choose('Тип', 'Bug');
+      expect(await screen.findByText('2 из 5 задач · 8 SP')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Сбросить фильтры' }));
+      expect(await screen.findByText('5 задач · 22 SP')).toBeInTheDocument();
+    });
+
+    it('says that no issue fits and offers the reset', async () => {
+      signedIn();
+      server.use(backlogIs([makeIssue({ key: 'TKT-1', type: 'story' })]));
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      await screen.findByText('TKT-1');
+      await choose('Тип', 'Bug');
+      expect(await screen.findByText('Нет задач по выбранным фильтрам')).toBeInTheDocument();
+      expect(screen.queryByText(/Бэклог пуст/)).not.toBeInTheDocument();
+      const reset = screen.getAllByRole('button', { name: 'Сбросить фильтры' });
+      expect(reset).toHaveLength(2);
+      await userEvent.click(reset[1]!);
+      await waitFor(() => expect(listedKeys()).toEqual(['TKT-1']));
+    });
+
+    it('clears the type, the toggle and the search with one button', async () => {
+      signedIn();
+      server.use(backlogIs([makeIssue({ key: 'TKT-1', type: 'bug', ready: true, title: 'Вход' })]));
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      await screen.findByText('TKT-1');
+      expect(screen.queryByRole('button', { name: 'Сбросить фильтры' })).not.toBeInTheDocument();
+      await choose('Тип', 'Bug');
+      await userEvent.click(screen.getByRole('button', { name: 'Готово к спринту' }));
+      await userEvent.type(screen.getByRole('searchbox'), 'вход');
+      await userEvent.click(await screen.findByRole('button', { name: 'Сбросить фильтры' }));
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Тип' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Готово к спринту' })).toHaveAttribute(
+          'aria-pressed',
+          'false',
+        );
+        expect(screen.getByRole('searchbox')).toHaveValue('');
+        expect(screen.queryByRole('button', { name: 'Сбросить фильтры' })).not.toBeInTheDocument();
+      });
+    });
+
+    it('lets a Viewer filter the backlog', async () => {
+      signedIn(VIEWER);
+      server.use(
+        backlogIs([
+          makeIssue({ key: 'TKT-1', type: 'bug' }),
+          makeIssue({ key: 'TKT-2', type: 'story' }),
+        ]),
+      );
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      await screen.findByText('TKT-2');
+      await choose('Тип', 'Bug');
+      await waitFor(() => expect(listedKeys()).toEqual(['TKT-1']));
+    });
+
+    it('hides a created issue that does not fit and counts it in the total', async () => {
+      signedIn();
+      const issues = [
+        makeIssue({ key: 'TKT-1', type: 'bug', storyPoints: 5 }),
+        makeIssue({ key: 'TKT-2', type: 'story' }),
+        makeIssue({ key: 'TKT-3', type: 'task' }),
+      ];
+      server.use(
+        backlogIs(issues),
+        issueIsCreated((request) => {
+          issues.push(makeIssue({ ...request, storyPoints: null, key: 'TKT-4' }));
+        }, issues.length),
+      );
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      await screen.findByText('TKT-3');
+      await choose('Тип', 'Bug');
+      expect(screen.getByText('1 из 3 задач · 5 SP')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Создать задачу' }));
+      await userEvent.type(
+        await screen.findByRole('textbox', { name: 'Новая задача' }),
+        '/story Онбординг{Enter}',
+      );
+      expect(await screen.findByText('1 из 4 задач · 5 SP')).toBeInTheDocument();
+      await waitFor(() => expect(listedKeys()).toEqual(['TKT-1']));
+    });
+  });
+
+  describe('moving issues in a filtered list', () => {
+    /** The issues follow the moves like the server list: a move puts the issue after its anchor in the whole backlog. */
+    function filteredBacklog(
+      issues: ReturnType<typeof makeIssue>[],
+      access: ProjectAccess = LEAD_ACCESS,
+    ) {
+      signedIn(access);
+      const moves: { issueId: string; afterIssueId: string | null }[] = [];
+      server.use(
+        backlogIs(issues),
+        issueIsMoved((issueId, request) => {
+          moves.push({ issueId, afterIssueId: request.afterIssueId });
+          issues.splice(0, issues.length, ...moveIssue(issues, issueId, request.afterIssueId));
+        }),
+      );
+      return moves;
+    }
+
+    async function focusVisibleRow(key: string) {
+      renderWithProviders('/o/acme/p/TKT/backlog?type=bug');
+      await screen.findByText(key);
+      for (let step = 0; step < 50; step += 1) {
+        await userEvent.tab();
+        if (document.activeElement?.closest('ol')) break;
+      }
+      while (!document.activeElement?.textContent?.includes(key)) {
+        await userEvent.keyboard('{ArrowDown}');
+      }
+    }
+
+    const resetFilters = () =>
+      userEvent.click(screen.getByRole('button', { name: 'Сбросить фильтры' }));
+
+    it('puts the issue after the visible row above it and keeps the hidden issue in place', async () => {
+      const issues = [
+        makeIssue({ key: 'TKT-1', type: 'bug' }),
+        makeIssue({ key: 'TKT-2', type: 'story' }),
+        makeIssue({ key: 'TKT-3', type: 'bug' }),
+        makeIssue({ key: 'TKT-4', type: 'bug' }),
+      ];
+      const [first] = issues;
+      const moves = filteredBacklog(issues);
+      await focusVisibleRow('TKT-4');
+      await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}');
+      await waitFor(() => expect(listedKeys()).toEqual(['TKT-1', 'TKT-4', 'TKT-3']));
+      await waitFor(() => expect(moves).toHaveLength(1));
+      expect(moves[0]).toEqual({
+        issueId: issues.find(({ key }) => key === 'TKT-4')!.id,
+        afterIssueId: first!.id,
+      });
+      await resetFilters();
+      await waitFor(() => expect(listedKeys()).toEqual(['TKT-1', 'TKT-4', 'TKT-2', 'TKT-3']));
+    });
+
+    it('sends a null anchor when the issue becomes the first visible row', async () => {
+      const issues = [
+        makeIssue({ key: 'TKT-1', type: 'story' }),
+        makeIssue({ key: 'TKT-2', type: 'bug' }),
+        makeIssue({ key: 'TKT-3', type: 'bug' }),
+      ];
+      const moves = filteredBacklog(issues);
+      await focusVisibleRow('TKT-3');
+      await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}');
+      await waitFor(() => expect(moves).toHaveLength(1));
+      expect(moves[0]!.afterIssueId).toBeNull();
+      await resetFilters();
+      await waitFor(() => expect(listedKeys()).toEqual(['TKT-3', 'TKT-1', 'TKT-2']));
+    });
+
+    it('announces the position among the visible rows', async () => {
+      filteredBacklog([
+        makeIssue({ key: 'TKT-1', type: 'bug' }),
+        makeIssue({ key: 'TKT-2', type: 'story' }),
+        makeIssue({ key: 'TKT-3', type: 'bug' }),
+        makeIssue({ key: 'TKT-4', type: 'task' }),
+        makeIssue({ key: 'TKT-5', type: 'bug' }),
+      ]);
+      await focusVisibleRow('TKT-5');
+      await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}');
+      expect(
+        await screen.findByText('Задача TKT-5 перемещена на позицию 2 из 3'),
+      ).toBeInTheDocument();
+    });
+
+    it('sends no request for a Viewer', async () => {
+      const moves = filteredBacklog(
+        [makeIssue({ key: 'TKT-1', type: 'bug' }), makeIssue({ key: 'TKT-2', type: 'bug' })],
+        VIEWER,
+      );
+      await focusVisibleRow('TKT-2');
+      await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(listedKeys()).toEqual(['TKT-1', 'TKT-2']);
+      expect(moves).toEqual([]);
+    });
   });
 
   describe('quick creation', () => {

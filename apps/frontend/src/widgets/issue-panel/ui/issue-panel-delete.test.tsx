@@ -116,7 +116,11 @@ describe('IssuePanel deletion', () => {
 
     const list = await screen.findByRole('list', { name: 'Бэклог' });
     await waitFor(() => expect(within(list).queryByText('TKT-1')).not.toBeInTheDocument());
-    await waitFor(() => expect(document.activeElement).toHaveTextContent('TKT-2'));
+    // The body text contains «TKT-2» too, so the focus must be on the row itself.
+    await waitFor(() => {
+      expect(document.activeElement).not.toBe(document.body);
+      expect(document.activeElement).toHaveTextContent('TKT-2');
+    });
 
     await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
 

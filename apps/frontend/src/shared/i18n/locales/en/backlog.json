@@ -2,6 +2,8 @@
   "title": "Backlog",
   "totals_one": "{{count}} issue · {{points}} SP",
   "totals_other": "{{count}} issues · {{points}} SP",
+  "totalsFiltered_one": "{{shown}} of {{count}} issue · {{points}} SP",
+  "totalsFiltered_other": "{{shown}} of {{count}} issues · {{points}} SP",
   "listLabel": "Backlog",
   "types": {
     "epic": "Epic",
@@ -41,5 +43,20 @@
     "lifted": "Issue {{key}} lifted, position {{position}} of {{total}}",
     "cancelled": "Moving {{key}} cancelled",
     "instructions": "Press space to lift the issue, arrow keys to move, space to drop, Esc to cancel"
+  },
+  "filters": {
+    "search": "Search by title and key",
+    "type": "Type",
+    "epic": "Epic",
+    "assignee": "Assignee",
+    "label": "Label",
+    "priority": "Priority",
+    "ready": "Ready for sprint",
+    "reset": "Reset filters",
+    "count": "{{name}} · {{count}}",
+    "noAssignee": "No assignee",
+    "selected": "Selected",
+    "empty": "Nothing found",
+    "noMatch": "No issues match the selected filters"
   }
 }

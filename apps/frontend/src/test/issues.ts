@@ -1,5 +1,6 @@
 import type { IssueCard } from '@/entities/issue';
 import type {
+  BacklogIssue,
   BacklogResponse,
   BlockIssueRequest,
   CreateIssueRequest,
@@ -29,7 +30,7 @@ export interface UpdateIssueRequest {
 let counter = 0;
 
 /** An issue as the backlog returns it. Task `TKT-n` without an estimate by default. */
-export function makeIssue(overrides: Partial<IssueSummary> = {}): IssueSummary {
+export function makeIssue(overrides: Partial<BacklogIssue> = {}): BacklogIssue {
   counter += 1;
   return {
     id: `5b1c2d52-6a0e-4a3b-9d61-${String(counter).padStart(12, '0')}`,
@@ -41,14 +42,34 @@ export function makeIssue(overrides: Partial<IssueSummary> = {}): IssueSummary {
     priority: 'medium',
     storyPoints: null,
     blocker: null,
+    assigneeId: null,
+    epicId: null,
+    labelIds: [],
+    ready: false,
     ...overrides,
   };
 }
 
-/** Answers `GET .../projects/:key/backlog` with one backlog section holding the given issues. */
-export const backlogIs = (issues: IssueSummary[]) =>
+/**
+ * Answers `GET .../projects/:key/backlog` with one backlog section holding the given issues.
+ * An issue without the filter fields gets the defaults of a new issue: no assignee, epic or labels.
+ */
+export const backlogIs = (issues: (IssueSummary | BacklogIssue)[]) =>
   http.get('*/api/organizations/:orgId/projects/:key/backlog', () => {
-    const body: BacklogResponse = { sections: [{ kind: 'backlog', issues }] };
+    const body: BacklogResponse = {
+      sections: [
+        {
+          kind: 'backlog',
+          issues: issues.map((issue) => ({
+            assigneeId: null,
+            epicId: null,
+            labelIds: [],
+            ready: false,
+            ...issue,
+          })),
+        },
+      ],
+    };
     return HttpResponse.json(body);
   });
 

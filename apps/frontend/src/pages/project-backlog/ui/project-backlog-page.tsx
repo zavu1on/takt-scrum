@@ -15,6 +15,9 @@ export function ProjectBacklogPage() {
   const location = useLocation();
   const state = location.state as { focusIssueKey?: string; focusList?: boolean } | null;
   const focusIssueKey = state?.focusIssueKey;
+  // The address parameters hold the backlog filter, so every move between the list and a card keeps them.
+  const { search } = location;
+  const toIssue = (key: string) => `../issues/${encodeURIComponent(key)}`;
   const { organization } = useCurrentOrganization();
   const { data: project } = useQuery({
     ...projectQuery(organization?.id ?? '', projectKey),
@@ -29,7 +32,7 @@ export function ProjectBacklogPage() {
         canCreate={hasProjectPermission(project, 'edit_issues')}
         canRank={hasProjectPermission(project, 'rank_backlog')}
         openIssueKey={issueKey}
-        onOpenIssue={(key) => void navigate(`../issues/${encodeURIComponent(key)}`)}
+        onOpenIssue={(key) => void navigate({ pathname: toIssue(key), search })}
         focusIssueKey={focusIssueKey}
         focusList={state?.focusList}
       />
@@ -41,10 +44,17 @@ export function ProjectBacklogPage() {
           canEdit={hasProjectPermission(project, 'edit_issues')}
           canComment={hasProjectPermission(project, 'comment')}
           onKeyResolved={(key) =>
-            void navigate(`../issues/${encodeURIComponent(key)}`, { replace: true })
+            void navigate({ pathname: toIssue(key), search }, { replace: true })
           }
-          onDeleted={() => void navigate('../backlog', { state: { focusList: true } })}
-          onClose={() => void navigate('../backlog', { state: { focusIssueKey: issueKey } })}
+          onDeleted={() =>
+            void navigate({ pathname: '../backlog', search }, { state: { focusList: true } })
+          }
+          onClose={() =>
+            void navigate(
+              { pathname: '../backlog', search },
+              { state: { focusIssueKey: issueKey } },
+            )
+          }
         />
       )}
     </div>

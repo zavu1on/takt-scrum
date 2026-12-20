@@ -1,5 +1,5 @@
 import { commentsAre } from '@/test/comments';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   makeOrganizationDetail,
@@ -13,11 +13,21 @@ import {
   issueDetailFails,
   issueDetailIs,
   issueNotFound,
+  issueUpdates,
+  labelsAre,
   makeIssue,
   makeIssueDetail,
+  makeLabel,
 } from '@/test/issues';
 import { http, HttpResponse } from 'msw';
-import { makeProject, projectDetailIs, projectsAre, projectVisitsAccepted } from '@/test/projects';
+import {
+  makeProject,
+  makeProjectMember,
+  projectDetailIs,
+  projectMembersAre,
+  projectsAre,
+  projectVisitsAccepted,
+} from '@/test/projects';
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
 import { makeUser, meAs } from '@/test/users';
@@ -43,6 +53,98 @@ describe('ProjectBacklogPage', () => {
     expect(router.state.location.pathname).toBe('/o/acme/p/TKT/backlog');
   });
 
+  describe('filters in the address', () => {
+    const BUG = makeIssue({ key: 'TKT-1', type: 'bug', title: 'Падает вход' });
+    const STORY = makeIssue({ key: 'TKT-2', type: 'story', title: 'Онбординг' });
+    const listedKeys = () =>
+      within(screen.getByRole('list', { name: 'Бэклог' }))
+        .getAllByRole('listitem')
+        .map((row) => /TKT-\d+/.exec(row.textContent ?? '')?.[0]);
+
+    function signedIn(issues = [BUG, STORY]) {
+      server.use(
+        meAs(makeUser()),
+        organizationsAre([acme]),
+        visitsAccepted(),
+        organizationDetailIs(makeOrganizationDetail(acme)),
+        projectsAre([tkt]),
+        projectDetailIs(tkt),
+        projectVisitsAccepted(),
+        projectMembersAre([]),
+        labelsAre([]),
+        backlogIs(issues),
+      );
+    }
+
+    it('shows the type from the address as chosen and lists only its issues', async () => {
+      signedIn();
+      renderWithProviders('/o/acme/p/TKT/backlog?type=bug');
+      expect(await screen.findByRole('button', { name: 'Тип · 1' })).toBeInTheDocument();
+      expect(listedKeys()).toEqual(['TKT-1']);
+    });
+
+    it('keeps the filter and the address after the card is opened and closed by Esc', async () => {
+      signedIn();
+      server.use(issueDetailIs(makeIssueDetail({ ...BUG })), commentsAre([]));
+      const { router } = renderWithProviders('/o/acme/p/TKT/backlog?type=bug');
+      await userEvent.click(await screen.findByText('Падает вход'));
+      const card = await screen.findByRole('dialog', { name: /TKT-1/ });
+      expect(router.state.location.search).toBe('?type=bug');
+      await within(card).findByRole('heading', { level: 2, name: 'Падает вход' });
+      await userEvent.keyboard('{Escape}');
+      await waitFor(() => expect(router.state.location.pathname).toBe('/o/acme/p/TKT/backlog'));
+      expect(router.state.location.search).toBe('?type=bug');
+      expect(screen.getByRole('button', { name: 'Тип · 1' })).toBeInTheDocument();
+      expect(listedKeys()).toEqual(['TKT-1']);
+    });
+
+    it('ignores an unknown type and an unknown label without an error', async () => {
+      signedIn();
+      server.use(labelsAre([makeLabel({ name: 'backend' })]));
+      renderWithProviders(
+        '/o/acme/p/TKT/backlog?type=bug&type=unknown&label=8c3e4f74-0000-4000-8000-000000000000',
+      );
+      expect(await screen.findByRole('button', { name: 'Тип · 1' })).toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: 'Метка' })).toBeInTheDocument();
+      expect(listedKeys()).toEqual(['TKT-1']);
+      expect(screen.queryByText('Не удалось загрузить бэклог')).not.toBeInTheDocument();
+    });
+
+    it('drops the row from the filtered list after the assignee changes and keeps the card open', async () => {
+      const vera = makeProjectMember({ name: 'Вера', role: 'member' });
+      const first = makeIssue({ key: 'TKT-1', title: 'Падает вход' });
+      const issues = [first, makeIssue({ key: 'TKT-2', title: 'Онбординг' })];
+      const card = makeIssueDetail({ ...first });
+      signedIn(issues);
+      server.use(
+        projectMembersAre([vera]),
+        issueDetailIs(card),
+        commentsAre([]),
+        issueUpdates(
+          card,
+          (request) => {
+            issues[0] = { ...first, assigneeId: request.assigneeId ?? null };
+          },
+          {
+            apply: (request) => ({
+              assignee: { userId: request.assigneeId ?? '', name: 'Вера', avatarUrl: null },
+            }),
+          },
+        ),
+      );
+      renderWithProviders('/o/acme/p/TKT/issues/TKT-1?assignee=none');
+      const panel = await screen.findByRole('dialog', { name: /TKT-1/ });
+      await within(panel).findByRole('heading', { level: 2, name: 'Падает вход' });
+      expect(listedKeys()).toEqual(['TKT-1', 'TKT-2']);
+      const assignee = within(panel).getByText('Исполнитель', { selector: 'dt' })
+        .nextElementSibling as HTMLElement;
+      await userEvent.click(within(assignee).getByRole('combobox'));
+      await userEvent.click(await screen.findByRole('option', { name: /Вера/ }));
+      await waitFor(() => expect(listedKeys()).toEqual(['TKT-2']));
+      expect(screen.getByRole('dialog', { name: /TKT-1/ })).toBeInTheDocument();
+    });
+  });
+
   describe('issue panel', () => {
     const TKT_1 = makeIssue({ key: 'TKT-1', title: 'Падает вход' });
     const TKT_2 = makeIssue({ key: 'TKT-2', title: 'Онбординг' });
@@ -56,6 +158,8 @@ describe('ProjectBacklogPage', () => {
         projectsAre([tkt]),
         projectDetailIs(tkt),
         projectVisitsAccepted(),
+        projectMembersAre([]),
+        labelsAre([]),
         backlogIs([TKT_1, TKT_2]),
       );
     }

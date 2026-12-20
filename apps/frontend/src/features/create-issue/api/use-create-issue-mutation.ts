@@ -1,5 +1,6 @@
 import {
   issueSummarySchema,
+  type BacklogIssue,
   type BacklogResponse,
   type CreateIssueRequest,
   type IssueSummary,
@@ -11,13 +12,18 @@ import { projectKeys } from '@/entities/project';
 import { toast } from 'sonner';
 import { ApiRequestError, apiFetch } from '@/shared/api/http';
 
+/** A new issue has no assignee, epic, labels, description or criteria, so it is not ready. */
+function toBacklogIssue(issue: IssueSummary): BacklogIssue {
+  return { ...issue, assigneeId: null, epicId: null, labelIds: [], ready: false };
+}
+
 /** Adds the issue to the end of the backlog section, unless the cache already has it. */
 function withIssue(backlog: BacklogResponse | undefined, issue: IssueSummary) {
   if (!backlog) return backlog;
   return {
     sections: backlog.sections.map((section) =>
       section.kind === 'backlog' && !section.issues.some(({ id }) => id === issue.id)
-        ? { ...section, issues: [...section.issues, issue] }
+        ? { ...section, issues: [...section.issues, toBacklogIssue(issue)] }
         : section,
     ),
   };

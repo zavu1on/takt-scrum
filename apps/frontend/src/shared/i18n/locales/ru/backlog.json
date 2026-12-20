@@ -4,6 +4,10 @@
   "totals_few": "{{count}} задачи · {{points}} SP",
   "totals_many": "{{count}} задач · {{points}} SP",
   "totals_other": "{{count}} задачи · {{points}} SP",
+  "totalsFiltered_one": "{{shown}} из {{count}} задачи · {{points}} SP",
+  "totalsFiltered_few": "{{shown}} из {{count}} задач · {{points}} SP",
+  "totalsFiltered_many": "{{shown}} из {{count}} задач · {{points}} SP",
+  "totalsFiltered_other": "{{shown}} из {{count}} задачи · {{points}} SP",
   "listLabel": "Бэклог",
   "types": {
     "epic": "Epic",
@@ -43,5 +47,20 @@
     "lifted": "Задача {{key}} поднята, позиция {{position}} из {{total}}",
     "cancelled": "Перемещение {{key}} отменено",
     "instructions": "Нажмите пробел, чтобы поднять задачу, стрелки, чтобы переместить, пробел, чтобы отпустить, Esc, чтобы отменить"
+  },
+  "filters": {
+    "search": "Поиск по названию и ключу",
+    "type": "Тип",
+    "epic": "Эпик",
+    "assignee": "Исполнитель",
+    "label": "Метка",
+    "priority": "Приоритет",
+    "ready": "Готово к спринту",
+    "reset": "Сбросить фильтры",
+    "count": "{{name}} · {{count}}",
+    "noAssignee": "Без исполнителя",
+    "selected": "Выбрано",
+    "empty": "Ничего не найдено",
+    "noMatch": "Нет задач по выбранным фильтрам"
   }
 }

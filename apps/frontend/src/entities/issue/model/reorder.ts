@@ -4,11 +4,11 @@ import type { IssueSummary } from '@takt/contracts';
  * Moves an issue right after the anchor issue, or to the start when the anchor is null.
  * @returns The issues in the new order. The input is not changed.
  */
-export function moveIssue(
-  issues: IssueSummary[],
+export function moveIssue<T extends { id: string }>(
+  issues: T[],
   issueId: string,
   afterIssueId: string | null,
-): IssueSummary[] {
+): T[] {
   const moved = issues.find(({ id }) => id === issueId);
   if (!moved) return issues;
   const rest = issues.filter(({ id }) => id !== issueId);
@@ -22,7 +22,7 @@ export function moveIssue(
  *   for the first place. The result is null when nothing moves.
  */
 export function moveTarget(
-  issues: IssueSummary[],
+  issues: Pick<IssueSummary, 'id'>[],
   fromIndex: number,
   toIndex: number,
 ): { issueId: string; afterIssueId: string | null } | null {
