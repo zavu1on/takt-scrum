@@ -133,6 +133,33 @@ describe('IssueSearch', () => {
       expect(screen.getByLabelText('Адрес')).toHaveTextContent('/o/acme/p/TKT/issues/TKT-1');
     });
 
+    it('selects the first result of a new query after an issue was opened by click', async () => {
+      server.use(issueSearchIs([WEB_1]));
+      renderSearch();
+      const input = await field();
+      await userEvent.type(input, 'вход');
+      await userEvent.click(await screen.findByRole('option', { name: /WEB-1/ }));
+      server.use(issueSearchIs([TKT_1]));
+      await new Promise((resolve) => setTimeout(resolve, 400));
+
+      await userEvent.type(input, 'tkt-1', { delay: 20 });
+      expect(await screen.findByRole('option', { name: /TKT-1/ })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+      await userEvent.keyboard('{Enter}');
+
+      expect(screen.getByLabelText('Адрес')).toHaveTextContent('/o/acme/p/TKT/issues/TKT-1');
+    });
+
+    it('does not open a result of the previous text when Enter comes before the new answer', async () => {
+      await searchBy('вход');
+
+      await userEvent.type(screen.getByRole('combobox', { name: 'Поиск задач' }), 'x{Enter}');
+
+      expect(screen.getByLabelText('Адрес')).toHaveTextContent('/o/acme/projects');
+    });
+
     it('hides the list on Esc and keeps the text', async () => {
       const input = await searchBy('вход');
 

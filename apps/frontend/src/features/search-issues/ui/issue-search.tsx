@@ -50,10 +50,12 @@ export function IssueSearch({ autoFocus, onDismiss }: IssueSearchProps) {
   const { organization } = useCurrentOrganization();
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
-  const debounced = useDebouncedValue(text.trim(), DEBOUNCE_MS);
-  const hasText = text.trim() !== '';
+  const [selected, setSelected] = useState('');
+  const trimmed = text.trim();
+  const debounced = useDebouncedValue(trimmed, DEBOUNCE_MS);
+  const hasText = trimmed !== '';
 
-  const { data, isError } = useQuery({
+  const { data, isError, isPlaceholderData } = useQuery({
     ...issueSearchQuery(organization?.id ?? '', debounced),
     enabled: Boolean(organization) && debounced !== '',
   });
@@ -61,21 +63,37 @@ export function IssueSearch({ autoFocus, onDismiss }: IssueSearchProps) {
   if (!organization) return null;
 
   const showList = open && hasText;
+  // cmdk keeps the old selection when its item leaves the list, so the first result is chosen here.
+  const activeValue = data?.some((result) => result.id === selected)
+    ? selected
+    : (data?.[0]?.id ?? '');
 
   function openIssue(result: IssueSearchResult) {
     void navigate(`/o/${organization?.slug}/p/${result.project.key}/issues/${result.key}`);
     setText('');
+    setSelected('');
     setOpen(false);
   }
 
   function handleKeyDown(event: KeyboardEvent) {
     if (event.key === 'Escape' && !hasText) onDismiss?.();
+    if (event.key !== 'Enter' || event.nativeEvent.isComposing || !showList) return;
+    // Enter is handled here, not by cmdk: cmdk reads the selected row from the DOM, which has no
+    // selected row for a moment after the list changes. Only the answer to the current text counts.
+    event.preventDefault();
+    const current =
+      trimmed === debounced && !isPlaceholderData
+        ? data?.find((result) => result.id === activeValue)
+        : undefined;
+    if (current) openIssue(current);
   }
 
   return (
     <Command
       label={t('issueSearch.label')}
       shouldFilter={false}
+      value={activeValue}
+      onValueChange={setSelected}
       className="w-full overflow-visible bg-transparent p-0"
       onKeyDown={handleKeyDown}
     >
