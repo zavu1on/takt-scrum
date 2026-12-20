@@ -11,6 +11,14 @@ describe('CalendarDate', () => {
     expect(() => CalendarDate.parse('2027-02-30')).toThrow(InvalidCalendarDateError);
   });
 
+  it('accepts the latest supported day', () => {
+    expect(CalendarDate.parse('2999-12-31').toString()).toBe('2999-12-31');
+  });
+
+  it('rejects a day after the latest supported year', () => {
+    expect(() => CalendarDate.parse('3000-01-01')).toThrow(InvalidCalendarDateError);
+  });
+
   it('rejects a text that is not a date', () => {
     expect(() => CalendarDate.parse('4 Jan 2027')).toThrow(InvalidCalendarDateError);
   });

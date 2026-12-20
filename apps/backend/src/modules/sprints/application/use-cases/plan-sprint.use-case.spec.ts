@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ImmediateUnitOfWork } from '../../../organizations/testing/immediate-unit-of-work.js';
-import { SprintEndsBeforeStartError, InvalidSprintNameError } from '../../domain/sprints.errors.js';
+import {
+  InvalidCalendarDateError,
+  InvalidSprintNameError,
+  SprintEndsBeforeStartError,
+} from '../../domain/sprints.errors.js';
 import { SprintStatuses } from '../../domain/sprint-statuses.js';
 import { InMemorySprintNumberSequence } from '../../testing/in-memory-sprint-number-sequence.js';
 import { InMemorySprintRepository } from '../../testing/in-memory-sprint.repository.js';
@@ -38,8 +42,8 @@ describe('PlanSprintUseCase', () => {
   });
 
   it('creates a sprint with past dates that overlaps another sprint', async () => {
-    await plan('Спринт 1', '2027-01-04', '2027-01-17');
-    const sprint = await plan('Прошлое', '2027-01-01', '2027-01-10');
+    await plan('Спринт 1', '2020-01-04', '2020-01-17');
+    const sprint = await plan('Прошлое', '2020-01-01', '2020-01-10');
     expect(sprint.number).toBe(2);
   });
 
@@ -56,6 +60,13 @@ describe('PlanSprintUseCase', () => {
   it('rejects an end before the start and saves nothing', async () => {
     await expect(plan('Спринт 1', '2027-01-17', '2027-01-04')).rejects.toThrow(
       SprintEndsBeforeStartError,
+    );
+    expect(await sprints.listPlanned('project-1')).toEqual([]);
+  });
+
+  it('rejects an end after the latest supported year and saves nothing', async () => {
+    await expect(plan('Спринт 1', '2027-01-04', '9999-12-31')).rejects.toThrow(
+      InvalidCalendarDateError,
     );
     expect(await sprints.listPlanned('project-1')).toEqual([]);
   });

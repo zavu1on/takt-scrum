@@ -133,9 +133,9 @@ describe('sprints (integration)', () => {
 
     it('creates a sprint in the past that overlaps another sprint', async () => {
       const w = await world();
-      await w.create(w.anna.cookie, sprint('Спринт 1', '2027-01-04', '2027-01-17')).expect(201);
+      await w.create(w.anna.cookie, sprint('Спринт 1', '2020-01-04', '2020-01-17')).expect(201);
 
-      await w.create(w.anna.cookie, sprint('Спринт 2', '2027-01-01', '2027-01-10')).expect(201);
+      await w.create(w.anna.cookie, sprint('Спринт 2', '2020-01-01', '2020-01-10')).expect(201);
 
       expect(await sprintCount(w.org.id)).toBe(2);
     });
