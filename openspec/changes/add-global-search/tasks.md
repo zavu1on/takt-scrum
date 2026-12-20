@@ -2,7 +2,7 @@
 
 ## 1. [contracts] Схемы поиска задач
 
-- [ ] 1.1 [contracts] Добавить `src/issues/search.ts` по design D1 с `ISSUE_SEARCH_LIMIT`, `ISSUE_SEARCH_TEXT_MAX`, `issueSearchQuerySchema`, `issueSearchResultSchema` и `issueSearchResponseSchema` и экспортировать их из `src/index.ts`, не меняя существующих схем; тесты принимают текст « вход » с обрезкой до «вход» и ответ с задачей и проектом, отклоняют текст из пробелов, текст из 256 символов, результат без проекта и ответ из 21 элемента (covers issue-search: Слово из названия в двух проектах, Пустой запрос, Слишком длинный запрос). `verify: pnpm --filter @takt/contracts test search && pnpm --filter @takt/contracts build`
+- [x] 1.1 [contracts] Добавить `src/issues/search.ts` по design D1 с `ISSUE_SEARCH_LIMIT`, `ISSUE_SEARCH_TEXT_MAX`, `issueSearchQuerySchema`, `issueSearchResultSchema` и `issueSearchResponseSchema` и экспортировать их из `src/index.ts`, не меняя существующих схем; тесты принимают текст « вход » с обрезкой до «вход» и ответ с задачей и проектом, отклоняют текст из пробелов, текст из 256 символов, результат без проекта и ответ из 21 элемента (covers issue-search: Слово из названия в двух проектах, Пустой запрос, Слишком длинный запрос). `verify: pnpm --filter @takt/contracts test search && pnpm --filter @takt/contracts build`
 
 ## 2. [backend] Поиск задач организации
 
