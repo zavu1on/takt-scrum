@@ -1,0 +1,32 @@
+import { Module } from '@nestjs/common';
+import { OrganizationsModule } from '../organizations/organizations.module.js';
+import { ProjectsModule } from '../projects/projects.module.js';
+import { Clock } from './application/ports/clock.js';
+import { OrganizationTimeZone } from './application/ports/organization-time-zone.js';
+import { SprintNumberSequence } from './application/ports/sprint-number-sequence.js';
+import { SprintRepository } from './application/ports/sprint.repository.js';
+import { GetSprintDefaultsUseCase } from './application/use-cases/get-sprint-defaults.use-case.js';
+import { ListPlannedSprintsUseCase } from './application/use-cases/list-planned-sprints.use-case.js';
+import { PlanSprintUseCase } from './application/use-cases/plan-sprint.use-case.js';
+import { OrganizationsTimeZone } from './infrastructure/organizations-time-zone.js';
+import { PrismaSprintNumberSequence } from './infrastructure/prisma-sprint-number-sequence.js';
+import { PrismaSprintRepository } from './infrastructure/prisma-sprint.repository.js';
+import { SystemClock } from './infrastructure/system-clock.js';
+import { SprintsController } from './presentation/sprints.controller.js';
+
+/** Sprints bounded context. `UnitOfWork` comes from the global `PrismaModule`. */
+@Module({
+  imports: [OrganizationsModule, ProjectsModule],
+  controllers: [SprintsController],
+  providers: [
+    { provide: SprintRepository, useClass: PrismaSprintRepository },
+    { provide: SprintNumberSequence, useClass: PrismaSprintNumberSequence },
+    { provide: OrganizationTimeZone, useClass: OrganizationsTimeZone },
+    { provide: Clock, useClass: SystemClock },
+    PlanSprintUseCase,
+    GetSprintDefaultsUseCase,
+    ListPlannedSprintsUseCase,
+  ],
+  exports: [ListPlannedSprintsUseCase],
+})
+export class SprintsModule {}

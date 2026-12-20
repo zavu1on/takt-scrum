@@ -325,6 +325,83 @@ describe('issues (integration)', () => {
       expect(res.body.sections[0].issues).toHaveLength(1);
     });
 
+    describe('sprint sections', () => {
+      const planSprint = (
+        w: Awaited<ReturnType<typeof world>>,
+        key: string,
+        name: string,
+        startDate: string,
+        endDate: string,
+      ) =>
+        kit
+          .send('post', `/api/organizations/${w.org.id}/projects/${key}/sprints`, w.anna.cookie)
+          .send({ name, startDate, endDate })
+          .expect(201);
+
+      it('shows a planned sprint with its data and no issues before the backlog section', async () => {
+        const w = await world();
+        const created = await planSprint(w, 'TKT', 'Спринт 1', '2027-01-04', '2027-01-17');
+
+        const res = await w.backlog(w.anna.cookie).expect(200);
+
+        const { sections } = backlogResponseSchema.parse(res.body);
+        expect(sections).toEqual([
+          {
+            kind: 'sprint',
+            sprint: {
+              id: created.body.id,
+              number: 1,
+              name: 'Спринт 1',
+              status: 'planned',
+              startDate: '2027-01-04',
+              endDate: '2027-01-17',
+            },
+            issues: [],
+          },
+          { kind: 'backlog', issues: [] },
+        ]);
+      });
+
+      it('orders the sprints by start date and keeps the issues in the backlog section', async () => {
+        const w = await world();
+        await w.create(w.anna.cookie, { type: 'task', title: 'X' }).expect(201);
+        await planSprint(w, 'TKT', 'Спринт 1', '2027-01-18', '2027-01-31');
+        await planSprint(w, 'TKT', 'Спринт 2', '2027-01-04', '2027-01-17');
+
+        const res = await w.backlog(w.anna.cookie).expect(200);
+
+        const { sections } = backlogResponseSchema.parse(res.body);
+        expect(sections.map((section) => section.kind)).toEqual(['sprint', 'sprint', 'backlog']);
+        expect(
+          sections.map((section) => (section.kind === 'sprint' ? section.sprint.name : null)),
+        ).toEqual(['Спринт 2', 'Спринт 1', null]);
+        expect(sections[2]?.issues.map((issue) => issue.key)).toEqual(['TKT-1']);
+      });
+
+      it('ignores the sprints of another project', async () => {
+        const w = await world();
+        await planSprint(w, 'WEB', 'Спринт 1', '2027-01-04', '2027-01-17');
+
+        const res = await w.backlog(w.anna.cookie).expect(200);
+
+        expect(backlogResponseSchema.parse(res.body)).toEqual({
+          sections: [{ kind: 'backlog', issues: [] }],
+        });
+      });
+
+      it('shows the sprint sections to an implicit Viewer', async () => {
+        const w = await world();
+        await planSprint(w, 'TKT', 'Спринт 1', '2027-01-04', '2027-01-17');
+
+        const res = await w.backlog(w.vera.cookie).expect(200);
+
+        expect(res.body.sections.map((section: { kind: string }) => section.kind)).toEqual([
+          'sprint',
+          'backlog',
+        ]);
+      });
+    });
+
     describe('assignee, epic, labels and readiness', () => {
       const description = { type: 'doc', content: [] };
       const criteria = [{ text: 'Есть тесты', done: false }];

@@ -150,6 +150,16 @@ const ROUTES: {
     path: '/api/organizations/:orgId/projects/:projectKey/labels',
     adminOnly: false,
   },
+  {
+    method: 'get',
+    path: '/api/organizations/:orgId/projects/:projectKey/sprints/defaults',
+    adminOnly: false,
+  },
+  {
+    method: 'post',
+    path: '/api/organizations/:orgId/projects/:projectKey/sprints',
+    adminOnly: false,
+  },
 ];
 const withId = (path: string, orgId: string) =>
   path
@@ -216,6 +226,10 @@ describe('tenant isolation (integration)', () => {
     issueLabels: await kit.prisma.issueLabel.findMany({
       where: { organizationId },
       orderBy: [{ issueId: 'asc' }, { labelId: 'asc' }],
+    }),
+    sprints: await kit.prisma.sprint.findMany({
+      where: { organizationId },
+      orderBy: { id: 'asc' },
     }),
     projectUserStates: await kit.prisma.projectUserState.findMany({
       where: { organizationId },

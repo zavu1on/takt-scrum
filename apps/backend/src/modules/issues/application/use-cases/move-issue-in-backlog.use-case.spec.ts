@@ -9,6 +9,7 @@ import { FixedClock } from '../../testing/fixed-clock.js';
 import { InMemoryIssueActivityLog } from '../../testing/in-memory-issue-activity.log.js';
 import { FakeIssueNumberSequence } from '../../testing/fake-issue-number-sequence.js';
 import { ImmediateUnitOfWork } from '../../testing/immediate-unit-of-work.js';
+import { FakeBacklogSprints } from '../../testing/fake-backlog-sprints.js';
 import { InMemoryBacklogQuery } from '../../testing/in-memory-backlog.query.js';
 import { InMemoryIssueRepository } from '../../testing/in-memory-issue.repository.js';
 import { CreateIssueUseCase } from './create-issue.use-case.js';
@@ -32,7 +33,7 @@ describe('MoveIssueInBacklogUseCase', () => {
       new InMemoryIssueActivityLog(),
       new FixedClock(new Date('2026-12-15T10:00:00Z')),
     );
-    getBacklog = new GetBacklogUseCase(new InMemoryBacklogQuery(issues));
+    getBacklog = new GetBacklogUseCase(new InMemoryBacklogQuery(issues), new FakeBacklogSprints());
     moveIssue = new MoveIssueInBacklogUseCase(issues, new ImmediateUnitOfWork());
   });
 

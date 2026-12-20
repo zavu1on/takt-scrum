@@ -12,9 +12,10 @@ import {
 import type { z } from 'zod';
 import type { IssueBlockerView } from '../application/ports/backlog.query.js';
 import type { IssueCard } from '../application/use-cases/get-issue.use-case.js';
-import type {
-  BacklogSection,
-  BacklogSectionIssue,
+import {
+  type BacklogSection,
+  type BacklogSectionIssue,
+  BacklogSectionKinds,
 } from '../application/use-cases/backlog-section.js';
 import type { Issue } from '../domain/issue.js';
 import type { Label } from '../domain/label.js';
@@ -72,10 +73,12 @@ function toBacklogIssue(view: BacklogSectionIssue, projectKey: string): BacklogI
 /** Builds the backlog body; the project key makes the issue keys. */
 export function toBacklogResponse(sections: BacklogSection[], projectKey: string): BacklogResponse {
   return backlogResponseSchema.parse({
-    sections: sections.map((section) => ({
-      kind: section.kind,
-      issues: section.issues.map((view) => toBacklogIssue(view, projectKey)),
-    })),
+    sections: sections.map((section) => {
+      const issues = section.issues.map((view) => toBacklogIssue(view, projectKey));
+      return section.kind === BacklogSectionKinds.Sprint
+        ? { kind: section.kind, sprint: section.sprint, issues }
+        : { kind: section.kind, issues };
+    }),
   });
 }
 

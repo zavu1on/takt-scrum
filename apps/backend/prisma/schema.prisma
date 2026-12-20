@@ -204,6 +204,8 @@ model Project {
   activityEvents ActivityEvent[]
   issueCounters  IssueCounter[]
   labels         Label[]
+  sprints        Sprint[]
+  sprintCounters SprintCounter[]
 
   @@unique([organizationId, key])
   @@unique([organizationId, id])
@@ -394,4 +396,46 @@ model IssueLabel {
   @@id([issueId, labelId])
   @@index([labelId])
   @@map("issue_labels")
+}
+
+enum SprintStatus {
+  planned
+  active
+  completed
+
+  @@map("sprint_status")
+}
+
+model Sprint {
+  id              String       @id @db.Uuid
+  organizationId  String       @map("organization_id") @db.Uuid
+  projectId       String       @map("project_id") @db.Uuid
+  number          Int
+  name            String       @db.VarChar(64)
+  goal            String?
+  status          SprintStatus @default(planned)
+  startDate       DateTime     @map("start_date") @db.Date
+  endDate         DateTime     @map("end_date") @db.Date
+  startedAt       DateTime?    @map("started_at") @db.Timestamptz()
+  completedAt     DateTime?    @map("completed_at") @db.Timestamptz()
+  committedPoints Int?          @map("committed_points")
+  completedPoints Int?          @map("completed_points")
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz()
+
+  project Project @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([projectId, number])
+  @@index([projectId, startDate])
+  @@map("sprints")
+}
+
+model SprintCounter {
+  projectId      String @id @map("project_id") @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  lastNumber     Int    @map("last_number")
+
+  project Project @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+
+  @@map("sprint_counters")
 }

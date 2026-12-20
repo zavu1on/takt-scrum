@@ -3,6 +3,7 @@ import { ImmediateUnitOfWork } from '../../testing/immediate-unit-of-work.js';
 import { EpicCannotBeEstimatedError } from '../../domain/issues.errors.js';
 import { IssueTypes } from '../../domain/issue-enums.js';
 import { FakeIssueNumberSequence } from '../../testing/fake-issue-number-sequence.js';
+import { FakeBacklogSprints } from '../../testing/fake-backlog-sprints.js';
 import { InMemoryBacklogQuery } from '../../testing/in-memory-backlog.query.js';
 import { InMemoryIssueRepository } from '../../testing/in-memory-issue.repository.js';
 import { IssueCreatedEvent } from '../../domain/issue-event.js';
@@ -28,7 +29,7 @@ describe('CreateIssueUseCase', () => {
       activity,
       new FixedClock(now),
     );
-    getBacklog = new GetBacklogUseCase(new InMemoryBacklogQuery(issues));
+    getBacklog = new GetBacklogUseCase(new InMemoryBacklogQuery(issues), new FakeBacklogSprints());
   });
 
   const create = (

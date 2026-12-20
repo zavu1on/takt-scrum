@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { IssueStatuses, IssuePriorities, IssueTypes } from '../../domain/issue-enums.js';
+import { FakeBacklogSprints } from '../../testing/fake-backlog-sprints.js';
 import { anIssue } from '../../testing/issue.factory.js';
 import { InMemoryBacklogQuery } from '../../testing/in-memory-backlog.query.js';
 import { InMemoryIssueRepository } from '../../testing/in-memory-issue.repository.js';
@@ -10,6 +11,7 @@ describe('GetBacklogUseCase', () => {
   it('returns one backlog section without issues for a new project', async () => {
     const getBacklog = new GetBacklogUseCase(
       new InMemoryBacklogQuery(new InMemoryIssueRepository()),
+      new FakeBacklogSprints(),
     );
     expect(await getBacklog.execute({ projectId: 'project-1' })).toEqual([
       { kind: BacklogSectionKinds.Backlog, issues: [] },
@@ -22,7 +24,10 @@ describe('GetBacklogUseCase', () => {
       anIssue({ id: 'i1', number: 1, type: IssueTypes.Bug, title: 'Падает вход', storyPoints: 5 }),
     );
     await issues.add(anIssue({ id: 'i2', number: 1, projectId: 'other', rank: 'i00000' }));
-    const [section] = await new GetBacklogUseCase(new InMemoryBacklogQuery(issues)).execute({
+    const [section] = await new GetBacklogUseCase(
+      new InMemoryBacklogQuery(issues),
+      new FakeBacklogSprints(),
+    ).execute({
       projectId: 'project-1',
     });
     expect(section?.issues).toEqual([
@@ -56,7 +61,10 @@ describe('GetBacklogUseCase', () => {
         labelIds: ['label-a', 'label-b'],
       }),
     );
-    const [section] = await new GetBacklogUseCase(new InMemoryBacklogQuery(issues)).execute({
+    const [section] = await new GetBacklogUseCase(
+      new InMemoryBacklogQuery(issues),
+      new FakeBacklogSprints(),
+    ).execute({
       projectId: 'project-1',
     });
     expect(section?.issues[1]).toMatchObject({
@@ -76,7 +84,10 @@ describe('GetBacklogUseCase', () => {
         acceptanceCriteria: [{ text: 'Works', done: false }],
       }),
     );
-    const [section] = await new GetBacklogUseCase(new InMemoryBacklogQuery(issues)).execute({
+    const [section] = await new GetBacklogUseCase(
+      new InMemoryBacklogQuery(issues),
+      new FakeBacklogSprints(),
+    ).execute({
       projectId: 'project-1',
     });
     expect(section?.issues[0]?.ready).toBe(true);
@@ -94,9 +105,47 @@ describe('GetBacklogUseCase', () => {
         acceptanceCriteria: [{ text: 'Works', done: false }],
       }),
     );
-    const [section] = await new GetBacklogUseCase(new InMemoryBacklogQuery(issues)).execute({
+    const [section] = await new GetBacklogUseCase(
+      new InMemoryBacklogQuery(issues),
+      new FakeBacklogSprints(),
+    ).execute({
       projectId: 'project-1',
     });
     expect(section?.issues[0]?.ready).toBe(false);
+  });
+
+  it('puts the planned sprints before the backlog section in the order of the port', async () => {
+    const sprints = new FakeBacklogSprints();
+    const sprint2 = {
+      id: 's2',
+      number: 2,
+      name: 'Спринт 2',
+      status: 'planned',
+      startDate: '2027-01-04',
+      endDate: '2027-01-17',
+    };
+    const sprint1 = {
+      id: 's1',
+      number: 1,
+      name: 'Спринт 1',
+      status: 'planned',
+      startDate: '2027-01-18',
+      endDate: '2027-01-31',
+    };
+    sprints.add('project-1', sprint2, sprint1);
+    sprints.add('other', { ...sprint1, id: 's3' });
+    const issues = new InMemoryIssueRepository();
+    await issues.add(anIssue({ id: 'i1', number: 1 }));
+    const sections = await new GetBacklogUseCase(new InMemoryBacklogQuery(issues), sprints).execute(
+      { projectId: 'project-1' },
+    );
+    expect(sections.map((section) => section.kind)).toEqual([
+      BacklogSectionKinds.Sprint,
+      BacklogSectionKinds.Sprint,
+      BacklogSectionKinds.Backlog,
+    ]);
+    expect(sections[0]).toEqual({ kind: BacklogSectionKinds.Sprint, sprint: sprint2, issues: [] });
+    expect(sections[1]).toEqual({ kind: BacklogSectionKinds.Sprint, sprint: sprint1, issues: [] });
+    expect(sections[2]?.issues.map((issue) => issue.id)).toEqual(['i1']);
   });
 });
