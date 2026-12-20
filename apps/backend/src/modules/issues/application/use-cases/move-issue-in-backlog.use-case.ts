@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { UnitOfWork } from '../../../../prisma/unit-of-work.js';
 import { BacklogRank } from '../../domain/backlog-rank.js';
+import { IssueRefById } from '../../domain/issue-ref.js';
 import {
   AnchorIssueNotFoundError,
   IssueCannotFollowItselfError,
@@ -36,6 +37,7 @@ export class MoveIssueInBacklogUseCase {
   /**
    * The project lock is taken first, the same one that creating an issue takes. Moves and
    * creations of the project then run one after another and read the ranks of the previous one.
+   * The row of the moved issue is locked next, the same order as deleting an issue.
    * @throws IssueCannotFollowItselfError when the anchor is the issue itself
    * @throws IssueNotFoundError when the issue is not in the project
    * @throws SprintNotFoundError when the project has no such sprint
@@ -49,7 +51,11 @@ export class MoveIssueInBacklogUseCase {
     }
     await this.unitOfWork.run(async () => {
       await this.issues.lockBacklog(command.projectId);
-      const issue = await this.issues.findInProject(command.projectId, command.issueId);
+      // The row lock keeps a concurrent type change from turning the issue into an epic mid-move.
+      const issue = await this.issues.findByRefForUpdate(
+        command.projectId,
+        new IssueRefById(command.issueId),
+      );
       if (issue === null) throw new IssueNotFoundError('The issue is not found in the project');
 
       if (command.sprintId !== null) {

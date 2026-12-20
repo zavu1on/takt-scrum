@@ -7,7 +7,7 @@ import {
   type ISSUE_TYPES,
 } from '@takt/contracts';
 import type { z } from 'zod';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createTestApp } from '../../../../test/create-test-app.js';
 import { organizationTestKit } from '../../../../test/organization-test-helpers.js';
 import { newId } from '../../../shared/domain/id.js';
@@ -2219,6 +2219,43 @@ describe('issues (integration)', () => {
 
         expect(errorOf(res.body).code).toBe('EPIC_CANNOT_BE_IN_SPRINT');
         expect(await sprintOf(epicId)).toBeNull();
+      });
+
+      it('answers 400 EPIC_CANNOT_BE_IN_SPRINT when the issue becomes an epic while the move waits', async () => {
+        const w = await world();
+        const [t1] = await seed(w, 1);
+        const sprint = await plan(w);
+        let commitTypeChange!: () => void;
+        const typeChangeCommits = new Promise<void>((resolve) => (commitTypeChange = resolve));
+        let rowLocked!: () => void;
+        const rowIsLocked = new Promise<void>((resolve) => (rowLocked = resolve));
+        // Another transaction holds the row of the issue and turns it into an epic.
+        const typeChange = kit.prisma.$transaction(async (tx) => {
+          await tx.$executeRaw`UPDATE issues SET type = 'epic' WHERE id = ${t1!}::uuid`;
+          rowLocked();
+          await typeChangeCommits;
+        });
+        await rowIsLocked;
+
+        const request = move(w, w.anna.cookie, t1!, { sprintId: sprint, afterIssueId: null }).then(
+          (res) => res,
+        );
+        await vi.waitFor(
+          async () => {
+            const waiting = await kit.prisma.$queryRaw<{ pid: number }[]>`
+              SELECT pid FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+            expect(waiting.length).toBeGreaterThan(0);
+          },
+          { timeout: 5000, interval: 25 },
+        );
+        commitTypeChange();
+        await typeChange;
+        const res = await request;
+
+        expect(res.status).toBe(400);
+        expect(errorOf(res.body).code).toBe('EPIC_CANNOT_BE_IN_SPRINT');
+        expect(await sprintOf(t1!)).toBeNull();
       });
 
       it('moves an epic inside the backlog', async () => {
