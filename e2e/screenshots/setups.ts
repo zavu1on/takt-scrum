@@ -462,6 +462,40 @@ export const screenshotSetups: Record<string, ScreenshotSetup> = {
     return openCard(page, project, 'Нужны ключи от хостинга');
   },
 
+  /** Backlog with the filter "Story + Bug" and a title query; the path uses `:orgSlug`. */
+  'backlog-filtered': async (page, path) => {
+    const project = await seedM2Project(page);
+    await project.veraApi.dispose();
+    const base = path.replace(':orgSlug', project.org.slug);
+    const resolved = await openLoaded(
+      page,
+      `${base}?type=story&type=bug`,
+      page.getByText('Создание проекта'),
+    );
+    await expect(
+      page.getByRole('region', { name: 'Бэклог' }).getByText(/ из \d+ задач/),
+    ).toBeVisible();
+    return resolved;
+  },
+
+  /** Backlog with the header search open and its results listed; the path uses `:orgSlug`. */
+  'search-results': async (page, path) => {
+    const project = await seedM2Project(page);
+    await project.veraApi.dispose();
+    const resolved = await openLoaded(
+      page,
+      path.replace(':orgSlug', project.org.slug),
+      page.getByText('Получить ключи от хостинга'),
+    );
+    const size = page.viewportSize();
+    if (size && size.width < 768) {
+      await page.getByRole('button', { name: 'Поиск задач' }).click();
+    }
+    await page.getByRole('combobox', { name: 'Поиск задач' }).fill('проект');
+    await expect(page.getByRole('option', { name: /TKT-/ }).first()).toBeVisible();
+    return resolved;
+  },
+
   /** Owner of a fresh organization on the first-project onboarding step. */
   'onboarding-project': async (page, path) => {
     const org = await ownOrganization(page);
