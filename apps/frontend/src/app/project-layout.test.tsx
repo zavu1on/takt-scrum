@@ -8,7 +8,8 @@ import {
   visitsAccepted,
 } from '@/test/organizations';
 import { http, HttpResponse } from 'msw';
-import { backlogIs } from '@/test/issues';
+import { incomingInvitationsAre } from '@/test/invitations';
+import { backlogIs, labelsAre } from '@/test/issues';
 import {
   favoriteAccepted,
   makeProject,
@@ -35,6 +36,9 @@ function signedIn(visits?: (key: string) => void) {
     projectDetailIs(tkt),
     projectVisitsAccepted(visits),
     backlogIs([]),
+    incomingInvitationsAre([]),
+    projectMembersAre([]),
+    labelsAre([]),
   );
 }
 
@@ -74,6 +78,8 @@ describe('ProjectLayout', () => {
       http.get('*/api/organizations/:orgId/projects', () => HttpResponse.json(list)),
       ...favoriteAccepted((key, isFavorite) => {
         list = list.map((project) => (project.key === key ? { ...project, isFavorite } : project));
+        // The star refetches the project after the mark, so the card must keep the mark like the server does.
+        server.use(projectDetailIs({ ...tkt, isFavorite }));
       }),
     );
     renderWithProviders('/o/acme/p/TKT/backlog');
