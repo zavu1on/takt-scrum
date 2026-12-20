@@ -20,9 +20,23 @@ export const sprintSchema = z.object({
 });
 export type Sprint = z.infer<typeof sprintSchema>;
 
+/**
+ * The latest date a sprint may start or end on. The default start of the next sprint is the
+ * latest end plus one day, so the limit keeps that date in a 4-digit year.
+ */
+export const SPRINT_DATE_MAX = '2999-12-31';
+
+const sprintInputDateSchema = sprintDateSchema.refine((date) => date <= SPRINT_DATE_MAX, {
+  message: `The date must not be after ${SPRINT_DATE_MAX}`,
+});
+
 /** ISO dates compare as strings, so the end may not sort before the start. */
 export const createSprintRequestSchema = z
-  .strictObject({ name: sprintNameSchema, startDate: sprintDateSchema, endDate: sprintDateSchema })
+  .strictObject({
+    name: sprintNameSchema,
+    startDate: sprintInputDateSchema,
+    endDate: sprintInputDateSchema,
+  })
   .refine((body) => body.endDate >= body.startDate, {
     path: ['endDate'],
     message: 'The end date must not be before the start date',

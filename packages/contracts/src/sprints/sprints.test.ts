@@ -50,6 +50,28 @@ describe('createSprintRequestSchema', () => {
     expect(!result.success && result.error.issues[0]?.path).toEqual(['endDate']);
   });
 
+  it('accepts the maximum date 2999-12-31', () => {
+    const result = createSprintRequestSchema.safeParse({
+      ...valid,
+      startDate: '2999-12-31',
+      endDate: '2999-12-31',
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it.each(['startDate', 'endDate'])('rejects %s after 2999-12-31 with the error on it', (field) => {
+    const result = createSprintRequestSchema.safeParse({
+      ...valid,
+      startDate: '2027-01-04',
+      endDate: '2999-12-31',
+      [field]: '3000-01-01',
+    });
+    expect(result.success).toBe(false);
+    expect(!result.success && result.error.issues.map((issue) => issue.path)).toContainEqual([
+      field,
+    ]);
+  });
+
   it('rejects a missing field', () => {
     const { endDate: _endDate, ...rest } = valid;
     expect(createSprintRequestSchema.safeParse(rest).success).toBe(false);
@@ -86,6 +108,11 @@ describe('sprintSchema', () => {
 describe('sprintDefaultsResponseSchema', () => {
   it('accepts the defaults of a project without sprints', () => {
     const body = { number: 1, startDate: '2027-01-04', endDate: '2027-01-17' };
+    expect(sprintDefaultsResponseSchema.safeParse(body).success).toBe(true);
+  });
+
+  it('accepts a start of 3000-01-01 computed after the maximum sprint date', () => {
+    const body = { number: 2, startDate: '3000-01-01', endDate: '3000-01-14' };
     expect(sprintDefaultsResponseSchema.safeParse(body).success).toBe(true);
   });
 
