@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   createSprintRequestSchema,
   sprintDefaultsResponseSchema,
+  sprintGoalSchema,
   sprintSchema,
+  SPRINT_ERROR_CODES,
+  startSprintRequestSchema,
 } from './sprints.js';
 
 const valid = { name: 'Спринт 1', startDate: '2027-01-04', endDate: '2027-01-17' };
@@ -88,12 +91,36 @@ describe('sprintSchema', () => {
     number: 1,
     name: 'Спринт 1',
     status: 'planned',
+    goal: null,
+    committedPoints: null,
     startDate: '2027-01-04',
     endDate: '2027-01-17',
   };
 
   it('accepts a planned sprint', () => {
     expect(sprintSchema.safeParse(sprint).success).toBe(true);
+  });
+
+  it('accepts an active sprint with a goal and a commitment of 8', () => {
+    const result = sprintSchema.safeParse({
+      ...sprint,
+      status: 'active',
+      goal: 'Запустить онбординг',
+      committedPoints: 8,
+    });
+    expect(result.success && [result.data.goal, result.data.committedPoints]).toEqual([
+      'Запустить онбординг',
+      8,
+    ]);
+  });
+
+  it.each(['goal', 'committedPoints'])('rejects a sprint without %s', (key) => {
+    const { [key]: _omitted, ...rest } = sprint as Record<string, unknown>;
+    expect(sprintSchema.safeParse(rest).success).toBe(false);
+  });
+
+  it('rejects a negative commitment', () => {
+    expect(sprintSchema.safeParse({ ...sprint, committedPoints: -1 }).success).toBe(false);
   });
 
   it('rejects the status draft', () => {
@@ -119,5 +146,88 @@ describe('sprintDefaultsResponseSchema', () => {
   it('rejects a response without the number', () => {
     const body = { startDate: '2027-01-04', endDate: '2027-01-17' };
     expect(sprintDefaultsResponseSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('startSprintRequestSchema', () => {
+  const start = { goal: 'Запустить онбординг', startDate: '2027-01-04', endDate: '2027-01-17' };
+
+  it('accepts a goal with two dates', () => {
+    expect(startSprintRequestSchema.safeParse(start).success).toBe(true);
+  });
+
+  it('trims spaces around the goal', () => {
+    const result = startSprintRequestSchema.safeParse({
+      ...start,
+      goal: '  Запустить онбординг  ',
+    });
+    expect(result.success && result.data.goal).toBe('Запустить онбординг');
+  });
+
+  it('rejects a goal of three spaces', () => {
+    expect(startSprintRequestSchema.safeParse({ ...start, goal: '   ' }).success).toBe(false);
+  });
+
+  it('accepts a goal of 500 characters and rejects 501', () => {
+    expect(startSprintRequestSchema.safeParse({ ...start, goal: 'a'.repeat(500) }).success).toBe(
+      true,
+    );
+    expect(startSprintRequestSchema.safeParse({ ...start, goal: 'a'.repeat(501) }).success).toBe(
+      false,
+    );
+  });
+
+  it('rejects a body without a goal', () => {
+    const { goal: _goal, ...rest } = start;
+    expect(startSprintRequestSchema.safeParse(rest).success).toBe(false);
+  });
+
+  it('rejects an extra field', () => {
+    expect(startSprintRequestSchema.safeParse({ ...start, status: 'active' }).success).toBe(false);
+  });
+
+  it('rejects an end date before the start date', () => {
+    const result = startSprintRequestSchema.safeParse({ ...start, endDate: '2027-01-03' });
+    expect(result.success).toBe(false);
+    expect(!result.success && result.error.issues[0]?.path).toEqual(['endDate']);
+  });
+
+  it('rejects a date after 2999-12-31', () => {
+    expect(startSprintRequestSchema.safeParse({ ...start, endDate: '3000-01-01' }).success).toBe(
+      false,
+    );
+    expect(
+      startSprintRequestSchema.safeParse({
+        ...start,
+        startDate: '3000-01-01',
+        endDate: '3000-01-02',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('accepts dates in the past', () => {
+    const result = startSprintRequestSchema.safeParse({
+      ...start,
+      startDate: '2020-01-06',
+      endDate: '2020-01-19',
+    });
+    expect(result.success).toBe(true);
+  });
+});
+
+describe('sprintGoalSchema', () => {
+  it('trims and keeps a goal', () => {
+    expect(sprintGoalSchema.parse(' Цель ')).toBe('Цель');
+  });
+});
+
+describe('SPRINT_ERROR_CODES', () => {
+  it.each([
+    'SPRINT_NOT_FOUND',
+    'SPRINT_NOT_PLANNED',
+    'ACTIVE_SPRINT_EXISTS',
+    'SPRINT_HAS_NO_ISSUES',
+  ])('contains %s', (code) => {
+    expect(SPRINT_ERROR_CODES).toContain(code);
   });
 });

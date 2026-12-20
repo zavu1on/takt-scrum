@@ -10,11 +10,18 @@ export const sprintNameSchema = z.string().trim().min(1).max(SPRINT_NAME_MAX);
 /** A calendar day `YYYY-MM-DD` in the organization time zone. */
 export const sprintDateSchema = z.iso.date();
 
+export const SPRINT_GOAL_MAX = 500;
+export const sprintGoalSchema = z.string().trim().min(1).max(SPRINT_GOAL_MAX);
+
 export const sprintSchema = z.object({
   id: z.uuid(),
   number: z.int().positive(),
   name: z.string(),
   status: sprintStatusSchema,
+  /** Set when the sprint starts; null for a planned sprint. */
+  goal: z.string().nullable(),
+  /** Story points of the sprint at the start; null for a planned sprint. */
+  committedPoints: z.int().nonnegative().nullable(),
   startDate: sprintDateSchema,
   endDate: sprintDateSchema,
 });
@@ -43,6 +50,18 @@ export const createSprintRequestSchema = z
   });
 export type CreateSprintRequest = z.infer<typeof createSprintRequestSchema>;
 
+export const startSprintRequestSchema = z
+  .strictObject({
+    goal: sprintGoalSchema,
+    startDate: sprintInputDateSchema,
+    endDate: sprintInputDateSchema,
+  })
+  .refine((body) => body.endDate >= body.startDate, {
+    path: ['endDate'],
+    message: 'The end date must not be before the start date',
+  });
+export type StartSprintRequest = z.infer<typeof startSprintRequestSchema>;
+
 export const sprintDefaultsResponseSchema = z.object({
   number: z.int().positive(),
   startDate: sprintDateSchema,
@@ -50,6 +69,12 @@ export const sprintDefaultsResponseSchema = z.object({
 });
 export type SprintDefaultsResponse = z.infer<typeof sprintDefaultsResponseSchema>;
 
-export const SPRINT_ERROR_CODES = ['SPRINT_ENDS_BEFORE_START'] as const;
+export const SPRINT_ERROR_CODES = [
+  'SPRINT_ENDS_BEFORE_START',
+  'SPRINT_NOT_FOUND',
+  'SPRINT_NOT_PLANNED',
+  'ACTIVE_SPRINT_EXISTS',
+  'SPRINT_HAS_NO_ISSUES',
+] as const;
 export const sprintErrorCodeSchema = z.enum(SPRINT_ERROR_CODES);
 export type SprintErrorCode = z.infer<typeof sprintErrorCodeSchema>;

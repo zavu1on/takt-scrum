@@ -169,9 +169,29 @@ describe('backlogResponseSchema', () => {
     number: 1,
     name: 'Спринт 1',
     status: 'planned',
+    goal: null,
+    committedPoints: null,
     startDate: '2027-01-04',
     endDate: '2027-01-17',
   };
+
+  it('accepts an active sprint section with its goal and commitment', () => {
+    const activeSprint = {
+      ...plannedSprint,
+      status: 'active',
+      goal: 'Запустить онбординг',
+      committedPoints: 8,
+    };
+    const result = backlogResponseSchema.safeParse({
+      velocity: null,
+      sections: [{ kind: 'sprint', sprint: activeSprint, issues: [] }],
+    });
+    expect(result.success && result.data.sections[0]).toEqual({
+      kind: 'sprint',
+      sprint: activeSprint,
+      issues: [],
+    });
+  });
 
   it('accepts a sprint section with the sprint data and no issues', () => {
     const result = backlogResponseSchema.safeParse({
