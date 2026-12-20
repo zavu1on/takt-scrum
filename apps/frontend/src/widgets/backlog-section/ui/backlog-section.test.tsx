@@ -17,12 +17,14 @@ import {
   issueIsMoved,
   issueMoveFails,
   labelsAre,
+  makeLabel,
   makeIssue,
 } from '@/test/issues';
 import {
   LEAD_ACCESS,
   makeProject,
   projectDetailIs,
+  makeProjectMember,
   projectMembersAre,
   projectsAre,
   projectVisitsAccepted,
@@ -281,6 +283,39 @@ describe('BacklogSection', () => {
       await screen.findByText('TKT-2');
       await choose('Тип', 'Bug');
       await waitFor(() => expect(listedKeys()).toEqual(['TKT-1']));
+    });
+
+    it('offers the epics, the assignees without Viewers and the labels of the project', async () => {
+      signedIn();
+      server.use(
+        backlogIs([
+          makeIssue({ key: 'TKT-1', type: 'epic', title: 'Онбординг' }),
+          makeIssue({ key: 'TKT-2', type: 'epic', title: 'Отчёты' }),
+          makeIssue({ key: 'TKT-3', type: 'story', title: 'Не эпик' }),
+        ]),
+        projectMembersAre([
+          makeProjectMember({ name: 'Анна', role: 'lead' }),
+          makeProjectMember({ name: 'Вера', role: 'member' }),
+          makeProjectMember({ name: 'Борис', role: 'viewer' }),
+        ]),
+        labelsAre([makeLabel({ name: 'backend' }), makeLabel({ name: 'api' })]),
+      );
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      await screen.findByText('TKT-3');
+
+      const optionsOf = async (filter: string) => {
+        await userEvent.click(
+          await screen.findByRole('button', { name: new RegExp(`^${filter}`) }),
+        );
+        const names = (await screen.findAllByRole('option')).map((option) => option.textContent);
+        await userEvent.keyboard('{Escape}');
+        return names;
+      };
+
+      expect(await optionsOf('Эпик')).toEqual(['Без эпика', 'TKT-1 Онбординг', 'TKT-2 Отчёты']);
+      // A member option starts with the initial of the avatar.
+      expect(await optionsOf('Исполнитель')).toEqual(['Без исполнителя', 'ААнна', 'ВВера']);
+      expect(await optionsOf('Метка')).toEqual(['backend', 'api']);
     });
 
     it('hides a created issue that does not fit and counts it in the total', async () => {
