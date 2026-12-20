@@ -82,6 +82,23 @@ describe('IssuePanel', () => {
     expect(within(value(panel, 'Спринт')).queryByRole('button')).not.toBeInTheDocument();
   });
 
+  it('shows the name of the sprint of the issue without controls', async () => {
+    const panel = await openCard(
+      makeIssueDetail({
+        key: 'TKT-1',
+        title: 'Настроить CI',
+        sprint: {
+          id: '6d2e3f63-7b1b-4b4c-8e72-000000000001',
+          number: 1,
+          name: 'Релиз 1.0',
+          status: 'planned',
+        },
+      }),
+    );
+    expect(value(panel, 'Спринт')).toHaveTextContent('Релиз 1.0');
+    expect(within(value(panel, 'Спринт')).queryByRole('button')).not.toBeInTheDocument();
+  });
+
   it('names a deleted author', async () => {
     const panel = await openCard(
       makeIssueDetail({ key: 'TKT-1', title: 'Настроить CI', reporter: null }),

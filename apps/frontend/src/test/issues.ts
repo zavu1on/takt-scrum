@@ -96,14 +96,18 @@ export const backlogIs = (issues: (IssueSummary | BacklogIssue)[]) =>
           })),
         },
       ],
+      velocity: null,
     };
     return HttpResponse.json(body);
   });
 
 /** Answers `GET .../projects/:key/backlog` with the given sections as they are. */
-export const backlogSectionsAre = (sections: BacklogResponse['sections']) =>
+export const backlogSectionsAre = (
+  sections: BacklogResponse['sections'],
+  velocity: number | null = null,
+) =>
   http.get('*/api/organizations/:orgId/projects/:key/backlog', () =>
-    HttpResponse.json({ sections } satisfies BacklogResponse),
+    HttpResponse.json({ sections, velocity } satisfies BacklogResponse),
   );
 
 /** Answers `GET .../projects/:key/backlog` with an API error. */

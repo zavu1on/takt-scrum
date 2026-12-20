@@ -1,5 +1,6 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import {
   makeOrganizationDetail,
   makeOrganizationItem,
@@ -10,7 +11,9 @@ import {
 import {
   backlogIs,
   backlogSectionsAre,
+  issueIsMoved,
   labelsAre,
+  makeIssue,
   makeSprint,
   makeSprintSection,
 } from '@/test/issues';
@@ -25,6 +28,7 @@ import {
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
 import { makeUser, meAs } from '@/test/users';
+import { moveIssue } from '@/entities/issue';
 import type { BacklogResponse, ProjectAccess } from '@takt/contracts';
 
 const acme = makeOrganizationItem({ name: 'Acme', slug: 'acme' });
@@ -106,6 +110,174 @@ describe('PlannedSprintSections', () => {
     renderWithProviders('/o/acme/p/TKT/backlog');
     expect(await screen.findByRole('region', { name: /Спринт 1/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Создать спринт' })).not.toBeInTheDocument();
+  });
+
+  describe('rows, totals and velocity', () => {
+    const sprintWith = (issues: ReturnType<typeof makeIssue>[], velocity: number | null = null) => {
+      signedIn();
+      server.use(
+        backlogSectionsAre(
+          [makeSprintSection(makeSprint({ name: 'Спринт 1' }), issues), backlogSection],
+          velocity,
+        ),
+      );
+    };
+    const sprint = () => screen.findByRole('region', { name: /Спринт 1/ });
+    const rowsOf = (region: HTMLElement) =>
+      within(within(region).getByRole('list')).getAllByRole('listitem');
+    const warning = 'Оценка спринта превышает среднюю velocity на 20% и больше';
+
+    it('lists the issues of the sprint with the totals', async () => {
+      sprintWith([
+        makeIssue({ key: 'TKT-1', type: 'bug', title: 'Падает вход', storyPoints: 5 }),
+        makeIssue({ key: 'TKT-2', type: 'story', title: 'Онбординг', storyPoints: 3 }),
+      ]);
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      const region = await sprint();
+      expect(rowsOf(region).map((row) => row.textContent)).toEqual([
+        expect.stringMatching(/TKT-1.*Падает вход.*5/),
+        expect.stringMatching(/TKT-2.*Онбординг.*3/),
+      ]);
+      expect(region).toHaveTextContent('2 задачи · 8 SP');
+      expect(screen.getByRole('region', { name: 'Бэклог' })).not.toHaveTextContent('TKT-1');
+    });
+
+    it('shows the rounded velocity of the project in the header', async () => {
+      sprintWith([makeIssue({ storyPoints: 3 }), makeIssue({ storyPoints: 5 })], 62 / 3);
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      expect(await sprint()).toHaveTextContent('Velocity 21 SP');
+    });
+
+    it('shows neither the velocity nor the warning without a velocity', async () => {
+      sprintWith([makeIssue({ storyPoints: 21 }), makeIssue({ storyPoints: 21 })]);
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      const region = await sprint();
+      expect(region).not.toHaveTextContent('Velocity');
+      expect(within(region).queryByText(warning)).not.toBeInTheDocument();
+    });
+
+    it('warns at 120% of the velocity', async () => {
+      sprintWith([makeIssue({ storyPoints: 21 }), makeIssue({ storyPoints: 3 })], 20);
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      const region = await sprint();
+      expect(region).toHaveTextContent('24 SP');
+      expect(within(region).getByText(warning).closest('[role="status"]')).not.toBeNull();
+    });
+
+    it('does not warn below 120% of the velocity', async () => {
+      sprintWith([makeIssue({ storyPoints: 21 }), makeIssue({ storyPoints: 2 })], 20);
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      expect(within(await sprint()).queryByText(warning)).not.toBeInTheDocument();
+    });
+
+    it('shows a zero velocity without a warning for an empty sprint', async () => {
+      sprintWith([], 0);
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      const region = await sprint();
+      expect(region).toHaveTextContent('Velocity 0 SP');
+      expect(within(region).queryByText(warning)).not.toBeInTheDocument();
+    });
+
+    it('drops the warning when an issue goes from the sprint to the backlog', async () => {
+      const issues = [
+        makeIssue({ key: 'TKT-1', storyPoints: 5 }),
+        makeIssue({ key: 'TKT-2', storyPoints: 13 }),
+        makeIssue({ key: 'TKT-3', storyPoints: 5 }),
+        makeIssue({ key: 'TKT-4', storyPoints: 1 }),
+      ];
+      sprintWith(issues, 20);
+      // The server list follows the move: the issue leaves the sprint.
+      server.use(issueIsMoved(() => void issues.splice(0, 1)));
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      const region = await sprint();
+      expect(within(region).getByText(warning)).toBeInTheDocument();
+      await userEvent.click(
+        await within(region).findByRole('button', { name: 'Действия с задачей TKT-1' }),
+      );
+      await userEvent.click(await screen.findByRole('menuitem', { name: 'Переместить в бэклог' }));
+      await waitFor(() => expect(region).toHaveTextContent('19 SP'));
+      expect(within(region).queryByText(warning)).not.toBeInTheDocument();
+    });
+  });
+
+  describe('filters in the address', () => {
+    function filteredSprint(issues: ReturnType<typeof makeIssue>[], url: string) {
+      signedIn();
+      const moves: { issueId: string; afterIssueId: string | null }[] = [];
+      server.use(
+        http.get('*/api/organizations/:orgId/projects/:key/backlog', () =>
+          HttpResponse.json({
+            sections: [makeSprintSection(sprintOne, issues), backlogSection],
+            velocity: 20,
+          } satisfies BacklogResponse),
+        ),
+        issueIsMoved((issueId, request) => {
+          moves.push({ issueId, afterIssueId: request.afterIssueId });
+          issues.splice(0, issues.length, ...moveIssue(issues, issueId, request.afterIssueId));
+        }),
+      );
+      renderWithProviders(url);
+      return moves;
+    }
+    const sprintOne = makeSprint({ name: 'Спринт 1' });
+    const keys = (region: HTMLElement) =>
+      within(region)
+        .queryAllByRole('listitem')
+        .map((row) => /TKT-\d+/.exec(row.textContent ?? '')?.[0]);
+
+    it('shows only the issues that fit the type and counts them', async () => {
+      filteredSprint(
+        [
+          makeIssue({ key: 'TKT-1', type: 'bug', storyPoints: 5 }),
+          makeIssue({ key: 'TKT-2', type: 'story', storyPoints: 21 }),
+        ],
+        '/o/acme/p/TKT/backlog?type=bug',
+      );
+      const region = await screen.findByRole('region', { name: /Спринт 1/ });
+      await waitFor(() => expect(keys(region)).toEqual(['TKT-1']));
+      expect(region).toHaveTextContent('1 из 2 задач · 5 SP');
+      expect(within(region).getByText(/Оценка спринта превышает/)).toBeInTheDocument();
+    });
+
+    it('finds issues by the search text', async () => {
+      filteredSprint(
+        [
+          makeIssue({ key: 'TKT-1', title: 'Падает вход' }),
+          makeIssue({ key: 'TKT-2', title: 'Онбординг' }),
+        ],
+        `/o/acme/p/TKT/backlog?q=${encodeURIComponent('вход')}`,
+      );
+      const region = await screen.findByRole('region', { name: /Спринт 1/ });
+      await waitFor(() => expect(keys(region)).toEqual(['TKT-1']));
+    });
+
+    it('says that no issue of the sprint fits the filters', async () => {
+      filteredSprint(
+        [makeIssue({ key: 'TKT-1', type: 'story' })],
+        '/o/acme/p/TKT/backlog?type=bug',
+      );
+      const region = await screen.findByRole('region', { name: /Спринт 1/ });
+      expect(
+        await within(region).findByText('Нет задач по выбранным фильтрам'),
+      ).toBeInTheDocument();
+    });
+
+    it('moves an issue over a hidden one with Alt+ArrowUp', async () => {
+      const issues = [
+        makeIssue({ key: 'TKT-1', type: 'bug' }),
+        makeIssue({ key: 'TKT-2', type: 'story' }),
+        makeIssue({ key: 'TKT-3', type: 'bug' }),
+      ];
+      const moves = filteredSprint(issues, '/o/acme/p/TKT/backlog?type=bug');
+      const region = await screen.findByRole('region', { name: /Спринт 1/ });
+      await waitFor(() => expect(keys(region)).toEqual(['TKT-1', 'TKT-3']));
+      const row = within(region).getAllByRole('listitem')[1]!;
+      row.focus();
+      await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}');
+      await waitFor(() => expect(moves).toHaveLength(1));
+      expect(moves[0]!.afterIssueId).toBeNull();
+      expect(issues.map(({ key }) => key)).toEqual(['TKT-3', 'TKT-1', 'TKT-2']);
+    });
   });
 
   describe('collapsing', () => {

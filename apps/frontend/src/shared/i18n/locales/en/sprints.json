@@ -21,6 +21,8 @@
     }
   },
   "section": {
-    "empty": "No issues in this sprint yet"
+    "empty": "No issues in this sprint yet",
+    "velocity": "Velocity {{points}} SP",
+    "overload": "The sprint estimate is 20% or more above the average velocity"
   }
 }

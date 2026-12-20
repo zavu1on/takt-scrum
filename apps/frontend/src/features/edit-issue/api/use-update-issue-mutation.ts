@@ -39,6 +39,7 @@ function withRow(backlog: BacklogResponse | undefined, key: string, fields: Part
     ),
   );
   return {
+    ...backlog,
     sections: backlog.sections.map((section) => ({
       ...section,
       issues: section.issues.map((issue) => (issue.key === key ? { ...issue, ...row } : issue)),
@@ -50,6 +51,7 @@ function withRow(backlog: BacklogResponse | undefined, key: string, fields: Part
 function failureKey(error: Error) {
   const code = error instanceof ApiRequestError ? error.apiError.code : undefined;
   if (code === 'EPIC_CANNOT_BE_ESTIMATED') return 'save.epicCannotBeEstimated';
+  if (code === 'EPIC_CANNOT_BE_IN_SPRINT') return 'save.epicCannotBeInSprint';
   if (code === 'EPIC_HAS_CHILDREN') return 'save.epicHasChildren';
   return 'save.failed';
 }

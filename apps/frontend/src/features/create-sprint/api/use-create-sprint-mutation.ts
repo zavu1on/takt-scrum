@@ -30,7 +30,7 @@ function withSprint(backlog: BacklogResponse | undefined, sprint: Sprint) {
     sprint,
     issues: [],
   });
-  return { sections };
+  return { ...backlog, sections };
 }
 
 /**

@@ -16,6 +16,7 @@ describe('useCreateIssueMutation', () => {
     const existing = makeIssue({ key: 'TKT-1' });
     queryClient.setQueryData<BacklogResponse>(key, {
       sections: [{ kind: 'backlog', issues: [existing] }],
+      velocity: null,
     });
     const wrapper = ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
@@ -47,6 +48,7 @@ describe('useCreateIssueMutation with a sprint section in the cache', () => {
     const planned = makeSprintSection(makeSprint(), [makeIssue({ key: 'TKT-1' })]);
     queryClient.setQueryData<BacklogResponse>(key, {
       sections: [planned, { kind: 'backlog', issues: [] }],
+      velocity: null,
     });
     const wrapper = ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>

@@ -23,7 +23,10 @@ function setup() {
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   const first = makeSprintSection(makeSprint({ number: 1, name: 'Спринт 1' }));
-  const backlog: BacklogResponse = { sections: [first, { kind: 'backlog', issues: [] }] };
+  const backlog: BacklogResponse = {
+    sections: [first, { kind: 'backlog', issues: [] }],
+    velocity: null,
+  };
   client.setQueryData(issueKeys.backlog(ORG_ID, 'TKT'), backlog);
   render(
     <ThemeProvider>

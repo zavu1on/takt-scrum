@@ -1,15 +1,15 @@
 import type { Active, Announcements, ScreenReaderInstructions } from '@dnd-kit/core';
 import type { TFunction } from 'i18next';
+import { isEmptyData, sectionIdOf, type DragData } from './drag-data';
 
-interface SortableData {
-  key?: string;
-  sortable?: { index: number; items: unknown[] };
-}
+type Item = Pick<Active, 'data'>;
 
-function describe(item: Pick<Active, 'data'>) {
-  const data = item.data.current as SortableData | undefined;
+function describe(item: Item) {
+  const data = item.data.current as DragData | undefined;
+  if (isEmptyData(data)) return { key: '', section: data.sectionName, position: 1, total: 0 };
   return {
     key: data?.key ?? '',
+    section: data?.sectionName ?? '',
     position: (data?.sortable?.index ?? 0) + 1,
     total: data?.sortable?.items.length ?? 0,
   };
@@ -23,8 +23,20 @@ export function rankAnnouncements(t: TFunction<'backlog'>): {
   announcements: Announcements;
   screenReaderInstructions: ScreenReaderInstructions;
 } {
-  const moved = (active: Pick<Active, 'data'>, over: Pick<Active, 'data'>) =>
-    t('rank.moved', { key: describe(active).key, ...positionOf(over) });
+  const moved = (active: Item, over: Item) => {
+    const target = describe(over);
+    const key = describe(active).key;
+    // Into another section the moved issue is one more row there.
+    if (sectionIdOf(active) !== sectionIdOf(over)) {
+      return t('rank.movedToSection', {
+        key,
+        section: target.section,
+        position: target.position,
+        total: target.total + 1,
+      });
+    }
+    return t('rank.moved', { key, position: target.position, total: target.total });
+  };
   return {
     announcements: {
       onDragStart: ({ active }) => t('rank.lifted', describe(active)),
@@ -35,9 +47,4 @@ export function rankAnnouncements(t: TFunction<'backlog'>): {
     },
     screenReaderInstructions: { draggable: t('rank.instructions') },
   };
-}
-
-function positionOf(item: Pick<Active, 'data'>) {
-  const { position, total } = describe(item);
-  return { position, total };
 }

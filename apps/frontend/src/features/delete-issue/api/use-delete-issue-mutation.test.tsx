@@ -17,6 +17,7 @@ describe('useDeleteIssueMutation with a sprint section in the cache', () => {
     const planned = makeSprintSection(makeSprint(), [makeIssue()]);
     queryClient.setQueryData<BacklogResponse>(key, {
       sections: [planned, { kind: 'backlog', issues: [doomed] }],
+      velocity: null,
     });
     const wrapper = ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>

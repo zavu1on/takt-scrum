@@ -21,6 +21,7 @@ function toBacklogIssue(issue: IssueSummary): BacklogIssue {
 function withIssue(backlog: BacklogResponse | undefined, issue: IssueSummary) {
   if (!backlog) return backlog;
   return {
+    ...backlog,
     sections: backlog.sections.map((section) =>
       section.kind === 'backlog' && !section.issues.some(({ id }) => id === issue.id)
         ? { ...section, issues: [...section.issues, toBacklogIssue(issue)] }

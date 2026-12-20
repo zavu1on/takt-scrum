@@ -36,13 +36,22 @@
       "epicEstimate": "An epic cannot have an estimate"
     }
   },
+  "move": {
+    "failed": "Could not move the issue"
+  },
   "rank": {
     "failed": "Could not change the order",
     "moved": "Issue {{key}} moved to position {{position}} of {{total}}",
+    "movedToSection": "Issue {{key}} moved to «{{section}}» at position {{position}} of {{total}}",
     "handle": "Move {{key}}",
     "lifted": "Issue {{key}} lifted, position {{position}} of {{total}}",
     "cancelled": "Moving {{key}} cancelled",
     "instructions": "Press space to lift the issue, arrow keys to move, space to drop, Esc to cancel"
+  },
+  "menu": {
+    "trigger": "Actions for issue {{key}}",
+    "moveToSprint": "Move to «{{name}}»",
+    "moveToBacklog": "Move to the backlog"
   },
   "filters": {
     "search": "Search by title and key",

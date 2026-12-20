@@ -134,6 +134,7 @@ describe('IssuePanel blocking', () => {
               ],
             },
           ],
+          velocity: null,
         }),
       ),
       issueIsBlocked(card, [KEYS_ISSUE], () => {
@@ -243,6 +244,7 @@ describe('IssuePanel changing and removing a block', () => {
               issues: [makeIssue({ ...card, blocker: blocked ? BLOCKED : null })],
             },
           ],
+          velocity: null,
         }),
       ),
       http.delete('*/api/organizations/:orgId/projects/:key/issues/:issueRef/blocker', () => {

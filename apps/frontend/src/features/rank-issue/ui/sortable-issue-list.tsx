@@ -1,28 +1,13 @@
-import {
-  DndContext,
-  DragOverlay,
-  KeyboardSensor,
-  PointerSensor,
-  closestCenter,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-  type DragStartEvent,
-  type Modifier,
-} from '@dnd-kit/core';
-import {
-  SortableContext,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
-} from '@dnd-kit/sortable';
+import { DragOverlay, useDroppable } from '@dnd-kit/core';
+import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { IssueSummary } from '@takt/contracts';
-import { useId, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
-import { useTranslation } from 'react-i18next';
-import { moveTarget } from '@/entities/issue';
-import { rankAnnouncements } from '../lib/rank-announcements';
+import type { CSSProperties, ReactNode, Ref } from 'react';
+import { cn } from '@/shared/lib/utils';
+import type { EmptyDragData, RowDragData } from '../lib/drag-data';
 import { DragHandle } from './drag-handle';
+import { useIssueDrag } from './issue-drag-context';
+import { useSprintZoneRef } from './use-sprint-zone-ref';
 
 /** What the list gives a row to render: the sortable ref, style and class, and the handle. */
 export interface SortableRowProps {
@@ -38,28 +23,45 @@ export interface SortableRowProps {
 }
 
 interface SortableIssueListProps {
+  /** The id of the section: `backlog` or `sprint:<id>`. It names the sortable container. */
+  sectionId: string;
+  /** The name that the screen reader hears when an issue is moved into the section. */
+  sectionName: string;
+  /** The planned sprint of the section, or null for the backlog. */
+  sprintId: string | null;
+  /** The rows that the section shows. A drop takes its anchor among them. */
   issues: IssueSummary[];
   /** Whether the user has `rank_backlog`. Without it the list is plain and has no handles. */
   canRank: boolean;
-  /** Called with the request for the moved issue, never for a drop on the same place. */
-  onMove: (move: { issueId: string; afterIssueId: string | null }) => void;
   renderRow: (issue: IssueSummary, row: SortableRowProps) => ReactNode;
   /** The accessible name of the list. */
   label: string;
+  /** Shown instead of the list when there are no rows. It is a drop target for the lifted issue. */
+  empty?: ReactNode;
 }
 
 // Same values as `--duration-micro` and `--ease-soft` in styles.css.
 const SORT_TRANSITION = { duration: 140, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' };
 
-const restrictToVerticalAxis: Modifier = ({ transform }) => ({ ...transform, x: 0 });
+const DROP_TARGET_CLASS = 'ring-2 ring-ring ring-inset';
 
 function SortableRow({
   issue,
+  sectionName,
+  sprintId,
   renderRow,
 }: {
   issue: IssueSummary;
+  sectionName: string;
+  sprintId: string | null;
   renderRow: SortableIssueListProps['renderRow'];
 }) {
+  const data: Omit<RowDragData, 'sortable'> = {
+    key: issue.key,
+    sectionName,
+    sprintId,
+    isEpic: issue.type === 'epic',
+  };
   const {
     attributes,
     listeners,
@@ -68,7 +70,7 @@ function SortableRow({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: issue.id, data: { key: issue.key }, transition: SORT_TRANSITION });
+  } = useSortable({ id: issue.id, data, transition: SORT_TRANSITION });
   return renderRow(issue, {
     ref: setNodeRef,
     style: { transform: CSS.Translate.toString(transform), transition },
@@ -88,58 +90,117 @@ function SortableRow({
   });
 }
 
+/** The text of an empty section. A lifted issue can be dropped on it to start the section. */
+function EmptySection({
+  sectionId,
+  sectionName,
+  sprintId,
+  disabled,
+  highlighted,
+  zoneRef,
+  children,
+}: {
+  sectionId: string;
+  sectionName: string;
+  sprintId: string | null;
+  disabled: boolean;
+  highlighted: boolean;
+  zoneRef?: Ref<HTMLDivElement>;
+  children: ReactNode;
+}) {
+  const data: EmptyDragData = { empty: true, sectionId, sectionName, sprintId };
+  const { setNodeRef } = useDroppable({ id: `empty:${sectionId}`, data, disabled });
+  return (
+    <div
+      ref={(node) => {
+        setNodeRef(node);
+        const unregister = typeof zoneRef === 'function' ? zoneRef(node) : undefined;
+        return () => {
+          setNodeRef(null);
+          if (typeof unregister === 'function') unregister();
+        };
+      }}
+      data-section-empty=""
+      data-drop-target={highlighted || undefined}
+      className={cn('rounded-lg', highlighted && DROP_TARGET_CLASS)}
+    >
+      {children}
+    </div>
+  );
+}
+
 /**
- * The backlog list. With `canRank` its rows can be dragged by the handle with the mouse, touch or
- * keyboard. Without it the list is plain.
+ * The list of one section inside `IssueDragProvider`. With `canRank` its rows can be dragged by the
+ * handle with the mouse, touch or keyboard, also into the other sections. Without it the list is
+ * plain.
  */
 export function SortableIssueList({
+  sectionId,
+  sectionName,
+  sprintId,
   issues,
   canRank,
-  onMove,
   renderRow,
   label,
+  empty,
 }: SortableIssueListProps) {
-  const { t } = useTranslation('backlog');
-  const contextId = useId();
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
+  const drag = useIssueDrag();
+  const sprintZoneRef = useSprintZoneRef();
+  const zoneRef = (node: HTMLElement | null) =>
+    sprintId !== null ? sprintZoneRef(node) : undefined;
+  // A sprint section does not take an epic: it is not a drop target, so it is never highlighted.
+  const refusesDrop = drag.activeIsEpic && sprintId !== null;
+  const highlighted =
+    !refusesDrop && drag.overSectionId === sectionId && drag.activeSectionId !== sectionId;
+
+  if (issues.length === 0 && empty) {
+    if (!canRank) return empty;
+    return (
+      <EmptySection
+        sectionId={sectionId}
+        sectionName={sectionName}
+        sprintId={sprintId}
+        disabled={refusesDrop}
+        highlighted={highlighted}
+        zoneRef={zoneRef}
+      >
+        {empty}
+      </EmptySection>
+    );
+  }
+
   const list = (children: ReactNode) => (
-    <ol aria-label={label} className="rounded-lg border bg-card">
+    <ol
+      ref={zoneRef}
+      aria-label={label}
+      data-drop-target={highlighted || undefined}
+      className={cn('rounded-lg border bg-card', highlighted && DROP_TARGET_CLASS)}
+    >
       {children}
     </ol>
   );
 
   if (!canRank) return list(issues.map((issue) => renderRow(issue, {})));
 
-  function handleDragEnd({ active, over }: DragEndEvent) {
-    setActiveId(null);
-    if (!over) return;
-    const target = moveTarget(
-      issues,
-      issues.findIndex(({ id }) => id === active.id),
-      issues.findIndex(({ id }) => id === over.id),
-    );
-    if (target) onMove(target);
-  }
-
-  const activeIssue = issues.find(({ id }) => id === activeId);
+  const activeIssue = issues.find(({ id }) => id === drag.activeId);
   return (
-    <DndContext
-      id={contextId}
-      sensors={sensors}
-      collisionDetection={closestCenter}
-      modifiers={[restrictToVerticalAxis]}
-      accessibility={rankAnnouncements(t)}
-      onDragStart={({ active }: DragStartEvent) => setActiveId(String(active.id))}
-      onDragEnd={handleDragEnd}
-      onDragCancel={() => setActiveId(null)}
-    >
-      <SortableContext items={issues} strategy={verticalListSortingStrategy}>
+    <>
+      <SortableContext
+        id={sectionId}
+        items={issues}
+        strategy={verticalListSortingStrategy}
+        disabled={{ draggable: false, droppable: refusesDrop }}
+      >
         {list(
-          issues.map((issue) => <SortableRow key={issue.id} issue={issue} renderRow={renderRow} />),
+          issues.map((issue) => (
+            <SortableRow
+              key={issue.id}
+              issue={issue}
+              sectionName={sectionName}
+              sprintId={sprintId}
+              renderRow={renderRow}
+            />
+          )),
         )}
       </SortableContext>
       <DragOverlay wrapperElement="ol">
@@ -154,6 +215,6 @@ export function SortableIssueList({
             })
           : null}
       </DragOverlay>
-    </DndContext>
+    </>
   );
 }

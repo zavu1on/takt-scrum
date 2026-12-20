@@ -1,5 +1,5 @@
 import { commentsAre } from '@/test/comments';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   makeOrganizationDetail,
@@ -12,6 +12,7 @@ import {
   backlogIs,
   backlogSectionsAre,
   issueDetailFails,
+  issueIsMoved,
   issueDetailIs,
   issueNotFound,
   issueUpdates,
@@ -23,7 +24,8 @@ import {
   makeSprintSection,
 } from '@/test/issues';
 import { sprintDefaultsAre, sprintIsCreated } from '@/test/sprints';
-import type { ProjectAccess } from '@takt/contracts';
+import type { BacklogResponse, ProjectAccess } from '@takt/contracts';
+import { moveIssueToSection } from '@/entities/issue';
 import { http, HttpResponse } from 'msw';
 import {
   LEAD_ACCESS,
@@ -415,6 +417,225 @@ describe('ProjectBacklogPage', () => {
       expect(
         created.compareDocumentPosition(backlog) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
+    });
+  });
+
+  describe('planning in the sprint sections', () => {
+    const DEVELOPER: ProjectAccess = {
+      role: 'member',
+      scrumRole: 'developer',
+      permissions: ['view', 'comment', 'edit_issues', 'rank_backlog'],
+    };
+    const VIEWER: ProjectAccess = { role: 'viewer', scrumRole: null, permissions: ['view'] };
+    const sprint = makeSprint({ name: 'Спринт 1' });
+
+    /** The jsdom keyboard sensor sees zero rects, so rows and empty texts are stacked by their order. */
+    let restoreRects: () => void;
+    beforeEach(() => {
+      const original = Element.prototype.getBoundingClientRect;
+      Element.prototype.getBoundingClientRect = function (this: Element) {
+        const stacked = [...document.querySelectorAll('ol[aria-label] > li, [data-section-empty]')];
+        const index = stacked.indexOf(this);
+        if (index < 0) return original.call(this);
+        const top = index * 50;
+        return {
+          x: 0,
+          y: top,
+          top,
+          left: 0,
+          width: 300,
+          height: 40,
+          right: 300,
+          bottom: top + 40,
+          toJSON() {},
+        };
+      };
+      restoreRects = () => {
+        Element.prototype.getBoundingClientRect = original;
+      };
+    });
+    afterEach(() => restoreRects());
+
+    /** Serves a backlog that follows the moves, like the server. */
+    function serve(initial: BacklogResponse, access: ProjectAccess = LEAD_ACCESS) {
+      let backlog = initial;
+      const moves: { issueId: string; sprintId: string | null; afterIssueId: string | null }[] = [];
+      server.use(
+        meAs(makeUser()),
+        organizationsAre([acme]),
+        visitsAccepted(),
+        organizationDetailIs(makeOrganizationDetail(acme)),
+        projectsAre([tkt]),
+        projectDetailIs(tkt, access),
+        projectVisitsAccepted(),
+        projectMembersAre([]),
+        labelsAre([]),
+        backlogSectionsAre(initial.sections),
+        issueIsMoved((issueId, request) => {
+          moves.push({ issueId, ...request });
+          backlog = moveIssueToSection(backlog, { issueId, ...request });
+          server.use(backlogSectionsAre(backlog.sections));
+        }),
+      );
+      return moves;
+    }
+
+    async function liftInto(key: string, presses: string) {
+      screen.getByRole('button', { name: `Переместить ${key}` }).focus();
+      await userEvent.keyboard(' ');
+      await userEvent.keyboard(presses);
+      await userEvent.keyboard(' ');
+    }
+
+    it('puts the filter panel above the first sprint section', async () => {
+      serve({
+        sections: [makeSprintSection(sprint), { kind: 'backlog', issues: [] }],
+        velocity: null,
+      });
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      const region = await screen.findByRole('region', { name: /Спринт 1/ });
+      const search = await screen.findByRole('searchbox');
+      expect(
+        search.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+
+    it('moves a row from the backlog into the sprint with the keyboard', async () => {
+      const one = makeIssue({ key: 'TKT-1', storyPoints: 3 });
+      const moves = serve({
+        sections: [makeSprintSection(sprint), { kind: 'backlog', issues: [one, makeIssue()] }],
+        velocity: null,
+      });
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      await screen.findByText('TKT-1');
+      await liftInto('TKT-1', '{ArrowUp}');
+      await waitFor(() =>
+        expect(moves).toEqual([{ issueId: one.id, sprintId: sprint.id, afterIssueId: null }]),
+      );
+      const region = screen.getByRole('region', { name: /Спринт 1/ });
+      await waitFor(() => expect(region).toHaveTextContent('1 задача · 3 SP'));
+      expect(within(region).getByText('TKT-1')).toBeInTheDocument();
+      expect(
+        within(screen.getByRole('region', { name: 'Бэклог' })).queryByText('TKT-1'),
+      ).not.toBeInTheDocument();
+    });
+
+    it('drops into a sprint with hidden issues below the last visible row', async () => {
+      const story = makeIssue({ key: 'TKT-1', type: 'story' });
+      const hidden = makeIssue({ key: 'TKT-2', type: 'bug' });
+      const dragged = makeIssue({ key: 'TKT-3', type: 'bug' });
+      const moves = serve({
+        sections: [
+          makeSprintSection(sprint, [story, hidden]),
+          { kind: 'backlog', issues: [dragged] },
+        ],
+        velocity: null,
+      });
+      renderWithProviders('/o/acme/p/TKT/backlog?type=bug');
+      await screen.findByText('TKT-3');
+      // dnd-kit measures the lifted row at zero here, so a 22px move puts it below the middle of the 40px row TKT-2.
+      const handle = screen.getByRole('button', { name: 'Переместить TKT-3' });
+      fireEvent.pointerDown(handle, { button: 0, isPrimary: true, clientX: 10, clientY: 70 });
+      fireEvent.pointerMove(document, { isPrimary: true, clientX: 10, clientY: 80 });
+      fireEvent.pointerMove(document, { isPrimary: true, clientX: 10, clientY: 92 });
+      fireEvent.pointerUp(document, { isPrimary: true, clientX: 10, clientY: 92 });
+      await waitFor(() => expect(moves).toHaveLength(1));
+      expect(moves[0]).toEqual({
+        issueId: dragged.id,
+        sprintId: sprint.id,
+        afterIssueId: hidden.id,
+      });
+    });
+
+    it('sends no request when an epic is dropped on the heading of a sprint section', async () => {
+      const epic = makeIssue({ key: 'TKT-1', type: 'epic' });
+      const moves = serve({
+        sections: [
+          makeSprintSection(sprint),
+          { kind: 'backlog', issues: [makeIssue({ key: 'TKT-2' }), epic] },
+        ],
+        velocity: null,
+      });
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      await screen.findByText('TKT-1');
+      // The heading is below the empty text in the stub, outside of the list but inside the section.
+      const region = screen.getByRole('region', { name: /Спринт 1/ });
+      const stacked = Element.prototype.getBoundingClientRect;
+      vi.spyOn(region, 'getBoundingClientRect').mockImplementation(() => ({
+        ...stacked.call(region),
+        top: 0,
+        left: 0,
+        right: 300,
+        bottom: 48,
+      }));
+
+      const handle = screen.getByRole('button', { name: 'Переместить TKT-1' });
+      fireEvent.pointerDown(handle, { button: 0, isPrimary: true, clientX: 10, clientY: 120 });
+      fireEvent.pointerMove(document, { isPrimary: true, clientX: 10, clientY: 80 });
+      fireEvent.pointerMove(document, { isPrimary: true, clientX: 10, clientY: 45 });
+      fireEvent.pointerUp(document, { isPrimary: true, clientX: 10, clientY: 45 });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(moves).toEqual([]);
+    });
+
+    it.each([
+      ['Developer', DEVELOPER],
+      ['Lead', LEAD_ACCESS],
+    ])('gives a %s handles and menus on the sprint rows', async (_role, access) => {
+      serve(
+        {
+          sections: [
+            makeSprintSection(sprint, [makeIssue({ key: 'TKT-1' })]),
+            { kind: 'backlog', issues: [] },
+          ],
+          velocity: null,
+        },
+        access,
+      );
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      await screen.findByText('TKT-1');
+      expect(screen.getByRole('button', { name: 'Переместить TKT-1' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Действия с задачей TKT-1' })).toBeInTheDocument();
+    });
+
+    it('gives a Viewer neither handles nor menus', async () => {
+      serve(
+        {
+          sections: [
+            makeSprintSection(sprint, [makeIssue({ key: 'TKT-1' })]),
+            { kind: 'backlog', issues: [] },
+          ],
+          velocity: null,
+        },
+        VIEWER,
+      );
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      await screen.findByText('TKT-1');
+      expect(screen.queryByRole('button', { name: /Переместить/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Действия с задачей/ })).not.toBeInTheDocument();
+    });
+
+    it('opens the card by a click on a sprint row and marks the row as current', async () => {
+      const issue = makeIssue({ key: 'TKT-1', title: 'Падает вход' });
+      serve({
+        sections: [makeSprintSection(sprint, [issue]), { kind: 'backlog', issues: [] }],
+        velocity: null,
+      });
+      server.use(
+        http.get('*/api/organizations/:orgId/projects/:key/issues/:issueRef', () =>
+          HttpResponse.json(makeIssueDetail({ key: 'TKT-1', title: 'Падает вход' })),
+        ),
+      );
+      const { router } = renderWithProviders('/o/acme/p/TKT/backlog');
+      await userEvent.click(await screen.findByText('Падает вход'));
+      await waitFor(() =>
+        expect(router.state.location.pathname).toBe('/o/acme/p/TKT/issues/TKT-1'),
+      );
+      const row = within(screen.getByRole('region', { name: /Спринт 1/ }))
+        .getByText('Падает вход')
+        .closest('li');
+      expect(row).toHaveAttribute('aria-current', 'true');
     });
   });
 });

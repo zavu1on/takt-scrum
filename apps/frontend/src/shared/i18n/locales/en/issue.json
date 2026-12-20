@@ -51,6 +51,7 @@
   "save": {
     "failed": "Could not save",
     "epicCannotBeEstimated": "Remove the estimate to make the issue an epic",
+    "epicCannotBeInSprint": "Move the issue to the backlog to make it an epic",
     "epicHasChildren": "You cannot change the type of an epic that has issues"
   },
   "picker": {

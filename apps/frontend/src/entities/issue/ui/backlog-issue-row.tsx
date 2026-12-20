@@ -9,13 +9,21 @@ interface BacklogIssueRowProps extends Omit<ComponentProps<'li'>, 'children'> {
   issue: IssueSummary;
   /** A control shown first in the row, like a drag handle. It is not part of the row's content. */
   handle?: ReactNode;
+  /** Controls shown last in the row, like the row menu. */
+  actions?: ReactNode;
 }
 
 /**
  * A row of the backlog list: type, key, title and estimate. The list owns the focus, so the row
  * passes `ref`, `tabIndex` and the handlers to the `li`.
  */
-export function BacklogIssueRow({ issue, handle, className, ...rowProps }: BacklogIssueRowProps) {
+export function BacklogIssueRow({
+  issue,
+  handle,
+  actions,
+  className,
+  ...rowProps
+}: BacklogIssueRowProps) {
   const { t } = useTranslation('backlog');
   return (
     <li
@@ -48,6 +56,7 @@ export function BacklogIssueRow({ issue, handle, className, ...rowProps }: Backl
           {issue.storyPoints}
         </Badge>
       )}
+      {actions}
     </li>
   );
 }
