@@ -86,7 +86,7 @@ describe('ProjectSettingsPage', () => {
     open({ access: { role: 'viewer', scrumRole: null, permissions: ['view'] } });
     await screen.findByRole('row', { name: /Вера/ });
     expect(screen.queryByRole('button', { name: 'Добавить участника' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('main')).queryByRole('combobox')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Убрать из проекта/ })).not.toBeInTheDocument();
   });
 

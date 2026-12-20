@@ -1,13 +1,16 @@
-import type { ReactNode } from 'react';
-import { ChevronDown, Monitor, Moon, Settings, Sun } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { ChevronDown, Monitor, Moon, Search, Settings, Sun } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
+import { useCurrentOrganization } from '@/entities/organization';
 import { useCurrentUser } from '@/entities/session';
 import { UserAvatar } from '@/entities/user';
+import { IssueSearch } from '@/features/search-issues';
 import { SignOutMenuItem } from '@/features/sign-out';
 import { useChangeAppearance } from '@/features/change-appearance';
 import { cn } from '@/shared/lib/utils';
 import type { Theme } from '@/shared/lib/theme';
+import { useMediaQuery } from '@/shared/lib/use-media-query';
 import { Button } from '@/shared/ui/button';
 import {
   DropdownMenu,
@@ -85,13 +88,61 @@ function UserMenu() {
   );
 }
 
+/** The issue search of the header. Below 768 px it is a button that expands the field over the whole header. */
+function HeaderSearch({ onExpandedChange }: { onExpandedChange: (expanded: boolean) => void }) {
+  const { t } = useTranslation('issue');
+  const wide = useMediaQuery('(min-width: 768px)');
+  const [expanded, setExpanded] = useState(false);
+  const { organization } = useCurrentOrganization();
+  if (!organization) return null;
+
+  if (wide) {
+    return (
+      <div className="mx-4 hidden max-w-md min-w-0 flex-1 md:block">
+        <IssueSearch />
+      </div>
+    );
+  }
+
+  if (expanded) {
+    return (
+      <div className="min-w-0 flex-1">
+        <IssueSearch
+          autoFocus
+          onDismiss={() => {
+            setExpanded(false);
+            onExpandedChange(false);
+          }}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="ml-auto"
+      aria-label={t('issueSearch.label')}
+      onClick={() => {
+        setExpanded(true);
+        onExpandedChange(true);
+      }}
+    >
+      <Search />
+    </Button>
+  );
+}
+
 /**
- * Header of the signed-in pages: the logo that leads home and the user menu.
+ * Header of the signed-in pages: the logo that leads home, the issue search and the user menu.
  * @param leading Slot before the logo, for the menu button of the page sidebar.
  */
 export function AppHeader({ leading }: { leading?: ReactNode }) {
   // Organization pages have a sidebar on the left edge, so the header spans the full width above it.
   const hasSidebar = Boolean(useParams().orgSlug);
+  // The expanded search takes the whole row, so the logo and the menu step aside.
+  const [searchExpanded, setSearchExpanded] = useState(false);
   return (
     <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur">
       <div
@@ -100,16 +151,19 @@ export function AppHeader({ leading }: { leading?: ReactNode }) {
           !hasSidebar && 'max-w-5xl',
         )}
       >
-        <div className="flex items-center gap-2">
-          {leading}
-          <Link
-            to="/"
-            className="rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            <Logo />
-          </Link>
-        </div>
-        <UserMenu />
+        {!searchExpanded && (
+          <div className="flex items-center gap-2">
+            {leading}
+            <Link
+              to="/"
+              className="rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              <Logo />
+            </Link>
+          </div>
+        )}
+        <HeaderSearch onExpandedChange={setSearchExpanded} />
+        {!searchExpanded && <UserMenu />}
       </div>
     </header>
   );

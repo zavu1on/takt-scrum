@@ -152,5 +152,12 @@
     "cancel": "Cancel",
     "failed": "Could not delete the issue. Try again",
     "deleted": "Issue {{key}} deleted"
+  },
+  "issueSearch": {
+    "label": "Search issues",
+    "placeholder": "Search…",
+    "loading": "Searching…",
+    "empty": "Nothing found",
+    "error": "Search failed"
   }
 }

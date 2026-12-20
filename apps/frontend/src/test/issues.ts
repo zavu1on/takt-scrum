@@ -4,6 +4,7 @@ import type {
   BacklogResponse,
   BlockIssueRequest,
   CreateIssueRequest,
+  IssueSearchResult,
   IssueSummary,
   Label,
   MoveIssueRequest,
@@ -298,4 +299,33 @@ export const deletionFails = (status = 500, code?: string) =>
       { statusCode: status, error: 'Error', message: code ?? 'Failed', code },
       { status },
     ),
+  );
+
+/** A search result as `GET .../issues/search` returns it. Task `TKT-1` of the project `Takt` by default. */
+export function makeSearchResult(overrides: Partial<IssueSearchResult> = {}): IssueSearchResult {
+  counter += 1;
+  return {
+    id: `7c1c2d52-6a0e-4a3b-9d61-${String(counter).padStart(12, '0')}`,
+    key: 'TKT-1',
+    type: 'task',
+    title: 'Падает вход',
+    project: { key: 'TKT', name: 'Takt' },
+    ...overrides,
+  };
+}
+
+/** Answers `GET .../issues/search` with the given results and reports the text of every request. */
+export const issueSearchIs = (
+  results: IssueSearchResult[],
+  onRequest?: (q: string | null) => void,
+) =>
+  http.get('*/api/organizations/:orgId/issues/search', ({ request }) => {
+    onRequest?.(new URL(request.url).searchParams.get('q'));
+    return HttpResponse.json(results);
+  });
+
+/** Answers `GET .../issues/search` with an API error. */
+export const issueSearchFails = (status = 500) =>
+  http.get('*/api/organizations/:orgId/issues/search', () =>
+    HttpResponse.json({ statusCode: status, error: 'Error', message: 'Failed' }, { status }),
   );

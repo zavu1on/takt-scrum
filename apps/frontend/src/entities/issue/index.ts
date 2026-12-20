@@ -1,4 +1,10 @@
-export { backlogQuery, issueCardSchema, issueDetailQuery, issueKeys } from './api/issue-queries';
+export {
+  backlogQuery,
+  issueCardSchema,
+  issueDetailQuery,
+  issueKeys,
+  issueSearchQuery,
+} from './api/issue-queries';
 export type { IssueCard } from './model/issue-card';
 export { sectionTotals } from './model/section-totals';
 export { moveIssue, moveTarget } from './model/reorder';

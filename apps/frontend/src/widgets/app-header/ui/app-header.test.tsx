@@ -4,7 +4,9 @@ import { http, HttpResponse } from 'msw';
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
 import { makeOrganizationItem, organizationsAre, visitsAccepted } from '@/test/organizations';
+import { projectsAre } from '@/test/projects';
 import { makeUser, meAs, meAsGuest } from '@/test/users';
+import { setViewportWidth } from '@/test/viewport';
 
 describe('AppHeader', () => {
   it('has a logo link named Takt that leads to the root', async () => {
@@ -111,5 +113,49 @@ describe('AppHeader', () => {
     await router.navigate('/onboarding');
     expect(await screen.findByRole('heading', { name: 'Вход' })).toBeInTheDocument();
     expect(router.state.location.search).toBe('?redirectTo=%2Fonboarding');
+  });
+});
+
+let restoreViewport: (() => void) | undefined;
+
+afterEach(() => {
+  restoreViewport?.();
+  restoreViewport = undefined;
+});
+
+function openAt(route: string, width = 1280) {
+  restoreViewport = setViewportWidth(width);
+  server.use(
+    meAs(makeUser({ name: 'Анна' })),
+    organizationsAre([makeOrganizationItem({ name: 'Acme', slug: 'acme' })]),
+    visitsAccepted(),
+    projectsAre([]),
+  );
+  return renderWithProviders(route);
+}
+
+describe('AppHeader search', () => {
+  it('shows the search field on a page of an organization', async () => {
+    openAt('/o/acme/projects');
+
+    expect(await screen.findByRole('combobox', { name: 'Поиск задач' })).toBeInTheDocument();
+  });
+
+  it('shows no search field on the profile page', async () => {
+    openAt('/me/profile');
+
+    await screen.findByRole('button', { name: 'Анна' });
+    expect(screen.queryByRole('combobox', { name: 'Поиск задач' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Поиск задач' })).not.toBeInTheDocument();
+  });
+
+  it('shows a button on a narrow screen that expands the field with the focus in it', async () => {
+    openAt('/o/acme/projects', 390);
+
+    expect(screen.queryByRole('combobox', { name: 'Поиск задач' })).not.toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'Поиск задач' }));
+
+    const field = await screen.findByRole('combobox', { name: 'Поиск задач' });
+    expect(field).toHaveFocus();
   });
 });
