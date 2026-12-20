@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { renderWithProviders } from '@/test/render';
@@ -6,7 +6,7 @@ import { server } from '@/test/server';
 import { makeOrganizationItem, organizationsAre, visitsAccepted } from '@/test/organizations';
 import { projectsAre } from '@/test/projects';
 import { makeUser, meAs, meAsGuest } from '@/test/users';
-import { setViewportWidth } from '@/test/viewport';
+import { resizeViewport, setViewportWidth } from '@/test/viewport';
 
 describe('AppHeader', () => {
   it('has a logo link named Takt that leads to the root', async () => {
@@ -157,5 +157,27 @@ describe('AppHeader search', () => {
 
     const field = await screen.findByRole('combobox', { name: 'Поиск задач' });
     expect(field).toHaveFocus();
+  });
+
+  it('brings the logo and the user menu back when the screen grows while the field is expanded', async () => {
+    openAt('/o/acme/projects', 390);
+    await userEvent.click(await screen.findByRole('button', { name: 'Поиск задач' }));
+    await screen.findByRole('combobox', { name: 'Поиск задач' });
+    expect(screen.queryByRole('button', { name: 'Анна' })).not.toBeInTheDocument();
+
+    act(() => resizeViewport(1280));
+
+    expect(await screen.findByRole('button', { name: 'Анна' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Takt' })).toBeInTheDocument();
+  });
+
+  it('brings the user menu back when the user leaves the organization with the field expanded', async () => {
+    const { router } = openAt('/o/acme/projects', 390);
+    await userEvent.click(await screen.findByRole('button', { name: 'Поиск задач' }));
+    await screen.findByRole('combobox', { name: 'Поиск задач' });
+
+    await act(() => router.navigate('/me/profile'));
+
+    expect(await screen.findByRole('button', { name: 'Анна' })).toBeInTheDocument();
   });
 });

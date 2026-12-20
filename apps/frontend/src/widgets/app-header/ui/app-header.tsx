@@ -89,10 +89,16 @@ function UserMenu() {
 }
 
 /** The issue search of the header. Below 768 px it is a button that expands the field over the whole header. */
-function HeaderSearch({ onExpandedChange }: { onExpandedChange: (expanded: boolean) => void }) {
+function HeaderSearch({
+  wide,
+  expanded,
+  onExpandedChange,
+}: {
+  wide: boolean;
+  expanded: boolean;
+  onExpandedChange: (expanded: boolean) => void;
+}) {
   const { t } = useTranslation('issue');
-  const wide = useMediaQuery('(min-width: 768px)');
-  const [expanded, setExpanded] = useState(false);
   const { organization } = useCurrentOrganization();
   if (!organization) return null;
 
@@ -107,13 +113,7 @@ function HeaderSearch({ onExpandedChange }: { onExpandedChange: (expanded: boole
   if (expanded) {
     return (
       <div className="min-w-0 flex-1">
-        <IssueSearch
-          autoFocus
-          onDismiss={() => {
-            setExpanded(false);
-            onExpandedChange(false);
-          }}
-        />
+        <IssueSearch autoFocus onDismiss={() => onExpandedChange(false)} />
       </div>
     );
   }
@@ -124,10 +124,7 @@ function HeaderSearch({ onExpandedChange }: { onExpandedChange: (expanded: boole
       size="icon"
       className="ml-auto"
       aria-label={t('issueSearch.label')}
-      onClick={() => {
-        setExpanded(true);
-        onExpandedChange(true);
-      }}
+      onClick={() => onExpandedChange(true)}
     >
       <Search />
     </Button>
@@ -141,8 +138,12 @@ function HeaderSearch({ onExpandedChange }: { onExpandedChange: (expanded: boole
 export function AppHeader({ leading }: { leading?: ReactNode }) {
   // Organization pages have a sidebar on the left edge, so the header spans the full width above it.
   const hasSidebar = Boolean(useParams().orgSlug);
+  const wide = useMediaQuery('(min-width: 768px)');
+  const [expanded, setExpanded] = useState(false);
+  const { organization } = useCurrentOrganization();
   // The expanded search takes the whole row, so the logo and the menu step aside.
-  const [searchExpanded, setSearchExpanded] = useState(false);
+  // It only counts while the narrow field is really on screen.
+  const searchExpanded = !wide && expanded && Boolean(organization);
   return (
     <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur">
       <div
@@ -162,7 +163,7 @@ export function AppHeader({ leading }: { leading?: ReactNode }) {
             </Link>
           </div>
         )}
-        <HeaderSearch onExpandedChange={setSearchExpanded} />
+        <HeaderSearch wide={wide} expanded={expanded} onExpandedChange={setExpanded} />
         {!searchExpanded && <UserMenu />}
       </div>
     </header>
