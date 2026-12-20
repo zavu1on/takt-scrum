@@ -76,7 +76,7 @@ export function TimezonePicker({ value, onChange, className, ...props }: Timezon
                   value={zone.id}
                   data-checked={zone.id === value}
                   // Brings the chosen zone into view when the list opens.
-                  ref={(element) => {
+                  ref={(element: HTMLDivElement | null) => {
                     if (zone.id === value) element?.scrollIntoView({ block: 'center' });
                   }}
                   onSelect={() => {
