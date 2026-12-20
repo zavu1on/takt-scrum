@@ -26,7 +26,7 @@ function Lists() {
         const sprintId = section.kind === 'sprint' ? section.sprint.id : null;
         const name = section.kind === 'sprint' ? section.sprint.name : 'Бэклог';
         return (
-          <section key={name} aria-label={name} data-testid={name}>
+          <section key={name} aria-label={name}>
             <SortableIssueList
               sectionId={sprintId ? `sprint:${sprintId}` : 'backlog'}
               sectionName={name}
@@ -135,9 +135,13 @@ describe('IssueDragProvider', () => {
       expect(moves).toEqual([{ issueId: one.id, sprintId: sprint.id, afterIssueId: null }]),
     );
     await waitFor(() =>
-      expect(within(screen.getByTestId('Спринт 1')).getByText('TKT-1')).toBeInTheDocument(),
+      expect(
+        within(screen.getByRole('region', { name: 'Спринт 1' })).getByText('TKT-1'),
+      ).toBeInTheDocument(),
     );
-    expect(within(screen.getByTestId('Бэклог')).queryByText('TKT-1')).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole('region', { name: 'Бэклог' })).queryByText('TKT-1'),
+    ).not.toBeInTheDocument();
   });
 
   it('moves the only row of a sprint to the backlog before the first row', async () => {
@@ -161,7 +165,7 @@ describe('IssueDragProvider', () => {
     );
     await waitFor(() =>
       expect(
-        within(screen.getByTestId('Бэклог'))
+        within(screen.getByRole('region', { name: 'Бэклог' }))
           .getAllByRole('listitem')
           .map((row) => /TKT-\d/.exec(row.textContent ?? '')?.[0]),
       ).toEqual(['TKT-1', 'TKT-2']),
@@ -205,7 +209,9 @@ describe('IssueDragProvider', () => {
     await userEvent.keyboard('{Escape}');
 
     expect(moves).toEqual([]);
-    expect(within(screen.getByTestId('Бэклог')).getByText('TKT-1')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('region', { name: 'Бэклог' })).getByText('TKT-1'),
+    ).toBeInTheDocument();
   });
 
   describe('with an epic', () => {
@@ -229,7 +235,9 @@ describe('IssueDragProvider', () => {
       expect(document.querySelector('[data-drop-target]')).toBeNull();
       await userEvent.keyboard(' ');
       expect(moves).toEqual([]);
-      expect(within(screen.getByTestId('Бэклог')).getByText('TKT-1')).toBeInTheDocument();
+      expect(
+        within(screen.getByRole('region', { name: 'Бэклог' })).getByText('TKT-1'),
+      ).toBeInTheDocument();
     });
   });
 
@@ -263,7 +271,7 @@ describe('IssueDragProvider', () => {
 
     expect(moves).toEqual([]);
     expect(
-      within(screen.getByTestId('Бэклог'))
+      within(screen.getByRole('region', { name: 'Бэклог' }))
         .getAllByRole('listitem')
         .map((row) => /TKT-\d/.exec(row.textContent ?? '')?.[0]),
     ).toEqual(['TKT-1', 'TKT-2']);

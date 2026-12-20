@@ -79,6 +79,33 @@ export function BacklogSection({
     [issues, filter],
   );
   const totals = sectionTotals(visible);
+  function renderEmpty() {
+    return (
+      <p className="px-3 py-6 text-center text-muted-foreground">
+        {canCreate ? (
+          <Trans
+            t={t}
+            i18nKey="empty.withCreate"
+            components={{
+              kbd: <kbd className="rounded-sm border bg-muted px-1.5 py-0.5 font-sans text-xs" />,
+            }}
+          />
+        ) : (
+          t('empty.readOnly')
+        )}
+      </p>
+    );
+  }
+  function renderNoMatch() {
+    return (
+      <div className="flex flex-col items-center gap-2 px-3 py-6 text-center text-muted-foreground">
+        <p>{t('filters.noMatch')}</p>
+        <Button variant="outline" size="sm" onClick={() => setFilter(emptyBacklogFilter())}>
+          {t('filters.reset')}
+        </Button>
+      </div>
+    );
+  }
   function renderBody() {
     if (isError && !issues) {
       return (
@@ -98,39 +125,13 @@ export function BacklogSection({
       );
     }
     if (isPending || !issues) return <BacklogSkeleton />;
-    if (issues.length === 0) {
-      return (
-        <p className="px-3 py-6 text-center text-muted-foreground">
-          {canCreate ? (
-            <Trans
-              t={t}
-              i18nKey="empty.withCreate"
-              components={{
-                kbd: <kbd className="rounded-sm border bg-muted px-1.5 py-0.5 font-sans text-xs" />,
-              }}
-            />
-          ) : (
-            t('empty.readOnly')
-          )}
-        </p>
-      );
-    }
-    if (visible.length === 0) {
-      return (
-        <div className="flex flex-col items-center gap-2 px-3 py-6 text-center text-muted-foreground">
-          <p>{t('filters.noMatch')}</p>
-          <Button variant="outline" size="sm" onClick={() => setFilter(emptyBacklogFilter())}>
-            {t('filters.reset')}
-          </Button>
-        </div>
-      );
-    }
     return (
       <SectionIssueList
         sprintId={null}
         sectionName={t('title')}
         label={t('listLabel')}
         issues={visible}
+        empty={issues.length === 0 ? renderEmpty() : renderNoMatch()}
         matches={(issue) => matchesBacklogFilter(issue, filter)}
         canRank={canRank}
         backlog={data}

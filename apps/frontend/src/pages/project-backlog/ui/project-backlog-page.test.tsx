@@ -520,6 +520,42 @@ describe('ProjectBacklogPage', () => {
       ).not.toBeInTheDocument();
     });
 
+    it('moves a row from a sprint into an empty backlog with the keyboard', async () => {
+      const one = makeIssue({ key: 'TKT-1' });
+      const moves = serve({
+        sections: [makeSprintSection(sprint, [one]), { kind: 'backlog', issues: [] }],
+        velocity: null,
+      });
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      await screen.findByText('TKT-1');
+      await liftInto('TKT-1', '{ArrowDown}');
+      await waitFor(() =>
+        expect(moves).toEqual([{ issueId: one.id, sprintId: null, afterIssueId: null }]),
+      );
+      await waitFor(() =>
+        expect(
+          within(screen.getByRole('region', { name: 'Бэклог' })).getByText('TKT-1'),
+        ).toBeInTheDocument(),
+      );
+    });
+
+    it('moves a row from a sprint into a backlog whose issues the filter hides', async () => {
+      const one = makeIssue({ key: 'TKT-1', type: 'bug' });
+      const moves = serve({
+        sections: [
+          makeSprintSection(sprint, [one]),
+          { kind: 'backlog', issues: [makeIssue({ key: 'TKT-2', type: 'story' })] },
+        ],
+        velocity: null,
+      });
+      renderWithProviders('/o/acme/p/TKT/backlog?type=bug');
+      await screen.findByText('TKT-1');
+      await liftInto('TKT-1', '{ArrowDown}');
+      await waitFor(() =>
+        expect(moves).toEqual([{ issueId: one.id, sprintId: null, afterIssueId: null }]),
+      );
+    });
+
     it('drops into a sprint with hidden issues below the last visible row', async () => {
       const story = makeIssue({ key: 'TKT-1', type: 'story' });
       const hidden = makeIssue({ key: 'TKT-2', type: 'bug' });
