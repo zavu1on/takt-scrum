@@ -12,6 +12,7 @@ import {
   EpicCannotHaveEpicError,
   EpicHasChildrenError,
   EpicNotFoundError,
+  IssueNotOnBoardError,
   InvalidIssueTitleError,
   InvalidStoryPointsError,
 } from './issues.errors.js';
@@ -114,7 +115,8 @@ describe('StoryPoints', () => {
   });
 });
 
-const NO_CHILDREN = { hasChildren: false };
+const NOW = new Date('2026-03-02T10:00:00Z');
+const NO_CHILDREN = { hasChildren: false, now: NOW };
 
 describe('Issue created', () => {
   it('has no description, criteria, assignee, epic or labels', () => {
@@ -211,7 +213,7 @@ describe('Issue epic rules', () => {
 
   it('refuses to change the type of an epic with child issues', () => {
     const epic = anIssue({ type: IssueTypes.Epic });
-    expect(() => epic.apply({ type: IssueTypes.Story }, { hasChildren: true })).toThrow(
+    expect(() => epic.apply({ type: IssueTypes.Story }, { hasChildren: true, now: NOW })).toThrow(
       EpicHasChildrenError,
     );
     expect(epic.type).toBe(IssueTypes.Epic);
@@ -461,7 +463,7 @@ describe('Issue sprint', () => {
 
   it('does not change the type of a sprint issue to epic', () => {
     const issue = anIssue({ type: IssueTypes.Task, sprintId: 'sprint-1' });
-    expect(() => issue.apply({ type: IssueTypes.Epic }, { hasChildren: false })).toThrow(
+    expect(() => issue.apply({ type: IssueTypes.Epic }, NO_CHILDREN)).toThrow(
       EpicCannotBeInSprintError,
     );
     expect(issue.type).toBe(IssueTypes.Task);
@@ -469,9 +471,109 @@ describe('Issue sprint', () => {
 
   it('reports the sprint rule before the estimate rule when both break', () => {
     const issue = anIssue({ type: IssueTypes.Task, sprintId: 'sprint-1', storyPoints: 3 });
-    expect(() =>
-      issue.apply({ type: IssueTypes.Epic, storyPoints: null }, { hasChildren: false }),
-    ).toThrow(EpicCannotBeInSprintError);
+    expect(() => issue.apply({ type: IssueTypes.Epic, storyPoints: null }, NO_CHILDREN)).toThrow(
+      EpicCannotBeInSprintError,
+    );
     expect(issue.storyPoints?.value).toBe(3);
+  });
+});
+
+describe('Issue completion time', () => {
+  const EARLIER = new Date('2026-03-02T10:00:00Z');
+  const LATER = new Date('2026-03-02T15:00:00Z');
+
+  it('has no completion time when it is created', () => {
+    expect(createIssue(IssueTypes.Task).completedAt).toBeNull();
+  });
+
+  it('sets the completion time when the status changes from review to done', () => {
+    const issue = anIssue({ status: IssueStatuses.Review });
+    issue.apply({ status: IssueStatuses.Done }, { hasChildren: false, now: EARLIER });
+    expect(issue.completedAt).toEqual(EARLIER);
+  });
+
+  it('clears the completion time when the status leaves done', () => {
+    const issue = anIssue({ status: IssueStatuses.Done, completedAt: EARLIER });
+    issue.apply({ status: IssueStatuses.InProgress }, { hasChildren: false, now: LATER });
+    expect(issue.completedAt).toBeNull();
+  });
+
+  it('sets a new completion time when the issue returns to done', () => {
+    const issue = anIssue({ status: IssueStatuses.Done, completedAt: EARLIER });
+    issue.apply({ status: IssueStatuses.Review }, { hasChildren: false, now: EARLIER });
+    issue.apply({ status: IssueStatuses.Done }, { hasChildren: false, now: LATER });
+    expect(issue.completedAt).toEqual(LATER);
+  });
+
+  it('keeps the completion time when another field of a done issue changes', () => {
+    const issue = anIssue({ status: IssueStatuses.Done, completedAt: EARLIER });
+    issue.apply({ priority: IssuePriorities.High }, { hasChildren: false, now: LATER });
+    expect(issue.completedAt).toEqual(EARLIER);
+  });
+
+  it('keeps the completion time when a done issue gets the status done again', () => {
+    const issue = anIssue({ status: IssueStatuses.Done, completedAt: EARLIER });
+    issue.apply({ status: IssueStatuses.Done }, { hasChildren: false, now: LATER });
+    expect(issue.completedAt).toEqual(EARLIER);
+  });
+
+  it('does not list the completion time among the changes', () => {
+    const issue = anIssue({ status: IssueStatuses.Review });
+    const changes = issue.apply({ status: IssueStatuses.Done }, { hasChildren: false, now: LATER });
+    expect(changes).toEqual([
+      new IssueValueChange(IssueFields.Status, IssueStatuses.Review, IssueStatuses.Done),
+    ]);
+  });
+});
+
+describe('Issue board move', () => {
+  const ACTIVE = { activeSprintId: 'sprint-1', now: NOW };
+
+  it('moves a todo issue of the active sprint to in progress with one status change', () => {
+    const issue = anIssue({ status: IssueStatuses.Todo, sprintId: 'sprint-1' });
+    const changes = issue.moveOnBoard(IssueStatuses.InProgress, ACTIVE);
+    expect(issue.status).toBe(IssueStatuses.InProgress);
+    expect(changes).toEqual([
+      new IssueValueChange(IssueFields.Status, IssueStatuses.Todo, IssueStatuses.InProgress),
+    ]);
+  });
+
+  it('moves an issue of the active sprint from backlog to todo', () => {
+    const issue = anIssue({ status: IssueStatuses.Backlog, sprintId: 'sprint-1' });
+    issue.moveOnBoard(IssueStatuses.Todo, ACTIVE);
+    expect(issue.status).toBe(IssueStatuses.Todo);
+  });
+
+  it('reports no changes when the issue already has the status', () => {
+    const issue = anIssue({ status: IssueStatuses.Review, sprintId: 'sprint-1' });
+    expect(issue.moveOnBoard(IssueStatuses.Review, ACTIVE)).toEqual([]);
+    expect(issue.status).toBe(IssueStatuses.Review);
+  });
+
+  it('sets the completion time when the issue moves to done', () => {
+    const issue = anIssue({ status: IssueStatuses.Review, sprintId: 'sprint-1' });
+    issue.moveOnBoard(IssueStatuses.Done, ACTIVE);
+    expect(issue.completedAt).toEqual(NOW);
+  });
+
+  it('rejects an issue of the backlog and leaves it unchanged', () => {
+    const issue = anIssue({ status: IssueStatuses.Backlog, sprintId: null });
+    expect(() => issue.moveOnBoard(IssueStatuses.InProgress, ACTIVE)).toThrow(IssueNotOnBoardError);
+    expect(issue.status).toBe(IssueStatuses.Backlog);
+  });
+
+  it('rejects an issue of another sprint and leaves it unchanged', () => {
+    const issue = anIssue({ status: IssueStatuses.Backlog, sprintId: 'sprint-2' });
+    expect(() => issue.moveOnBoard(IssueStatuses.Done, ACTIVE)).toThrow(IssueNotOnBoardError);
+    expect(issue.status).toBe(IssueStatuses.Backlog);
+    expect(issue.completedAt).toBeNull();
+  });
+
+  it('rejects any issue when the project has no active sprint', () => {
+    const issue = anIssue({ status: IssueStatuses.Todo, sprintId: 'sprint-1' });
+    expect(() => issue.moveOnBoard(IssueStatuses.Done, { activeSprintId: null, now: NOW })).toThrow(
+      IssueNotOnBoardError,
+    );
+    expect(issue.status).toBe(IssueStatuses.Todo);
   });
 });

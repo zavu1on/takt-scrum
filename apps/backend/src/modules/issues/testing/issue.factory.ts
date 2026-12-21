@@ -29,6 +29,7 @@ export interface AnIssueOptions {
   labelIds?: string[];
   blocker?: { reason: string; blockingIssueId: string | null } | null;
   deletedAt?: Date | null;
+  completedAt?: Date | null;
 }
 
 /** Builds a stored issue. Only the fields that matter to a test are set. */
@@ -59,5 +60,6 @@ export function anIssue(options: AnIssueOptions = {}): Issue {
         )
       : null,
     deletedAt: options.deletedAt ?? null,
+    completedAt: options.completedAt ?? null,
   });
 }

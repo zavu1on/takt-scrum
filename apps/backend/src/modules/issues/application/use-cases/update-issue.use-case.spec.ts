@@ -1,6 +1,6 @@
 import { IssueRefByNumber } from '../../domain/issue-ref.js';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { IssuePriorities, IssueTypes } from '../../domain/issue-enums.js';
+import { IssuePriorities, IssueStatuses, IssueTypes } from '../../domain/issue-enums.js';
 import {
   AssigneeNotEligibleError,
   EpicCannotBeEstimatedError,
@@ -73,6 +73,33 @@ describe('UpdateIssueUseCase', () => {
     const issue = await issues.findByRefForUpdate('project-1', new IssueRefByNumber(number));
     return issue!;
   };
+
+  it('sets the completion time to the time of the request when the status changes to done', async () => {
+    await issues.add(anIssue({ status: IssueStatuses.Review }));
+
+    await update({ status: IssueStatuses.Done });
+
+    expect((await storedIssue()).completedAt).toEqual(now);
+  });
+
+  it('clears the completion time when the status changes from done to todo', async () => {
+    await issues.add(
+      anIssue({ status: IssueStatuses.Done, completedAt: new Date('2026-12-14T09:00:00Z') }),
+    );
+
+    await update({ status: IssueStatuses.Todo });
+
+    expect((await storedIssue()).completedAt).toBeNull();
+  });
+
+  it('keeps the completion time when the priority of a done issue changes', async () => {
+    const completedAt = new Date('2026-12-14T09:00:00Z');
+    await issues.add(anIssue({ status: IssueStatuses.Done, completedAt }));
+
+    await update({ priority: IssuePriorities.High });
+
+    expect((await storedIssue()).completedAt).toEqual(completedAt);
+  });
 
   it('changes the priority and leaves the other fields as they were', async () => {
     await issues.add(

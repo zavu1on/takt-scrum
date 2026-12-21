@@ -13,6 +13,13 @@ export enum IssueStatuses {
   Done = 'done',
 }
 
+/** The statuses of the board columns: every status but backlog. */
+export type BoardStatus =
+  | IssueStatuses.Todo
+  | IssueStatuses.InProgress
+  | IssueStatuses.Review
+  | IssueStatuses.Done;
+
 export enum IssuePriorities {
   Urgent = 'urgent',
   High = 'high',

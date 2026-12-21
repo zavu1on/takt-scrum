@@ -120,12 +120,12 @@ export class UpdateIssueUseCase {
           ? await this.issues.hasChildren(issue.id)
           : false;
 
-      const applied = issue.apply(checked, { hasChildren });
+      const occurredAt = this.clock.now();
+      const applied = issue.apply(checked, { hasChildren, now: occurredAt });
       await this.issues.save(issue);
       if (applied.length === 0) return;
 
       const snapshots = await this.loadSnapshots(command, applied);
-      const occurredAt = this.clock.now();
       await this.recordEstimateChange(command, issue, applied, occurredAt);
       await this.activity.append(
         applied.map((change) =>

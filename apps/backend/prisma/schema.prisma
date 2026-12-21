@@ -299,6 +299,8 @@ model Issue {
   sprintId           String?       @map("sprint_id") @db.Uuid
   /// Soft delete: the row keeps its rank and number.
   deletedAt          DateTime?     @map("deleted_at") @db.Timestamptz()
+  /// When the issue last entered `done`; a CHECK constraint keeps it empty in any other status.
+  completedAt        DateTime?     @map("completed_at") @db.Timestamptz()
   createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz()
 

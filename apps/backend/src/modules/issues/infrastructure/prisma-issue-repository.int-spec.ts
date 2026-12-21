@@ -5,7 +5,7 @@ import { createTestApp } from '../../../../test/create-test-app.js';
 import { PrismaUnitOfWork } from '../../../prisma/prisma-unit-of-work.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { newId } from '../../../shared/domain/id.js';
-import { IssuePriorities, IssueTypes } from '../domain/issue-enums.js';
+import { IssuePriorities, IssueStatuses, IssueTypes } from '../domain/issue-enums.js';
 import { BacklogRank } from '../domain/backlog-rank.js';
 import { IssueLabels } from '../domain/issue-labels.js';
 import type { Issue } from '../domain/issue.js';
@@ -191,7 +191,7 @@ describe('PrismaIssueRepository', () => {
       await prisma.db.issue.update({ where: { id: stored.id }, data: { priority: 'high' } });
       issue!.apply(
         { storyPoints: StoryPoints.of(5), labels: IssueLabels.of([second]) },
-        { hasChildren: false },
+        { hasChildren: false, now: new Date() },
       );
       await issues.save(issue!);
     });
@@ -222,10 +222,15 @@ describe('PrismaIssueRepository', () => {
 
     await Promise.all([
       change(
-        (issue) => issue.apply({ priority: IssuePriorities.High }, { hasChildren: false }),
+        (issue) =>
+          issue.apply({ priority: IssuePriorities.High }, { hasChildren: false, now: new Date() }),
         200,
       ),
-      change((issue) => issue.apply({ storyPoints: StoryPoints.of(8) }, { hasChildren: false }), 0),
+      change(
+        (issue) =>
+          issue.apply({ storyPoints: StoryPoints.of(8) }, { hasChildren: false, now: new Date() }),
+        0,
+      ),
     ]);
 
     const row = await prisma.issue.findUniqueOrThrow({ where: { id: stored.id } });
@@ -395,7 +400,7 @@ describe('PrismaIssueRepository', () => {
       const stale = (await issues.findInProject(project.projectId, stored.id))!;
       await putInSprint(stored.id, sprintId);
 
-      stale.apply({ priority: IssuePriorities.High }, { hasChildren: false });
+      stale.apply({ priority: IssuePriorities.High }, { hasChildren: false, now: new Date() });
       await issues.save(stale);
 
       const row = await prisma.issue.findUniqueOrThrow({ where: { id: stored.id } });
@@ -463,6 +468,61 @@ describe('PrismaIssueRepository', () => {
       const stored = await store(tkt, { number: 1 });
 
       await expect(putInSprint(stored.id, webSprintId)).rejects.toMatchObject({ code: 'P2003' });
+    });
+  });
+
+  describe('completion time', () => {
+    const COMPLETED = new Date('2026-03-02T10:00:00.000Z');
+    const find = (project: { projectId: string }, id: string) =>
+      unitOfWork.run(() => issues.findByRefForUpdate(project.projectId, new IssueRefById(id)));
+
+    it('saves and reads the completion time of a done issue', async () => {
+      const project = await aProject('TKT');
+      const issue = await store(project, {
+        number: 1,
+        status: IssueStatuses.Done,
+        completedAt: COMPLETED,
+      });
+
+      const found = await find(project, issue.id);
+      expect(found?.completedAt).toEqual(COMPLETED);
+      const row = await prisma.issue.findUniqueOrThrow({ where: { id: issue.id } });
+      expect(row.completedAt).toEqual(COMPLETED);
+    });
+
+    it('saves the completion time set by a change to done and clears it on leaving done', async () => {
+      const project = await aProject('TKT');
+      const stored = await store(project, { number: 1, status: IssueStatuses.Review });
+
+      const issue = await find(project, stored.id);
+      issue!.apply({ status: IssueStatuses.Done }, { hasChildren: false, now: COMPLETED });
+      await issues.save(issue!);
+      expect((await find(project, stored.id))?.completedAt).toEqual(COMPLETED);
+
+      const done = await find(project, stored.id);
+      done!.apply({ status: IssueStatuses.InProgress }, { hasChildren: false, now: new Date() });
+      await issues.save(done!);
+      expect((await find(project, stored.id))?.completedAt).toBeNull();
+      const row = await prisma.issue.findUniqueOrThrow({ where: { id: stored.id } });
+      expect(row.completedAt).toBeNull();
+    });
+
+    it('refuses a done row without a completion time written directly', async () => {
+      const project = await aProject('TKT');
+      const stored = await store(project, { number: 1, status: IssueStatuses.Todo });
+
+      await expect(
+        prisma.issue.update({ where: { id: stored.id }, data: { status: 'done' } }),
+      ).rejects.toThrow(/issues_completed_at_matches_status|check constraint/i);
+    });
+
+    it('refuses a completion time on a row that is not done', async () => {
+      const project = await aProject('TKT');
+      const stored = await store(project, { number: 1, status: IssueStatuses.Todo });
+
+      await expect(
+        prisma.issue.update({ where: { id: stored.id }, data: { completedAt: COMPLETED } }),
+      ).rejects.toThrow(/issues_completed_at_matches_status|check constraint/i);
     });
   });
 });

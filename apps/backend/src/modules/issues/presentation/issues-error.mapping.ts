@@ -24,6 +24,7 @@ import {
   LabelNotFoundError,
   IssueCannotFollowItselfError,
   IssueNotFoundError,
+  IssueNotOnBoardError,
   InvalidIssueTitleError,
   InvalidStoryPointsError,
 } from '../domain/issues.errors.js';
@@ -49,6 +50,7 @@ export const ISSUE_ERROR_MAPPINGS: readonly IssueErrorMapping[] = [
   { error: EpicHasChildrenError, statusCode: 409, code: 'EPIC_HAS_CHILDREN' },
   { error: LabelNameTakenError, statusCode: 409, code: 'LABEL_NAME_TAKEN' },
   { error: IssueNotFoundError, statusCode: 404, code: 'ISSUE_NOT_FOUND' },
+  { error: IssueNotOnBoardError, statusCode: 409, code: 'ISSUE_NOT_ON_BOARD' },
   { error: AnchorIssueNotFoundError, statusCode: 404, code: 'ANCHOR_ISSUE_NOT_FOUND' },
   { error: IssueCannotFollowItselfError, statusCode: 400, code: 'ISSUE_CANNOT_FOLLOW_ITSELF' },
   { error: InvalidBlockReasonError, statusCode: 400 },

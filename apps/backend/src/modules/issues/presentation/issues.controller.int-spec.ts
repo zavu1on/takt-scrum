@@ -1446,6 +1446,45 @@ describe('issues (integration)', () => {
       expect(await w.read()).toEqual(res.body);
     });
 
+    describe('completion time', () => {
+      const completedAt = async (issueId: string) =>
+        (await kit.prisma.issue.findUniqueOrThrow({ where: { id: issueId } })).completedAt;
+
+      it('sets completed_at when the status changes to done', async () => {
+        const w = await patchWorld();
+        const [issueId] = await seed(w, task);
+        const before = Date.now();
+
+        await w.patch(w.anna.cookie, 'TKT-1', { status: 'done' }).expect(200);
+
+        const at = await completedAt(issueId!);
+        expect(at).not.toBeNull();
+        expect(at!.getTime()).toBeGreaterThanOrEqual(before - 1000);
+        expect(at!.getTime()).toBeLessThanOrEqual(Date.now() + 1000);
+      });
+
+      it('clears completed_at when the status changes from done to todo', async () => {
+        const w = await patchWorld();
+        const [issueId] = await seed(w, task);
+        await w.patch(w.anna.cookie, 'TKT-1', { status: 'done' }).expect(200);
+
+        await w.patch(w.anna.cookie, 'TKT-1', { status: 'todo' }).expect(200);
+
+        expect(await completedAt(issueId!)).toBeNull();
+      });
+
+      it('keeps completed_at when the priority of a done issue changes', async () => {
+        const w = await patchWorld();
+        const [issueId] = await seed(w, task);
+        await w.patch(w.anna.cookie, 'TKT-1', { status: 'done' }).expect(200);
+        const first = await completedAt(issueId!);
+
+        await w.patch(w.anna.cookie, 'TKT-1', { priority: 'high' }).expect(200);
+
+        expect(await completedAt(issueId!)).toEqual(first);
+      });
+    });
+
     it.each([
       ['no fields', {}],
       ['a reporter', { reporter: 'user-1' }],

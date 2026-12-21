@@ -101,7 +101,8 @@ export class InMemoryIssueRepository extends IssueRepository {
 
   detachChildren(epicId: string): Promise<string[]> {
     const children = this.live().filter((issue) => issue.epicId === epicId);
-    for (const child of children) child.apply({ epic: null }, { hasChildren: false });
+    for (const child of children)
+      child.apply({ epic: null }, { hasChildren: false, now: new Date() });
     return Promise.resolve(children.map((child) => child.id).toSorted());
   }
 
@@ -137,7 +138,7 @@ export class InMemoryIssueRepository extends IssueRepository {
           projectId: issue.projectId,
           assigneeId: issue.assigneeId,
         });
-        issue.apply({ assigneeId: null }, { hasChildren: false });
+        issue.apply({ assigneeId: null }, { hasChildren: false, now: new Date() });
       }
     }
     return Promise.resolve(released.toSorted((a, b) => (a.issueId < b.issueId ? -1 : 1)));

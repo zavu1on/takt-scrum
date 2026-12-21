@@ -165,6 +165,16 @@ const ROUTES: {
     path: '/api/organizations/:orgId/projects/:projectKey/sprints/:sprintId/start',
     adminOnly: false,
   },
+  {
+    method: 'get',
+    path: '/api/organizations/:orgId/projects/:projectKey/board',
+    adminOnly: false,
+  },
+  {
+    method: 'put',
+    path: '/api/organizations/:orgId/projects/:projectKey/issues/:issueRef/board-status',
+    adminOnly: false,
+  },
 ];
 const withId = (path: string, orgId: string) =>
   path
@@ -409,6 +419,64 @@ describe('tenant isolation (integration)', () => {
 
       expect(res.status).toBe(404);
       expect(apiErrorSchema.parse(res.body).code).toBe('ORGANIZATION_NOT_FOUND');
+      expect(await snapshot(beta.id)).toEqual(before);
+    });
+
+    /** Puts `BET-1` into the active sprint of "Beta" with the status todo. */
+    const startBetaSprint = async (
+      anna: { cookie: string[] },
+      beta: { id: string },
+      betaIssueId: string,
+    ) => {
+      const base = `/api/organizations/${beta.id}/projects/BET`;
+      const sprint = await kit
+        .send('post', `${base}/sprints`, anna.cookie)
+        .send({ name: 'Спринт 1', startDate: '2027-01-04', endDate: '2027-01-17' })
+        .expect(201);
+      const sprintId = (sprint.body as { id: string }).id;
+      await kit.prisma.issue.update({
+        where: { id: betaIssueId },
+        data: { sprintId, status: 'todo' },
+      });
+      await kit
+        .send('post', `${base}/sprints/${sprintId}/start`, anna.cookie)
+        .send({ goal: 'Цель', startDate: '2027-01-04', endDate: '2027-01-17' })
+        .expect(200);
+    };
+
+    it('answers 404 ORGANIZATION_NOT_FOUND to reading the board and moving BET-1 without membership in "Beta" and keeps it', async () => {
+      const { anna, gleb, beta, betaIssueId } = await issueWorld();
+      await startBetaSprint(anna, beta, betaIssueId);
+      const before = await snapshot(beta.id);
+      const base = `/api/organizations/${beta.id}/projects/BET`;
+
+      for (const res of [
+        await kit.send('get', `${base}/board`, gleb.cookie),
+        await kit
+          .send('put', `${base}/issues/BET-1/board-status`, gleb.cookie)
+          .send({ status: 'done' }),
+      ]) {
+        expect(res.status).toBe(404);
+        expect(apiErrorSchema.parse(res.body).code).toBe('ORGANIZATION_NOT_FOUND');
+      }
+      expect(await snapshot(beta.id)).toEqual(before);
+    });
+
+    it('answers 404 ISSUE_NOT_FOUND to moving the UUID of BET-1 at the address of TKT in "Acme" and keeps it', async () => {
+      const { anna, acme, beta, betaIssueId } = await issueWorld();
+      await startBetaSprint(anna, beta, betaIssueId);
+      const before = await snapshot(beta.id);
+
+      const res = await kit
+        .send(
+          'put',
+          `/api/organizations/${acme.id}/projects/TKT/issues/${betaIssueId}/board-status`,
+          anna.cookie,
+        )
+        .send({ status: 'done' });
+
+      expect(res.status).toBe(404);
+      expect(apiErrorSchema.parse(res.body).code).toBe('ISSUE_NOT_FOUND');
       expect(await snapshot(beta.id)).toEqual(before);
     });
 

@@ -36,7 +36,10 @@ export function toIssueSummary(issue: Issue, projectKey: string): IssueSummary {
   });
 }
 
-function toBlocker(blocker: IssueBlockerView | null, projectKey: string): IssueSummary['blocker'] {
+export function toBlocker(
+  blocker: IssueBlockerView | null,
+  projectKey: string,
+): IssueSummary['blocker'] {
   if (blocker === null) return null;
   const { blockingIssue } = blocker;
   return {

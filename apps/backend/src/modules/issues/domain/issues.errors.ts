@@ -77,3 +77,6 @@ export class SprintNotFoundError extends DomainError {}
 
 /** Issues can be moved only into a planned sprint. */
 export class SprintNotPlannedError extends DomainError {}
+
+/** The issue is not in the active sprint of its project, so the board cannot move it. */
+export class IssueNotOnBoardError extends DomainError {}

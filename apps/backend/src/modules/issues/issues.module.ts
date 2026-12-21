@@ -10,6 +10,11 @@ import { SprintScope } from './application/ports/sprint-scope.js';
 import { IssuesSprintIssuesSource } from './infrastructure/issues-sprint-issues-source.js';
 import { SprintsBacklogSprints } from './infrastructure/sprints-backlog-sprints.js';
 import { SprintsSprintScope } from './infrastructure/sprints-sprint-scope.js';
+import { BoardQuery } from './application/ports/board.query.js';
+import { GetBoardUseCase } from './application/use-cases/get-board.use-case.js';
+import { MoveIssueOnBoardUseCase } from './application/use-cases/move-issue-on-board.use-case.js';
+import { PrismaBoardQuery } from './infrastructure/prisma-board.query.js';
+import { BoardController } from './presentation/board.controller.js';
 import { BacklogQuery } from './application/ports/backlog.query.js';
 import { AssigneePolicy } from './application/ports/assignee-policy.js';
 import { IssueDetailQuery } from './application/ports/issue-detail.query.js';
@@ -71,11 +76,13 @@ import { IssuesController } from './presentation/issues.controller.js';
     IssueCommentsController,
     IssueHistoryController,
     IssueSearchController,
+    BoardController,
   ],
   providers: [
     { provide: IssueRepository, useClass: PrismaIssueRepository },
     { provide: IssueNumberSequence, useClass: PrismaIssueNumberSequence },
     { provide: BacklogQuery, useClass: PrismaBacklogQuery },
+    { provide: BoardQuery, useClass: PrismaBoardQuery },
     { provide: BacklogSprints, useClass: SprintsBacklogSprints },
     { provide: SprintScope, useClass: SprintsSprintScope },
     { provide: IssueSearchQuery, useClass: PrismaIssueSearchQuery },
@@ -106,6 +113,8 @@ import { IssuesController } from './presentation/issues.controller.js';
     GetBacklogUseCase,
     SearchIssuesUseCase,
     MoveIssueInBacklogUseCase,
+    GetBoardUseCase,
+    MoveIssueOnBoardUseCase,
     ReleaseAssigneesUseCase,
     IssuesSprintIssuesSource,
   ],
