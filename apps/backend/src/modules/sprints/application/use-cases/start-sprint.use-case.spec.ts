@@ -65,7 +65,7 @@ describe('StartSprintUseCase', () => {
     expect(sprints.scopeOf('sprint-1')).toEqual([
       { issueId: 'issue-1', pointsAtAdd: 5, addedAt: now, committed: true },
       { issueId: 'issue-2', pointsAtAdd: 3, addedAt: now, committed: true },
-      { issueId: 'issue-3', pointsAtAdd: 0, addedAt: now, committed: true },
+      { issueId: 'issue-3', pointsAtAdd: null, addedAt: now, committed: true },
     ]);
   });
 

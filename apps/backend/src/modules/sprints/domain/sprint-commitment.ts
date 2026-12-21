@@ -1,7 +1,8 @@
 /** An issue that was in the sprint at the start. */
 export interface CommitmentEntry {
   issueId: string;
-  pointsAtAdd: number;
+  /** The estimate at the start, or null when the issue had none. */
+  pointsAtAdd: number | null;
   addedAt: Date;
   committed: true;
 }
@@ -13,19 +14,19 @@ export class SprintCommitment {
     readonly entries: readonly CommitmentEntry[],
   ) {}
 
-  /** Takes the snapshot of the sprint issues; an issue without an estimate counts as 0 points. */
+  /** Takes the snapshot of the sprint issues; an issue without an estimate keeps a null estimate and counts as 0 points in the sum. */
   static snapshot(
     issues: readonly { issueId: string; storyPoints: number | null }[],
     at: Date,
   ): SprintCommitment {
     const entries = issues.map(({ issueId, storyPoints }) => ({
       issueId,
-      pointsAtAdd: storyPoints ?? 0,
+      pointsAtAdd: storyPoints,
       addedAt: at,
       committed: true as const,
     }));
     return new SprintCommitment(
-      entries.reduce((sum, entry) => sum + entry.pointsAtAdd, 0),
+      entries.reduce((sum, entry) => sum + (entry.pointsAtAdd ?? 0), 0),
       entries,
     );
   }

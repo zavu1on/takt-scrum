@@ -15,7 +15,7 @@ describe('SprintCommitment', () => {
     expect(commitment.points).toBe(8);
   });
 
-  it('counts an issue without an estimate as 0 points', () => {
+  it('counts an issue without an estimate as 0 points but records no estimate for it', () => {
     const commitment = SprintCommitment.snapshot(
       [
         { issueId: 'a', storyPoints: 5 },
@@ -24,7 +24,7 @@ describe('SprintCommitment', () => {
       at,
     );
     expect(commitment.points).toBe(5);
-    expect(commitment.entries[1]?.pointsAtAdd).toBe(0);
+    expect(commitment.entries[1]?.pointsAtAdd).toBeNull();
   });
 
   it('records each issue as committed with its estimate and the start time', () => {

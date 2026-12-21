@@ -359,7 +359,11 @@ describe('PrismaSprintRepository and PrismaSprintNumberSequence', () => {
         outcome: null,
         organizationId: project.organizationId,
       });
-      expect(byIssue.get(second)).toMatchObject({ committed: true, pointsAtAdd: 0, addedAt: at });
+      expect(byIssue.get(second)).toMatchObject({
+        committed: true,
+        pointsAtAdd: null,
+        addedAt: at,
+      });
     });
 
     it('translates the database refusal of a second active sprint into ActiveSprintExistsError', async () => {
