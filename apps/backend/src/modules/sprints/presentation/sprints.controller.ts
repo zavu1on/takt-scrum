@@ -1,12 +1,14 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import {
   type CreateSprintRequest,
   type Sprint,
   type SprintDefaultsResponse,
+  type StartSprintRequest,
   createSprintRequestSchema,
   sprintDefaultsResponseSchema,
   sprintSchema,
+  startSprintRequestSchema,
 } from '@takt/contracts';
 import type { ActiveMembership } from '../../organizations/application/ports/membership-lookup.js';
 import { CurrentMembership } from '../../organizations/presentation/organization-access.decorators.js';
@@ -18,6 +20,7 @@ import {
   RequireProjectPermission,
 } from '../../projects/presentation/project-access.decorators.js';
 import { GetSprintDefaultsUseCase } from '../application/use-cases/get-sprint-defaults.use-case.js';
+import { StartSprintUseCase } from '../application/use-cases/start-sprint.use-case.js';
 import { PlanSprintUseCase } from '../application/use-cases/plan-sprint.use-case.js';
 import { toSprintBody, toSprintDefaultsBody } from './sprint.mapper.js';
 
@@ -28,6 +31,7 @@ export class SprintsController {
   constructor(
     private readonly planSprint: PlanSprintUseCase,
     private readonly getDefaults: GetSprintDefaultsUseCase,
+    private readonly startSprint: StartSprintUseCase,
   ) {}
 
   @Get('defaults')
@@ -57,6 +61,26 @@ export class SprintsController {
       organizationId: project.organizationId,
       projectId: project.id,
       name: body.name,
+      startDate: body.startDate,
+      endDate: body.endDate,
+    });
+    return toSprintBody(sprint);
+  }
+
+  @Post(':sprintId/start')
+  @HttpCode(200)
+  @RequireProjectPermission(ProjectPermissions.ManageSprints)
+  @ApiOkResponse({ standardSchema: sprintSchema })
+  async start(
+    @CurrentProjectAccess() { project }: ResolvedProjectAccess,
+    @Param('sprintId') sprintId: string,
+    @Body({ schema: startSprintRequestSchema }) body: StartSprintRequest,
+  ): Promise<Sprint> {
+    const sprint = await this.startSprint.execute({
+      organizationId: project.organizationId,
+      projectId: project.id,
+      sprintId,
+      goal: body.goal,
       startDate: body.startDate,
       endDate: body.endDate,
     });

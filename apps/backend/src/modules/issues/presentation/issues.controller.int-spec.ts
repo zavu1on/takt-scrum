@@ -373,6 +373,8 @@ describe('issues (integration)', () => {
               number: 1,
               name: 'Спринт 1',
               status: 'planned',
+              goal: null,
+              committedPoints: null,
               startDate: '2027-01-04',
               endDate: '2027-01-17',
             },
@@ -487,6 +489,56 @@ describe('issues (integration)', () => {
         const { sections } = backlogResponseSchema.parse(res.body);
         expect(sections.map((section) => section.kind)).toEqual(['backlog']);
         expect(sections[0]?.issues.map((issue) => issue.key)).toEqual(['TKT-2']);
+      });
+
+      it('shows the started sprint first with its goal, new dates and commitment, then the planned one', async () => {
+        const w = await world();
+        const first = await planSprint(w, 'TKT', 'Спринт 1', '2027-01-04', '2027-01-17');
+        await planSprint(w, 'TKT', 'Спринт 2', '2027-01-18', '2027-01-31');
+        for (const [title, storyPoints] of [
+          ['A', 3],
+          ['B', 5],
+          ['C', 2],
+        ] as const) {
+          const res = await w.create(w.anna.cookie, { type: 'task', title, storyPoints });
+          if (title !== 'C') {
+            await kit
+              .send(
+                'put',
+                `${w.issuesUrl()}/${issueSummarySchema.parse(res.body).id}/backlog-position`,
+                w.anna.cookie,
+              )
+              .send({ sprintId: first.body.id, afterIssueId: null })
+              .expect(204);
+          }
+        }
+        await kit
+          .send(
+            'post',
+            `/api/organizations/${w.org.id}/projects/TKT/sprints/${first.body.id}/start`,
+            w.anna.cookie,
+          )
+          .send({ goal: 'Запустить вход', startDate: '2027-02-01', endDate: '2027-02-14' })
+          .expect(200);
+
+        const res = await w.backlog(w.anna.cookie).expect(200);
+
+        const { sections } = backlogResponseSchema.parse(res.body);
+        expect(sections.map((section) => section.kind)).toEqual(['sprint', 'sprint', 'backlog']);
+        const [active, planned, backlog] = sections;
+        expect(active).toMatchObject({
+          sprint: {
+            name: 'Спринт 1',
+            status: 'active',
+            goal: 'Запустить вход',
+            committedPoints: 8,
+            startDate: '2027-02-01',
+            endDate: '2027-02-14',
+          },
+        });
+        expect(active?.issues).toHaveLength(2);
+        expect(planned).toMatchObject({ sprint: { name: 'Спринт 2', status: 'planned' } });
+        expect(backlog?.issues.map((issue) => issue.key)).toEqual(['TKT-3']);
       });
 
       it('has no velocity without a completed sprint', async () => {
@@ -2189,6 +2241,92 @@ describe('issues (integration)', () => {
 
         expect(errorOf(res.body).code).toBe('SPRINT_NOT_PLANNED');
         expect(await sprintOf(t1!)).toBeNull();
+      });
+
+      describe('active sprint', () => {
+        const startUrl = (w: World, sprintId: string) =>
+          `/api/organizations/${w.org.id}/projects/TKT/sprints/${sprintId}/start`;
+        /** TKT-1..3 (5 points each) in "Спринт 1", started; "Спринт 2" planned; TKT-4 in the backlog. */
+        const started = async () => {
+          const w = await world();
+          const ids: string[] = [];
+          for (let number = 1; number <= 4; number += 1) {
+            const res = await w
+              .create(w.anna.cookie, { type: 'task', title: `T${number}`, storyPoints: 5 })
+              .expect(201);
+            ids.push(issueSummarySchema.parse(res.body).id);
+          }
+          const first = await plan(w);
+          const second = await plan(w, 'Спринт 2');
+          for (const id of [ids[2]!, ids[1]!, ids[0]!]) {
+            await move(w, w.anna.cookie, id, { sprintId: first, afterIssueId: null }).expect(204);
+          }
+          await kit
+            .send('post', startUrl(w, first), w.anna.cookie)
+            .send({ goal: 'Цель', startDate: '2027-01-04', endDate: '2027-01-17' })
+            .expect(200);
+          return { w, ids, first, second };
+        };
+        const links = (sprintId: string) =>
+          kit.prisma.sprintIssue.findMany({
+            where: { sprintId },
+            orderBy: { issueId: 'asc' },
+          });
+
+        it('answers 409 SPRINT_NOT_PLANNED for a move into the active sprint', async () => {
+          const { w, ids, first } = await started();
+
+          const res = await move(w, w.anna.cookie, ids[3]!, {
+            sprintId: first,
+            afterIssueId: null,
+          }).expect(409);
+
+          expect(errorOf(res.body).code).toBe('SPRINT_NOT_PLANNED');
+          expect(await sprintOf(ids[3]!)).toBeNull();
+          expect(
+            (await kit.prisma.sprint.findUniqueOrThrow({ where: { id: first } })).committedPoints,
+          ).toBe(15);
+        });
+
+        it('answers 409 SPRINT_NOT_PLANNED for a move out of the active sprint into the backlog', async () => {
+          const { w, ids, first } = await started();
+
+          const res = await move(w, w.anna.cookie, ids[1]!, {
+            sprintId: null,
+            afterIssueId: null,
+          }).expect(409);
+
+          expect(errorOf(res.body).code).toBe('SPRINT_NOT_PLANNED');
+          expect(await sprintOf(ids[1]!)).toBe(first);
+        });
+
+        it('answers 409 SPRINT_NOT_PLANNED for a move out of the active sprint into a planned one', async () => {
+          const { w, ids, first, second } = await started();
+
+          const res = await move(w, w.anna.cookie, ids[1]!, {
+            sprintId: second,
+            afterIssueId: null,
+          }).expect(409);
+
+          expect(errorOf(res.body).code).toBe('SPRINT_NOT_PLANNED');
+          expect(await sprintOf(ids[1]!)).toBe(first);
+          expect(await sectionKeys(w, 'Спринт 2')).toEqual([]);
+        });
+
+        it('answers 204 and reorders inside the active sprint without touching its issue links', async () => {
+          const { w, ids, first } = await started();
+          const before = await links(first);
+
+          await move(w, w.anna.cookie, ids[2]!, { sprintId: first, afterIssueId: null }).expect(
+            204,
+          );
+
+          expect(await sectionKeys(w, 'Спринт 1')).toEqual(['TKT-3', 'TKT-1', 'TKT-2']);
+          expect(await links(first)).toEqual(before);
+          expect(
+            (await kit.prisma.sprint.findUniqueOrThrow({ where: { id: first } })).committedPoints,
+          ).toBe(15);
+        });
       });
 
       it('answers 404 ANCHOR_ISSUE_NOT_FOUND for an anchor from the backlog', async () => {

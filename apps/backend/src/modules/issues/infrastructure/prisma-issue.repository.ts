@@ -51,6 +51,17 @@ export class PrismaIssueRepository extends IssueRepository {
     return row === null ? null : this.read(row);
   }
 
+  async listSprintIssues(
+    projectId: string,
+    sprintId: string,
+  ): Promise<{ issueId: string; storyPoints: number | null }[]> {
+    const rows = await this.prisma.db.$queryRaw<{ id: string; story_points: number | null }[]>`
+      SELECT id, story_points FROM issues
+      WHERE project_id = ${projectId}::uuid AND sprint_id = ${sprintId}::uuid AND deleted_at IS NULL
+      ORDER BY backlog_rank COLLATE "C"`;
+    return rows.map((row) => ({ issueId: row.id, storyPoints: row.story_points }));
+  }
+
   async findByRefForUpdate(projectId: string, ref: IssueRef): Promise<Issue | null> {
     const locked = await ref.match({
       byId: (id) =>

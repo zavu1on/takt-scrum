@@ -312,6 +312,7 @@ model Issue {
   labels         IssueLabel[]
   comments       Comment[]
   activityEvents ActivityEvent[]
+  sprintScopes   SprintIssue[]
 
   @@unique([projectId, number])
   @@unique([organizationId, id])
@@ -410,6 +411,14 @@ enum SprintStatus {
   @@map("sprint_status")
 }
 
+enum SprintIssueOutcome {
+  done
+  carried_over
+  removed
+
+  @@map("sprint_issue_outcome")
+}
+
 model Sprint {
   id              String       @id @db.Uuid
   organizationId  String       @map("organization_id") @db.Uuid
@@ -422,18 +431,39 @@ model Sprint {
   endDate         DateTime     @map("end_date") @db.Date
   startedAt       DateTime?    @map("started_at") @db.Timestamptz()
   completedAt     DateTime?    @map("completed_at") @db.Timestamptz()
-  committedPoints Int?          @map("committed_points")
-  completedPoints Int?          @map("completed_points")
+  committedPoints Int?         @map("committed_points")
+  completedPoints Int?         @map("completed_points")
   createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz()
 
-  project Project @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+  project Project       @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
   issues  Issue[]
+  scope   SprintIssue[]
 
   @@unique([projectId, number])
   @@unique([projectId, id])
   @@index([projectId, startDate])
   @@map("sprints")
+}
+
+/// An issue in the scope of a sprint. Written and read only by the sprints context.
+model SprintIssue {
+  sprintId       String              @map("sprint_id") @db.Uuid
+  issueId        String              @map("issue_id") @db.Uuid
+  organizationId String              @map("organization_id") @db.Uuid
+  addedAt        DateTime            @map("added_at") @db.Timestamptz()
+  removedAt      DateTime?           @map("removed_at") @db.Timestamptz()
+  /// True when the issue was in the sprint at the start.
+  committed      Boolean
+  pointsAtAdd    Int?                @map("points_at_add")
+  outcome        SprintIssueOutcome?
+
+  sprint Sprint @relation(fields: [sprintId], references: [id], onDelete: Cascade)
+  issue  Issue  @relation(fields: [issueId], references: [id], onDelete: Cascade)
+
+  @@id([sprintId, issueId])
+  @@index([issueId])
+  @@map("sprint_issues")
 }
 
 model SprintCounter {

@@ -1,5 +1,6 @@
 import type { Sprint as SprintRow } from '../../../generated/prisma/client.js';
 import { CalendarDate } from '../domain/calendar-date.js';
+import { SprintGoal } from '../domain/sprint-goal.js';
 import { SprintName } from '../domain/sprint-name.js';
 import { SprintPeriod } from '../domain/sprint-period.js';
 import type { SprintStatuses } from '../domain/sprint-statuses.js';
@@ -17,6 +18,9 @@ export const sprintMapper = {
       // The Prisma enum and the domain enum hold the same literal values.
       status: row.status as SprintStatuses,
       period: new SprintPeriod(fromDbDate(row.startDate), fromDbDate(row.endDate)),
+      goal: row.goal === null ? null : SprintGoal.restore(row.goal),
+      startedAt: row.startedAt,
+      committedPoints: row.committedPoints,
     });
   },
 
@@ -30,6 +34,18 @@ export const sprintMapper = {
       status: sprint.status,
       startDate: toDbDate(sprint.period.start),
       endDate: toDbDate(sprint.period.end),
+    };
+  },
+
+  /** The columns that a start changes. */
+  toStartColumns(sprint: Sprint) {
+    return {
+      status: sprint.status,
+      goal: sprint.goal?.value ?? null,
+      startDate: toDbDate(sprint.period.start),
+      endDate: toDbDate(sprint.period.end),
+      startedAt: sprint.startedAt,
+      committedPoints: sprint.committedPoints,
     };
   },
 };

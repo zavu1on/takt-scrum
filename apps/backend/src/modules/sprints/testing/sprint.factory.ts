@@ -1,4 +1,5 @@
 import { CalendarDate } from '../domain/calendar-date.js';
+import { SprintGoal } from '../domain/sprint-goal.js';
 import { SprintName } from '../domain/sprint-name.js';
 import { SprintPeriod } from '../domain/sprint-period.js';
 import { SprintStatuses } from '../domain/sprint-statuses.js';
@@ -13,6 +14,9 @@ export interface ASprintOptions {
   status?: SprintStatuses;
   startDate?: string;
   endDate?: string;
+  goal?: string | null;
+  startedAt?: Date | null;
+  committedPoints?: number | null;
 }
 
 /** Builds a stored sprint. Only the fields that matter to a test are set. */
@@ -29,5 +33,9 @@ export function aSprint(options: ASprintOptions = {}): Sprint {
       CalendarDate.parse(options.startDate ?? '2027-01-04'),
       CalendarDate.parse(options.endDate ?? '2027-01-17'),
     ),
+    goal:
+      options.goal === undefined || options.goal === null ? null : SprintGoal.restore(options.goal),
+    startedAt: options.startedAt ?? null,
+    committedPoints: options.committedPoints ?? null,
   });
 }

@@ -403,6 +403,59 @@ describe('PrismaIssueRepository', () => {
       expect(row.sprintId).toBe(sprintId);
     });
 
+    describe('listSprintIssues', () => {
+      it('lists the issues of the sprint in rank order with their estimates', async () => {
+        const project = await aProject('TKT');
+        const sprintId = await aSprint(project);
+        const third = await store(project, { number: 3, storyPoints: 8 });
+        const first = await store(project, { number: 1, storyPoints: 5 });
+        const second = await store(project, { number: 2 });
+        await store(project, { number: 4 });
+        for (const issue of [first, second, third]) await putInSprint(issue.id, sprintId);
+
+        const listed = await issues.listSprintIssues(project.projectId, sprintId);
+
+        expect(listed).toEqual([
+          { issueId: first.id, storyPoints: 5 },
+          { issueId: second.id, storyPoints: null },
+          { issueId: third.id, storyPoints: 8 },
+        ]);
+      });
+
+      it('skips a deleted issue', async () => {
+        const project = await aProject('TKT');
+        const sprintId = await aSprint(project);
+        const kept = await store(project, { number: 1, storyPoints: 3 });
+        const deleted = await store(project, { number: 2, storyPoints: 5 });
+        await putInSprint(kept.id, sprintId);
+        await putInSprint(deleted.id, sprintId);
+        await prisma.issue.update({ where: { id: deleted.id }, data: { deletedAt: new Date() } });
+
+        const listed = await issues.listSprintIssues(project.projectId, sprintId);
+
+        expect(listed).toEqual([{ issueId: kept.id, storyPoints: 3 }]);
+      });
+
+      it('skips issues of another sprint and of another project', async () => {
+        const project = await aProject('TKT');
+        const web = await aProject('WEB', project.organizationId);
+        const sprintId = await aSprint(project);
+        const otherSprintId = await aSprint(project, 2);
+        const webSprintId = await aSprint(web);
+        const mine = await store(project, { number: 1 });
+        const inOther = await store(project, { number: 2 });
+        const inWeb = await store(web, { number: 1 });
+        await putInSprint(mine.id, sprintId);
+        await putInSprint(inOther.id, otherSprintId);
+        await putInSprint(inWeb.id, webSprintId);
+
+        expect(await issues.listSprintIssues(project.projectId, sprintId)).toEqual([
+          { issueId: mine.id, storyPoints: null },
+        ]);
+        expect(await issues.listSprintIssues(project.projectId, webSprintId)).toEqual([]);
+      });
+    });
+
     it('refuses a sprint of another project', async () => {
       const tkt = await aProject('TKT');
       const web = await aProject('WEB', tkt.organizationId);

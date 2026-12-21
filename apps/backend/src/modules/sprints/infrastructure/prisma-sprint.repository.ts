@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '../../../generated/prisma/client.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { SprintRepository } from '../application/ports/sprint.repository.js';
 import { CalendarDate } from '../domain/calendar-date.js';
+import type { SprintCommitment } from '../domain/sprint-commitment.js';
+import { ActiveSprintExistsError } from '../domain/sprints.errors.js';
 import { SprintStatuses } from '../domain/sprint-statuses.js';
 import type { Sprint } from '../domain/sprint.js';
 import { sprintMapper } from './sprint.mapper.js';
@@ -27,12 +30,62 @@ export class PrismaSprintRepository extends SprintRepository {
     return latest === null ? null : CalendarDate.parse(latest.toISOString().slice(0, 10));
   }
 
-  async listPlanned(projectId: string): Promise<Sprint[]> {
+  async listOpen(projectId: string): Promise<Sprint[]> {
     const rows = await this.prisma.db.sprint.findMany({
-      where: { projectId, status: SprintStatuses.Planned },
+      where: { projectId, status: { in: [SprintStatuses.Active, SprintStatuses.Planned] } },
       orderBy: [{ startDate: 'asc' }, { number: 'asc' }],
     });
-    return rows.map((row) => sprintMapper.toDomain(row));
+    const open = rows.map((row) => sprintMapper.toDomain(row));
+    // The project has at most one active sprint, and it goes first.
+    return [
+      ...open.filter((sprint) => sprint.status === SprintStatuses.Active),
+      ...open.filter((sprint) => sprint.status !== SprintStatuses.Active),
+    ];
+  }
+
+  async findInProjectForUpdate(projectId: string, sprintId: string): Promise<Sprint | null> {
+    if (!UUID_PATTERN.test(sprintId)) {
+      return null;
+    }
+    const locked = await this.prisma.db.$queryRaw<{ id: string }[]>`
+      SELECT id FROM sprints
+      WHERE project_id = ${projectId}::uuid AND id = ${sprintId}::uuid FOR UPDATE`;
+    if (locked.length === 0) {
+      return null;
+    }
+    return this.findInProject(projectId, sprintId);
+  }
+
+  async hasActive(projectId: string): Promise<boolean> {
+    const count = await this.prisma.db.sprint.count({
+      where: { projectId, status: SprintStatuses.Active },
+    });
+    return count > 0;
+  }
+
+  async saveStart(sprint: Sprint, commitment: SprintCommitment): Promise<void> {
+    try {
+      await this.prisma.db.sprint.update({
+        where: { id: sprint.id },
+        data: sprintMapper.toStartColumns(sprint),
+      });
+    } catch (error) {
+      // Only the index of one active sprint per project can reject this update.
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ActiveSprintExistsError('The project already has an active sprint');
+      }
+      throw error;
+    }
+    await this.prisma.db.sprintIssue.createMany({
+      data: commitment.entries.map((entry) => ({
+        sprintId: sprint.id,
+        issueId: entry.issueId,
+        organizationId: sprint.organizationId,
+        addedAt: entry.addedAt,
+        committed: entry.committed,
+        pointsAtAdd: entry.pointsAtAdd,
+      })),
+    });
   }
 
   async findInProject(projectId: string, sprintId: string): Promise<Sprint | null> {

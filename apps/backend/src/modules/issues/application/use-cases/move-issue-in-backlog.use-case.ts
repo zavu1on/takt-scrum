@@ -1,13 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { UnitOfWork } from '../../../../prisma/unit-of-work.js';
 import { BacklogRank } from '../../domain/backlog-rank.js';
+import { assertSprintMoveAllowed } from '../../domain/sprint-move-policy.js';
 import { IssueRefById } from '../../domain/issue-ref.js';
 import {
   AnchorIssueNotFoundError,
   IssueCannotFollowItselfError,
   IssueNotFoundError,
   SprintNotFoundError,
-  SprintNotPlannedError,
 } from '../../domain/issues.errors.js';
 import { BacklogSprints } from '../ports/backlog-sprints.js';
 import { IssueRepository } from '../ports/issue.repository.js';
@@ -16,14 +16,14 @@ export interface MoveIssueInBacklogCommand {
   organizationId: string;
   projectId: string;
   issueId: string;
-  /** The planned sprint to put the issue in; `null` puts it in the backlog. */
+  /** The planned sprint to put the issue in, or its current active sprint; `null` puts it in the backlog. */
   sprintId: string | null;
   /** The issue to put this one right after; `null` puts it at the top of the backlog. */
   afterIssueId: string | null;
 }
 
 /**
- * Puts an issue right after another one in a section (the backlog or a planned sprint),
+ * Puts an issue right after another one in a section (the backlog, a planned sprint or the active sprint),
  * changing only the rank and the sprint of that issue.
  */
 @Injectable()
@@ -41,7 +41,7 @@ export class MoveIssueInBacklogUseCase {
    * @throws IssueCannotFollowItselfError when the anchor is the issue itself
    * @throws IssueNotFoundError when the issue is not in the project
    * @throws SprintNotFoundError when the project has no such sprint
-   * @throws SprintNotPlannedError when the sprint is not planned
+   * @throws SprintNotPlannedError when the target sprint is not planned or the issue leaves an active sprint
    * @throws AnchorIssueNotFoundError when the anchor is not in the target section
    * @throws EpicCannotBeInSprintError when the issue is an epic and the sprint is set
    */
@@ -58,14 +58,21 @@ export class MoveIssueInBacklogUseCase {
       );
       if (issue === null) throw new IssueNotFoundError('The issue is not found in the project');
 
-      if (command.sprintId !== null) {
-        const sprint = await this.sprints.findSprint(command.projectId, command.sprintId);
-        if (sprint === null)
-          throw new SprintNotFoundError('The sprint is not found in the project');
-        if (sprint.status !== 'planned') {
-          throw new SprintNotPlannedError('Issues can be moved only into a planned sprint');
-        }
+      const target =
+        command.sprintId === null
+          ? null
+          : await this.sprints.findSprint(command.projectId, command.sprintId);
+      if (command.sprintId !== null && target === null) {
+        throw new SprintNotFoundError('The sprint is not found in the project');
       }
+      const current =
+        issue.sprintId === null
+          ? null
+          : await this.sprints.findSprint(command.projectId, issue.sprintId);
+      assertSprintMoveAllowed({
+        from: current === null ? null : { id: current.id, status: current.status },
+        to: target === null ? null : { id: target.id, status: target.status },
+      });
 
       let lower: BacklogRank | null = null;
       if (command.afterIssueId !== null) {

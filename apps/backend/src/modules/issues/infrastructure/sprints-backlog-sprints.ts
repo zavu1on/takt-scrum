@@ -1,31 +1,33 @@
 import { Injectable } from '@nestjs/common';
-import { ListPlannedSprintsUseCase } from '../../sprints/application/use-cases/list-planned-sprints.use-case.js';
+import { ListOpenSprintsUseCase } from '../../sprints/application/use-cases/list-open-sprints.use-case.js';
 import { GetProjectVelocityUseCase } from '../../sprints/application/use-cases/get-project-velocity.use-case.js';
 import { GetSprintUseCase } from '../../sprints/application/use-cases/get-sprint.use-case.js';
 import {
   BacklogSprints,
-  type PlannedSprintView,
+  type OpenSprintView,
   type SprintSummaryView,
 } from '../application/ports/backlog-sprints.js';
 
-/** The planned sprints port on the use case that the sprints context owns. */
+/** The open sprints port on the use case that the sprints context owns. */
 @Injectable()
 export class SprintsBacklogSprints extends BacklogSprints {
   constructor(
-    private readonly listPlanned: ListPlannedSprintsUseCase,
+    private readonly listOpen: ListOpenSprintsUseCase,
     private readonly getSprint: GetSprintUseCase,
     private readonly projectVelocity: GetProjectVelocityUseCase,
   ) {
     super();
   }
 
-  async plannedSprints(projectId: string): Promise<PlannedSprintView[]> {
-    const sprints = await this.listPlanned.execute({ projectId });
+  async openSprints(projectId: string): Promise<OpenSprintView[]> {
+    const sprints = await this.listOpen.execute({ projectId });
     return sprints.map((sprint) => ({
       id: sprint.id,
       number: sprint.number,
       name: sprint.name.value,
       status: sprint.status,
+      goal: sprint.goal?.value ?? null,
+      committedPoints: sprint.committedPoints,
       startDate: sprint.period.start.toString(),
       endDate: sprint.period.end.toString(),
     }));

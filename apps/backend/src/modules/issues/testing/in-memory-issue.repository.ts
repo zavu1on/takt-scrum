@@ -88,6 +88,17 @@ export class InMemoryIssueRepository extends IssueRepository {
     return Promise.resolve(this.live().some((issue) => issue.epicId === issueId));
   }
 
+  listSprintIssues(
+    projectId: string,
+    sprintId: string,
+  ): Promise<{ issueId: string; storyPoints: number | null }[]> {
+    return Promise.resolve(
+      this.inProject(projectId)
+        .filter((issue) => issue.sprintId === sprintId)
+        .map((issue) => ({ issueId: issue.id, storyPoints: issue.storyPoints?.value ?? null })),
+    );
+  }
+
   detachChildren(epicId: string): Promise<string[]> {
     const children = this.live().filter((issue) => issue.epicId === epicId);
     for (const child of children) child.apply({ epic: null }, { hasChildren: false });

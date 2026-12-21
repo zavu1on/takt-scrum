@@ -8,6 +8,8 @@ export function toSprintBody(sprint: Sprint): SprintBody {
     number: sprint.number,
     name: sprint.name.value,
     status: sprint.status,
+    goal: sprint.goal?.value ?? null,
+    committedPoints: sprint.committedPoints,
     startDate: sprint.period.start.toString(),
     endDate: sprint.period.end.toString(),
   };

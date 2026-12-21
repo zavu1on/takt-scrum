@@ -121,6 +121,8 @@ describe('GetBacklogUseCase', () => {
       number: 2,
       name: 'Спринт 2',
       status: 'planned',
+      goal: null,
+      committedPoints: null,
       startDate: '2027-01-04',
       endDate: '2027-01-17',
     };
@@ -129,6 +131,8 @@ describe('GetBacklogUseCase', () => {
       number: 1,
       name: 'Спринт 1',
       status: 'planned',
+      goal: null,
+      committedPoints: null,
       startDate: '2027-01-18',
       endDate: '2027-01-31',
     };
@@ -156,6 +160,8 @@ describe('GetBacklogUseCase', () => {
       number: 1,
       name: 'Спринт 1',
       status: 'planned',
+      goal: null,
+      committedPoints: null,
       startDate: '2027-01-04',
       endDate: '2027-01-17',
     };
@@ -188,6 +194,45 @@ describe('GetBacklogUseCase', () => {
       ).execute({ projectId: 'project-1' });
       expect(sections.map((section) => section.kind)).toEqual([BacklogSectionKinds.Backlog]);
       expect(sections[0]?.issues.map((issue) => issue.id)).toEqual(['i2']);
+    });
+
+    it('puts the active sprint section with its issues before the planned ones', async () => {
+      const sprints = new FakeBacklogSprints();
+      sprints.add(
+        'project-1',
+        { ...sprint1, id: 's2', number: 2, name: 'Спринт 2' },
+        {
+          ...sprint1,
+          status: 'active',
+          goal: 'Запустить вход',
+          committedPoints: 8,
+          startDate: '2027-01-05',
+        },
+      );
+      const issues = new InMemoryIssueRepository();
+      await issues.add(anIssue({ id: 'i1', number: 1, rank: 'i00001', sprintId: 's2' }));
+      await issues.add(anIssue({ id: 'i2', number: 2, rank: 'i00002', sprintId: 's1' }));
+      await issues.add(anIssue({ id: 'i3', number: 3, rank: 'i00003' }));
+      const { sections } = await new GetBacklogUseCase(
+        new InMemoryBacklogQuery(issues),
+        sprints,
+      ).execute({ projectId: 'project-1' });
+      expect(sections.map((section) => section.kind)).toEqual([
+        BacklogSectionKinds.Sprint,
+        BacklogSectionKinds.Sprint,
+        BacklogSectionKinds.Backlog,
+      ]);
+      expect(sections[0]).toMatchObject({
+        sprint: {
+          id: 's1',
+          status: 'active',
+          goal: 'Запустить вход',
+          committedPoints: 8,
+          startDate: '2027-01-05',
+        },
+      });
+      expect(sections[0]?.issues.map((issue) => issue.id)).toEqual(['i2']);
+      expect(sections[1]?.issues.map((issue) => issue.id)).toEqual(['i1']);
     });
 
     it('returns the velocity of the project from the port', async () => {

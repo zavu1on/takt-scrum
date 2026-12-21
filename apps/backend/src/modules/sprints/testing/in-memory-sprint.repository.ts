@@ -1,11 +1,13 @@
 import { SprintRepository } from '../application/ports/sprint.repository.js';
 import type { CalendarDate } from '../domain/calendar-date.js';
+import type { SprintCommitment, CommitmentEntry } from '../domain/sprint-commitment.js';
 import type { Sprint } from '../domain/sprint.js';
 import { SprintStatuses } from '../domain/sprint-statuses.js';
 
 /** Fake of the sprint repository that keeps sprints in memory. */
 export class InMemorySprintRepository extends SprintRepository {
   private readonly sprints: Sprint[] = [];
+  private readonly scopes = new Map<string, readonly CommitmentEntry[]>();
   private readonly completions = new Map<string, { points: number | null; completedAt: Date }>();
 
   /** Test helper: records when a stored sprint was completed and with how many points. */
@@ -28,7 +30,7 @@ export class InMemorySprintRepository extends SprintRepository {
     return Promise.resolve(latest);
   }
 
-  listPlanned(projectId: string): Promise<Sprint[]> {
+  listOpen(projectId: string): Promise<Sprint[]> {
     const planned = this.inProject(projectId).filter(
       (sprint) => sprint.status === SprintStatuses.Planned,
     );
@@ -36,7 +38,30 @@ export class InMemorySprintRepository extends SprintRepository {
       const byStart = a.period.start.toString().localeCompare(b.period.start.toString());
       return byStart !== 0 ? byStart : a.number - b.number;
     });
-    return Promise.resolve(planned);
+    const active = this.inProject(projectId).filter(
+      (sprint) => sprint.status === SprintStatuses.Active,
+    );
+    return Promise.resolve([...active, ...planned]);
+  }
+
+  findInProjectForUpdate(projectId: string, sprintId: string): Promise<Sprint | null> {
+    return this.findInProject(projectId, sprintId);
+  }
+
+  hasActive(projectId: string): Promise<boolean> {
+    return Promise.resolve(
+      this.inProject(projectId).some((sprint) => sprint.status === SprintStatuses.Active),
+    );
+  }
+
+  saveStart(sprint: Sprint, commitment: SprintCommitment): Promise<void> {
+    this.scopes.set(sprint.id, commitment.entries);
+    return Promise.resolve();
+  }
+
+  /** Test helper: the scope records that `saveStart` stored for a sprint. */
+  scopeOf(sprintId: string): readonly CommitmentEntry[] {
+    return this.scopes.get(sprintId) ?? [];
   }
 
   findInProject(projectId: string, sprintId: string): Promise<Sprint | null> {

@@ -3,8 +3,10 @@ import { OrganizationsModule } from '../organizations/organizations.module.js';
 import { MemberDepartureHandlers } from '../organizations/application/member-departure-handlers.js';
 import { ProjectMemberExitHandlers } from '../projects/application/project-member-exit-handlers.js';
 import { ProjectsModule } from '../projects/projects.module.js';
+import { SprintIssuesGateway } from '../sprints/application/sprint-issues-gateway.js';
 import { SprintsModule } from '../sprints/sprints.module.js';
 import { BacklogSprints } from './application/ports/backlog-sprints.js';
+import { IssuesSprintIssuesSource } from './infrastructure/issues-sprint-issues-source.js';
 import { SprintsBacklogSprints } from './infrastructure/sprints-backlog-sprints.js';
 import { BacklogQuery } from './application/ports/backlog.query.js';
 import { AssigneePolicy } from './application/ports/assignee-policy.js';
@@ -102,6 +104,7 @@ import { IssuesController } from './presentation/issues.controller.js';
     SearchIssuesUseCase,
     MoveIssueInBacklogUseCase,
     ReleaseAssigneesUseCase,
+    IssuesSprintIssuesSource,
   ],
 })
 export class IssuesModule implements OnModuleInit {
@@ -109,10 +112,13 @@ export class IssuesModule implements OnModuleInit {
     private readonly departures: MemberDepartureHandlers,
     private readonly projectExits: ProjectMemberExitHandlers,
     private readonly releaseAssignees: ReleaseAssigneesUseCase,
+    private readonly sprintGateway: SprintIssuesGateway,
+    private readonly sprintIssuesSource: IssuesSprintIssuesSource,
   ) {}
 
   /** Users who lose the right to work on issues are released in the transaction of the action. */
   onModuleInit(): void {
+    this.sprintGateway.bind(this.sprintIssuesSource);
     this.departures.register(({ organizationId, userIds, actorUserId }) =>
       this.releaseAssignees.execute({ organizationId, projectId: null, userIds, actorUserId }),
     );

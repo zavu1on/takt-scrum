@@ -103,6 +103,14 @@ export abstract class IssueRepository {
   abstract detachChildren(epicId: string): Promise<string[]>;
 
   /**
+   * @returns the issues of the sprint that are not deleted, with their estimates, in rank order
+   */
+  abstract listSprintIssues(
+    projectId: string,
+    sprintId: string,
+  ): Promise<{ issueId: string; storyPoints: number | null }[]>;
+
+  /**
    * Drops the link of the issues that are not deleted and are blocked by this issue. Their flag
    * and reason stay.
    * @returns the changed blocks, ordered by issue id

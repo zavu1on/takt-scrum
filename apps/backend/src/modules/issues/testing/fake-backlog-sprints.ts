@@ -1,27 +1,41 @@
 import {
   BacklogSprints,
-  type PlannedSprintView,
+  type OpenSprintView,
   type SprintSummaryView,
 } from '../application/ports/backlog-sprints.js';
 
 /** Fake of the sprints port: remembers the sprints and velocities set for a project. */
 export class FakeBacklogSprints extends BacklogSprints {
-  private readonly byProject = new Map<string, PlannedSprintView[]>();
+  private readonly byProject = new Map<string, OpenSprintView[]>();
   private readonly velocities = new Map<string, number>();
 
-  /** Adds sprints of any status; only the planned ones are listed as planned. */
-  add(projectId: string, ...sprints: PlannedSprintView[]): void {
+  /** Adds sprints of any status; only the active and planned ones are listed as open. */
+  add(projectId: string, ...sprints: OpenSprintView[]): void {
     this.byProject.set(projectId, [...(this.byProject.get(projectId) ?? []), ...sprints]);
+  }
+
+  /** Changes the status of a stored sprint, as starting it would. */
+  setStatus(projectId: string, sprintId: string, status: string): void {
+    this.byProject.set(
+      projectId,
+      (this.byProject.get(projectId) ?? []).map((sprint) =>
+        sprint.id === sprintId ? { ...sprint, status } : sprint,
+      ),
+    );
   }
 
   setVelocity(projectId: string, velocity: number): void {
     this.velocities.set(projectId, velocity);
   }
 
-  plannedSprints(projectId: string): Promise<PlannedSprintView[]> {
-    return Promise.resolve(
-      (this.byProject.get(projectId) ?? []).filter((sprint) => sprint.status === 'planned'),
+  openSprints(projectId: string): Promise<OpenSprintView[]> {
+    const open = (this.byProject.get(projectId) ?? []).filter(
+      (sprint) => sprint.status === 'planned' || sprint.status === 'active',
     );
+    return Promise.resolve([
+      ...open.filter((sprint) => sprint.status === 'active'),
+      ...open.filter((sprint) => sprint.status === 'planned'),
+    ]);
   }
 
   findSprint(projectId: string, sprintId: string): Promise<SprintSummaryView | null> {

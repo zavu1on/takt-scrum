@@ -1,5 +1,10 @@
 import type { INestApplication } from '@nestjs/common';
-import { apiErrorSchema, sprintDefaultsResponseSchema, sprintSchema } from '@takt/contracts';
+import {
+  apiErrorSchema,
+  backlogResponseSchema,
+  sprintDefaultsResponseSchema,
+  sprintSchema,
+} from '@takt/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp } from '../../../../test/create-test-app.js';
 import { organizationTestKit } from '../../../../test/organization-test-helpers.js';
@@ -78,6 +83,8 @@ describe('sprints (integration)', () => {
         number: 1,
         name: 'Спринт 1',
         status: 'planned',
+        goal: null,
+        committedPoints: null,
         startDate: '2027-01-04',
         endDate: '2027-01-17',
       });
@@ -268,6 +275,311 @@ describe('sprints (integration)', () => {
 
       expect(errorOf(res.body).code).toBe('PROJECT_NOT_FOUND');
       expect(await kit.prisma.sprint.count({ where: { project: { key: 'BET' } } })).toBe(0);
+    });
+  });
+
+  describe('POST /sprints/:sprintId/start', () => {
+    const startBody = (overrides: object = {}) => ({
+      goal: '  Ship the board  ',
+      startDate: '2027-02-01',
+      endDate: '2027-02-14',
+      ...overrides,
+    });
+
+    const startUrl = (w: Awaited<ReturnType<typeof world>>, sprintId: string, key = 'TKT') =>
+      `${w.base(key)}/${sprintId}/start`;
+
+    const start = (
+      w: Awaited<ReturnType<typeof world>>,
+      cookie: string[],
+      sprintId: string,
+      body: object = startBody(),
+      key = 'TKT',
+    ) => kit.send('post', startUrl(w, sprintId, key), cookie).send(body);
+
+    const planned = async (
+      w: Awaited<ReturnType<typeof world>>,
+      name = 'Спринт 1',
+      key = 'TKT',
+    ) => {
+      const res = await w
+        .create(w.anna.cookie, sprint(name, '2027-01-04', '2027-01-17'), key)
+        .expect(201);
+      return res.body.id as string;
+    };
+
+    /** Creates an issue through the API and moves it into the sprint through the API. */
+    const addIssue = async (
+      w: Awaited<ReturnType<typeof world>>,
+      sprintId: string,
+      title: string,
+      storyPoints?: number,
+      key = 'TKT',
+    ) => {
+      const created = await kit
+        .send('post', `/api/organizations/${w.org.id}/projects/${key}/issues`, w.anna.cookie)
+        .send({ type: 'task', title, ...(storyPoints === undefined ? {} : { storyPoints }) })
+        .expect(201);
+      await kit
+        .send(
+          'put',
+          `/api/organizations/${w.org.id}/projects/${key}/issues/${created.body.id}/backlog-position`,
+          w.anna.cookie,
+        )
+        .send({ sprintId, afterIssueId: null })
+        .expect(204);
+      return created.body as { id: string; number: number };
+    };
+
+    const rowOf = (sprintId: string) =>
+      kit.prisma.sprint.findUniqueOrThrow({ where: { id: sprintId } });
+
+    const stillPlanned = async (sprintId: string) => {
+      const row = await rowOf(sprintId);
+      expect(row.status).toBe('planned');
+      expect(row.goal).toBeNull();
+      expect(row.committedPoints).toBeNull();
+      expect(await kit.prisma.sprintIssue.count({ where: { sprintId } })).toBe(0);
+    };
+
+    it('starts a sprint with a commitment of 8 points and returns it', async () => {
+      const w = await world();
+      const sprintId = await planned(w);
+      await addIssue(w, sprintId, 'A', 5);
+      await addIssue(w, sprintId, 'B', 3);
+
+      const res = await start(w, w.anna.cookie, sprintId).expect(200);
+
+      expect(sprintSchema.parse(res.body)).toMatchObject({
+        id: sprintId,
+        status: 'active',
+        goal: 'Ship the board',
+        committedPoints: 8,
+        startDate: '2027-02-01',
+        endDate: '2027-02-14',
+      });
+      const row = await rowOf(sprintId);
+      expect(row.startedAt).not.toBeNull();
+      expect(await kit.prisma.sprintIssue.count({ where: { sprintId, committed: true } })).toBe(2);
+    });
+
+    it('shows the active sprint first in the backlog with its goal and commitment', async () => {
+      const w = await world();
+      const sprintId = await planned(w);
+      await planned(w, 'Спринт 2');
+      await addIssue(w, sprintId, 'A', 5);
+      await start(w, w.anna.cookie, sprintId).expect(200);
+
+      const res = await kit
+        .send('get', `/api/organizations/${w.org.id}/projects/TKT/backlog`, w.anna.cookie)
+        .expect(200);
+
+      const { sections } = backlogResponseSchema.parse(res.body);
+      const first = sections[0];
+      expect(first?.kind === 'sprint' && first.sprint).toMatchObject({
+        id: sprintId,
+        status: 'active',
+        goal: 'Ship the board',
+        committedPoints: 5,
+      });
+      expect(first?.issues).toHaveLength(1);
+    });
+
+    it('leaves a commitment out of a deleted issue', async () => {
+      const w = await world();
+      const sprintId = await planned(w);
+      await addIssue(w, sprintId, 'A', 5);
+      const doomed = await addIssue(w, sprintId, 'B', 3);
+      await kit
+        .send(
+          'delete',
+          `/api/organizations/${w.org.id}/projects/TKT/issues/${doomed.id}`,
+          w.anna.cookie,
+        )
+        .expect(204);
+
+      const res = await start(w, w.anna.cookie, sprintId).expect(200);
+
+      expect(res.body.committedPoints).toBe(5);
+      expect(await kit.prisma.sprintIssue.count({ where: { sprintId } })).toBe(1);
+    });
+
+    it('answers 400 for a goal of spaces, a goal over 500 characters and an end before the start', async () => {
+      const w = await world();
+      const sprintId = await planned(w);
+      await addIssue(w, sprintId, 'A', 5);
+
+      await start(w, w.anna.cookie, sprintId, startBody({ goal: '   ' })).expect(400);
+      await start(w, w.anna.cookie, sprintId, startBody({ goal: 'x'.repeat(501) })).expect(400);
+      await start(
+        w,
+        w.anna.cookie,
+        sprintId,
+        startBody({ startDate: '2027-02-14', endDate: '2027-02-01' }),
+      ).expect(400);
+
+      await rowOf(sprintId).then((row) => expect(row.status).toBe('planned'));
+    });
+
+    it('starts a sprint with dates in the past', async () => {
+      const w = await world();
+      const sprintId = await planned(w);
+      await addIssue(w, sprintId, 'A');
+
+      const res = await start(
+        w,
+        w.anna.cookie,
+        sprintId,
+        startBody({ startDate: '2020-01-01', endDate: '2020-01-14' }),
+      ).expect(200);
+
+      expect(res.body).toMatchObject({ startDate: '2020-01-01', endDate: '2020-01-14' });
+    });
+
+    it('answers 404 SPRINT_NOT_FOUND for an unknown sprint and a malformed id', async () => {
+      const w = await world();
+
+      const unknown = await start(w, w.anna.cookie, '0198a1f0-0000-7000-8000-000000000000').expect(
+        404,
+      );
+      const malformed = await start(w, w.anna.cookie, 'not-a-uuid').expect(404);
+
+      expect(errorOf(unknown.body).code).toBe('SPRINT_NOT_FOUND');
+      expect(errorOf(malformed.body).code).toBe('SPRINT_NOT_FOUND');
+    });
+
+    it('answers 404 SPRINT_NOT_FOUND for a sprint of another project and of another organization', async () => {
+      const w = await world();
+      await kit
+        .send('post', `/api/organizations/${w.org.id}/projects`, w.anna.cookie)
+        .send({ name: 'WEB', key: 'WEB' })
+        .expect(201);
+      const webSprint = await planned(w, 'Спринт 1', 'WEB');
+      await addIssue(w, webSprint, 'A', 1, 'WEB');
+      const other = await world();
+      const otherSprint = await planned(other);
+      await addIssue(other, otherSprint, 'A', 1);
+
+      const crossProject = await start(w, w.anna.cookie, webSprint).expect(404);
+      const crossOrg = await start(w, w.anna.cookie, otherSprint).expect(404);
+
+      expect(errorOf(crossProject.body).code).toBe('SPRINT_NOT_FOUND');
+      expect(errorOf(crossOrg.body).code).toBe('SPRINT_NOT_FOUND');
+      expect((await rowOf(webSprint)).status).toBe('planned');
+      expect((await rowOf(otherSprint)).status).toBe('planned');
+    });
+
+    it('answers 409 SPRINT_NOT_PLANNED for a second start and for a completed sprint', async () => {
+      const w = await world();
+      const sprintId = await planned(w);
+      await addIssue(w, sprintId, 'A', 5);
+      await start(w, w.anna.cookie, sprintId).expect(200);
+      const done = await planned(w, 'Спринт 2');
+      await kit.prisma.sprint.update({ where: { id: done }, data: { status: 'completed' } });
+
+      const again = await start(w, w.anna.cookie, sprintId, startBody({ goal: 'Other' })).expect(
+        409,
+      );
+      const completed = await start(w, w.anna.cookie, done).expect(409);
+
+      expect(errorOf(again.body).code).toBe('SPRINT_NOT_PLANNED');
+      expect(errorOf(completed.body).code).toBe('SPRINT_NOT_PLANNED');
+      expect((await rowOf(sprintId)).goal).toBe('Ship the board');
+    });
+
+    it('answers 409 ACTIVE_SPRINT_EXISTS while another sprint is active', async () => {
+      const w = await world();
+      const first = await planned(w);
+      const second = await planned(w, 'Спринт 2');
+      await addIssue(w, first, 'A', 5);
+      await addIssue(w, second, 'B', 3);
+      await start(w, w.anna.cookie, first).expect(200);
+
+      const res = await start(w, w.anna.cookie, second).expect(409);
+
+      expect(errorOf(res.body).code).toBe('ACTIVE_SPRINT_EXISTS');
+      await rowOf(second).then((row) => expect(row.status).toBe('planned'));
+    });
+
+    it('answers 409 SPRINT_HAS_NO_ISSUES for an empty sprint and for a sprint of deleted issues', async () => {
+      const w = await world();
+      const empty = await planned(w);
+      const deleted = await planned(w, 'Спринт 2');
+      const doomed = await addIssue(w, deleted, 'A', 5);
+      await kit
+        .send(
+          'delete',
+          `/api/organizations/${w.org.id}/projects/TKT/issues/${doomed.id}`,
+          w.anna.cookie,
+        )
+        .expect(204);
+
+      const first = await start(w, w.anna.cookie, empty).expect(409);
+      const second = await start(w, w.anna.cookie, deleted).expect(409);
+
+      expect(errorOf(first.body).code).toBe('SPRINT_HAS_NO_ISSUES');
+      expect(errorOf(second.body).code).toBe('SPRINT_HAS_NO_ISSUES');
+      await stillPlanned(empty);
+    });
+
+    it('answers ACTIVE_SPRINT_EXISTS rather than SPRINT_HAS_NO_ISSUES when both apply', async () => {
+      const w = await world();
+      const first = await planned(w);
+      const empty = await planned(w, 'Спринт 2');
+      await addIssue(w, first, 'A', 5);
+      await start(w, w.anna.cookie, first).expect(200);
+
+      const res = await start(w, w.anna.cookie, empty).expect(409);
+
+      expect(errorOf(res.body).code).toBe('ACTIVE_SPRINT_EXISTS');
+    });
+
+    it('lets a Scrum Master and an Owner outside the project start a sprint', async () => {
+      const w = await world();
+      await w.addToProject(w.vera.email, 'scrum_master');
+      const first = await planned(w);
+      const second = await planned(w, 'Спринт 2');
+      await addIssue(w, first, 'A', 5);
+      await addIssue(w, second, 'B', 3);
+
+      const byMaster = await start(w, w.vera.cookie, first).expect(200);
+      await kit.prisma.sprint.update({ where: { id: first }, data: { status: 'completed' } });
+      const byOwner = await start(w, w.boris.cookie, second).expect(200);
+
+      expect([byMaster.body.status, byOwner.body.status]).toEqual(['active', 'active']);
+    });
+
+    it('answers 403 FORBIDDEN_PROJECT_ROLE to a Developer and to a Viewer and starts nothing', async () => {
+      const w = await world();
+      await w.addToProject(w.vera.email, 'developer');
+      await kit
+        .send('post', `/api/organizations/${w.org.id}/projects/TKT/members`, w.anna.cookie)
+        .send({
+          membershipId: await kit.membershipIdOf(w.org.id, w.gleb.email),
+          role: 'viewer',
+        })
+        .expect(201);
+      const sprintId = await planned(w);
+      await addIssue(w, sprintId, 'A', 5);
+
+      const developer = await start(w, w.vera.cookie, sprintId).expect(403);
+      const viewer = await start(w, w.gleb.cookie, sprintId).expect(403);
+
+      expect(errorOf(developer.body).code).toBe('FORBIDDEN_PROJECT_ROLE');
+      expect(errorOf(viewer.body).code).toBe('FORBIDDEN_PROJECT_ROLE');
+      await rowOf(sprintId).then((row) => expect(row.status).toBe('planned'));
+    });
+
+    it('answers 404 ORGANIZATION_NOT_FOUND outside the organization', async () => {
+      const w = await world();
+      const sprintId = await planned(w);
+      await addIssue(w, sprintId, 'A', 5);
+      const stranger = await kit.signUp({ name: 'Чужой' });
+
+      const res = await start(w, stranger.cookie, sprintId).expect(404);
+
+      expect(errorOf(res.body).code).toBe('ORGANIZATION_NOT_FOUND');
+      await rowOf(sprintId).then((row) => expect(row.status).toBe('planned'));
     });
   });
 });

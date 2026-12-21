@@ -4,12 +4,14 @@ import { ProjectsModule } from '../projects/projects.module.js';
 import { Clock } from './application/ports/clock.js';
 import { OrganizationTimeZone } from './application/ports/organization-time-zone.js';
 import { SprintNumberSequence } from './application/ports/sprint-number-sequence.js';
+import { SprintIssuesGateway } from './application/sprint-issues-gateway.js';
 import { SprintRepository } from './application/ports/sprint.repository.js';
 import { GetProjectVelocityUseCase } from './application/use-cases/get-project-velocity.use-case.js';
 import { GetSprintDefaultsUseCase } from './application/use-cases/get-sprint-defaults.use-case.js';
 import { GetSprintUseCase } from './application/use-cases/get-sprint.use-case.js';
-import { ListPlannedSprintsUseCase } from './application/use-cases/list-planned-sprints.use-case.js';
+import { ListOpenSprintsUseCase } from './application/use-cases/list-open-sprints.use-case.js';
 import { PlanSprintUseCase } from './application/use-cases/plan-sprint.use-case.js';
+import { StartSprintUseCase } from './application/use-cases/start-sprint.use-case.js';
 import { OrganizationsTimeZone } from './infrastructure/organizations-time-zone.js';
 import { PrismaSprintNumberSequence } from './infrastructure/prisma-sprint-number-sequence.js';
 import { PrismaSprintRepository } from './infrastructure/prisma-sprint.repository.js';
@@ -26,11 +28,18 @@ import { SprintsController } from './presentation/sprints.controller.js';
     { provide: OrganizationTimeZone, useClass: OrganizationsTimeZone },
     { provide: Clock, useClass: SystemClock },
     PlanSprintUseCase,
+    StartSprintUseCase,
     GetSprintDefaultsUseCase,
-    ListPlannedSprintsUseCase,
+    ListOpenSprintsUseCase,
     GetSprintUseCase,
     GetProjectVelocityUseCase,
+    SprintIssuesGateway,
   ],
-  exports: [ListPlannedSprintsUseCase, GetSprintUseCase, GetProjectVelocityUseCase],
+  exports: [
+    ListOpenSprintsUseCase,
+    GetSprintUseCase,
+    GetProjectVelocityUseCase,
+    SprintIssuesGateway,
+  ],
 })
 export class SprintsModule {}

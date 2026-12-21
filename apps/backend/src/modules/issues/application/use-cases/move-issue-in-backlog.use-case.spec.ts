@@ -191,6 +191,8 @@ describe('MoveIssueInBacklogUseCase', () => {
         number: 1,
         name: `Sprint ${id}`,
         status,
+        goal: null,
+        committedPoints: null,
         startDate: '2026-12-01',
         endDate: '2026-12-14',
       });
@@ -270,6 +272,48 @@ describe('MoveIssueInBacklogUseCase', () => {
       addSprint('s1', 'completed');
       await expect(intoSprint('TKT-1', null, 's1')).rejects.toThrow(SprintNotPlannedError);
       expect(sectionOf(null)).toBe('TKT-1');
+    });
+
+    describe('active sprint', () => {
+      /** TKT-1..3 in sprint s1 and TKT-4 in the backlog, then s1 is started and s2 is planned. */
+      const startedSprint = async () => {
+        await seed(4);
+        addSprint('s1');
+        addSprint('s2');
+        for (const key of ['TKT-3', 'TKT-2', 'TKT-1']) await intoSprint(key, null, 's1');
+        sprints.setStatus('project-tkt', 's1', 'active');
+      };
+
+      it('does not move an issue into an active sprint', async () => {
+        await startedSprint();
+        const before = ranks();
+        await expect(intoSprint('TKT-4', null, 's1')).rejects.toThrow(SprintNotPlannedError);
+        expect(sectionOf('s1')).toBe('TKT-1 TKT-2 TKT-3');
+        expect(ranks()).toEqual(before);
+      });
+
+      it('does not move an issue out of an active sprint into the backlog', async () => {
+        await startedSprint();
+        const before = ranks();
+        await expect(move('TKT-2', null)).rejects.toThrow(SprintNotPlannedError);
+        expect(sectionOf('s1')).toBe('TKT-1 TKT-2 TKT-3');
+        expect(ranks()).toEqual(before);
+      });
+
+      it('does not move an issue out of an active sprint into a planned sprint', async () => {
+        await startedSprint();
+        const before = ranks();
+        await expect(intoSprint('TKT-2', null, 's2')).rejects.toThrow(SprintNotPlannedError);
+        expect(sectionOf('s1')).toBe('TKT-1 TKT-2 TKT-3');
+        expect(sectionOf('s2')).toBe('');
+        expect(ranks()).toEqual(before);
+      });
+
+      it('reorders an issue inside an active sprint', async () => {
+        await startedSprint();
+        await intoSprint('TKT-3', null, 's1');
+        expect(sectionOf('s1')).toBe('TKT-3 TKT-1 TKT-2');
+      });
     });
 
     it('does not accept an anchor from another section', async () => {

@@ -1,6 +1,13 @@
+import type { SprintGoal } from './sprint-goal.js';
+import { SprintCommitment } from './sprint-commitment.js';
 import type { SprintName } from './sprint-name.js';
 import type { SprintPeriod } from './sprint-period.js';
 import { SprintStatuses } from './sprint-statuses.js';
+import {
+  ActiveSprintExistsError,
+  SprintHasNoIssuesError,
+  SprintNotPlannedError,
+} from './sprints.errors.js';
 
 export interface SprintState {
   id: string;
@@ -10,6 +17,17 @@ export interface SprintState {
   name: SprintName;
   status: SprintStatuses;
   period: SprintPeriod;
+  goal: SprintGoal | null;
+  startedAt: Date | null;
+  committedPoints: number | null;
+}
+
+export interface StartSprintInput {
+  goal: SprintGoal;
+  period: SprintPeriod;
+  issues: readonly { issueId: string; storyPoints: number | null }[];
+  projectHasActiveSprint: boolean;
+  at: Date;
 }
 
 export interface PlanSprintInput {
@@ -27,12 +45,44 @@ export class Sprint {
 
   /** Creates a sprint in the planned status. Past dates and overlap with other sprints are allowed. */
   static plan(input: PlanSprintInput): Sprint {
-    return new Sprint({ ...input, status: SprintStatuses.Planned });
+    return new Sprint({
+      ...input,
+      status: SprintStatuses.Planned,
+      goal: null,
+      startedAt: null,
+      committedPoints: null,
+    });
   }
 
   /** Restores a stored sprint. The creation rules are not checked. */
   static restore(state: SprintState): Sprint {
     return new Sprint(state);
+  }
+
+  /**
+   * Starts the sprint with its goal and period and takes the commitment snapshot.
+   * The state does not change when a rule fails.
+   * @throws SprintNotPlannedError when the sprint is not planned
+   * @throws ActiveSprintExistsError when another sprint of the project is active
+   * @throws SprintHasNoIssuesError when the sprint has no issues
+   */
+  start(input: StartSprintInput): SprintCommitment {
+    if (this.state.status !== SprintStatuses.Planned) {
+      throw new SprintNotPlannedError('Only a planned sprint can start');
+    }
+    if (input.projectHasActiveSprint) {
+      throw new ActiveSprintExistsError('The project already has an active sprint');
+    }
+    if (input.issues.length === 0) {
+      throw new SprintHasNoIssuesError('A sprint without issues cannot start');
+    }
+    const commitment = SprintCommitment.snapshot(input.issues, input.at);
+    this.state.status = SprintStatuses.Active;
+    this.state.goal = input.goal;
+    this.state.period = input.period;
+    this.state.startedAt = input.at;
+    this.state.committedPoints = commitment.points;
+    return commitment;
   }
 
   get id(): string {
@@ -55,5 +105,14 @@ export class Sprint {
   }
   get period(): SprintPeriod {
     return this.state.period;
+  }
+  get goal(): SprintGoal | null {
+    return this.state.goal;
+  }
+  get startedAt(): Date | null {
+    return this.state.startedAt;
+  }
+  get committedPoints(): number | null {
+    return this.state.committedPoints;
   }
 }

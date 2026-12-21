@@ -1,4 +1,4 @@
-import type { PlannedSprintView } from '../ports/backlog-sprints.js';
+import type { OpenSprintView } from '../ports/backlog-sprints.js';
 import type { BacklogIssueView } from '../ports/backlog.query.js';
 
 export enum BacklogSectionKinds {
@@ -14,10 +14,10 @@ export type BacklogSectionIssue = Omit<
   ready: boolean;
 };
 
-/** A planned sprint with its issues. */
+/** An open (active or planned) sprint with its issues. */
 export interface SprintBacklogSection {
   kind: BacklogSectionKinds.Sprint;
-  sprint: PlannedSprintView;
+  sprint: OpenSprintView;
   issues: BacklogSectionIssue[];
 }
 

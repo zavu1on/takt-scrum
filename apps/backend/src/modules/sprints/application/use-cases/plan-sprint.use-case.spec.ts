@@ -61,14 +61,14 @@ describe('PlanSprintUseCase', () => {
     await expect(plan('Спринт 1', '2027-01-17', '2027-01-04')).rejects.toThrow(
       SprintEndsBeforeStartError,
     );
-    expect(await sprints.listPlanned('project-1')).toEqual([]);
+    expect(await sprints.listOpen('project-1')).toEqual([]);
   });
 
   it('rejects an end after the latest supported year and saves nothing', async () => {
     await expect(plan('Спринт 1', '2027-01-04', '9999-12-31')).rejects.toThrow(
       InvalidCalendarDateError,
     );
-    expect(await sprints.listPlanned('project-1')).toEqual([]);
+    expect(await sprints.listOpen('project-1')).toEqual([]);
   });
 
   it('rejects an empty name', async () => {

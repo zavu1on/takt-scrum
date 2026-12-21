@@ -82,6 +82,8 @@ describe('GetIssueUseCase', () => {
       number: 1,
       name: 'Релиз 1.0',
       status: 'planned',
+      goal: null,
+      committedPoints: null,
       startDate: '2027-01-04',
       endDate: '2027-01-17',
     });

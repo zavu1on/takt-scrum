@@ -18,7 +18,7 @@ export interface Backlog {
   velocity: number | null;
 }
 
-/** Reads the backlog of a project: the planned sprints first, then the backlog section. */
+/** Reads the backlog of a project: the open sprints (the active one first), then the backlog section. */
 @Injectable()
 export class GetBacklogUseCase {
   constructor(
@@ -27,12 +27,12 @@ export class GetBacklogUseCase {
   ) {}
 
   async execute(command: GetBacklogCommand): Promise<Backlog> {
-    const [planned, views, velocity] = await Promise.all([
-      this.sprints.plannedSprints(command.projectId),
+    const [open, views, velocity] = await Promise.all([
+      this.sprints.openSprints(command.projectId),
       this.backlog.backlogIssues(command.projectId),
       this.sprints.velocity(command.projectId),
     ]);
-    const plannedIds = new Set(planned.map((sprint) => sprint.id));
+    const openIds = new Set(open.map((sprint) => sprint.id));
     const bySprint = new Map<string, BacklogSectionIssue[]>();
     const unplanned: BacklogSectionIssue[] = [];
     for (const { hasDescription, acceptanceCriteriaCount, sprintId, ...view } of views) {
@@ -46,11 +46,11 @@ export class GetBacklogUseCase {
         }),
       };
       if (sprintId === null) unplanned.push(issue);
-      // Issues of sprints that are not planned (completed or active) are not shown.
-      else if (plannedIds.has(sprintId))
+      // Issues of completed sprints are not shown.
+      else if (openIds.has(sprintId))
         bySprint.set(sprintId, [...(bySprint.get(sprintId) ?? []), issue]);
     }
-    const sprintSections = planned.map((sprint) => ({
+    const sprintSections = open.map((sprint) => ({
       kind: BacklogSectionKinds.Sprint as const,
       sprint,
       issues: bySprint.get(sprint.id) ?? [],

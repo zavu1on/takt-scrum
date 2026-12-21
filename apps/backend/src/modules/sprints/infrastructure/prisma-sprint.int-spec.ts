@@ -5,6 +5,10 @@ import { PrismaUnitOfWork } from '../../../prisma/prisma-unit-of-work.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { newId } from '../../../shared/domain/id.js';
 import { CalendarDate } from '../domain/calendar-date.js';
+import { SprintGoal } from '../domain/sprint-goal.js';
+import { SprintPeriod } from '../domain/sprint-period.js';
+import { ActiveSprintExistsError } from '../domain/sprints.errors.js';
+import { anIssueRow } from '../../issues/testing/issue-row.js';
 import { aSprint } from '../testing/sprint.factory.js';
 import { PrismaSprintNumberSequence } from './prisma-sprint-number-sequence.js';
 import { PrismaSprintRepository } from './prisma-sprint.repository.js';
@@ -63,7 +67,7 @@ describe('PrismaSprintRepository and PrismaSprintNumberSequence', () => {
       endDate: '2027-01-17',
     });
 
-    const [found] = await sprints.listPlanned(project.projectId);
+    const [found] = await sprints.listOpen(project.projectId);
 
     expect(found?.id).toBe(sprint.id);
     expect(found?.number).toBe(1);
@@ -125,7 +129,7 @@ describe('PrismaSprintRepository and PrismaSprintNumberSequence', () => {
     expect(await sprints.latestEndDate(project.projectId)).toBeNull();
   });
 
-  it('lists only the planned sprints of the project, ordered by start date and number', async () => {
+  it('lists the open sprints of the project, the active one first and then the planned ones by start date and number', async () => {
     const project = await aProject();
     const other = await aProject();
     await store(project, { number: 1, startDate: '2027-02-01', endDate: '2027-02-14' });
@@ -133,7 +137,7 @@ describe('PrismaSprintRepository and PrismaSprintNumberSequence', () => {
     await store(project, { number: 3, startDate: '2027-01-04', endDate: '2027-01-10' });
     await store(other, { number: 1, startDate: '2027-01-01', endDate: '2027-01-02' });
 
-    const listed = await sprints.listPlanned(project.projectId);
+    const listed = await sprints.listOpen(project.projectId);
 
     expect(listed.map((sprint) => sprint.number)).toEqual([2, 3, 1]);
   });
@@ -216,5 +220,214 @@ describe('PrismaSprintRepository and PrismaSprintNumberSequence', () => {
   it('returns null for an identifier that is not a UUID', async () => {
     const project = await aProject();
     expect(await sprints.findInProject(project.projectId, 'not-a-uuid')).toBeNull();
+  });
+
+  describe('open sprints', () => {
+    it('puts the active sprint first and skips completed sprints', async () => {
+      const project = await aProject();
+      await store(project, { number: 1, startDate: '2027-02-01', endDate: '2027-02-14' });
+      await store(project, { number: 2, startDate: '2027-01-04', endDate: '2027-01-17' });
+      const active = await store(project, {
+        number: 3,
+        startDate: '2027-03-01',
+        endDate: '2027-03-14',
+      });
+      const done = await store(project, { number: 4 });
+      await prisma.sprint.update({ where: { id: active.id }, data: { status: 'active' } });
+      await prisma.sprint.update({ where: { id: done.id }, data: { status: 'completed' } });
+
+      const listed = await sprints.listOpen(project.projectId);
+
+      expect(listed.map((sprint) => sprint.number)).toEqual([3, 2, 1]);
+    });
+
+    it('reads the goal, the start time and the committed points of an active sprint', async () => {
+      const project = await aProject();
+      const sprint = await store(project, { number: 1 });
+      await prisma.sprint.update({
+        where: { id: sprint.id },
+        data: {
+          status: 'active',
+          goal: 'Ship it',
+          startedAt: new Date('2027-01-04T09:00:00Z'),
+          committedPoints: 8,
+        },
+      });
+
+      const [found] = await sprints.listOpen(project.projectId);
+
+      expect(found?.goal?.value).toBe('Ship it');
+      expect(found?.startedAt).toEqual(new Date('2027-01-04T09:00:00Z'));
+      expect(found?.committedPoints).toBe(8);
+    });
+  });
+
+  describe('hasActive', () => {
+    it('is true only when the project has an active sprint', async () => {
+      const project = await aProject();
+      const other = await aProject();
+      const sprint = await store(project, { number: 1 });
+      expect(await sprints.hasActive(project.projectId)).toBe(false);
+
+      await prisma.sprint.update({ where: { id: sprint.id }, data: { status: 'active' } });
+
+      expect(await sprints.hasActive(project.projectId)).toBe(true);
+      expect(await sprints.hasActive(other.projectId)).toBe(false);
+    });
+  });
+
+  describe('findInProjectForUpdate', () => {
+    it('finds a sprint of the project inside a transaction', async () => {
+      const project = await aProject();
+      const sprint = await store(project, { number: 1 });
+
+      const found = await unitOfWork.run(() =>
+        sprints.findInProjectForUpdate(project.projectId, sprint.id),
+      );
+
+      expect(found?.id).toBe(sprint.id);
+    });
+
+    it('returns null for a sprint of another project and for a malformed id', async () => {
+      const project = await aProject();
+      const other = await aProject();
+      const sprint = await store(other, { number: 1 });
+
+      await unitOfWork.run(async () => {
+        expect(await sprints.findInProjectForUpdate(project.projectId, sprint.id)).toBeNull();
+        expect(await sprints.findInProjectForUpdate(project.projectId, 'not-a-uuid')).toBeNull();
+      });
+    });
+  });
+
+  describe('saveStart', () => {
+    const startWith = async (
+      project: { organizationId: string; projectId: string },
+      sprint: Awaited<ReturnType<typeof store>>,
+      issues: { issueId: string; storyPoints: number | null }[],
+      at: Date,
+    ) => {
+      const commitment = sprint.start({
+        goal: SprintGoal.create('  Ship it  '),
+        period: new SprintPeriod(
+          CalendarDate.parse('2027-02-01'),
+          CalendarDate.parse('2027-02-14'),
+        ),
+        issues,
+        projectHasActiveSprint: false,
+        at,
+      });
+      await unitOfWork.run(() => sprints.saveStart(sprint, commitment));
+      return project;
+    };
+
+    it('stores the status, goal, dates, start time, committed points and the scope records', async () => {
+      const project = await aProject();
+      const sprint = await store(project, { number: 1 });
+      const first = await anIssueRow(prisma, project, 1);
+      const second = await anIssueRow(prisma, project, 2);
+      const at = new Date('2027-01-05T10:00:00Z');
+
+      await startWith(
+        project,
+        sprint,
+        [
+          { issueId: first, storyPoints: 5 },
+          { issueId: second, storyPoints: null },
+        ],
+        at,
+      );
+
+      const row = await prisma.sprint.findUniqueOrThrow({ where: { id: sprint.id } });
+      expect(row.status).toBe('active');
+      expect(row.goal).toBe('Ship it');
+      expect(row.startDate.toISOString().slice(0, 10)).toBe('2027-02-01');
+      expect(row.endDate.toISOString().slice(0, 10)).toBe('2027-02-14');
+      expect(row.startedAt).toEqual(at);
+      expect(row.committedPoints).toBe(5);
+      const scope = await prisma.sprintIssue.findMany({
+        where: { sprintId: sprint.id },
+        orderBy: { issueId: 'asc' },
+      });
+      expect(scope).toHaveLength(2);
+      const byIssue = new Map(scope.map((entry) => [entry.issueId, entry]));
+      expect(byIssue.get(first)).toMatchObject({
+        committed: true,
+        pointsAtAdd: 5,
+        addedAt: at,
+        removedAt: null,
+        outcome: null,
+        organizationId: project.organizationId,
+      });
+      expect(byIssue.get(second)).toMatchObject({ committed: true, pointsAtAdd: 0, addedAt: at });
+    });
+
+    it('translates the database refusal of a second active sprint into ActiveSprintExistsError', async () => {
+      const project = await aProject();
+      const running = await store(project, { number: 1 });
+      await prisma.sprint.update({ where: { id: running.id }, data: { status: 'active' } });
+      const next = await store(project, { number: 2 });
+      const issueId = await anIssueRow(prisma, project, 1);
+
+      await expect(
+        startWith(project, next, [{ issueId, storyPoints: 3 }], new Date('2027-01-05T10:00:00Z')),
+      ).rejects.toBeInstanceOf(ActiveSprintExistsError);
+
+      const row = await prisma.sprint.findUniqueOrThrow({ where: { id: next.id } });
+      expect(row.status).toBe('planned');
+    });
+  });
+
+  describe('concurrent saveStart', () => {
+    it('lets one of two concurrent starts of different sprints win and refuses the other', async () => {
+      const project = await aProject();
+      const first = await store(project, { number: 1 });
+      const second = await store(project, { number: 2 });
+      const at = new Date('2027-01-05T10:00:00Z');
+      const run = (sprint: typeof first, issueId: string) => {
+        const commitment = sprint.start({
+          goal: SprintGoal.create('Goal'),
+          period: sprint.period,
+          issues: [{ issueId, storyPoints: 1 }],
+          projectHasActiveSprint: false,
+          at,
+        });
+        return unitOfWork.run(() => sprints.saveStart(sprint, commitment));
+      };
+      const firstIssue = await anIssueRow(prisma, project, 1);
+      const secondIssue = await anIssueRow(prisma, project, 2);
+
+      const results = await Promise.allSettled([run(first, firstIssue), run(second, secondIssue)]);
+
+      const failed = results.filter((result) => result.status === 'rejected');
+      expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+      expect(failed[0]?.reason).toBeInstanceOf(ActiveSprintExistsError);
+      expect(await prisma.sprint.count({ where: { ...project, status: 'active' } })).toBe(1);
+    });
+  });
+
+  describe('index sprints_one_active_per_project', () => {
+    it('refuses a second active sprint of a project written directly', async () => {
+      const project = await aProject();
+      const first = await store(project, { number: 1 });
+      const second = await store(project, { number: 2 });
+      await prisma.sprint.update({ where: { id: first.id }, data: { status: 'active' } });
+
+      await expect(
+        prisma.sprint.update({ where: { id: second.id }, data: { status: 'active' } }),
+      ).rejects.toMatchObject({ code: 'P2002' });
+    });
+
+    it('allows an active sprint in each of two projects', async () => {
+      const a = await aProject();
+      const b = await aProject();
+      const first = await store(a, { number: 1 });
+      const second = await store(b, { number: 1 });
+
+      await prisma.sprint.update({ where: { id: first.id }, data: { status: 'active' } });
+      await prisma.sprint.update({ where: { id: second.id }, data: { status: 'active' } });
+
+      expect(await sprints.hasActive(b.projectId)).toBe(true);
+    });
   });
 });
