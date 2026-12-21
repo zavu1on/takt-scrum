@@ -113,4 +113,32 @@ describe('StartSprintButton', () => {
     expect(dialog).toBeInTheDocument();
     expect(screen.getByLabelText('Цель спринта')).toHaveValue('Моя цель');
   });
+
+  it.each([
+    [
+      'Отмена',
+      (user: ReturnType<typeof userEvent.setup>) =>
+        user.click(screen.getByRole('button', { name: 'Отмена' })),
+    ],
+    ['Esc', (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Escape}')],
+  ])('reopens with a clean form after %s', async (_name, close) => {
+    server.use(sprintStartFails(500), backlogSectionsAre([]));
+    const { user } = setup();
+    const dialog = await openDialog(user);
+    await user.type(screen.getByLabelText('Цель спринта'), 'Старая цель');
+    const end = screen.getByLabelText('Конец');
+    await user.clear(end);
+    await user.type(end, '2027-01-24');
+    await user.click(within(dialog).getByRole('button', { name: 'Начать спринт' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Не удалось начать спринт');
+
+    await close(user);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const reopened = await openDialog(user);
+
+    expect(within(reopened).getByLabelText('Цель спринта')).toHaveValue('');
+    expect(within(reopened).getByLabelText('Начало')).toHaveValue('2027-01-04');
+    expect(within(reopened).getByLabelText('Конец')).toHaveValue('2027-01-17');
+    expect(within(reopened).queryByRole('alert')).not.toBeInTheDocument();
+  });
 });
