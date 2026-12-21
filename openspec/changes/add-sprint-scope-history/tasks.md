@@ -2,7 +2,7 @@
 
 ## 1. [contracts] Записи о спринте в истории задачи
 
-- [ ] 1.1 [contracts] Добавить `issueHistorySprintSchema` и виды `sprintAdded` и `sprintRemoved` в `issueHistoryEntrySchema` по design D1 и собрать пакет; тесты принимают запись `sprintAdded` и `sprintRemoved` со спринтом `{ id, name: 'Спринт 1' }` и автором, отклоняют запись без `sprint`, спринт без `name`, спринт с не-UUID `id` и лишнее поле, а прежние виды записей по-прежнему проходят (covers issue-history: Задача добавлена в активный спринт, Задача убрана из активного спринта в запланированный). `verify: pnpm --filter @takt/contracts test history && pnpm --filter @takt/contracts build`
+- [x] 1.1 [contracts] Добавить `issueHistorySprintSchema` и виды `sprintAdded` и `sprintRemoved` в `issueHistoryEntrySchema` по design D1 и собрать пакет; тесты принимают запись `sprintAdded` и `sprintRemoved` со спринтом `{ id, name: 'Спринт 1' }` и автором, отклоняют запись без `sprint`, спринт без `name`, спринт с не-UUID `id` и лишнее поле, а прежние виды записей по-прежнему проходят (covers issue-history: Задача добавлена в активный спринт, Задача убрана из активного спринта в запланированный). `verify: pnpm --filter @takt/contracts test history && pnpm --filter @takt/contracts build`
 
 ## 2. [backend] Правила истории скоупа в домене
 

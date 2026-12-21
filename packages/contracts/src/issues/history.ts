@@ -59,6 +59,10 @@ export const issueHistoryChangeSchema = z.discriminatedUnion('field', [
 ]);
 export type IssueHistoryChange = z.infer<typeof issueHistoryChangeSchema>;
 
+/** The sprint as it was when the issue entered or left it. */
+export const issueHistorySprintSchema = z.strictObject({ id: z.uuid(), name: z.string() });
+export type IssueHistorySprint = z.infer<typeof issueHistorySprintSchema>;
+
 const entryBase = {
   id: z.uuid(),
   createdAt: z.string(),
@@ -70,6 +74,16 @@ export const issueHistoryEntrySchema = z.discriminatedUnion('kind', [
   z.strictObject({ ...entryBase, kind: z.literal('updated'), change: issueHistoryChangeSchema }),
   z.strictObject({ ...entryBase, kind: z.literal('blocked'), blocker: issueBlockerSchema }),
   z.strictObject({ ...entryBase, kind: z.literal('unblocked') }),
+  z.strictObject({
+    ...entryBase,
+    kind: z.literal('sprintAdded'),
+    sprint: issueHistorySprintSchema,
+  }),
+  z.strictObject({
+    ...entryBase,
+    kind: z.literal('sprintRemoved'),
+    sprint: issueHistorySprintSchema,
+  }),
 ]);
 export type IssueHistoryEntry = z.infer<typeof issueHistoryEntrySchema>;
 
