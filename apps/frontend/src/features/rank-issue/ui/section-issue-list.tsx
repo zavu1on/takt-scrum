@@ -21,6 +21,11 @@ interface SectionIssueListProps {
   matches?: (issue: BacklogIssue) => boolean;
   /** Whether the user has `rank_backlog`. Without it the rows have no handles and no keys to move. */
   canRank: boolean;
+  /**
+   * Whether rows can be moved into and out of the section with the handle and the row menu.
+   * Without it, like in an active sprint, the rows have neither, and only `Alt+↑/↓` reorders them.
+   */
+  crossSection?: boolean;
   /** The key of the issue whose card is open: its row is marked as current. */
   openIssueKey?: string;
   /** Called with the key of the row that was clicked or confirmed by `Enter`. */
@@ -36,7 +41,7 @@ interface SectionIssueListProps {
 }
 
 /**
- * The rows of one section, backlog or planned sprint: focus with the arrows, `Alt+↑/↓` to move a
+ * The rows of one section, backlog, planned or active sprint: focus with the arrows, `Alt+↑/↓` to move a
  * row inside the section, a click or `Enter` to open the card, and drag handles. Every section is
  * one tab stop, and the keys do not leave it.
  */
@@ -47,6 +52,7 @@ export function SectionIssueList({
   issues,
   matches = () => true,
   canRank,
+  crossSection = true,
   openIssueKey,
   onOpenIssue,
   focusIssueKey,
@@ -110,7 +116,7 @@ export function SectionIssueList({
         sprintId={sprintId}
         label={label}
         issues={issues}
-        canRank={canRank}
+        canRank={canRank && crossSection}
         empty={empty}
         renderRow={(issue, row) => {
           if (row.overlay) {
@@ -133,7 +139,9 @@ export function SectionIssueList({
               {...props}
               {...row}
               actions={
-                canRank && backlog ? <IssueMoveMenu issue={issue} backlog={backlog} /> : undefined
+                canRank && crossSection && backlog ? (
+                  <IssueMoveMenu issue={issue} backlog={backlog} />
+                ) : undefined
               }
               className={cn(row.className, issue.key === openIssueKey && 'bg-accent')}
               aria-current={issue.key === openIssueKey ? 'true' : undefined}

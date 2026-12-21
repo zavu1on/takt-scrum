@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { Fragment, type ReactNode } from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { BacklogResponse, MoveIssueRequest } from '@takt/contracts';
@@ -13,11 +14,22 @@ import {
 import { server } from '@/test/server';
 import { IssueDragProvider } from './issue-drag-provider';
 import { SortableIssueList } from './sortable-issue-list';
+import { useClosedZoneRef } from './use-closed-zone-ref';
 
 const ORG = '11111111-1111-4111-8111-111111111111';
 
+/** A section that takes no row from outside, like the active sprint. */
+function ClosedZone({ children }: { children: ReactNode }) {
+  const zoneRef = useClosedZoneRef();
+  return (
+    <div ref={zoneRef} data-testid="closed-zone">
+      {children}
+    </div>
+  );
+}
+
 /** Two lists in one provider, one per section of the backlog in the cache. */
-function Lists() {
+function Lists({ closedSprint = false }: { closedSprint?: boolean }) {
   const { data } = useQuery(backlogQuery(ORG, 'TKT'));
   if (!data) return null;
   return (
@@ -25,28 +37,31 @@ function Lists() {
       {data.sections.map((section) => {
         const sprintId = section.kind === 'sprint' ? section.sprint.id : null;
         const name = section.kind === 'sprint' ? section.sprint.name : 'Бэклог';
+        const Wrapper = closedSprint && sprintId ? ClosedZone : Fragment;
         return (
           <section key={name} aria-label={name}>
-            <SortableIssueList
-              sectionId={sprintId ? `sprint:${sprintId}` : 'backlog'}
-              sectionName={name}
-              sprintId={sprintId}
-              label={name}
-              issues={section.issues}
-              canRank
-              empty={<p>В спринте пока нет задач</p>}
-              renderRow={({ ...issue }, { ref, overlay, ...row }) => (
-                <BacklogIssueRow
-                  key={issue.id}
-                  issue={issue}
-                  {...row}
-                  aria-hidden={overlay}
-                  ref={(node) => {
-                    if (typeof ref === 'function') ref(node);
-                  }}
-                />
-              )}
-            />
+            <Wrapper>
+              <SortableIssueList
+                sectionId={sprintId ? `sprint:${sprintId}` : 'backlog'}
+                sectionName={name}
+                sprintId={sprintId}
+                label={name}
+                issues={section.issues}
+                canRank
+                empty={<p>В спринте пока нет задач</p>}
+                renderRow={({ ...issue }, { ref, overlay, ...row }) => (
+                  <BacklogIssueRow
+                    key={issue.id}
+                    issue={issue}
+                    {...row}
+                    aria-hidden={overlay}
+                    ref={(node) => {
+                      if (typeof ref === 'function') ref(node);
+                    }}
+                  />
+                )}
+              />
+            </Wrapper>
           </section>
         );
       })}
@@ -54,12 +69,12 @@ function Lists() {
   );
 }
 
-function renderLists() {
+function renderLists(props: { closedSprint?: boolean } = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
       <IssueDragProvider organizationId={ORG} projectKey="TKT">
-        <Lists />
+        <Lists {...props} />
       </IssueDragProvider>
     </QueryClientProvider>,
   );
@@ -267,6 +282,41 @@ describe('IssueDragProvider', () => {
     screen.getByRole('button', { name: 'Переместить TKT-1' }).focus();
     await userEvent.keyboard(' ');
     await userEvent.keyboard('{ArrowDown}');
+    await userEvent.keyboard(' ');
+
+    expect(moves).toEqual([]);
+    expect(
+      within(screen.getByRole('region', { name: 'Бэклог' }))
+        .getAllByRole('listitem')
+        .map((row) => /TKT-\d/.exec(row.textContent ?? '')?.[0]),
+    ).toEqual(['TKT-1', 'TKT-2']);
+  });
+
+  it('sends no request and does not highlight when a row is dropped over a closed zone', async () => {
+    const sprint = makeSprint({ name: 'Спринт 1', status: 'active' });
+    const moves = serve({
+      sections: [
+        makeSprintSection(sprint, [makeIssue({ key: 'TKT-3' })]),
+        { kind: 'backlog', issues: [makeIssue({ key: 'TKT-1' }), makeIssue({ key: 'TKT-2' })] },
+      ],
+      velocity: null,
+    });
+    renderLists({ closedSprint: true });
+    await screen.findByText('TKT-1');
+    // The zone covers the place of the row TKT-2, as when the pointer is over the section.
+    const zone = screen.getByTestId('closed-zone');
+    vi.spyOn(zone, 'getBoundingClientRect').mockImplementation(() => ({
+      ...Element.prototype.getBoundingClientRect.call(zone),
+      top: 90,
+      left: 0,
+      right: 300,
+      bottom: 200,
+    }));
+
+    screen.getByRole('button', { name: 'Переместить TKT-1' }).focus();
+    await userEvent.keyboard(' ');
+    await userEvent.keyboard('{ArrowDown}');
+    expect(document.querySelector('[data-drop-target]')).toBeNull();
     await userEvent.keyboard(' ');
 
     expect(moves).toEqual([]);

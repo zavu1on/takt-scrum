@@ -18,11 +18,10 @@ import { CreateSprintButton } from '../index';
 const ORG_ID = '6f1c2a52-6a0e-4a3b-9d61-000000000001';
 const DEFAULTS = { number: 2, startDate: '2027-01-18', endDate: '2027-01-31' };
 
-function setup() {
+function setup(first = makeSprintSection(makeSprint({ number: 1, name: 'Спринт 1' }))) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  const first = makeSprintSection(makeSprint({ number: 1, name: 'Спринт 1' }));
   const backlog: BacklogResponse = {
     sections: [first, { kind: 'backlog', issues: [] }],
     velocity: null,
@@ -109,6 +108,25 @@ describe('CreateSprintButton', () => {
     expect(
       sections.map((section) => (section.kind === 'sprint' ? section.sprint.name : 'backlog')),
     ).toEqual(['Спринт 1', 'Релиз 1.0', 'backlog']);
+  });
+
+  it('puts the new section after the active sprint even when it starts earlier', async () => {
+    server.use(sprintDefaultsAre(DEFAULTS), sprintIsCreated());
+    const active = makeSprintSection(
+      makeSprint({ number: 1, name: 'Спринт 1', status: 'active', startDate: '2027-02-01' }),
+    );
+    const { user, client } = setup(active);
+    await openDialog(user);
+    await screen.findByLabelText('Название');
+    await user.click(screen.getByRole('button', { name: 'Создать' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const sections = client.getQueryData<BacklogResponse>(
+      issueKeys.backlog(ORG_ID, 'TKT'),
+    )!.sections;
+    expect(
+      sections.map((section) => (section.kind === 'sprint' ? section.sprint.name : 'backlog')),
+    ).toEqual(['Спринт 1', 'Спринт 2', 'backlog']);
   });
 
   it('closes on Esc and on «Отмена» without a request', async () => {

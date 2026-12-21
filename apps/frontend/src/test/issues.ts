@@ -63,6 +63,8 @@ export function makeSprint(overrides: Partial<Sprint> = {}): Sprint {
     number: sprintCounter,
     name: `Спринт ${sprintCounter}`,
     status: 'planned',
+    goal: null,
+    committedPoints: null,
     startDate: '2027-01-04',
     endDate: '2027-01-17',
     ...overrides,

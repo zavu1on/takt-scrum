@@ -20,6 +20,12 @@ export interface IssueDragState {
    * @returns A function that removes only this element.
    */
   registerSprintZone: (node: HTMLElement) => () => void;
+  /**
+   * Registers an element that takes no dragged row, like the section of an active sprint. A row
+   * lifted over it has no drop target. Several elements may belong to one zone.
+   * @returns A function that removes only this element.
+   */
+  registerClosedZone: (node: HTMLElement) => () => void;
   move: (move: { issueId: string; sprintId: string | null; afterIssueId: string | null }) => void;
 }
 

@@ -23,6 +23,27 @@
   "section": {
     "empty": "В спринте пока нет задач",
     "velocity": "Velocity {{points}} SP",
-    "overload": "Оценка спринта превышает среднюю velocity на 20% и больше"
+    "overload": "Оценка спринта превышает среднюю velocity на 20% и больше",
+    "active": "Активный",
+    "goal": "Цель: {{goal}}"
+  },
+  "start": {
+    "button": "Начать спринт",
+    "blocked": {
+      "activeSprintExists": "В проекте уже идёт спринт",
+      "noIssues": "Добавьте задачи в спринт"
+    },
+    "dialog": {
+      "title": "Начать «{{name}}»",
+      "goal": "Цель спринта",
+      "goalRequired": "Введите цель спринта",
+      "goalTooLong": "Цель не длиннее 500 символов",
+      "submit": "Начать спринт",
+      "summary_one": "{{count}} задача · {{points}} SP",
+      "summary_few": "{{count}} задачи · {{points}} SP",
+      "summary_many": "{{count}} задач · {{points}} SP",
+      "summary_other": "{{count}} задачи · {{points}} SP"
+    },
+    "failed": "Не удалось начать спринт"
   }
 }

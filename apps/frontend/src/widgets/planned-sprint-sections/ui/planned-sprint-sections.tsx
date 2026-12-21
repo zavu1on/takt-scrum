@@ -8,7 +8,13 @@ import { CreateSprintButton } from '@/features/create-sprint';
 import { matchesBacklogFilter, useResolvedBacklogFilter } from '@/features/filter-backlog';
 import { SectionIssueList, useSprintZoneRef } from '@/features/rank-issue';
 import { backlogQuery, sectionTotals } from '@/entities/issue';
-import { displayVelocity, formatSprintDates, isSprintOverloaded } from '@/entities/sprint';
+import { StartSprintButton } from '@/features/start-sprint';
+import {
+  displayVelocity,
+  formatSprintDates,
+  isSprintOverloaded,
+  plannedSprintSections,
+} from '@/entities/sprint';
 import { cn } from '@/shared/lib/utils';
 import { Alert, AlertDescription } from '@/shared/ui/alert';
 import { Expandable } from '@/shared/ui/expandable';
@@ -31,6 +37,7 @@ interface SprintSectionProps {
   projectKey: string;
   section: SprintBacklogSection;
   backlog: BacklogResponse;
+  canManageSprints: boolean;
   canRank: boolean;
   openIssueKey?: string;
   onOpenIssue?: (issueKey: string) => void;
@@ -41,6 +48,7 @@ function SprintSection({
   projectKey,
   section,
   backlog,
+  canManageSprints,
   canRank,
   openIssueKey,
   onOpenIssue,
@@ -62,37 +70,49 @@ function SprintSection({
   const zoneRef = useSprintZoneRef();
   return (
     <section ref={zoneRef} aria-labelledby={headingId} className="flex flex-col gap-3">
-      <h2 id={headingId} className="font-display text-xl leading-tight font-bold">
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={contentId}
-          onClick={() => setOpen((value) => !value)}
-          className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-1 rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-        >
-          <ChevronDown
-            aria-hidden
-            className={cn(
-              'size-4 shrink-0 self-center transition-transform duration-(--duration-micro) ease-(--ease-soft)',
-              !open && '-rotate-90',
-            )}
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-1 basis-80">
+          <h2 id={headingId} className="font-display text-xl leading-tight font-bold">
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-controls={contentId}
+              onClick={() => setOpen((value) => !value)}
+              className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-1 rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              <ChevronDown
+                aria-hidden
+                className={cn(
+                  'size-4 shrink-0 self-center transition-transform duration-(--duration-micro) ease-(--ease-soft)',
+                  !open && '-rotate-90',
+                )}
+              />
+              <span>{sprint.name}</span>
+              <span className="text-sm font-normal text-muted-foreground">
+                {formatSprintDates(sprint.startDate, sprint.endDate, i18n.language)}
+              </span>
+              <span className="ml-auto text-sm font-normal text-muted-foreground">
+                {filtered
+                  ? t('backlog:totalsFiltered', {
+                      shown: totals.count,
+                      count: section.issues.length,
+                      points: totals.storyPoints,
+                    })
+                  : t('backlog:totals', { count: totals.count, points: totals.storyPoints })}
+                {velocity !== null && ` · ${t('sprints:section.velocity', { points: velocity })}`}
+              </span>
+            </button>
+          </h2>
+        </div>
+        {canManageSprints && (
+          <StartSprintButton
+            organizationId={organizationId}
+            projectKey={projectKey}
+            section={section}
+            backlog={backlog}
           />
-          <span>{sprint.name}</span>
-          <span className="text-sm font-normal text-muted-foreground">
-            {formatSprintDates(sprint.startDate, sprint.endDate, i18n.language)}
-          </span>
-          <span className="ml-auto text-sm font-normal text-muted-foreground">
-            {filtered
-              ? t('backlog:totalsFiltered', {
-                  shown: totals.count,
-                  count: section.issues.length,
-                  points: totals.storyPoints,
-                })
-              : t('backlog:totals', { count: totals.count, points: totals.storyPoints })}
-            {velocity !== null && ` · ${t('sprints:section.velocity', { points: velocity })}`}
-          </span>
-        </button>
-      </h2>
+        )}
+      </div>
       {overloaded && (
         <Alert role="status">
           <TriangleAlert aria-hidden />
@@ -123,7 +143,7 @@ function SprintSection({
   );
 }
 
-/** The sections of planned sprints above the «Бэклог» section, with the «Создать спринт» button. */
+/** The sections of planned sprints (not the active one) above the «Бэклог» section, with the «Создать спринт» button. */
 export function PlannedSprintSections({
   organizationId,
   projectKey,
@@ -133,9 +153,7 @@ export function PlannedSprintSections({
   onOpenIssue,
 }: PlannedSprintSectionsProps) {
   const { data } = useQuery(backlogQuery(organizationId, projectKey));
-  const sprints = (data?.sections ?? []).filter(
-    (section): section is SprintBacklogSection => section.kind === 'sprint',
-  );
+  const sprints = data ? plannedSprintSections(data) : [];
   if (!canManageSprints && sprints.length === 0) return null;
   return (
     <>
@@ -151,6 +169,7 @@ export function PlannedSprintSections({
           projectKey={projectKey}
           section={section}
           backlog={data!}
+          canManageSprints={canManageSprints}
           canRank={canRank}
           openIssueKey={openIssueKey}
           onOpenIssue={onOpenIssue}

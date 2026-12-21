@@ -51,6 +51,36 @@ describe('moveMenuTargets', () => {
     ]);
   });
 
+  it('does not offer the active sprint for an issue of the backlog', () => {
+    const issue = makeIssue();
+    const active = makeSprint({ name: 'Спринт 0', status: 'active' });
+    const backlog: BacklogResponse = {
+      sections: [
+        makeSprintSection(active),
+        makeSprintSection(one),
+        { kind: 'backlog', issues: [issue] },
+      ],
+      velocity: null,
+    };
+    expect(moveMenuTargets(issue, backlog)).toEqual([
+      { sprintId: one.id, sprintName: 'Спринт 1', afterIssueId: null },
+    ]);
+  });
+
+  it('offers nothing for an issue of the active sprint', () => {
+    const issue = makeIssue();
+    const active = makeSprint({ name: 'Спринт 0', status: 'active' });
+    const backlog: BacklogResponse = {
+      sections: [
+        makeSprintSection(active, [issue]),
+        makeSprintSection(one),
+        { kind: 'backlog', issues: [] },
+      ],
+      velocity: null,
+    };
+    expect(moveMenuTargets(issue, backlog)).toEqual([]);
+  });
+
   it('offers nothing for an epic', () => {
     const epic = makeIssue({ type: 'epic' });
     const backlog: BacklogResponse = {

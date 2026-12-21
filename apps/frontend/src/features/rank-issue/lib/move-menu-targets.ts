@@ -1,3 +1,4 @@
+import { isActiveSprintSection, plannedSprintSections } from '@/entities/sprint';
 import type { BacklogResponse, IssueSummary } from '@takt/contracts';
 
 /** One command of the row menu: where to move the issue and after which issue. */
@@ -11,7 +12,7 @@ export interface MoveMenuTarget {
 }
 
 /**
- * Builds the commands of the row menu. An issue goes to the end of a sprint, or to the start of
+ * Builds the commands of the row menu. An issue goes to the end of a planned sprint, or to the start of
  * the backlog. The sprint of the issue is not offered. An epic cannot be in a sprint, so it has none.
  */
 export function moveMenuTargets(
@@ -22,9 +23,11 @@ export function moveMenuTargets(
   const ownSection = backlog.sections.find((section) =>
     section.issues.some(({ id }) => id === issue.id),
   );
+  // The server does not move an issue into or out of an active sprint, so the menu has no commands for it.
+  if (ownSection && isActiveSprintSection(ownSection)) return [];
   const targets: MoveMenuTarget[] = [];
-  for (const section of backlog.sections) {
-    if (section.kind !== 'sprint' || section === ownSection) continue;
+  for (const section of plannedSprintSections(backlog)) {
+    if (section === ownSection) continue;
     targets.push({
       sprintId: section.sprint.id,
       sprintName: section.sprint.name,

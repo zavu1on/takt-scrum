@@ -23,6 +23,25 @@
   "section": {
     "empty": "No issues in this sprint yet",
     "velocity": "Velocity {{points}} SP",
-    "overload": "The sprint estimate is 20% or more above the average velocity"
+    "overload": "The sprint estimate is 20% or more above the average velocity",
+    "active": "Active",
+    "goal": "Goal: {{goal}}"
+  },
+  "start": {
+    "button": "Start sprint",
+    "blocked": {
+      "activeSprintExists": "A sprint is already in progress in the project",
+      "noIssues": "Add issues to the sprint"
+    },
+    "dialog": {
+      "title": "Start “{{name}}”",
+      "goal": "Sprint goal",
+      "goalRequired": "Enter a sprint goal",
+      "goalTooLong": "The goal must be at most 500 characters",
+      "submit": "Start sprint",
+      "summary_one": "{{count}} issue · {{points}} SP",
+      "summary_other": "{{count}} issues · {{points}} SP"
+    },
+    "failed": "Could not start the sprint"
   }
 }

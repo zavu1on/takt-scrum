@@ -33,6 +33,11 @@ import type { BacklogResponse, ProjectAccess } from '@takt/contracts';
 
 const acme = makeOrganizationItem({ name: 'Acme', slug: 'acme' });
 const tkt = makeProject({ key: 'TKT', name: 'Takt' });
+const DEVELOPER: ProjectAccess = {
+  role: 'member',
+  scrumRole: 'developer',
+  permissions: ['view', 'rank_backlog'],
+};
 const VIEWER: ProjectAccess = { role: 'viewer', scrumRole: null, permissions: ['view'] };
 
 function signedIn(access: ProjectAccess = LEAD_ACCESS) {
@@ -277,6 +282,101 @@ describe('PlannedSprintSections', () => {
       await waitFor(() => expect(moves).toHaveLength(1));
       expect(moves[0]!.afterIssueId).toBeNull();
       expect(issues.map(({ key }) => key)).toEqual(['TKT-3', 'TKT-1', 'TKT-2']);
+    });
+  });
+
+  describe('start button', () => {
+    const activeSection = () =>
+      makeSprintSection(makeSprint({ name: 'Спринт 1', status: 'active' }), [makeIssue()]);
+
+    it('shows an enabled button to a Lead in a sprint with issues', async () => {
+      signedIn();
+      server.use(
+        backlogSectionsAre([
+          makeSprintSection(makeSprint({ name: 'Спринт 1' }), [makeIssue()]),
+          backlogSection,
+        ]),
+      );
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      const region = await screen.findByRole('region', { name: /Спринт 1/ });
+      expect(within(region).getByRole('button', { name: 'Начать спринт' })).toBeEnabled();
+    });
+
+    it.each([
+      ['a Developer', DEVELOPER],
+      ['a Viewer', VIEWER],
+    ])('does not show the button to %s', async (_name, access) => {
+      signedIn(access);
+      server.use(
+        backlogSectionsAre([
+          makeSprintSection(makeSprint({ name: 'Спринт 1' }), [makeIssue()]),
+          backlogSection,
+        ]),
+      );
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      const region = await screen.findByRole('region', { name: /Спринт 1/ });
+      expect(within(region).queryByRole('button', { name: 'Начать спринт' })).toBeNull();
+    });
+
+    it('disables the button with a reason while another sprint is active', async () => {
+      signedIn();
+      server.use(
+        backlogSectionsAre([
+          activeSection(),
+          makeSprintSection(makeSprint({ name: 'Спринт 2' }), [makeIssue()]),
+          backlogSection,
+        ]),
+      );
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      const region = await screen.findByRole('region', { name: /Спринт 2/ });
+      const button = within(region).getByRole('button', { name: 'Начать спринт' });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAccessibleDescription('В проекте уже идёт спринт');
+      expect(region).toHaveTextContent('В проекте уже идёт спринт');
+    });
+
+    it('does not render the active sprint among the planned sections', async () => {
+      signedIn();
+      server.use(backlogSectionsAre([activeSection(), backlogSection]));
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      await screen.findByRole('region', { name: 'Бэклог' });
+      expect(screen.queryByRole('region', { name: /Спринт 1/ })).not.toBeInTheDocument();
+    });
+
+    it('disables the button of an empty sprint and enables it after an issue moves in', async () => {
+      signedIn();
+      const moved = makeIssue({ key: 'TKT-1', title: 'Перенесу' });
+      const sprint = makeSprint({ name: 'Спринт 1' });
+      let inSprint = false;
+      server.use(
+        http.get('*/api/organizations/:orgId/projects/:key/backlog', () =>
+          HttpResponse.json({
+            sections: [
+              makeSprintSection(sprint, inSprint ? [moved] : []),
+              { kind: 'backlog', issues: inSprint ? [] : [moved] },
+            ],
+            velocity: null,
+          } satisfies BacklogResponse),
+        ),
+        issueIsMoved(() => {
+          inSprint = true;
+        }),
+      );
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      const region = await screen.findByRole('region', { name: /Спринт 1/ });
+      const button = within(region).getByRole('button', { name: 'Начать спринт' });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAccessibleDescription('Добавьте задачи в спринт');
+
+      const backlogRegion = await screen.findByRole('region', { name: 'Бэклог' });
+      await userEvent.click(
+        await within(backlogRegion).findByRole('button', { name: 'Действия с задачей TKT-1' }),
+      );
+      await userEvent.click(await screen.findByRole('menuitem', { name: /Спринт 1/ }));
+      await waitFor(() =>
+        expect(within(region).getByRole('button', { name: 'Начать спринт' })).toBeEnabled(),
+      );
+      expect(region).not.toHaveTextContent('Добавьте задачи в спринт');
     });
   });
 

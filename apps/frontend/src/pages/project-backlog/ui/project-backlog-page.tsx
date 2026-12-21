@@ -4,6 +4,7 @@ import { useCurrentOrganization } from '@/entities/organization';
 import { BacklogFilterPanel } from '@/features/filter-backlog';
 import { IssueDragProvider } from '@/features/rank-issue';
 import { hasProjectPermission, projectQuery } from '@/entities/project';
+import { ActiveSprintSection } from '@/widgets/active-sprint-section';
 import { PlannedSprintSections } from '@/widgets/planned-sprint-sections';
 import { BacklogSection } from '@/widgets/backlog-section';
 import { IssuePanel } from '@/widgets/issue-panel';
@@ -31,6 +32,13 @@ export function ProjectBacklogPage() {
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-6 md:px-6">
       <IssueDragProvider organizationId={organization.id} projectKey={projectKey}>
         <BacklogFilterPanel organizationId={organization.id} projectKey={projectKey} />
+        <ActiveSprintSection
+          organizationId={organization.id}
+          projectKey={projectKey}
+          canRank={hasProjectPermission(project, 'rank_backlog')}
+          openIssueKey={issueKey}
+          onOpenIssue={(key) => void navigate({ pathname: toIssue(key), search })}
+        />
         <PlannedSprintSections
           organizationId={organization.id}
           projectKey={projectKey}

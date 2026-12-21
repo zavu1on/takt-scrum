@@ -23,7 +23,7 @@ import {
   makeSprint,
   makeSprintSection,
 } from '@/test/issues';
-import { sprintDefaultsAre, sprintIsCreated } from '@/test/sprints';
+import { sprintDefaultsAre, sprintIsCreated, sprintIsStarted } from '@/test/sprints';
 import type { BacklogResponse, ProjectAccess } from '@takt/contracts';
 import { moveIssueToSection } from '@/entities/issue';
 import { http, HttpResponse } from 'msw';
@@ -388,6 +388,63 @@ describe('ProjectBacklogPage', () => {
       expect(
         sprint.compareDocumentPosition(backlog) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
+    });
+
+    it('puts the active sprint above the planned one and the backlog', async () => {
+      signedInAs(LEAD_ACCESS);
+      server.use(
+        backlogSectionsAre([
+          makeSprintSection(
+            makeSprint({ name: 'Спринт 1', status: 'active', goal: 'Запустить онбординг' }),
+            [makeIssue({ key: 'TKT-1', storyPoints: 5 })],
+          ),
+          makeSprintSection(makeSprint({ name: 'Спринт 2' })),
+          { kind: 'backlog', issues: [] },
+        ]),
+      );
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      await screen.findByRole('region', { name: /Спринт 1/ });
+      const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+      expect(headings[0]).toMatch(/^Спринт 1.*Активный/);
+      expect(headings[1]).toMatch(/^Спринт 2/);
+      expect(headings[2]).toMatch(/^Бэклог/);
+    });
+
+    it('shows the active section above the planned one after the start from the dialog', async () => {
+      const first = makeSprint({ name: 'Спринт 1' });
+      const issue = makeIssue({ key: 'TKT-1', storyPoints: 5 });
+      signedInAs(LEAD_ACCESS);
+      server.use(
+        backlogSectionsAre([
+          makeSprintSection(first, [issue]),
+          makeSprintSection(makeSprint({ name: 'Спринт 2' })),
+          { kind: 'backlog', issues: [] },
+        ]),
+        sprintIsStarted((request) =>
+          server.use(
+            backlogSectionsAre([
+              makeSprintSection({ ...first, ...request, status: 'active', committedPoints: 5 }, [
+                issue,
+              ]),
+              makeSprintSection(makeSprint({ name: 'Спринт 2' })),
+              { kind: 'backlog', issues: [] },
+            ]),
+          ),
+        ),
+      );
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      const planned = await screen.findByRole('region', { name: /Спринт 1/ });
+      await userEvent.click(within(planned).getByRole('button', { name: 'Начать спринт' }));
+      const dialog = await screen.findByRole('dialog');
+      await userEvent.type(within(dialog).getByLabelText('Цель спринта'), 'Запустить онбординг');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Начать спринт' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      const active = await screen.findByText('Цель: Запустить онбординг');
+      const second = screen.getByRole('region', { name: /Спринт 2/ });
+      expect(
+        active.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(screen.getByRole('region', { name: /Спринт 1/ })).toHaveTextContent('Активный');
     });
 
     it('shows a created sprint above the backlog section', async () => {
