@@ -130,9 +130,9 @@ test('lead starts a sprint from the dialog and sees it above the planned ones', 
   await expect(sprint2.getByRole('button', { name: 'Начать спринт' })).toBeDisabled();
   await expect(sprint2.getByText('В проекте уже идёт спринт')).toBeVisible();
 
-  // Rows of the active sprint have no handle or menu, but a click opens the card.
-  await expect(page.getByRole('button', { name: 'Переместить TKT-1' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Действия с задачей TKT-1' })).toHaveCount(0);
+  // Rows of the active sprint have a handle and a menu, and a click opens the card.
+  await expect(page.getByRole('button', { name: 'Переместить TKT-1' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Действия с задачей TKT-1' })).toBeVisible();
   await page.getByRole('list', { name: 'Спринт 1' }).getByRole('listitem').first().click();
   await expect(page.getByRole('dialog').getByRole('heading', { name: 'Первая' })).toBeVisible();
 });
