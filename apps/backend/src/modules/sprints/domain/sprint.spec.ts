@@ -9,6 +9,7 @@ import { Sprint } from './sprint.js';
 import {
   ActiveSprintExistsError,
   SprintHasNoIssuesError,
+  SprintNotActiveError,
   SprintNotPlannedError,
 } from './sprints.errors.js';
 
@@ -102,6 +103,24 @@ describe('Sprint', () => {
     it('reports the active sprint before the empty sprint', () => {
       expect(() => aSprint().start({ ...input, issues: [], projectHasActiveSprint: true })).toThrow(
         ActiveSprintExistsError,
+      );
+    });
+  });
+
+  describe('scope', () => {
+    it('accepts scope changes while the sprint is active', () => {
+      expect(() => aSprint({ status: SprintStatuses.Active }).assertScopeOpen()).not.toThrow();
+    });
+
+    it('does not accept scope changes while the sprint is planned', () => {
+      expect(() => aSprint({ status: SprintStatuses.Planned }).assertScopeOpen()).toThrow(
+        SprintNotActiveError,
+      );
+    });
+
+    it('does not accept scope changes after the sprint is completed', () => {
+      expect(() => aSprint({ status: SprintStatuses.Completed }).assertScopeOpen()).toThrow(
+        SprintNotActiveError,
       );
     });
   });

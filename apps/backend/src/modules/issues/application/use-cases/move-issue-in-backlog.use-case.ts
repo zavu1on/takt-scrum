@@ -1,7 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { UnitOfWork } from '../../../../prisma/unit-of-work.js';
+import { newId } from '../../../../shared/domain/id.js';
 import { BacklogRank } from '../../domain/backlog-rank.js';
-import { assertSprintMoveAllowed } from '../../domain/sprint-move-policy.js';
+import {
+  IssueAddedToSprintEvent,
+  IssueRemovedFromSprintEvent,
+  type IssueEvent,
+  type IssueEventBase,
+} from '../../domain/issue-event.js';
+import { SprintMove } from '../../domain/sprint-move.js';
 import { IssueRefById } from '../../domain/issue-ref.js';
 import {
   AnchorIssueNotFoundError,
@@ -10,7 +17,10 @@ import {
   SprintNotFoundError,
 } from '../../domain/issues.errors.js';
 import { BacklogSprints } from '../ports/backlog-sprints.js';
+import { Clock } from '../ports/clock.js';
+import { IssueActivityLog } from '../ports/issue-activity-log.js';
 import { IssueRepository } from '../ports/issue.repository.js';
+import { SprintScope } from '../ports/sprint-scope.js';
 
 export interface MoveIssueInBacklogCommand {
   organizationId: string;
@@ -20,6 +30,8 @@ export interface MoveIssueInBacklogCommand {
   sprintId: string | null;
   /** The issue to put this one right after; `null` puts it at the top of the backlog. */
   afterIssueId: string | null;
+  /** The current user, the author of the scope change and the history entries. */
+  actorUserId: string;
 }
 
 /**
@@ -31,7 +43,10 @@ export class MoveIssueInBacklogUseCase {
   constructor(
     private readonly issues: IssueRepository,
     private readonly sprints: BacklogSprints,
+    private readonly sprintScope: SprintScope,
     private readonly unitOfWork: UnitOfWork,
+    private readonly activity: IssueActivityLog,
+    private readonly clock: Clock,
   ) {}
 
   /**
@@ -41,7 +56,7 @@ export class MoveIssueInBacklogUseCase {
    * @throws IssueCannotFollowItselfError when the anchor is the issue itself
    * @throws IssueNotFoundError when the issue is not in the project
    * @throws SprintNotFoundError when the project has no such sprint
-   * @throws SprintNotPlannedError when the target sprint is not planned or the issue leaves an active sprint
+   * @throws SprintNotPlannedError when the target sprint is completed
    * @throws AnchorIssueNotFoundError when the anchor is not in the target section
    * @throws EpicCannotBeInSprintError when the issue is an epic and the sprint is set
    */
@@ -69,10 +84,8 @@ export class MoveIssueInBacklogUseCase {
         issue.sprintId === null
           ? null
           : await this.sprints.findSprint(command.projectId, issue.sprintId);
-      assertSprintMoveAllowed({
-        from: current === null ? null : { id: current.id, status: current.status },
-        to: target === null ? null : { id: target.id, status: target.status },
-      });
+      const move = SprintMove.between(current, target);
+      move.assertAllowed();
 
       let lower: BacklogRank | null = null;
       if (command.afterIssueId !== null) {
@@ -90,6 +103,42 @@ export class MoveIssueInBacklogUseCase {
 
       issue.placeIn(command.sprintId, BacklogRank.between(lower, upper));
       await this.issues.updatePlacement(issue);
+
+      // One time for the scope change and the history entry, so that both tell the same story.
+      const at = this.clock.now();
+      const points = issue.storyPoints?.value ?? null;
+      const scope = {
+        organizationId: command.organizationId,
+        projectId: command.projectId,
+        issueId: issue.id,
+        actorUserId: command.actorUserId,
+        at,
+      };
+      const base: IssueEventBase = {
+        id: newId(),
+        organizationId: command.organizationId,
+        projectId: command.projectId,
+        issueId: issue.id,
+        actorId: command.actorUserId,
+        occurredAt: at,
+      };
+      const events: IssueEvent[] = [];
+      const left = move.leftActiveSprint();
+      if (left !== null) {
+        await this.sprintScope.issueRemoved({ ...scope, sprintId: left.id, points });
+        events.push(IssueRemovedFromSprintEvent.of(base, { id: left.id, name: left.name }));
+      }
+      const entered = move.enteredActiveSprint();
+      if (entered !== null) {
+        await this.sprintScope.issueAdded({ ...scope, sprintId: entered.id, points });
+        events.push(
+          IssueAddedToSprintEvent.of(
+            { ...base, id: newId() },
+            { id: entered.id, name: entered.name },
+          ),
+        );
+      }
+      if (events.length > 0) await this.activity.append(events);
     });
   }
 }

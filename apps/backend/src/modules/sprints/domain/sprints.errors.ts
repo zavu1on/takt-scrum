@@ -23,3 +23,12 @@ export class ActiveSprintExistsError extends DomainError {}
 
 /** The sprint has no issues, so it cannot start. */
 export class SprintHasNoIssuesError extends DomainError {}
+
+/** The sprint is not active, so its scope cannot record changes. */
+export class SprintNotActiveError extends DomainError {}
+
+/** The issue is not in the scope of the sprint, so it cannot leave it. */
+export class IssueNotInSprintScopeError extends DomainError {}
+
+/** The issue is already in the scope of the sprint, so it cannot join it again. */
+export class IssueAlreadyInSprintScopeError extends DomainError {}

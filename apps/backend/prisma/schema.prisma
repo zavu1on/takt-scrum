@@ -28,6 +28,7 @@ model User {
   assignedIssues Issue[]         @relation("IssueAssignee")
   comments       Comment[]
   activityEvents ActivityEvent[]
+  scopeChanges   SprintScopeChange[]
 
   @@map("users")
 }
@@ -313,6 +314,7 @@ model Issue {
   comments       Comment[]
   activityEvents ActivityEvent[]
   sprintScopes   SprintIssue[]
+  scopeChanges   SprintScopeChange[]
 
   @@unique([projectId, number])
   @@unique([organizationId, id])
@@ -439,6 +441,7 @@ model Sprint {
   project Project       @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
   issues  Issue[]
   scope   SprintIssue[]
+  changes SprintScopeChange[]
 
   @@unique([projectId, number])
   @@unique([projectId, id])
@@ -464,6 +467,34 @@ model SprintIssue {
   @@id([sprintId, issueId])
   @@index([issueId])
   @@map("sprint_issues")
+}
+
+enum SprintScopeChangeKind {
+  added
+  removed
+  estimate_changed
+
+  @@map("sprint_scope_change_kind")
+}
+
+/// One change of the scope of an active sprint. Written and read only by the sprints context.
+model SprintScopeChange {
+  id             String                @id @db.Uuid
+  organizationId String                @map("organization_id") @db.Uuid
+  sprintId       String                @map("sprint_id") @db.Uuid
+  issueId        String                @map("issue_id") @db.Uuid
+  actorId        String                @map("actor_id") @db.Uuid
+  kind           SprintScopeChangeKind
+  pointsBefore   Int?                  @map("points_before")
+  pointsAfter    Int?                  @map("points_after")
+  occurredAt     DateTime              @map("occurred_at") @db.Timestamptz()
+
+  sprint Sprint @relation(fields: [sprintId], references: [id], onDelete: Cascade)
+  issue  Issue  @relation(fields: [organizationId, issueId], references: [organizationId, id], onDelete: Cascade)
+  actor  User   @relation(fields: [actorId], references: [id], onDelete: NoAction)
+
+  @@index([sprintId, occurredAt, id])
+  @@map("sprint_scope_changes")
 }
 
 model SprintCounter {

@@ -8,6 +8,8 @@ import {
   SprintNotPlannedError,
 } from '../../domain/issues.errors.js';
 import { IssueTypes } from '../../domain/issue-enums.js';
+import { FakeSprintScope } from '../../testing/fake-sprint-scope.js';
+import { IssueEventTypes } from '../../domain/issue-event.js';
 import { FixedClock } from '../../testing/fixed-clock.js';
 import { InMemoryIssueActivityLog } from '../../testing/in-memory-issue-activity.log.js';
 import { FakeIssueNumberSequence } from '../../testing/fake-issue-number-sequence.js';
@@ -25,6 +27,8 @@ describe('MoveIssueInBacklogUseCase', () => {
   let getBacklog: GetBacklogUseCase;
   let moveIssue: MoveIssueInBacklogUseCase;
   let sprints: FakeBacklogSprints;
+  let scope: FakeSprintScope;
+  let activity: InMemoryIssueActivityLog;
   const ids = new Map<string, string>();
 
   beforeEach(() => {
@@ -39,18 +43,32 @@ describe('MoveIssueInBacklogUseCase', () => {
     );
     sprints = new FakeBacklogSprints();
     getBacklog = new GetBacklogUseCase(new InMemoryBacklogQuery(issues), sprints);
-    moveIssue = new MoveIssueInBacklogUseCase(issues, sprints, new ImmediateUnitOfWork());
+    scope = new FakeSprintScope();
+    activity = new InMemoryIssueActivityLog();
+    moveIssue = new MoveIssueInBacklogUseCase(
+      issues,
+      sprints,
+      scope,
+      new ImmediateUnitOfWork(),
+      activity,
+      new FixedClock(new Date('2026-12-16T09:30:00Z')),
+    );
   });
 
   /** Creates issues in order and remembers their ids by key. */
-  const seed = async (count: number, projectId = 'project-tkt', prefix = 'TKT') => {
+  const seed = async (
+    count: number,
+    projectId = 'project-tkt',
+    prefix = 'TKT',
+    storyPoints: number | null = null,
+  ) => {
     for (let i = 0; i < count; i += 1) {
       const issue = await createIssue.execute({
         organizationId: 'org-1',
         projectId,
         type: IssueTypes.Task,
         title: `Задача ${i + 1}`,
-        storyPoints: null,
+        storyPoints,
         reporterId: 'user-anna',
       });
       ids.set(issue.key(prefix), issue.id);
@@ -69,6 +87,7 @@ describe('MoveIssueInBacklogUseCase', () => {
       issueId: ids.get(key) ?? key,
       sprintId,
       afterIssueId: afterKey === null ? null : (ids.get(afterKey) ?? afterKey),
+      actorUserId: 'user-vera',
     });
 
   const order = () =>
@@ -284,35 +303,142 @@ describe('MoveIssueInBacklogUseCase', () => {
         sprints.setStatus('project-tkt', 's1', 'active');
       };
 
-      it('does not move an issue into an active sprint', async () => {
+      it('moves an issue from the backlog into an active sprint', async () => {
         await startedSprint();
-        const before = ranks();
-        await expect(intoSprint('TKT-4', null, 's1')).rejects.toThrow(SprintNotPlannedError);
-        expect(sectionOf('s1')).toBe('TKT-1 TKT-2 TKT-3');
-        expect(ranks()).toEqual(before);
+        await intoSprint('TKT-4', null, 's1');
+        expect(sectionOf('s1')).toBe('TKT-4 TKT-1 TKT-2 TKT-3');
+        expect(sectionOf(null)).toBe('');
       });
 
-      it('does not move an issue out of an active sprint into the backlog', async () => {
+      it('moves an issue out of an active sprint into the backlog', async () => {
         await startedSprint();
-        const before = ranks();
-        await expect(move('TKT-2', null)).rejects.toThrow(SprintNotPlannedError);
-        expect(sectionOf('s1')).toBe('TKT-1 TKT-2 TKT-3');
-        expect(ranks()).toEqual(before);
+        await move('TKT-2', null);
+        expect(sectionOf('s1')).toBe('TKT-1 TKT-3');
+        expect(sectionOf(null)).toBe('TKT-2 TKT-4');
       });
 
-      it('does not move an issue out of an active sprint into a planned sprint', async () => {
+      it('moves an issue out of an active sprint into a planned sprint', async () => {
         await startedSprint();
-        const before = ranks();
-        await expect(intoSprint('TKT-2', null, 's2')).rejects.toThrow(SprintNotPlannedError);
-        expect(sectionOf('s1')).toBe('TKT-1 TKT-2 TKT-3');
-        expect(sectionOf('s2')).toBe('');
-        expect(ranks()).toEqual(before);
+        await intoSprint('TKT-2', null, 's2');
+        expect(sectionOf('s1')).toBe('TKT-1 TKT-3');
+        expect(sectionOf('s2')).toBe('TKT-2');
       });
 
       it('reorders an issue inside an active sprint', async () => {
         await startedSprint();
         await intoSprint('TKT-3', null, 's1');
         expect(sectionOf('s1')).toBe('TKT-3 TKT-1 TKT-2');
+      });
+    });
+
+    describe('scope of an active sprint', () => {
+      const at = new Date('2026-12-16T09:30:00Z');
+      const events = () => activity.all();
+
+      /** TKT-1..3 are estimated 3 and stand in the backlog, s1 is active, s2 is planned. */
+      const setup = async (s1Status = 'active') => {
+        await seed(3, 'project-tkt', 'TKT', 3);
+        addSprint('s1');
+        addSprint('s2');
+        sprints.setStatus('project-tkt', 's1', s1Status);
+      };
+
+      it('records an added issue when it comes from the backlog', async () => {
+        await setup();
+        await intoSprint('TKT-1', null, 's1');
+        expect(scope.added).toEqual([
+          {
+            organizationId: 'org-1',
+            projectId: 'project-tkt',
+            sprintId: 's1',
+            issueId: ids.get('TKT-1'),
+            actorUserId: 'user-vera',
+            points: 3,
+            at,
+          },
+        ]);
+        expect(events()).toHaveLength(1);
+        expect(events()[0]).toMatchObject({
+          type: IssueEventTypes.IssueSprintAdded,
+          issueId: ids.get('TKT-1'),
+          actorId: 'user-vera',
+          occurredAt: at,
+          sprint: { id: 's1', name: 'Sprint s1' },
+        });
+        expect(scope.removed).toEqual([]);
+      });
+
+      it('records an added issue when it comes from a planned sprint', async () => {
+        await setup('planned');
+        await intoSprint('TKT-1', null, 's2');
+        sprints.setStatus('project-tkt', 's1', 'active');
+        await intoSprint('TKT-1', null, 's1');
+        expect(scope.added).toHaveLength(1);
+        expect(scope.removed).toEqual([]);
+        expect(events().map((event) => event.type)).toEqual([IssueEventTypes.IssueSprintAdded]);
+      });
+
+      it('records a removed issue when it goes to the backlog', async () => {
+        await seed(1, 'project-tkt', 'TKT', 5);
+        addSprint('s1');
+        await intoSprint('TKT-1', null, 's1');
+        sprints.setStatus('project-tkt', 's1', 'active');
+        await move('TKT-1', null);
+        expect(scope.removed).toEqual([
+          {
+            organizationId: 'org-1',
+            projectId: 'project-tkt',
+            sprintId: 's1',
+            issueId: ids.get('TKT-1'),
+            actorUserId: 'user-vera',
+            points: 5,
+            at,
+          },
+        ]);
+        expect(events()).toHaveLength(1);
+        expect(events()[0]).toMatchObject({
+          type: IssueEventTypes.IssueSprintRemoved,
+          occurredAt: at,
+          sprint: { id: 's1', name: 'Sprint s1' },
+        });
+        expect(scope.added).toEqual([]);
+      });
+
+      it('records a removed issue when it goes to a planned sprint', async () => {
+        await setup('planned');
+        await intoSprint('TKT-1', null, 's1');
+        sprints.setStatus('project-tkt', 's1', 'active');
+        await intoSprint('TKT-1', null, 's2');
+        expect(scope.removed).toHaveLength(1);
+        expect(scope.added).toEqual([]);
+        expect(events().map((event) => event.type)).toEqual([IssueEventTypes.IssueSprintRemoved]);
+      });
+
+      it('writes nothing when an issue is reordered inside the active sprint', async () => {
+        await setup('planned');
+        await intoSprint('TKT-1', null, 's1');
+        await intoSprint('TKT-2', null, 's1');
+        sprints.setStatus('project-tkt', 's1', 'active');
+        await intoSprint('TKT-1', 'TKT-2', 's1');
+        expect(scope.added).toEqual([]);
+        expect(scope.removed).toEqual([]);
+        expect(events()).toEqual([]);
+      });
+
+      it('writes nothing between the backlog and a planned sprint', async () => {
+        await setup();
+        await intoSprint('TKT-1', null, 's2');
+        await move('TKT-1', null);
+        expect(scope.added).toEqual([]);
+        expect(scope.removed).toEqual([]);
+        expect(events()).toEqual([]);
+      });
+
+      it('rejects a completed sprint and writes nothing', async () => {
+        await setup('completed');
+        await expect(intoSprint('TKT-1', null, 's1')).rejects.toThrow(SprintNotPlannedError);
+        expect(scope.added).toEqual([]);
+        expect(events()).toEqual([]);
       });
     });
 
@@ -343,6 +469,7 @@ describe('MoveIssueInBacklogUseCase', () => {
           issueId: epic.id,
           sprintId: 's1',
           afterIssueId: null,
+          actorUserId: 'user-vera',
         }),
       ).rejects.toThrow(EpicCannotBeInSprintError);
       expect(epic.sprintId).toBeNull();

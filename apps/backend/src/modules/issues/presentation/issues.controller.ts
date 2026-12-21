@@ -188,6 +188,7 @@ export class IssuesController {
   @RequireProjectPermission(ProjectPermissions.RankBacklog)
   @ApiNoContentResponse()
   async moveInBacklog(
+    @CurrentUser() user: AuthenticatedUser,
     @CurrentProjectAccess() { project }: ResolvedProjectAccess,
     @Param('issueId') issueId: string,
     @Body({ schema: moveIssueRequestSchema }) body: MoveIssueRequest,
@@ -202,6 +203,7 @@ export class IssuesController {
       issueId,
       sprintId: body.sprintId,
       afterIssueId: body.afterIssueId,
+      actorUserId: user.id,
     });
   }
 

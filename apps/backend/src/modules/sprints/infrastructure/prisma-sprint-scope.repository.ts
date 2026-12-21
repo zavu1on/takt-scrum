@@ -1,0 +1,65 @@
+import { Injectable } from '@nestjs/common';
+import { PrismaService } from '../../../prisma/prisma.service.js';
+import { SprintScopeRepository } from '../application/ports/sprint-scope.repository.js';
+import type { SprintScopeChange } from '../domain/sprint-scope-change.js';
+import { SprintScopeItem, type SprintScopeOutcomes } from '../domain/sprint-scope-item.js';
+
+@Injectable()
+export class PrismaSprintScopeRepository extends SprintScopeRepository {
+  constructor(private readonly prisma: PrismaService) {
+    super();
+  }
+
+  async find(sprintId: string, issueId: string): Promise<SprintScopeItem | null> {
+    const row = await this.prisma.db.sprintIssue.findUnique({
+      where: { sprintId_issueId: { sprintId, issueId } },
+    });
+    if (row === null) {
+      return null;
+    }
+    return SprintScopeItem.restore({
+      sprintId: row.sprintId,
+      issueId: row.issueId,
+      organizationId: row.organizationId,
+      addedAt: row.addedAt,
+      removedAt: row.removedAt,
+      committed: row.committed,
+      pointsAtAdd: row.pointsAtAdd,
+      outcome: row.outcome as SprintScopeOutcomes | null,
+    });
+  }
+
+  async save(item: SprintScopeItem): Promise<void> {
+    await this.prisma.db.sprintIssue.upsert({
+      where: { sprintId_issueId: { sprintId: item.sprintId, issueId: item.issueId } },
+      create: {
+        sprintId: item.sprintId,
+        issueId: item.issueId,
+        organizationId: item.organizationId,
+        addedAt: item.addedAt,
+        removedAt: item.removedAt,
+        committed: item.committed,
+        pointsAtAdd: item.pointsAtAdd,
+        outcome: item.outcome,
+      },
+      // The first addition, its estimate and the commitment flag never change.
+      update: { removedAt: item.removedAt, outcome: item.outcome },
+    });
+  }
+
+  async append(change: SprintScopeChange): Promise<void> {
+    await this.prisma.db.sprintScopeChange.create({
+      data: {
+        id: change.id,
+        organizationId: change.organizationId,
+        sprintId: change.sprintId,
+        issueId: change.issueId,
+        actorId: change.actorId,
+        kind: change.kind,
+        pointsBefore: change.pointsBefore,
+        pointsAfter: change.pointsAfter,
+        occurredAt: change.occurredAt,
+      },
+    });
+  }
+}

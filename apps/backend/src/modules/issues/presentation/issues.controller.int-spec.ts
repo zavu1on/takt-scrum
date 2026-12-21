@@ -112,6 +112,24 @@ describe('issues (integration)', () => {
     return created.body.id as string;
   };
 
+  /** Plans a sprint with the issues, as `planSprintWith` does, and starts it through the API. */
+  const startSprintWith = async (
+    w: { org: { id: string }; anna: { cookie: string[] } },
+    name: string,
+    ...numbers: number[]
+  ) => {
+    const sprintId = await planSprintWith(w, name, ...numbers);
+    await kit
+      .send(
+        'post',
+        `/api/organizations/${w.org.id}/projects/TKT/sprints/${sprintId}/start`,
+        w.anna.cookie,
+      )
+      .send({ goal: 'Цель', startDate: '2027-01-04', endDate: '2027-01-17' })
+      .expect(200);
+    return sprintId;
+  };
+
   const userIdOf = async (email: string) =>
     (await kit.prisma.user.findFirstOrThrow({ where: { email } })).id;
   /** The history rows of an issue in the order of reading. */
@@ -1007,6 +1025,48 @@ describe('issues (integration)', () => {
       expect(rows[1]).toMatchObject({ actorId: await userIdOf(w.vera.email), payload: {} });
     });
 
+    it('removes an issue of the active sprint from its scope with the estimate and the author', async () => {
+      const w = await world();
+      const [first] = await seed(w, [{ type: 'task', title: 'Первая', storyPoints: 3 }]);
+      const sprintId = await startSprintWith(w, 'Спринт 1', 1);
+      await addVeraToProject(w);
+
+      await remove(w, w.vera.cookie, 'TKT-1').expect(204);
+
+      const link = await kit.prisma.sprintIssue.findUniqueOrThrow({
+        where: { sprintId_issueId: { sprintId, issueId: first! } },
+      });
+      expect(link.removedAt).not.toBeNull();
+      expect(link.outcome).toBe('removed');
+      expect(await kit.prisma.sprintScopeChange.findMany({ where: { sprintId } })).toMatchObject([
+        {
+          issueId: first,
+          kind: 'removed',
+          pointsBefore: 3,
+          pointsAfter: null,
+          actorId: await userIdOf(w.vera.email),
+        },
+      ]);
+      expect((await historyRows(first!)).map((row) => row.type)).toEqual([
+        'issue_created',
+        'issue_deleted',
+      ]);
+    });
+
+    it('leaves the scope of the active sprint as it was after a Viewer is refused', async () => {
+      const w = await world();
+      const [first] = await seed(w, [{ type: 'task', title: 'Первая', storyPoints: 3 }]);
+      const sprintId = await startSprintWith(w, 'Спринт 1', 1);
+
+      await remove(w, w.dina.cookie, 'TKT-1').expect(403);
+
+      const link = await kit.prisma.sprintIssue.findUniqueOrThrow({
+        where: { sprintId_issueId: { sprintId, issueId: first! } },
+      });
+      expect(link).toMatchObject({ removedAt: null, outcome: null });
+      expect(await kit.prisma.sprintScopeChange.count({ where: { sprintId } })).toBe(0);
+    });
+
     it('lets an Owner outside the project delete an issue', async () => {
       const w = await world();
       await seed(w, [{ type: 'task', title: 'Первая' }]);
@@ -1718,6 +1778,78 @@ describe('issues (integration)', () => {
       expect((await w.read()).storyPoints).toBe(3);
     });
 
+    describe('estimate in an active sprint', () => {
+      const started = async () => {
+        const w = await patchWorld();
+        const [id] = await seed(w, task);
+        const sprintId = await startSprintWith(w, 'Спринт 1', 1);
+        return { w, id: id!, sprintId };
+      };
+      const scopeOf = (sprintId: string) =>
+        kit.prisma.sprintScopeChange.findMany({ where: { sprintId } });
+
+      it('logs a raised estimate with both values and the author and keeps points_at_add', async () => {
+        const { w, id, sprintId } = await started();
+
+        await w.patch(w.vera.cookie, 'TKT-1', { storyPoints: 5 }).expect(200);
+
+        expect(await scopeOf(sprintId)).toMatchObject([
+          {
+            issueId: id,
+            kind: 'estimate_changed',
+            pointsBefore: 3,
+            pointsAfter: 5,
+            actorId: await w.userId(w.vera.email),
+          },
+        ]);
+        const link = await kit.prisma.sprintIssue.findUniqueOrThrow({
+          where: { sprintId_issueId: { sprintId, issueId: id } },
+        });
+        expect(link.pointsAtAdd).toBe(3);
+      });
+
+      it('logs a cleared estimate with an empty value after', async () => {
+        const { w, sprintId } = await started();
+
+        await w.patch(w.anna.cookie, 'TKT-1', { storyPoints: null }).expect(200);
+
+        expect(await scopeOf(sprintId)).toMatchObject([
+          { kind: 'estimate_changed', pointsBefore: 3, pointsAfter: null },
+        ]);
+      });
+
+      it('logs nothing for the same estimate or another field', async () => {
+        const { w, sprintId } = await started();
+
+        await w.patch(w.anna.cookie, 'TKT-1', { storyPoints: 3 }).expect(200);
+        await w.patch(w.anna.cookie, 'TKT-1', { priority: 'high' }).expect(200);
+
+        expect(await scopeOf(sprintId)).toEqual([]);
+      });
+
+      it('logs nothing when the same request is refused with EPIC_CANNOT_BE_IN_SPRINT', async () => {
+        const { w, sprintId } = await started();
+
+        const res = await w
+          .patch(w.anna.cookie, 'TKT-1', { type: 'epic', storyPoints: null })
+          .expect(400);
+
+        expect(errorOf(res.body).code).toBe('EPIC_CANNOT_BE_IN_SPRINT');
+        expect(await scopeOf(sprintId)).toEqual([]);
+      });
+
+      it('logs nothing for an issue of the backlog or of a planned sprint', async () => {
+        const w = await patchWorld();
+        await seed(w, task, { ...task, title: 'Вторая' });
+        const planned = await planSprintWith(w, 'Спринт 1', 2);
+
+        await w.patch(w.anna.cookie, 'TKT-1', { storyPoints: 5 }).expect(200);
+        await w.patch(w.anna.cookie, 'TKT-2', { storyPoints: 5 }).expect(200);
+
+        expect(await scopeOf(planned)).toEqual([]);
+      });
+    });
+
     it('makes an issue an epic together with clearing its estimate', async () => {
       const w = await patchWorld();
       await seed(w, task);
@@ -2273,44 +2405,237 @@ describe('issues (integration)', () => {
             orderBy: { issueId: 'asc' },
           });
 
-        it('answers 409 SPRINT_NOT_PLANNED for a move into the active sprint', async () => {
+        const userIdOf = async (email: string) =>
+          (await kit.prisma.user.findFirstOrThrow({ where: { email } })).id;
+        const changes = (sprintId: string) =>
+          kit.prisma.sprintScopeChange.findMany({
+            where: { sprintId },
+            orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }],
+          });
+        const linkOf = (sprintId: string, issueId: string) =>
+          kit.prisma.sprintIssue.findUnique({ where: { sprintId_issueId: { sprintId, issueId } } });
+        const committedOf = async (sprintId: string) =>
+          (await kit.prisma.sprint.findUniqueOrThrow({ where: { id: sprintId } })).committedPoints;
+
+        it('adds an issue from the backlog to the active sprint and logs the addition', async () => {
           const { w, ids, first } = await started();
 
-          const res = await move(w, w.anna.cookie, ids[3]!, {
-            sprintId: first,
-            afterIssueId: null,
-          }).expect(409);
+          await move(w, w.anna.cookie, ids[3]!, { sprintId: first, afterIssueId: ids[0]! }).expect(
+            204,
+          );
 
-          expect(errorOf(res.body).code).toBe('SPRINT_NOT_PLANNED');
-          expect(await sprintOf(ids[3]!)).toBeNull();
-          expect(
-            (await kit.prisma.sprint.findUniqueOrThrow({ where: { id: first } })).committedPoints,
-          ).toBe(15);
+          expect(await sectionKeys(w, 'Спринт 1')).toEqual(['TKT-1', 'TKT-4', 'TKT-2', 'TKT-3']);
+          expect(await committedOf(first)).toBe(15);
+          expect(await linkOf(first, ids[3]!)).toMatchObject({
+            committed: false,
+            pointsAtAdd: 5,
+            removedAt: null,
+            outcome: null,
+          });
+          const [change] = await changes(first);
+          expect(change).toMatchObject({
+            issueId: ids[3],
+            kind: 'added',
+            pointsBefore: null,
+            pointsAfter: 5,
+            actorId: await userIdOf(w.anna.email),
+          });
+          expect(await changes(first)).toHaveLength(1);
         });
 
-        it('answers 409 SPRINT_NOT_PLANNED for a move out of the active sprint into the backlog', async () => {
+        it('adds an issue from a planned sprint to the active sprint', async () => {
+          const { w, ids, first, second } = await started();
+          await move(w, w.anna.cookie, ids[3]!, { sprintId: second, afterIssueId: null }).expect(
+            204,
+          );
+          expect(await changes(first)).toEqual([]);
+
+          await move(w, w.anna.cookie, ids[3]!, { sprintId: first, afterIssueId: null }).expect(
+            204,
+          );
+
+          expect(await sprintOf(ids[3]!)).toBe(first);
+          expect(await linkOf(first, ids[3]!)).toMatchObject({ committed: false, pointsAtAdd: 5 });
+          expect(await changes(first)).toHaveLength(1);
+        });
+
+        it('adds an issue without an estimate with empty points', async () => {
+          const { w, first } = await started();
+          const res = await w.create(w.anna.cookie, { type: 'task', title: 'Без оценки' });
+          const id = issueSummarySchema.parse(res.body).id;
+
+          await move(w, w.anna.cookie, id, { sprintId: first, afterIssueId: null }).expect(204);
+
+          expect(await linkOf(first, id)).toMatchObject({ committed: false, pointsAtAdd: null });
+          expect(await changes(first)).toMatchObject([
+            { kind: 'added', pointsBefore: null, pointsAfter: null },
+          ]);
+        });
+
+        it('removes an issue of the commitment into the backlog and keeps the commitment', async () => {
           const { w, ids, first } = await started();
 
-          const res = await move(w, w.anna.cookie, ids[1]!, {
-            sprintId: null,
-            afterIssueId: null,
-          }).expect(409);
+          await move(w, w.vera.cookie, ids[0]!, { sprintId: null, afterIssueId: null }).expect(403);
+          await move(w, w.gleb.cookie, ids[0]!, { sprintId: null, afterIssueId: null }).expect(204);
 
-          expect(errorOf(res.body).code).toBe('SPRINT_NOT_PLANNED');
-          expect(await sprintOf(ids[1]!)).toBe(first);
+          expect(await sprintOf(ids[0]!)).toBeNull();
+          expect(await sectionKeys(w, 'backlog')).toEqual(['TKT-1', 'TKT-4']);
+          expect(await committedOf(first)).toBe(15);
+          const link = await linkOf(first, ids[0]!);
+          expect(link).toMatchObject({ committed: true, pointsAtAdd: 5, outcome: 'removed' });
+          expect(link?.removedAt).not.toBeNull();
+          expect(await changes(first)).toMatchObject([
+            {
+              issueId: ids[0],
+              kind: 'removed',
+              pointsBefore: 5,
+              pointsAfter: null,
+              actorId: await userIdOf(w.gleb.email),
+            },
+          ]);
         });
 
-        it('answers 409 SPRINT_NOT_PLANNED for a move out of the active sprint into a planned one', async () => {
+        it('removes an issue of the active sprint into a planned sprint', async () => {
           const { w, ids, first, second } = await started();
 
-          const res = await move(w, w.anna.cookie, ids[1]!, {
-            sprintId: second,
+          await move(w, w.anna.cookie, ids[1]!, { sprintId: second, afterIssueId: null }).expect(
+            204,
+          );
+
+          expect(await sectionKeys(w, 'Спринт 2')).toEqual(['TKT-2']);
+          expect(await linkOf(first, ids[1]!)).toMatchObject({ outcome: 'removed' });
+          expect(await changes(first)).toMatchObject([{ kind: 'removed', pointsBefore: 5 }]);
+          expect(await changes(second)).toEqual([]);
+          expect(await kit.prisma.sprintIssue.count({ where: { sprintId: second } })).toBe(0);
+        });
+
+        it('reuses the link of a returned issue and logs removal and addition in order', async () => {
+          const { w, ids, first } = await started();
+          const before = await linkOf(first, ids[0]!);
+          await move(w, w.anna.cookie, ids[0]!, { sprintId: null, afterIssueId: null }).expect(204);
+          await kit.prisma.issue.update({ where: { id: ids[0]! }, data: { storyPoints: 8 } });
+
+          await move(w, w.anna.cookie, ids[0]!, { sprintId: first, afterIssueId: null }).expect(
+            204,
+          );
+
+          const link = await linkOf(first, ids[0]!);
+          expect(link).toMatchObject({ committed: true, pointsAtAdd: 5, outcome: null });
+          expect(link?.removedAt).toBeNull();
+          expect(link?.addedAt).toEqual(before?.addedAt);
+          expect(await committedOf(first)).toBe(15);
+          expect(await changes(first)).toMatchObject([
+            { kind: 'removed', pointsBefore: 5, pointsAfter: null },
+            { kind: 'added', pointsBefore: null, pointsAfter: 8 },
+          ]);
+        });
+
+        it('writes nothing for moves between the backlog and a planned sprint', async () => {
+          const { w, ids, first, second } = await started();
+
+          await move(w, w.anna.cookie, ids[3]!, { sprintId: second, afterIssueId: null }).expect(
+            204,
+          );
+          await move(w, w.anna.cookie, ids[3]!, { sprintId: null, afterIssueId: null }).expect(204);
+
+          expect(await changes(first)).toEqual([]);
+          expect(await kit.prisma.sprintIssue.count({ where: { sprintId: first } })).toBe(3);
+        });
+
+        it('answers 409 SPRINT_NOT_PLANNED for a completed sprint and writes nothing', async () => {
+          const { w, ids, first } = await started();
+          const project = await kit.prisma.project.findFirstOrThrow({
+            where: { organizationId: w.org.id, key: 'TKT' },
+          });
+          const done = await kit.prisma.sprint.create({
+            data: {
+              id: newId(),
+              organizationId: w.org.id,
+              projectId: project.id,
+              number: 9,
+              name: 'Готовый',
+              status: 'completed',
+              startDate: new Date('2026-12-01'),
+              endDate: new Date('2026-12-14'),
+              completedAt: new Date('2026-12-14T12:00:00Z'),
+              completedPoints: 5,
+            },
+          });
+
+          const res = await move(w, w.anna.cookie, ids[0]!, {
+            sprintId: done.id,
             afterIssueId: null,
           }).expect(409);
 
           expect(errorOf(res.body).code).toBe('SPRINT_NOT_PLANNED');
-          expect(await sprintOf(ids[1]!)).toBe(first);
-          expect(await sectionKeys(w, 'Спринт 2')).toEqual([]);
+          expect(await sprintOf(ids[0]!)).toBe(first);
+          expect(await changes(first)).toEqual([]);
+          expect(await linkOf(first, ids[0]!)).toMatchObject({ outcome: null });
+        });
+
+        it('lets a Developer add an issue and records the author', async () => {
+          const { w, ids, first } = await started();
+          await kit
+            .send(
+              'patch',
+              `/api/organizations/${w.org.id}/projects/TKT/members/${await kit.membershipIdOf(w.org.id, w.gleb.email)}`,
+              w.anna.cookie,
+            )
+            .send({ scrumRole: 'developer' })
+            .expect(200);
+
+          await move(w, w.gleb.cookie, ids[3]!, { sprintId: first, afterIssueId: null }).expect(
+            204,
+          );
+
+          expect(await changes(first)).toMatchObject([
+            { kind: 'added', actorId: await userIdOf(w.gleb.email) },
+          ]);
+        });
+
+        it.each([
+          ['an implicit Viewer', 'vera'],
+          ['an explicit Viewer', 'dina'],
+        ] as const)('answers 403 for %s and writes nothing', async (_name, who) => {
+          const { w, ids, first } = await started();
+
+          const res = await move(w, w[who].cookie, ids[3]!, {
+            sprintId: first,
+            afterIssueId: null,
+          }).expect(403);
+
+          expect(errorOf(res.body).code).toBe('FORBIDDEN_PROJECT_ROLE');
+          expect(await sprintOf(ids[3]!)).toBeNull();
+          expect(await changes(first)).toEqual([]);
+          expect(await linkOf(first, ids[3]!)).toBeNull();
+        });
+
+        it('answers 404 SPRINT_NOT_FOUND for the active sprint of another organization', async () => {
+          const { w, ids, first } = await started();
+          const bob = await kit.signUp({ name: 'Боб' });
+          const beta = await kit.createOrganization(bob.cookie, 'Beta');
+          await kit
+            .send('post', `/api/organizations/${beta.id}/projects`, bob.cookie)
+            .send({ name: 'Bet', key: 'BET' })
+            .expect(201);
+          const foreign = await kit
+            .send('post', `/api/organizations/${beta.id}/projects/BET/sprints`, bob.cookie)
+            .send({ name: 'Чужой', startDate: '2027-01-04', endDate: '2027-01-17' })
+            .expect(201);
+          await kit.prisma.sprint.update({
+            where: { id: foreign.body.id },
+            data: { status: 'active' },
+          });
+
+          const res = await move(w, w.anna.cookie, ids[3]!, {
+            sprintId: foreign.body.id,
+            afterIssueId: null,
+          }).expect(404);
+
+          expect(errorOf(res.body).code).toBe('SPRINT_NOT_FOUND');
+          expect(await sprintOf(ids[3]!)).toBeNull();
+          expect(await changes(foreign.body.id)).toEqual([]);
+          expect(await changes(first)).toEqual([]);
         });
 
         it('answers 204 and reorders inside the active sprint without touching its issue links', async () => {
@@ -2323,6 +2648,7 @@ describe('issues (integration)', () => {
 
           expect(await sectionKeys(w, 'Спринт 1')).toEqual(['TKT-3', 'TKT-1', 'TKT-2']);
           expect(await links(first)).toEqual(before);
+          expect(await changes(first)).toEqual([]);
           expect(
             (await kit.prisma.sprint.findUniqueOrThrow({ where: { id: first } })).committedPoints,
           ).toBe(15);

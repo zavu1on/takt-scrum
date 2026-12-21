@@ -6,16 +6,13 @@ import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { newId } from '../../../../shared/domain/id.js';
 import { IssueTypes } from '../../domain/issue-enums.js';
 import { StartSprintUseCase } from '../../../sprints/application/use-cases/start-sprint.use-case.js';
-import {
-  ActiveSprintExistsError,
-  SprintNotPlannedError as SprintsNotPlannedError,
-} from '../../../sprints/domain/sprints.errors.js';
-import { SprintNotPlannedError } from '../../domain/issues.errors.js';
+import { ActiveSprintExistsError } from '../../../sprints/domain/sprints.errors.js';
 import { anIssueRow } from '../../testing/issue-row.js';
 import { PrismaIssueActivityLog } from '../../infrastructure/prisma-issue-activity.log.js';
 import { PrismaIssueRepository } from '../../infrastructure/prisma-issue.repository.js';
 import { PrismaLabelRepository } from '../../infrastructure/prisma-label.repository.js';
 import { FakeAssigneePolicy } from '../../testing/fake-assignee-policy.js';
+import { FakeSprintScope } from '../../testing/fake-sprint-scope.js';
 import { FixedClock } from '../../testing/fixed-clock.js';
 import { anIssue, type AnIssueOptions } from '../../testing/issue.factory.js';
 import { FakeBacklogSprints } from '../../testing/fake-backlog-sprints.js';
@@ -167,6 +164,8 @@ describe('lock order of the issue use cases', () => {
     );
     const remove = new DeleteIssueUseCase(
       pausedAfterFirstLock(real, rendezvous),
+      new FakeBacklogSprints(),
+      new FakeSprintScope(),
       unitOfWork,
       activity,
       clock,
@@ -199,12 +198,16 @@ describe('lock order of the issue use cases', () => {
       pausedAfterFirstLock(real, rendezvous),
       new PrismaLabelRepository(prisma),
       new FakeAssigneePolicy(),
+      new FakeBacklogSprints(),
+      new FakeSprintScope(),
       unitOfWork,
       activity,
       clock,
     );
     const remove = new DeleteIssueUseCase(
       pausedAfterFirstLock(real, rendezvous),
+      new FakeBacklogSprints(),
+      new FakeSprintScope(),
       unitOfWork,
       activity,
       clock,
@@ -237,12 +240,16 @@ describe('lock order of the issue use cases', () => {
     const rendezvous = new Rendezvous();
     const removeFirst = new DeleteIssueUseCase(
       pausedAfterFirstLock(real, rendezvous),
+      new FakeBacklogSprints(),
+      new FakeSprintScope(),
       unitOfWork,
       activity,
       clock,
     );
     const removeSecond = new DeleteIssueUseCase(
       pausedAfterFirstLock(real, rendezvous),
+      new FakeBacklogSprints(),
+      new FakeSprintScope(),
       unitOfWork,
       activity,
       clock,
@@ -288,11 +295,30 @@ describe('lock order of the issue use cases', () => {
       startDate: '2027-01-04',
       endDate: '2027-01-17',
     });
-    const move = new MoveIssueInBacklogUseCase(real, sprints, unitOfWork);
+    const move = new MoveIssueInBacklogUseCase(
+      real,
+      sprints,
+      new FakeSprintScope(),
+      unitOfWork,
+      activity,
+      new FixedClock(new Date('2027-01-05T10:00:00Z')),
+    );
 
     const errors = await settle(
-      move.execute({ ...project, issueId: second.id, sprintId, afterIssueId: anchor.id }),
-      move.execute({ ...project, issueId: third.id, sprintId, afterIssueId: anchor.id }),
+      move.execute({
+        ...project,
+        issueId: second.id,
+        sprintId,
+        afterIssueId: anchor.id,
+        actorUserId: userId,
+      }),
+      move.execute({
+        ...project,
+        issueId: third.id,
+        sprintId,
+        afterIssueId: anchor.id,
+        actorUserId: userId,
+      }),
     );
 
     expect(errors).toEqual([null, null]);
@@ -355,7 +381,7 @@ describe('lock order of the issue use cases', () => {
       expect(await prisma.sprint.count({ where: { ...project, status: 'active' } })).toBe(1);
     });
 
-    it('puts a move that runs alongside a start either into the commitment or refuses it', async () => {
+    it('puts a move that runs alongside a start either into the commitment or into the scope history', async () => {
       const start = app.get(StartSprintUseCase);
       const move = app.get(MoveIssueInBacklogUseCase);
       const outcomes = new Set<string>();
@@ -368,37 +394,126 @@ describe('lock order of the issue use cases', () => {
 
         const errors = await settle(
           start.execute(startCommand(project, sprintId)),
-          move.execute({ ...project, issueId: moving, sprintId, afterIssueId: null }),
+          move.execute({
+            ...project,
+            issueId: moving,
+            sprintId,
+            afterIssueId: null,
+            actorUserId: userId,
+          }),
         );
 
         expectNoDeadlock(errors);
-        expect(errors[0]).toBeNull();
+        expect(errors).toEqual([null, null]);
         const sprint = await prisma.sprint.findUniqueOrThrow({ where: { id: sprintId } });
         const issue = await prisma.issue.findUniqueOrThrow({ where: { id: moving } });
-        const scope = await prisma.sprintIssue.findMany({ where: { sprintId } });
-        const refused = errors[1] !== null;
-        const outcome = {
-          refusedAsNotPlanned:
-            !refused ||
-            (errors[1] instanceof SprintNotPlannedError &&
-              !(errors[1] instanceof SprintsNotPlannedError)),
+        const link = await prisma.sprintIssue.findUniqueOrThrow({
+          where: { sprintId_issueId: { sprintId, issueId: moving } },
+        });
+        const added = await prisma.sprintScopeChange.count({
+          where: { sprintId, issueId: moving, kind: 'added' },
+        });
+        const inCommitment = link.committed;
+        outcomes.add(inCommitment ? 'moved before the start' : 'added after the start');
+        expect({
           issueSprintId: issue.sprintId,
-          scopeSize: scope.length,
           committedPoints: sprint.committedPoints,
-        };
-        outcomes.add(refused ? 'refused after the start' : 'moved before the start');
-        expect(outcome).toEqual(
-          refused
-            ? { refusedAsNotPlanned: true, issueSprintId: null, scopeSize: 1, committedPoints: 3 }
+          addedChanges: added,
+        }).toEqual({
+          issueSprintId: sprintId,
+          committedPoints: inCommitment ? 8 : 3,
+          addedChanges: inCommitment ? 0 : 1,
+        });
+      }
+      expect(outcomes.size).toBeGreaterThan(0);
+    });
+
+    it('puts an estimate change that runs alongside a start either into the snapshot or into the scope history', async () => {
+      const start = app.get(StartSprintUseCase);
+      const update = app.get(UpdateIssueUseCase);
+      const outcomes = new Set<string>();
+
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        const project = await aProject();
+        const sprintId = await aSprintOf(project, 1);
+        await anIssueRow(prisma, project, 1, { sprintId, storyPoints: 5 });
+        const changing = await anIssueRow(prisma, project, 2, { sprintId, storyPoints: 3 });
+
+        const errors = await settle(
+          start.execute(startCommand(project, sprintId)),
+          update.execute({
+            ...command(project),
+            ref: 'TKT-2',
+            changes: { storyPoints: 8 },
+          }),
+        );
+
+        expectNoDeadlock(errors);
+        expect(errors).toEqual([null, null]);
+        const sprint = await prisma.sprint.findUniqueOrThrow({ where: { id: sprintId } });
+        const link = await prisma.sprintIssue.findUniqueOrThrow({
+          where: { sprintId_issueId: { sprintId, issueId: changing } },
+        });
+        const changes = await prisma.sprintScopeChange.findMany({
+          where: { sprintId, issueId: changing },
+        });
+        const issue = await prisma.issue.findUniqueOrThrow({ where: { id: changing } });
+        expect(issue.storyPoints).toBe(8);
+        const inSnapshot = sprint.committedPoints === 13;
+        outcomes.add(inSnapshot ? 'snapshot' : 'history');
+        expect({
+          committedPoints: sprint.committedPoints,
+          pointsAtAdd: link.pointsAtAdd,
+          changes: changes.map(({ kind, pointsBefore, pointsAfter, actorId }) => ({
+            kind,
+            pointsBefore,
+            pointsAfter,
+            actorId,
+          })),
+        }).toEqual(
+          inSnapshot
+            ? { committedPoints: 13, pointsAtAdd: 8, changes: [] }
             : {
-                refusedAsNotPlanned: true,
-                issueSprintId: sprintId,
-                scopeSize: 2,
                 committedPoints: 8,
+                pointsAtAdd: 3,
+                changes: [
+                  { kind: 'estimate_changed', pointsBefore: 3, pointsAfter: 8, actorId: userId },
+                ],
               },
         );
       }
       expect(outcomes.size).toBeGreaterThan(0);
+    });
+
+    it('answers two concurrent moves of one issue out of the active sprint and records one removal', async () => {
+      const start = app.get(StartSprintUseCase);
+      const move = app.get(MoveIssueInBacklogUseCase);
+      const project = await aProject();
+      const sprintId = await aSprintOf(project, 1);
+      const leaving = await anIssueRow(prisma, project, 1, { sprintId, storyPoints: 3 });
+      await start.execute(startCommand(project, sprintId));
+      const toBacklog = () =>
+        move.execute({
+          ...project,
+          issueId: leaving,
+          sprintId: null,
+          afterIssueId: null,
+          actorUserId: userId,
+        });
+
+      const errors = await settle(toBacklog(), toBacklog());
+
+      expectNoDeadlock(errors);
+      expect(errors).toEqual([null, null]);
+      expect(
+        await prisma.sprintScopeChange.count({
+          where: { sprintId, issueId: leaving, kind: 'removed' },
+        }),
+      ).toBe(1);
+      const link = await prisma.sprintIssue.findUniqueOrThrow({
+        where: { sprintId_issueId: { sprintId, issueId: leaving } },
+      });
+      expect(link.outcome).toBe('removed');
     });
   });
 });

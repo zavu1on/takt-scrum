@@ -12,6 +12,7 @@ import { PrismaIssueNumberSequence } from './prisma-issue-number-sequence.js';
 import { SystemClock } from './system-clock.js';
 import { PrismaIssueActivityLog } from './prisma-issue-activity.log.js';
 import { PrismaIssueRepository } from './prisma-issue.repository.js';
+import { FakeSprintScope } from '../testing/fake-sprint-scope.js';
 import { anIssue } from '../testing/issue.factory.js';
 import { FakeBacklogSprints } from '../testing/fake-backlog-sprints.js';
 
@@ -170,8 +171,19 @@ describe('PrismaIssueNumberSequence and PrismaIssueRepository', () => {
   it('gives different ranks to two parallel moves after the same anchor', async () => {
     const project = await aProject('TKT');
     const [tkt1, tkt2, tkt3, tkt4] = await seedIssues(project, 4);
-    const move = new MoveIssueInBacklogUseCase(issues, new FakeBacklogSprints(), unitOfWork);
-    const base = { organizationId: project.organizationId, projectId: project.projectId };
+    const move = new MoveIssueInBacklogUseCase(
+      issues,
+      new FakeBacklogSprints(),
+      new FakeSprintScope(),
+      unitOfWork,
+      new PrismaIssueActivityLog(prisma),
+      new SystemClock(),
+    );
+    const base = {
+      organizationId: project.organizationId,
+      projectId: project.projectId,
+      actorUserId: userId,
+    };
 
     await Promise.all([
       move.execute({ ...base, issueId: tkt3!.id, afterIssueId: tkt1!.id, sprintId: null }),
@@ -192,7 +204,14 @@ describe('PrismaIssueNumberSequence and PrismaIssueRepository', () => {
   it('keeps the order when a move to the top runs together with a creation', async () => {
     const project = await aProject('TKT');
     const [, tkt2] = await seedIssues(project, 2);
-    const move = new MoveIssueInBacklogUseCase(issues, new FakeBacklogSprints(), unitOfWork);
+    const move = new MoveIssueInBacklogUseCase(
+      issues,
+      new FakeBacklogSprints(),
+      new FakeSprintScope(),
+      unitOfWork,
+      new PrismaIssueActivityLog(prisma),
+      new SystemClock(),
+    );
     const create = new CreateIssueUseCase(
       issues,
       sequence,
@@ -208,6 +227,7 @@ describe('PrismaIssueNumberSequence and PrismaIssueRepository', () => {
         issueId: tkt2!.id,
         afterIssueId: null,
         sprintId: null,
+        actorUserId: userId,
       }),
       create.execute({
         organizationId: project.organizationId,

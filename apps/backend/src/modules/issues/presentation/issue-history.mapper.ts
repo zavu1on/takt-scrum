@@ -2,12 +2,14 @@ import { type IssueHistoryResponse, issueHistoryResponseSchema } from '@takt/con
 import type { IssueHistoryCard } from '../application/use-cases/get-issue-history.use-case.js';
 import { IssueFields } from '../domain/issue-change.js';
 import {
+  IssueAddedToSprintEvent,
   IssueBlockedEvent,
   IssueCreatedEvent,
   IssueEventContentChange,
   IssueEventEpicChange,
   IssueEventLabelsChange,
   IssueEventValueChange,
+  IssueRemovedFromSprintEvent,
   IssueUnblockedEvent,
   IssueUpdatedEvent,
   type IssueEventChange,
@@ -26,6 +28,12 @@ export function toIssueHistoryResponse(cards: readonly IssueHistoryCard[]): Issu
         return { ...base, kind: 'blocked', blocker: toEventBlocker(card.event) };
       }
       if (card.event instanceof IssueUnblockedEvent) return { ...base, kind: 'unblocked' };
+      if (card.event instanceof IssueAddedToSprintEvent) {
+        return { ...base, kind: 'sprintAdded', sprint: card.event.sprint };
+      }
+      if (card.event instanceof IssueRemovedFromSprintEvent) {
+        return { ...base, kind: 'sprintRemoved', sprint: card.event.sprint };
+      }
       if (card.event instanceof IssueCreatedEvent) return { ...base, kind: 'created' };
       // A deleted issue is not found, so its history is never read: `issue_deleted` has no entry.
       if (!(card.event instanceof IssueUpdatedEvent)) throw new Error('Unknown issue event');

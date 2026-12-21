@@ -14,7 +14,7 @@ import {
   type IssueChange,
 } from '../../domain/issue-change.js';
 import { IssueUpdatedEvent, type IssueEventSnapshots } from '../../domain/issue-event.js';
-import type { IssueChanges } from '../../domain/issue.js';
+import type { Issue, IssueChanges } from '../../domain/issue.js';
 import {
   AssigneeNotEligibleError,
   EpicNotFoundError,
@@ -22,11 +22,13 @@ import {
   LabelNotFoundError,
 } from '../../domain/issues.errors.js';
 import { StoryPoints } from '../../domain/story-points.js';
+import { BacklogSprints } from '../ports/backlog-sprints.js';
 import { Clock } from '../ports/clock.js';
 import { IssueActivityLog } from '../ports/issue-activity-log.js';
 import { AssigneePolicy } from '../ports/assignee-policy.js';
 import { IssueRepository } from '../ports/issue.repository.js';
 import { LabelRepository } from '../ports/label.repository.js';
+import { SprintScope } from '../ports/sprint-scope.js';
 
 /** Fields of one change as the request carries them. A missing field stays as it is. */
 export interface UpdateIssueFields {
@@ -60,6 +62,8 @@ export class UpdateIssueUseCase {
     private readonly issues: IssueRepository,
     private readonly labels: LabelRepository,
     private readonly assignees: AssigneePolicy,
+    private readonly sprints: BacklogSprints,
+    private readonly sprintScope: SprintScope,
     private readonly unitOfWork: UnitOfWork,
     private readonly activity: IssueActivityLog,
     private readonly clock: Clock,
@@ -122,6 +126,7 @@ export class UpdateIssueUseCase {
 
       const snapshots = await this.loadSnapshots(command, applied);
       const occurredAt = this.clock.now();
+      await this.recordEstimateChange(command, issue, applied, occurredAt);
       await this.activity.append(
         applied.map((change) =>
           IssueUpdatedEvent.fromChange(change, snapshots, {
@@ -134,6 +139,32 @@ export class UpdateIssueUseCase {
           }),
         ),
       );
+    });
+  }
+
+  /** Writes a change of the estimate into the scope history when the issue is in the active sprint. */
+  private async recordEstimateChange(
+    command: UpdateIssueCommand,
+    issue: Issue,
+    applied: readonly IssueChange[],
+    at: Date,
+  ): Promise<void> {
+    const estimate = applied.find(
+      (change): change is IssueValueChange =>
+        change instanceof IssueValueChange && change.field === IssueFields.StoryPoints,
+    );
+    if (estimate === undefined || issue.sprintId === null) return;
+    const sprint = await this.sprints.findSprint(command.projectId, issue.sprintId);
+    if (sprint === null || sprint.status !== 'active') return;
+    await this.sprintScope.estimateChanged({
+      organizationId: issue.organizationId,
+      projectId: issue.projectId,
+      sprintId: sprint.id,
+      issueId: issue.id,
+      actorUserId: command.actorUserId,
+      at,
+      from: estimate.from as number | null,
+      to: estimate.to as number | null,
     });
   }
 

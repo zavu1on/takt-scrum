@@ -6,8 +6,10 @@ import { ProjectsModule } from '../projects/projects.module.js';
 import { SprintIssuesGateway } from '../sprints/application/sprint-issues-gateway.js';
 import { SprintsModule } from '../sprints/sprints.module.js';
 import { BacklogSprints } from './application/ports/backlog-sprints.js';
+import { SprintScope } from './application/ports/sprint-scope.js';
 import { IssuesSprintIssuesSource } from './infrastructure/issues-sprint-issues-source.js';
 import { SprintsBacklogSprints } from './infrastructure/sprints-backlog-sprints.js';
+import { SprintsSprintScope } from './infrastructure/sprints-sprint-scope.js';
 import { BacklogQuery } from './application/ports/backlog.query.js';
 import { AssigneePolicy } from './application/ports/assignee-policy.js';
 import { IssueDetailQuery } from './application/ports/issue-detail.query.js';
@@ -75,6 +77,7 @@ import { IssuesController } from './presentation/issues.controller.js';
     { provide: IssueNumberSequence, useClass: PrismaIssueNumberSequence },
     { provide: BacklogQuery, useClass: PrismaBacklogQuery },
     { provide: BacklogSprints, useClass: SprintsBacklogSprints },
+    { provide: SprintScope, useClass: SprintsSprintScope },
     { provide: IssueSearchQuery, useClass: PrismaIssueSearchQuery },
     { provide: IssueDetailQuery, useClass: PrismaIssueDetailQuery },
     { provide: IssueUserDirectory, useClass: AuthIssueUserDirectory },

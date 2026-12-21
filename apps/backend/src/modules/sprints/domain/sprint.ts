@@ -6,6 +6,7 @@ import { SprintStatuses } from './sprint-statuses.js';
 import {
   ActiveSprintExistsError,
   SprintHasNoIssuesError,
+  SprintNotActiveError,
   SprintNotPlannedError,
 } from './sprints.errors.js';
 
@@ -83,6 +84,16 @@ export class Sprint {
     this.state.startedAt = input.at;
     this.state.committedPoints = commitment.points;
     return commitment;
+  }
+
+  /**
+   * Guards the scope log: only an active sprint records scope changes.
+   * @throws SprintNotActiveError when the sprint is not active
+   */
+  assertScopeOpen(): void {
+    if (this.state.status !== SprintStatuses.Active) {
+      throw new SprintNotActiveError('Only an active sprint records scope changes');
+    }
   }
 
   get id(): string {

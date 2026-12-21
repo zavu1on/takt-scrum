@@ -4,6 +4,7 @@ import { IssuePriorities, IssueTypes } from '../../domain/issue-enums.js';
 import {
   AssigneeNotEligibleError,
   EpicCannotBeEstimatedError,
+  EpicCannotBeInSprintError,
   EpicHasChildrenError,
   EpicNotFoundError,
   IssueNotFoundError,
@@ -18,6 +19,8 @@ import {
   IssueUpdatedEvent,
 } from '../../domain/issue-event.js';
 import { Label } from '../../domain/label.js';
+import { FakeBacklogSprints } from '../../testing/fake-backlog-sprints.js';
+import { FakeSprintScope } from '../../testing/fake-sprint-scope.js';
 import { FixedClock } from '../../testing/fixed-clock.js';
 import { InMemoryIssueActivityLog } from '../../testing/in-memory-issue-activity.log.js';
 import { FakeAssigneePolicy } from '../../testing/fake-assignee-policy.js';
@@ -32,6 +35,8 @@ describe('UpdateIssueUseCase', () => {
   let labels: InMemoryLabelRepository;
   let policy: FakeAssigneePolicy;
   let activity: InMemoryIssueActivityLog;
+  let sprints: FakeBacklogSprints;
+  let scope: FakeSprintScope;
   const now = new Date('2026-12-15T10:00:00Z');
   let updateIssue: UpdateIssueUseCase;
 
@@ -40,10 +45,14 @@ describe('UpdateIssueUseCase', () => {
     labels = new InMemoryLabelRepository();
     policy = new FakeAssigneePolicy();
     activity = new InMemoryIssueActivityLog();
+    sprints = new FakeBacklogSprints();
+    scope = new FakeSprintScope();
     updateIssue = new UpdateIssueUseCase(
       issues,
       labels,
       policy,
+      sprints,
+      scope,
       new ImmediateUnitOfWork(),
       activity,
       new FixedClock(now),
@@ -350,6 +359,95 @@ describe('UpdateIssueUseCase', () => {
       ).rejects.toThrow(EpicCannotBeEstimatedError);
 
       expect(activity.all()).toEqual([]);
+    });
+  });
+
+  describe('estimate in a sprint', () => {
+    const addSprint = (status: string) =>
+      sprints.add('project-1', {
+        id: 'sprint-1',
+        number: 1,
+        name: 'Sprint 1',
+        status,
+        goal: null,
+        committedPoints: null,
+        startDate: '2026-12-01',
+        endDate: '2026-12-14',
+      });
+
+    it('records a raised estimate in the scope of an active sprint', async () => {
+      addSprint('active');
+      await issues.add(anIssue({ storyPoints: 3, sprintId: 'sprint-1' }));
+
+      await update({ storyPoints: 5 });
+
+      expect(scope.estimateChanges).toEqual([
+        {
+          organizationId: 'org-1',
+          projectId: 'project-1',
+          sprintId: 'sprint-1',
+          issueId: 'issue-1',
+          actorUserId: 'user-anna',
+          at: now,
+          from: 3,
+          to: 5,
+        },
+      ]);
+    });
+
+    it('records a cleared estimate', async () => {
+      addSprint('active');
+      await issues.add(anIssue({ storyPoints: 3, sprintId: 'sprint-1' }));
+
+      await update({ storyPoints: null });
+
+      expect(scope.estimateChanges).toMatchObject([{ from: 3, to: null }]);
+    });
+
+    it('records nothing when the estimate stays the same', async () => {
+      addSprint('active');
+      await issues.add(anIssue({ storyPoints: 3, sprintId: 'sprint-1' }));
+
+      await update({ storyPoints: 3 });
+
+      expect(scope.estimateChanges).toEqual([]);
+    });
+
+    it('records nothing when another field changes', async () => {
+      addSprint('active');
+      await issues.add(anIssue({ storyPoints: 3, sprintId: 'sprint-1' }));
+
+      await update({ priority: IssuePriorities.High });
+
+      expect(scope.estimateChanges).toEqual([]);
+    });
+
+    it('records nothing when the same request is rejected', async () => {
+      addSprint('active');
+      await issues.add(anIssue({ storyPoints: 3, sprintId: 'sprint-1' }));
+
+      await expect(update({ storyPoints: null, type: IssueTypes.Epic })).rejects.toThrow(
+        EpicCannotBeInSprintError,
+      );
+
+      expect(scope.estimateChanges).toEqual([]);
+    });
+
+    it('records nothing for a backlog issue', async () => {
+      await issues.add(anIssue({ storyPoints: 3 }));
+
+      await update({ storyPoints: 5 });
+
+      expect(scope.estimateChanges).toEqual([]);
+    });
+
+    it('records nothing for an issue of a planned sprint', async () => {
+      addSprint('planned');
+      await issues.add(anIssue({ storyPoints: 3, sprintId: 'sprint-1' }));
+
+      await update({ storyPoints: 5 });
+
+      expect(scope.estimateChanges).toEqual([]);
     });
   });
 });

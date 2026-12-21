@@ -103,6 +103,8 @@ export abstract class IssueRepository {
   abstract detachChildren(epicId: string): Promise<string[]>;
 
   /**
+   * Locks the rows `FOR UPDATE`, so a change of an estimate that runs alongside the start of the
+   * sprint either lands in the snapshot or waits and is written to the scope history.
    * @returns the issues of the sprint that are not deleted, with their estimates, in rank order
    */
   abstract listSprintIssues(

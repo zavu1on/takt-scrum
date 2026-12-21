@@ -58,7 +58,8 @@ export class PrismaIssueRepository extends IssueRepository {
     const rows = await this.prisma.db.$queryRaw<{ id: string; story_points: number | null }[]>`
       SELECT id, story_points FROM issues
       WHERE project_id = ${projectId}::uuid AND sprint_id = ${sprintId}::uuid AND deleted_at IS NULL
-      ORDER BY backlog_rank COLLATE "C"`;
+      ORDER BY backlog_rank COLLATE "C"
+      FOR UPDATE`;
     return rows.map((row) => ({ issueId: row.id, storyPoints: row.story_points }));
   }
 
