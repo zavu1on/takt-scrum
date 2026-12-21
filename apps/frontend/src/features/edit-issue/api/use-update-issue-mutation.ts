@@ -70,6 +70,7 @@ export function useUpdateIssueMutation(
   const queryClient = useQueryClient();
   const detailKey = issueKeys.detail(organizationId, projectKey, issueKey);
   const backlogKey = issueKeys.backlog(organizationId, projectKey);
+  const boardKey = issueKeys.board(organizationId, projectKey);
   const mutationKey = ['issues', organizationId, 'update', projectKey, issueKey] as const;
 
   function showChange(variables: UpdateIssueVariables) {
@@ -134,6 +135,7 @@ export function useUpdateIssueMutation(
         // after a failure the last save of the scope reads the card from the server again.
         return Promise.all([
           queryClient.invalidateQueries({ queryKey: backlogKey }),
+          queryClient.invalidateQueries({ queryKey: boardKey }),
           error ? queryClient.invalidateQueries({ queryKey: detailKey }) : undefined,
         ]);
       }

@@ -1,5 +1,6 @@
 import {
   backlogResponseSchema,
+  boardResponseSchema,
   issueDetailSchema,
   issueSearchResponseSchema,
 } from '@takt/contracts';
@@ -14,6 +15,7 @@ export const issueCardSchema = issueDetailSchema as unknown as z.ZodType;
 export const issueKeys = {
   all: (orgId: string) => ['issues', orgId] as const,
   backlog: (orgId: string, key: string) => [...issueKeys.all(orgId), 'backlog', key] as const,
+  board: (orgId: string, key: string) => [...issueKeys.all(orgId), 'board', key] as const,
   detail: (orgId: string, projectKey: string, issueKey: string) =>
     [...issueKeys.all(orgId), 'detail', projectKey, issueKey] as const,
   search: (orgId: string, text: string) => [...issueKeys.all(orgId), 'search', text] as const,
@@ -26,6 +28,16 @@ export const backlogQuery = (orgId: string, key: string) =>
     queryFn: () =>
       apiFetch(`/organizations/${orgId}/projects/${encodeURIComponent(key)}/backlog`, {
         schema: backlogResponseSchema,
+      }),
+  });
+
+/** Loads the board of the active sprint of a project. `sprint` is null without an active sprint. */
+export const boardQuery = (orgId: string, projectKey: string) =>
+  queryOptions({
+    queryKey: issueKeys.board(orgId, projectKey),
+    queryFn: () =>
+      apiFetch(`/organizations/${orgId}/projects/${encodeURIComponent(projectKey)}/board`, {
+        schema: boardResponseSchema,
       }),
   });
 

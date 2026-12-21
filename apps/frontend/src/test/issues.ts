@@ -3,6 +3,9 @@ import type {
   BacklogIssue,
   BacklogResponse,
   BlockIssueRequest,
+  BoardIssue,
+  BoardResponse,
+  MoveIssueOnBoardRequest,
   CreateIssueRequest,
   IssueSearchResult,
   IssueSummary,
@@ -366,4 +369,39 @@ export const issueSearchIs = (
 export const issueSearchFails = (status = 500) =>
   http.get('*/api/organizations/:orgId/issues/search', () =>
     HttpResponse.json({ statusCode: status, error: 'Error', message: 'Failed' }, { status }),
+  );
+
+/** An issue of the board. Task `TKT-n` in To Do without an assignee or labels by default. */
+export function makeBoardIssue(overrides: Partial<BoardIssue> = {}): BoardIssue {
+  const { assigneeId: _a, epicId: _e, labelIds: _l, ready: _r, ...summary } = makeIssue();
+  return { ...summary, status: 'todo', assignee: null, labels: [], ...overrides };
+}
+
+/** Answers `GET .../projects/:key/board` with an active sprint holding the given issues. */
+export const boardIs = (issues: BoardIssue[], onRead?: () => void) =>
+  http.get('*/api/organizations/:orgId/projects/:key/board', () => {
+    onRead?.();
+    const board: BoardResponse = { sprint: makeSprint({ status: 'active' }), issues };
+    return HttpResponse.json(board);
+  });
+
+/** Answers `PUT .../issues/:issueRef/board-status` with `204` and reports the request. */
+export const issueIsMovedOnBoard = (
+  onMove?: (issueRef: string, request: MoveIssueOnBoardRequest) => void,
+) =>
+  http.put(
+    '*/api/organizations/:orgId/projects/:key/issues/:issueRef/board-status',
+    async ({ request, params }) => {
+      onMove?.(String(params.issueRef), (await request.json()) as MoveIssueOnBoardRequest);
+      return new HttpResponse(null, { status: 204 });
+    },
+  );
+
+/** Answers `PUT .../issues/:issueRef/board-status` with an API error. */
+export const issueMoveOnBoardFails = (status = 500, code?: string) =>
+  http.put('*/api/organizations/:orgId/projects/:key/issues/:issueRef/board-status', () =>
+    HttpResponse.json(
+      { statusCode: status, error: 'Error', message: code ?? 'Failed', code },
+      { status },
+    ),
   );

@@ -22,6 +22,7 @@ export function useDeleteIssueMutation(
   const queryClient = useQueryClient();
   const detailKey = issueKeys.detail(organizationId, projectKey, issueKey);
   const backlogKey = issueKeys.backlog(organizationId, projectKey);
+  const boardKey = issueKeys.board(organizationId, projectKey);
 
   return useMutation<void, Error, void>({
     mutationFn: () =>
@@ -44,6 +45,7 @@ export function useDeleteIssueMutation(
           },
       );
       void queryClient.invalidateQueries({ queryKey: backlogKey });
+      void queryClient.invalidateQueries({ queryKey: boardKey });
       toast.success(t('delete.deleted', { key: issueKey }));
     },
     onError: (error) => {

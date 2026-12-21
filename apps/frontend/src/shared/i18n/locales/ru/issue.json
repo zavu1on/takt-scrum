@@ -12,6 +12,7 @@
     "medium": "Средний",
     "low": "Низкий"
   },
+  "priorityLabel": "Приоритет: {{priority}}",
   "fields": {
     "status": "Статус",
     "priority": "Приоритет",

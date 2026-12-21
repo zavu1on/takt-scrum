@@ -1,5 +1,6 @@
 export {
   backlogQuery,
+  boardQuery,
   issueCardSchema,
   issueDetailQuery,
   issueKeys,
@@ -11,3 +12,6 @@ export { moveIssue, moveIssueToSection, moveTarget } from './model/reorder';
 export { BacklogIssueRow } from './ui/backlog-issue-row';
 export { IssueStatusIcon } from './ui/issue-status-icon';
 export { IssueTypeIcon } from './ui/issue-type-icon';
+export { BOARD_COLUMNS, boardColumnOf, neighbourColumn } from './model/board-columns';
+export { BoardIssueCard } from './ui/board-issue-card';
+export { IssuePriorityIcon } from './ui/issue-priority-icon';

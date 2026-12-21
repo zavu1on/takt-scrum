@@ -1,0 +1,82 @@
+import { useQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { useLocation, useNavigate, useParams } from 'react-router';
+import { boardQuery } from '@/entities/issue';
+import { organizationQuery, useCurrentOrganization } from '@/entities/organization';
+import { hasProjectPermission, projectQuery } from '@/entities/project';
+import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
+import { Button } from '@/shared/ui/button';
+import { Skeleton } from '@/shared/ui/skeleton';
+import { IssuePanel } from '@/widgets/issue-panel';
+import { SprintBoard } from '@/widgets/sprint-board';
+
+const toIssue = (key: string) => `../board/issues/${encodeURIComponent(key)}`;
+
+function BoardSkeleton() {
+  return (
+    <div aria-busy="true" className="flex flex-col gap-4">
+      <Skeleton className="h-7 w-48" />
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
+        {Array.from({ length: 4 }, (_, index) => (
+          <Skeleton key={index} className="h-48" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * `/o/:orgSlug/p/:projectKey/board`: the board of the active sprint. At `.../board/issues/:issueKey`
+ * the card of the issue opens over it.
+ */
+export function ProjectBoardPage() {
+  const { t } = useTranslation('board');
+  const { projectKey = '', issueKey } = useParams();
+  const navigate = useNavigate();
+  const state = useLocation().state as { focusIssueKey?: string } | null;
+  const { organization } = useCurrentOrganization();
+  const organizationId = organization?.id ?? '';
+  const enabled = Boolean(organization);
+  const { data: project } = useQuery({ ...projectQuery(organizationId, projectKey), enabled });
+  const { data: detail } = useQuery({ ...organizationQuery(organizationId), enabled });
+  const board = useQuery({ ...boardQuery(organizationId, projectKey), enabled });
+  if (!organization) return null;
+  return (
+    <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-6 md:px-6">
+      {board.error && !board.data ? (
+        <Alert variant="destructive">
+          <AlertTitle>{t('error.title')}</AlertTitle>
+          <AlertDescription>
+            <Button variant="outline" size="sm" onClick={() => void board.refetch()}>
+              {t('error.retry')}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : board.data && detail ? (
+        <SprintBoard
+          organizationId={organizationId}
+          projectKey={projectKey}
+          board={board.data}
+          timeZone={detail.timezone}
+          canMove={hasProjectPermission(project, 'move_issues')}
+          onOpenIssue={(key) => void navigate(toIssue(key))}
+          focusIssueKey={state?.focusIssueKey}
+        />
+      ) : (
+        <BoardSkeleton />
+      )}
+      {issueKey && (
+        <IssuePanel
+          organizationId={organizationId}
+          projectKey={projectKey}
+          issueKey={issueKey}
+          canEdit={hasProjectPermission(project, 'edit_issues')}
+          canComment={hasProjectPermission(project, 'comment')}
+          onKeyResolved={(key) => void navigate(toIssue(key), { replace: true })}
+          onDeleted={() => void navigate('../board')}
+          onClose={() => void navigate('../board', { state: { focusIssueKey: issueKey } })}
+        />
+      )}
+    </div>
+  );
+}

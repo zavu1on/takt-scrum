@@ -9,3 +9,4 @@ export {
   sprintStartBlocker,
   type SprintStartBlocker,
 } from './model/start-blocker';
+export { sprintDaysLeft, type SprintDaysLeft } from './model/sprint-days-left';

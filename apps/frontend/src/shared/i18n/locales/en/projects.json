@@ -63,6 +63,7 @@
     "tabsLabel": "Project sections",
     "tabs": {
       "backlog": "Backlog",
+      "board": "Board",
       "settings": "Settings"
     },
     "error": {

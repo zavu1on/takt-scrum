@@ -1,0 +1,27 @@
+{
+  "move": {
+    "failed": "Could not move the issue",
+    "notOnBoard": "The issue is no longer in the active sprint"
+  },
+  "announce": {
+    "moved": "{{key}} moved to {{column}}"
+  },
+  "header": {
+    "label": "Sprint",
+    "goal": "Sprint goal",
+    "daysLeft": "{{days}} days left",
+    "lastDay": "Last day",
+    "overdue": "Overdue by {{days}} days"
+  },
+  "columns": {
+    "label": "Board columns"
+  },
+  "empty": {
+    "title": "No active sprint",
+    "action": "Plan"
+  },
+  "error": {
+    "title": "Could not load the board",
+    "retry": "Retry"
+  }
+}

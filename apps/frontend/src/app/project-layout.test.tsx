@@ -9,7 +9,7 @@ import {
 } from '@/test/organizations';
 import { http, HttpResponse } from 'msw';
 import { incomingInvitationsAre } from '@/test/invitations';
-import { backlogIs, labelsAre } from '@/test/issues';
+import { backlogIs, boardIs, labelsAre, makeBoardIssue } from '@/test/issues';
 import {
   favoriteAccepted,
   makeProject,
@@ -109,6 +109,38 @@ describe('ProjectLayout', () => {
     expect(router.state.location.pathname).toBe('/o/acme/p/TKT/settings');
     expect(screen.getByRole('link', { name: 'Настройки' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'Бэклог' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('shows the tabs «Бэклог», «Доска» and «Настройки» in this order to a viewer', async () => {
+    signedIn();
+    server.use(projectDetailIs(tkt, { role: 'viewer', scrumRole: null, permissions: ['view'] }));
+    renderWithProviders('/o/acme/p/TKT/backlog');
+    const nav = await screen.findByRole('navigation', { name: 'Разделы проекта' });
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Бэклог', 'Доска', 'Настройки']);
+  });
+
+  it('opens the board from the «Доска» tab and marks the tab as current', async () => {
+    signedIn();
+    server.use(boardIs([makeBoardIssue({ key: 'TKT-1', title: 'Форма входа' })]));
+    const { router } = renderWithProviders('/o/acme/p/TKT/backlog');
+    await userEvent.click(await screen.findByRole('link', { name: 'Доска' }));
+    expect(router.state.location.pathname).toBe('/o/acme/p/TKT/board');
+    expect(screen.getByRole('link', { name: 'Доска' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Бэклог' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('keeps the «Доска» tab current while a card is open over the board', async () => {
+    signedIn();
+    server.use(boardIs([makeBoardIssue({ key: 'TKT-1', title: 'Форма входа' })]));
+    renderWithProviders('/o/acme/p/TKT/board/issues/TKT-1');
+    expect(await screen.findByRole('link', { name: 'Доска' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
   });
 
   it.each(['NOPE', 'BET'])('shows «Проект не найден» for %s', async (key) => {

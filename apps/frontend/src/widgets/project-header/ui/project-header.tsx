@@ -6,7 +6,7 @@ import { FavoriteToggle } from '@/features/toggle-project-favorite';
 import { cn } from '@/shared/lib/utils';
 import { Skeleton } from '@/shared/ui/skeleton';
 
-const TABS = ['backlog', 'settings'] as const;
+const TABS = ['backlog', 'board', 'settings'] as const;
 
 interface ProjectHeaderProps {
   organization: { id: string; slug: string };
