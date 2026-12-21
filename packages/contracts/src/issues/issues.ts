@@ -226,6 +226,7 @@ export const ISSUE_ERROR_CODES = [
   'SPRINT_NOT_FOUND',
   'SPRINT_NOT_PLANNED',
   'EPIC_CANNOT_BE_IN_SPRINT',
+  'ISSUE_NOT_ON_BOARD',
 ] as const;
 export const issueErrorCodeSchema = z.enum(ISSUE_ERROR_CODES);
 export type IssueErrorCode = z.infer<typeof issueErrorCodeSchema>;
