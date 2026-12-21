@@ -16,6 +16,14 @@ export function plannedSprintSections(backlog: BacklogResponse): SprintBacklogSe
   );
 }
 
+/** The sections of the active and the planned sprints, in the order of the backlog. */
+export function openSprintSections(backlog: BacklogResponse): SprintBacklogSection[] {
+  return backlog.sections.filter(
+    (section): section is SprintBacklogSection =>
+      section.kind === 'sprint' && section.sprint.status !== 'completed',
+  );
+}
+
 /**
  * Returns why the sprint cannot start, or `null` when it can. The sprint counts all its issues,
  * also those that the backlog filter hides.

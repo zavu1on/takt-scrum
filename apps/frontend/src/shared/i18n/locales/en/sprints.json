@@ -25,7 +25,9 @@
     "velocity": "Velocity {{points}} SP",
     "overload": "The sprint estimate is 20% or more above the average velocity",
     "active": "Active",
-    "goal": "Goal: {{goal}}"
+    "goal": "Goal: {{goal}}",
+    "scope": "Committed: {{committed}} SP · Now: {{current}} SP",
+    "scopeDelta": "({{delta}})"
   },
   "start": {
     "button": "Start sprint",

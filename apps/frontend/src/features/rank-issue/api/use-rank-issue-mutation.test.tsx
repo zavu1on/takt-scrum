@@ -1,11 +1,12 @@
 import type { BacklogResponse } from '@takt/contracts';
 import { http } from 'msw';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
 import { describe, expect, it, vi } from 'vitest';
 import { issueKeys } from '@/entities/issue';
+import { issueHistoryQuery } from '@/entities/issue-history';
 import {
   issueIsMoved,
   issueMoveFails,
@@ -13,6 +14,8 @@ import {
   makeSprint,
   makeSprintSection,
 } from '@/test/issues';
+import { HttpResponse } from 'msw';
+import { makeHistoryEntry } from '@/test/history';
 import { server } from '@/test/server';
 import { useRankIssueMutation } from './use-rank-issue-mutation';
 
@@ -129,5 +132,79 @@ describe('useRankIssueMutation between sections', () => {
         queryKey: issueKeys.detail('org-1', 'TKT', issue.key),
       }),
     );
+  });
+});
+
+describe('useRankIssueMutation with an open history', () => {
+  function setup() {
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const issue = makeIssue({ key: 'TKT-3' });
+    const active = makeSprint({ name: 'Спринт 1', status: 'active' });
+    queryClient.setQueryData<BacklogResponse>(issueKeys.backlog('org-1', 'TKT'), {
+      sections: [makeSprintSection(active, [makeIssue()]), { kind: 'backlog', issues: [issue] }],
+      velocity: null,
+    });
+    let requests = 0;
+    let entries = [makeHistoryEntry({ kind: 'created' })];
+    server.use(
+      http.get('*/api/organizations/:orgId/projects/:key/issues/:issueRef/history', () => {
+        requests += 1;
+        return HttpResponse.json(entries);
+      }),
+    );
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(
+      () => ({
+        rank: useRankIssueMutation('org-1', 'TKT'),
+        history: useQuery(issueHistoryQuery('org-1', 'TKT', 'TKT-3')),
+      }),
+      { wrapper },
+    );
+    return {
+      issue,
+      active,
+      result,
+      requests: () => requests,
+      grow: () => {
+        entries = [
+          ...entries,
+          makeHistoryEntry({ kind: 'sprintAdded', sprint: { id: active.id, name: 'Спринт 1' } }),
+        ];
+      },
+    };
+  }
+
+  it('loads the history again after a move between sections', async () => {
+    server.use(issueIsMoved());
+    const { issue, active, result, requests, grow } = setup();
+    await waitFor(() => expect(result.current.history.data).toHaveLength(1));
+    grow();
+
+    await act(() =>
+      result.current.rank.mutateAsync({
+        issueId: issue.id,
+        sprintId: active.id,
+        afterIssueId: null,
+      }),
+    );
+
+    await waitFor(() => expect(result.current.history.data).toHaveLength(2));
+    expect(result.current.history.data?.[1]?.kind).toBe('sprintAdded');
+    expect(requests()).toBe(2);
+  });
+
+  it('does not load the history again after a move inside one section', async () => {
+    server.use(issueIsMoved());
+    const { issue, result, requests } = setup();
+    await waitFor(() => expect(result.current.history.data).toHaveLength(1));
+
+    await act(() =>
+      result.current.rank.mutateAsync({ issueId: issue.id, sprintId: null, afterIssueId: null }),
+    );
+
+    await waitFor(() => expect(result.current.rank.isSuccess).toBe(true));
+    expect(requests()).toBe(1);
   });
 });

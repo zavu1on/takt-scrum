@@ -51,34 +51,41 @@ describe('moveMenuTargets', () => {
     ]);
   });
 
-  it('does not offer the active sprint for an issue of the backlog', () => {
+  it('offers the active sprint first for an issue of the backlog', () => {
     const issue = makeIssue();
-    const active = makeSprint({ name: 'Спринт 0', status: 'active' });
+    const inActive = makeIssue();
+    const active = makeSprint({ name: 'Спринт 1', status: 'active' });
+    const planned = makeSprint({ name: 'Спринт 2' });
     const backlog: BacklogResponse = {
       sections: [
-        makeSprintSection(active),
-        makeSprintSection(one),
+        makeSprintSection(active, [inActive]),
+        makeSprintSection(planned),
         { kind: 'backlog', issues: [issue] },
       ],
       velocity: null,
     };
     expect(moveMenuTargets(issue, backlog)).toEqual([
-      { sprintId: one.id, sprintName: 'Спринт 1', afterIssueId: null },
+      { sprintId: active.id, sprintName: 'Спринт 1', afterIssueId: inActive.id },
+      { sprintId: planned.id, sprintName: 'Спринт 2', afterIssueId: null },
     ]);
   });
 
-  it('offers nothing for an issue of the active sprint', () => {
+  it('offers the planned sprint and the backlog, not the active sprint, for an issue of the active sprint', () => {
     const issue = makeIssue();
-    const active = makeSprint({ name: 'Спринт 0', status: 'active' });
+    const active = makeSprint({ name: 'Спринт 1', status: 'active' });
+    const planned = makeSprint({ name: 'Спринт 2' });
     const backlog: BacklogResponse = {
       sections: [
         makeSprintSection(active, [issue]),
-        makeSprintSection(one),
+        makeSprintSection(planned),
         { kind: 'backlog', issues: [] },
       ],
       velocity: null,
     };
-    expect(moveMenuTargets(issue, backlog)).toEqual([]);
+    expect(moveMenuTargets(issue, backlog)).toEqual([
+      { sprintId: planned.id, sprintName: 'Спринт 2', afterIssueId: null },
+      { sprintId: null, sprintName: null, afterIssueId: null },
+    ]);
   });
 
   it('offers nothing for an epic', () => {

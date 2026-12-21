@@ -3,9 +3,9 @@ import { ChevronDown } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { matchesBacklogFilter, useResolvedBacklogFilter } from '@/features/filter-backlog';
-import { SectionIssueList, useClosedZoneRef } from '@/features/rank-issue';
+import { SectionIssueList } from '@/features/rank-issue';
 import { backlogQuery, sectionTotals } from '@/entities/issue';
-import { formatSprintDates, isActiveSprintSection } from '@/entities/sprint';
+import { formatSprintDates, isActiveSprintSection, sprintScopeSummary } from '@/entities/sprint';
 import { cn } from '@/shared/lib/utils';
 import { Badge } from '@/shared/ui/badge';
 import { Expandable } from '@/shared/ui/expandable';
@@ -23,7 +23,8 @@ interface ActiveSprintSectionProps {
 
 /**
  * The section of the active sprint above the planned ones. It has no start button, velocity or
- * warning. Its rows cannot be dragged and take no row from other sections, only `Alt+↑/↓` reorders them.
+ * warning. Under the goal it shows the points committed at the start and the scope now of all its
+ * issues, whatever the filter shows. Its rows are dragged and moved like the rows of a planned sprint.
  */
 export function ActiveSprintSection({
   organizationId,
@@ -36,7 +37,6 @@ export function ActiveSprintSection({
   const headingId = useId();
   const contentId = useId();
   const [open, setOpen] = useState(true);
-  const closedZoneRef = useClosedZoneRef();
   const { data } = useQuery(backlogQuery(organizationId, projectKey));
   const { filter, isActive: filtered } = useResolvedBacklogFilter(organizationId, projectKey);
   const section = data?.sections.find(isActiveSprintSection);
@@ -44,8 +44,9 @@ export function ActiveSprintSection({
   const { sprint } = section;
   const visible = section.issues.filter((issue) => matchesBacklogFilter(issue, filter));
   const totals = sectionTotals(visible);
+  const scope = sprintScopeSummary(section);
   return (
-    <section ref={closedZoneRef} aria-labelledby={headingId} className="flex flex-col gap-3">
+    <section aria-labelledby={headingId} className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
         <h2 id={headingId} className="font-display text-xl leading-tight font-bold">
           <button
@@ -85,6 +86,13 @@ export function ActiveSprintSection({
             {t('sprints:section.goal', { goal: sprint.goal })}
           </p>
         )}
+        <p className="pl-7 text-sm text-muted-foreground">
+          {t('sprints:section.scope', { committed: scope.committed, current: scope.current })}
+          {scope.delta !== 0 &&
+            ` ${t('sprints:section.scopeDelta', {
+              delta: `${scope.delta > 0 ? '+' : '\u2212'}${Math.abs(scope.delta)}`,
+            })}`}
+        </p>
       </div>
       <Expandable id={contentId} open={open}>
         <SectionIssueList
@@ -94,7 +102,7 @@ export function ActiveSprintSection({
           issues={visible}
           matches={(issue) => matchesBacklogFilter(issue, filter)}
           canRank={canRank}
-          crossSection={false}
+          backlog={data}
           openIssueKey={openIssueKey}
           onOpenIssue={onOpenIssue}
           empty={

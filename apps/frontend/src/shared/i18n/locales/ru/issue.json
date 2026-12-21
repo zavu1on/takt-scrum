@@ -123,7 +123,9 @@
     "criteriaChanged": "Критерии приёмки изменены",
     "blocked": "Заблокировано: {{reason}}",
     "blockedBy": "Блокирующая задача: {{key}} {{title}}",
-    "unblocked": "Блокировка снята"
+    "unblocked": "Блокировка снята",
+    "sprintAdded": "Добавлена в «{{sprint}}»",
+    "sprintRemoved": "Убрана из «{{sprint}}»"
   },
   "blocker": {
     "title": "Заблокировано",

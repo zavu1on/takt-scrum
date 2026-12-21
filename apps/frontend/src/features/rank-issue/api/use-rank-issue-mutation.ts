@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { issueKeys, moveIssueToSection } from '@/entities/issue';
+import { issueHistoryKeys } from '@/entities/issue-history';
 import { projectKeys } from '@/entities/project';
 import { ApiRequestError, apiFetch } from '@/shared/api/http';
 
@@ -80,10 +81,14 @@ export function useRankIssueMutation(organizationId: string, projectKey: string)
       }
     },
     onSettled: (_data, _error, _variables, context) => {
-      // The open card shows the sprint of the issue, so it is loaded again after a move between sections.
+      // The open card shows the sprint and the history of the issue, so both are loaded again after
+      // a move between sections.
       if (context?.changesSection && context.issueKey) {
         void queryClient.invalidateQueries({
           queryKey: issueKeys.detail(organizationId, projectKey, context.issueKey),
+        });
+        void queryClient.invalidateQueries({
+          queryKey: issueHistoryKeys.list(organizationId, projectKey, context.issueKey),
         });
       }
       // This mutation is still counted. A refetch while other moves are queued would show the

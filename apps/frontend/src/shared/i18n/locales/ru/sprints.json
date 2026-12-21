@@ -25,7 +25,9 @@
     "velocity": "Velocity {{points}} SP",
     "overload": "Оценка спринта превышает среднюю velocity на 20% и больше",
     "active": "Активный",
-    "goal": "Цель: {{goal}}"
+    "goal": "Цель: {{goal}}",
+    "scope": "Коммит: {{committed}} SP · Сейчас: {{current}} SP",
+    "scopeDelta": "({{delta}})"
   },
   "start": {
     "button": "Начать спринт",

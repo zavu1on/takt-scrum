@@ -731,4 +731,181 @@ describe('ProjectBacklogPage', () => {
       expect(row).toHaveAttribute('aria-current', 'true');
     });
   });
+  describe('the active sprint section', () => {
+    const active = makeSprint({ name: 'Спринт 1', status: 'active', committedPoints: 8 });
+    const planned = makeSprint({ name: 'Спринт 2' });
+
+    let restoreRects: () => void;
+    beforeEach(() => {
+      // The jsdom keyboard sensor sees zero rects, so rows and empty texts are stacked by their order.
+      const original = Element.prototype.getBoundingClientRect;
+      Element.prototype.getBoundingClientRect = function (this: Element) {
+        const stacked = [...document.querySelectorAll('ol[aria-label] > li, [data-section-empty]')];
+        const index = stacked.indexOf(this);
+        if (index < 0) return original.call(this);
+        const top = index * 50;
+        return {
+          x: 0,
+          y: top,
+          top,
+          left: 0,
+          width: 300,
+          height: 40,
+          right: 300,
+          bottom: top + 40,
+          toJSON() {},
+        };
+      };
+      restoreRects = () => {
+        Element.prototype.getBoundingClientRect = original;
+      };
+    });
+    afterEach(() => restoreRects());
+
+    function signedIn(initial: BacklogResponse) {
+      let backlog = initial;
+      const moves: { issueId: string; sprintId: string | null; afterIssueId: string | null }[] = [];
+      /** Holds the answer to the move until `release` is called. */
+      let release = () => {};
+      const gate = { promise: Promise.resolve() };
+      server.use(
+        meAs(makeUser()),
+        organizationsAre([acme]),
+        visitsAccepted(),
+        organizationDetailIs(makeOrganizationDetail(acme)),
+        projectsAre([tkt]),
+        projectDetailIs(tkt, LEAD_ACCESS),
+        projectVisitsAccepted(),
+        projectMembersAre([]),
+        labelsAre([]),
+        backlogSectionsAre(initial.sections),
+        http.put(
+          '*/api/organizations/:orgId/projects/:key/issues/:issueId/backlog-position',
+          async ({ request, params }) => {
+            const body = (await request.json()) as {
+              sprintId: string | null;
+              afterIssueId: string | null;
+            };
+            const move = { issueId: String(params.issueId), ...body };
+            moves.push(move);
+            await gate.promise;
+            backlog = moveIssueToSection(backlog, move);
+            server.use(backlogSectionsAre(backlog.sections));
+            return new HttpResponse(null, { status: 204 });
+          },
+        ),
+      );
+      return {
+        moves,
+        hold() {
+          gate.promise = new Promise<void>((resolve) => (release = resolve));
+        },
+        release: () => release(),
+      };
+    }
+
+    async function liftInto(key: string, presses: string) {
+      screen.getByRole('button', { name: `Переместить ${key}` }).focus();
+      await userEvent.keyboard(' ');
+      await userEvent.keyboard(presses);
+      await userEvent.keyboard(' ');
+    }
+
+    const committedSections = () => [
+      makeSprintSection(active, [
+        makeIssue({ key: 'TKT-1', storyPoints: 5 }),
+        makeIssue({ key: 'TKT-2', storyPoints: 3 }),
+      ]),
+      makeSprintSection(planned),
+      { kind: 'backlog' as const, issues: [makeIssue({ key: 'TKT-3', storyPoints: 3 })] },
+    ];
+
+    it('shows the new scope before the server answers when a backlog row is dragged into the active sprint', async () => {
+      const server_ = signedIn({ sections: committedSections(), velocity: null });
+      server_.hold();
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      const region = await screen.findByRole('region', { name: /Спринт 1/ });
+      await within(region).findByText('TKT-1');
+      expect(region).toHaveTextContent('Коммит: 8 SP · Сейчас: 8 SP');
+
+      await liftInto('TKT-3', '{ArrowUp}{ArrowUp}{ArrowUp}');
+
+      await waitFor(() => expect(region).toHaveTextContent('Коммит: 8 SP · Сейчас: 11 SP (+3)'));
+      expect(server_.moves).toHaveLength(1);
+      expect(server_.moves[0]).toMatchObject({ sprintId: active.id });
+      server_.release();
+    });
+
+    it('moves a row from the active sprint into an empty planned sprint', async () => {
+      const server_ = signedIn({
+        sections: [
+          makeSprintSection(active, [makeIssue({ key: 'TKT-1', storyPoints: 5 })]),
+          makeSprintSection(planned),
+          { kind: 'backlog', issues: [] },
+        ],
+        velocity: null,
+      });
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      const region = await screen.findByRole('region', { name: /Спринт 1/ });
+      await within(region).findByText('TKT-1');
+
+      await liftInto('TKT-1', '{ArrowDown}');
+
+      await waitFor(() =>
+        expect(server_.moves).toEqual([
+          expect.objectContaining({ sprintId: planned.id, afterIssueId: null }),
+        ]),
+      );
+      await waitFor(() =>
+        expect(region).toHaveTextContent('Коммит: 8 SP · Сейчас: 0 SP (\u22128)'),
+      );
+    });
+
+    it('refuses an epic lifted over the active sprint section', async () => {
+      const server_ = signedIn({
+        sections: [
+          makeSprintSection(active, [makeIssue({ key: 'TKT-1', storyPoints: 5 })]),
+          { kind: 'backlog', issues: [makeIssue({ key: 'TKT-4', type: 'epic' })] },
+        ],
+        velocity: null,
+      });
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      await screen.findByText('TKT-4');
+
+      await liftInto('TKT-4', '{ArrowUp}');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(server_.moves).toEqual([]);
+      expect(
+        within(screen.getByRole('region', { name: 'Бэклог' })).getByText('TKT-4'),
+      ).toBeInTheDocument();
+    });
+
+    it('shows the scope after the estimate of an issue changes in the card', async () => {
+      const sections = committedSections();
+      signedIn({ sections, velocity: null });
+      const two = (sections[0] as { issues: ReturnType<typeof makeIssue>[] }).issues[1]!;
+      const card = makeIssueDetail({ ...two });
+      server.use(
+        issueDetailIs(card),
+        commentsAre([]),
+        issueUpdates(card, (request) => {
+          Object.assign(card, request);
+          Object.assign(two, request);
+        }),
+      );
+      renderWithProviders('/o/acme/p/TKT/issues/TKT-2');
+      const panel = await screen.findByRole('dialog');
+      await within(panel).findByRole('heading', { level: 2, name: card.title });
+      const region = screen.getByRole('region', { name: /Спринт 1/ });
+      expect(region).toHaveTextContent('Коммит: 8 SP · Сейчас: 8 SP');
+
+      const estimate = within(panel).getByText('Оценка', { selector: 'dt' })
+        .nextElementSibling as HTMLElement;
+      await userEvent.click(within(estimate).getByRole('combobox'));
+      await userEvent.click(await screen.findByRole('option', { name: '5' }));
+
+      await waitFor(() => expect(region).toHaveTextContent('Коммит: 8 SP · Сейчас: 10 SP (+2)'));
+    });
+  });
 });

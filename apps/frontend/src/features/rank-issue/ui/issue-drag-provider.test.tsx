@@ -1,5 +1,4 @@
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { Fragment, type ReactNode } from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { BacklogResponse, MoveIssueRequest } from '@takt/contracts';
@@ -14,22 +13,11 @@ import {
 import { server } from '@/test/server';
 import { IssueDragProvider } from './issue-drag-provider';
 import { SortableIssueList } from './sortable-issue-list';
-import { useClosedZoneRef } from './use-closed-zone-ref';
 
 const ORG = '11111111-1111-4111-8111-111111111111';
 
-/** A section that takes no row from outside, like the active sprint. */
-function ClosedZone({ children }: { children: ReactNode }) {
-  const zoneRef = useClosedZoneRef();
-  return (
-    <div ref={zoneRef} data-testid="closed-zone">
-      {children}
-    </div>
-  );
-}
-
 /** Two lists in one provider, one per section of the backlog in the cache. */
-function Lists({ closedSprint = false }: { closedSprint?: boolean }) {
+function Lists() {
   const { data } = useQuery(backlogQuery(ORG, 'TKT'));
   if (!data) return null;
   return (
@@ -37,31 +25,28 @@ function Lists({ closedSprint = false }: { closedSprint?: boolean }) {
       {data.sections.map((section) => {
         const sprintId = section.kind === 'sprint' ? section.sprint.id : null;
         const name = section.kind === 'sprint' ? section.sprint.name : 'Бэклог';
-        const Wrapper = closedSprint && sprintId ? ClosedZone : Fragment;
         return (
           <section key={name} aria-label={name}>
-            <Wrapper>
-              <SortableIssueList
-                sectionId={sprintId ? `sprint:${sprintId}` : 'backlog'}
-                sectionName={name}
-                sprintId={sprintId}
-                label={name}
-                issues={section.issues}
-                canRank
-                empty={<p>В спринте пока нет задач</p>}
-                renderRow={({ ...issue }, { ref, overlay, ...row }) => (
-                  <BacklogIssueRow
-                    key={issue.id}
-                    issue={issue}
-                    {...row}
-                    aria-hidden={overlay}
-                    ref={(node) => {
-                      if (typeof ref === 'function') ref(node);
-                    }}
-                  />
-                )}
-              />
-            </Wrapper>
+            <SortableIssueList
+              sectionId={sprintId ? `sprint:${sprintId}` : 'backlog'}
+              sectionName={name}
+              sprintId={sprintId}
+              label={name}
+              issues={section.issues}
+              canRank
+              empty={<p>В спринте пока нет задач</p>}
+              renderRow={({ ...issue }, { ref, overlay, ...row }) => (
+                <BacklogIssueRow
+                  key={issue.id}
+                  issue={issue}
+                  {...row}
+                  aria-hidden={overlay}
+                  ref={(node) => {
+                    if (typeof ref === 'function') ref(node);
+                  }}
+                />
+              )}
+            />
           </section>
         );
       })}
@@ -69,12 +54,12 @@ function Lists({ closedSprint = false }: { closedSprint?: boolean }) {
   );
 }
 
-function renderLists(props: { closedSprint?: boolean } = {}) {
+function renderLists() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
       <IssueDragProvider organizationId={ORG} projectKey="TKT">
-        <Lists {...props} />
+        <Lists />
       </IssueDragProvider>
     </QueryClientProvider>,
   );
@@ -292,39 +277,59 @@ describe('IssueDragProvider', () => {
     ).toEqual(['TKT-1', 'TKT-2']);
   });
 
-  it('sends no request and does not highlight when a row is dropped over a closed zone', async () => {
-    const sprint = makeSprint({ name: 'Спринт 1', status: 'active' });
-    const moves = serve({
-      sections: [
-        makeSprintSection(sprint, [makeIssue({ key: 'TKT-3' })]),
-        { kind: 'backlog', issues: [makeIssue({ key: 'TKT-1' }), makeIssue({ key: 'TKT-2' })] },
-      ],
-      velocity: null,
+  describe('with an active and a planned sprint', () => {
+    function twoSprints(backlogIssues: ReturnType<typeof makeIssue>[]) {
+      const active = makeSprint({ name: 'Спринт 1', status: 'active' });
+      const planned = makeSprint({ name: 'Спринт 2' });
+      const moves = serve({
+        sections: [
+          makeSprintSection(active, [makeIssue({ key: 'TKT-3' })]),
+          makeSprintSection(planned, []),
+          { kind: 'backlog', issues: backlogIssues },
+        ],
+        velocity: null,
+      });
+      return { active, planned, moves };
+    }
+
+    it('puts a backlog row dropped over the active sprint section into it and sends the move', async () => {
+      const row = makeIssue({ key: 'TKT-1' });
+      const { active, moves } = twoSprints([row]);
+      renderLists();
+      await screen.findByText('TKT-1');
+
+      screen.getByRole('button', { name: 'Переместить TKT-1' }).focus();
+      await userEvent.keyboard(' ');
+      await userEvent.keyboard('{ArrowUp}{ArrowUp}');
+      await userEvent.keyboard(' ');
+
+      await waitFor(() =>
+        expect(moves).toEqual([expect.objectContaining({ issueId: row.id, sprintId: active.id })]),
+      );
+      await waitFor(() =>
+        expect(
+          within(screen.getByRole('region', { name: 'Спринт 1' })).getByText('TKT-1'),
+        ).toBeInTheDocument(),
+      );
     });
-    renderLists({ closedSprint: true });
-    await screen.findByText('TKT-1');
-    // The zone covers the place of the row TKT-2, as when the pointer is over the section.
-    const zone = screen.getByTestId('closed-zone');
-    vi.spyOn(zone, 'getBoundingClientRect').mockImplementation(() => ({
-      ...Element.prototype.getBoundingClientRect.call(zone),
-      top: 90,
-      left: 0,
-      right: 300,
-      bottom: 200,
-    }));
 
-    screen.getByRole('button', { name: 'Переместить TKT-1' }).focus();
-    await userEvent.keyboard(' ');
-    await userEvent.keyboard('{ArrowDown}');
-    expect(document.querySelector('[data-drop-target]')).toBeNull();
-    await userEvent.keyboard(' ');
+    it('puts an epic lifted over the active sprint section back and sends no request', async () => {
+      const epic = makeIssue({ key: 'TKT-1', type: 'epic' });
+      const { moves } = twoSprints([epic]);
+      renderLists();
+      await screen.findByText('TKT-1');
 
-    expect(moves).toEqual([]);
-    expect(
-      within(screen.getByRole('region', { name: 'Бэклог' }))
-        .getAllByRole('listitem')
-        .map((row) => /TKT-\d/.exec(row.textContent ?? '')?.[0]),
-    ).toEqual(['TKT-1', 'TKT-2']);
+      screen.getByRole('button', { name: 'Переместить TKT-1' }).focus();
+      await userEvent.keyboard(' ');
+      await userEvent.keyboard('{ArrowUp}{ArrowUp}');
+      expect(document.querySelector('[data-drop-target]')).toBeNull();
+      await userEvent.keyboard(' ');
+
+      expect(moves).toEqual([]);
+      expect(
+        within(screen.getByRole('region', { name: 'Бэклог' })).getByText('TKT-1'),
+      ).toBeInTheDocument();
+    });
   });
 
   it('highlights the sprint section that takes a task', async () => {

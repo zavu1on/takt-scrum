@@ -51,12 +51,6 @@ export function IssueDragProvider({
   // Sprint sections do not take an epic. The drop over one has no target, or the nearest row of the
   // backlog would take it and the epic would be moved there.
   const sprintZones = useRef(new Set<HTMLElement>());
-  // Closed zones refuse every lifted row, for example the section of the active sprint.
-  const closedZones = useRef(new Set<HTMLElement>());
-  const registerClosedZone = useCallback((node: HTMLElement) => {
-    closedZones.current.add(node);
-    return () => void closedZones.current.delete(node);
-  }, []);
   const epicLifted = useRef(false);
   const registerSprintZone = useCallback((node: HTMLElement) => {
     sprintZones.current.add(node);
@@ -65,7 +59,7 @@ export function IssueDragProvider({
   const collisionDetection = useMemo(
     () =>
       refuseInsideZones(closestCenter, () =>
-        [...(epicLifted.current ? sprintZones.current : []), ...closedZones.current].map((node) =>
+        [...(epicLifted.current ? sprintZones.current : [])].map((node) =>
           node.getBoundingClientRect(),
         ),
       ),
@@ -136,14 +130,12 @@ export function IssueDragProvider({
             section.kind === 'backlog' ? sprintId === null : section.sprint.id === sprintId,
           )?.issues,
       registerSprintZone,
-      registerClosedZone,
       move: (move) => rank.mutate(move),
     }),
     [
       active,
       overSectionId,
       registerSprintZone,
-      registerClosedZone,
       rank.mutate,
       queryClient,
       organizationId,

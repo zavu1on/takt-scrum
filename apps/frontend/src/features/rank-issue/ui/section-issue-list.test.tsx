@@ -18,14 +18,12 @@ const ORG = '11111111-1111-4111-8111-111111111111';
 
 interface HarnessProps {
   canRank?: boolean;
-  /** Names of the sections that do not take issues from other sections, like an active sprint. */
-  closed?: string[];
   openIssueKey?: string;
   onOpenIssue?: (key: string) => void;
 }
 
 /** One list per section of the backlog in the cache, inside one provider. */
-function Lists({ canRank = true, closed = [], openIssueKey, onOpenIssue }: HarnessProps) {
+function Lists({ canRank = true, openIssueKey, onOpenIssue }: HarnessProps) {
   const { data } = useQuery(backlogQuery(ORG, 'TKT'));
   if (!data) return null;
   return (
@@ -42,7 +40,6 @@ function Lists({ canRank = true, closed = [], openIssueKey, onOpenIssue }: Harne
               issues={section.issues}
               backlog={data}
               canRank={canRank}
-              crossSection={!closed.includes(name)}
               openIssueKey={openIssueKey}
               onOpenIssue={onOpenIssue}
               empty={<p>В спринте пока нет задач</p>}
@@ -189,7 +186,7 @@ describe('SectionIssueList', () => {
     });
   });
 
-  describe('a section without cross-section moves', () => {
+  describe('an active sprint section', () => {
     const active = makeSprint({ name: 'Спринт 1', status: 'active' });
     const sections = () => [
       makeSprintSection(active, [makeIssue({ key: 'TKT-1' }), makeIssue({ key: 'TKT-2' })]),
@@ -197,15 +194,13 @@ describe('SectionIssueList', () => {
       { kind: 'backlog' as const, issues: [makeIssue({ key: 'TKT-3' })] },
     ];
 
-    it('has rows without the handle and the menu, and opens the card on a click', async () => {
+    it('has rows with the handle and the menu, and opens the card on a click', async () => {
       const onOpenIssue = vi.fn<(key: string) => void>();
       serve({ sections: sections(), velocity: null });
-      renderLists({ closed: ['Спринт 1'], onOpenIssue });
+      renderLists({ onOpenIssue });
       const row = (await screen.findByText('TKT-1')).closest('li')!;
-      expect(screen.queryByRole('button', { name: 'Переместить TKT-1' })).toBeNull();
-      expect(screen.queryByRole('button', { name: 'Действия с задачей TKT-1' })).toBeNull();
-      // The row of an open section keeps both.
-      expect(screen.getByRole('button', { name: 'Переместить TKT-3' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Переместить TKT-1' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Действия с задачей TKT-1' })).toBeInTheDocument();
       await userEvent.click(row);
       expect(onOpenIssue).toHaveBeenCalledWith('TKT-1');
     });
@@ -216,7 +211,7 @@ describe('SectionIssueList', () => {
         sections: [makeSprintSection(active, [one!, two!]), { kind: 'backlog', issues: [] }],
         velocity: null,
       });
-      renderLists({ closed: ['Спринт 1'] });
+      renderLists();
       const row = (await screen.findByText('TKT-2')).closest('li')!;
       row.focus();
       await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}');
@@ -226,7 +221,7 @@ describe('SectionIssueList', () => {
 
     it('sends nothing for Alt+ArrowUp without rank_backlog', async () => {
       const moves = serve({ sections: sections(), velocity: null });
-      renderLists({ closed: ['Спринт 1'], canRank: false });
+      renderLists({ canRank: false });
       const row = (await screen.findByText('TKT-2')).closest('li')!;
       row.focus();
       await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}');
