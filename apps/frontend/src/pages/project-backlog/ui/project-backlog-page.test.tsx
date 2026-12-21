@@ -881,6 +881,66 @@ describe('ProjectBacklogPage', () => {
       ).toBeInTheDocument();
     });
 
+    it('sends no request when an epic is dropped on the heading of the active sprint section', async () => {
+      const server_ = signedIn({
+        sections: [
+          makeSprintSection(active, [makeIssue({ key: 'TKT-1', storyPoints: 5 })]),
+          {
+            kind: 'backlog',
+            issues: [makeIssue({ key: 'TKT-5' }), makeIssue({ key: 'TKT-4', type: 'epic' })],
+          },
+        ],
+        velocity: null,
+      });
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      await screen.findByText('TKT-4');
+      // Sprint rows refuse an epic, so the nearest target left is the backlog row TKT-5. The point is inside the section but outside of its list.
+      const region = screen.getByRole('region', { name: /Спринт 1/ });
+      const stacked = Element.prototype.getBoundingClientRect;
+      vi.spyOn(region, 'getBoundingClientRect').mockImplementation(() => ({
+        ...stacked.call(region),
+        top: 0,
+        left: 0,
+        right: 300,
+        bottom: 48,
+      }));
+
+      const handle = screen.getByRole('button', { name: 'Переместить TKT-4' });
+      fireEvent.pointerDown(handle, { button: 0, isPrimary: true, clientX: 10, clientY: 120 });
+      fireEvent.pointerMove(document, { isPrimary: true, clientX: 10, clientY: 80 });
+      fireEvent.pointerMove(document, { isPrimary: true, clientX: 10, clientY: 35 });
+      fireEvent.pointerUp(document, { isPrimary: true, clientX: 10, clientY: 35 });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(server_.moves).toEqual([]);
+      expect(
+        within(screen.getByRole('region', { name: 'Бэклог' })).getByText('TKT-4'),
+      ).toBeInTheDocument();
+    });
+
+    it('highlights the active sprint section as the destination while a task is lifted over it', async () => {
+      const server_ = signedIn({
+        sections: [
+          makeSprintSection(active, [makeIssue({ key: 'TKT-1', storyPoints: 5 })]),
+          { kind: 'backlog', issues: [makeIssue({ key: 'TKT-3', storyPoints: 3 })] },
+        ],
+        velocity: null,
+      });
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      const region = await screen.findByRole('region', { name: /Спринт 1/ });
+      await screen.findByText('TKT-3');
+
+      screen.getByRole('button', { name: 'Переместить TKT-3' }).focus();
+      await userEvent.keyboard(' ');
+      await userEvent.keyboard('{ArrowUp}');
+      expect(region.querySelector('[data-drop-target]')).not.toBeNull();
+      await userEvent.keyboard(' ');
+
+      await waitFor(() =>
+        expect(server_.moves).toEqual([expect.objectContaining({ sprintId: active.id })]),
+      );
+    });
+
     it('shows the scope after the estimate of an issue changes in the card', async () => {
       const sections = committedSections();
       signedIn({ sections, velocity: null });

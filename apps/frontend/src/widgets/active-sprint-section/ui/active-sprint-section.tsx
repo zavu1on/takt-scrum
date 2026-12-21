@@ -3,7 +3,7 @@ import { ChevronDown } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { matchesBacklogFilter, useResolvedBacklogFilter } from '@/features/filter-backlog';
-import { SectionIssueList } from '@/features/rank-issue';
+import { SectionIssueList, useSprintZoneRef } from '@/features/rank-issue';
 import { backlogQuery, sectionTotals } from '@/entities/issue';
 import { formatSprintDates, isActiveSprintSection, sprintScopeSummary } from '@/entities/sprint';
 import { cn } from '@/shared/lib/utils';
@@ -34,6 +34,7 @@ export function ActiveSprintSection({
   onOpenIssue,
 }: ActiveSprintSectionProps) {
   const { t, i18n } = useTranslation(['backlog', 'sprints']);
+  const zoneRef = useSprintZoneRef();
   const headingId = useId();
   const contentId = useId();
   const [open, setOpen] = useState(true);
@@ -46,7 +47,7 @@ export function ActiveSprintSection({
   const totals = sectionTotals(visible);
   const scope = sprintScopeSummary(section);
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3">
+    <section ref={zoneRef} aria-labelledby={headingId} className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
         <h2 id={headingId} className="font-display text-xl leading-tight font-bold">
           <button
