@@ -265,6 +265,77 @@ async function openCard(page: Page, project: M2Project, loaded: string) {
   return `${path}#shot`;
 }
 
+interface SprintProject {
+  org: Created;
+}
+
+/**
+ * Project TKT with an active "Спринт 1" (four issues, some already moved across the board)
+ * and a planned "Спринт 2" with one issue; two issues stay in the backlog.
+ */
+async function seedSprints(page: Page): Promise<SprintProject> {
+  const org = await ownOrganization(page);
+  await createProject(page, org, 'Takt', 'TKT');
+  const base = `/organizations/${org.id}/projects/TKT`;
+  const headers = { Origin: APP_ORIGIN };
+  const specs = [
+    { type: 'story', title: 'Форма входа', storyPoints: 5 },
+    { type: 'bug', title: 'Падает экспорт', storyPoints: 2 },
+    { type: 'task', title: 'Настроить CI', storyPoints: 3 },
+    { type: 'story', title: 'Участники проекта', storyPoints: 8 },
+    { type: 'task', title: 'Обновить README', storyPoints: 1 },
+    { type: 'story', title: 'Уведомления по почте', storyPoints: 5 },
+  ];
+  const ids: string[] = [];
+  for (const spec of specs) {
+    const response = await post(page.request, `${base}/issues`, spec);
+    expect(response.status(), `issue "${spec.title}" was not created`).toBe(201);
+    ids.push(((await response.json()) as { id: string }).id);
+  }
+  const sprint = async (name: string, startDate: string, endDate: string) => {
+    const response = await post(page.request, `${base}/sprints`, { name, startDate, endDate });
+    expect(response.status(), `sprint "${name}" was not created`).toBe(201);
+    return ((await response.json()) as { id: string }).id;
+  };
+  const move = async (issueId: string, sprintId: string, afterIssueId: string | null) => {
+    const response = await page.request.put(
+      `${BACKEND_URL}/api${base}/issues/${issueId}/backlog-position`,
+      {
+        headers,
+        data: { sprintId, afterIssueId },
+      },
+    );
+    expect(response.status(), 'issue was not moved').toBe(204);
+  };
+  const dates = { startDate: '2027-01-04', endDate: '2027-01-17' };
+  const sprint1 = await sprint('Спринт 1', dates.startDate, dates.endDate);
+  const sprint2 = await sprint('Спринт 2', '2027-01-18', '2027-01-31');
+  await move(ids[0]!, sprint1, null);
+  await move(ids[1]!, sprint1, ids[0]!);
+  await move(ids[2]!, sprint1, ids[1]!);
+  await move(ids[3]!, sprint1, ids[2]!);
+  await move(ids[5]!, sprint2, null);
+  await expectOk(
+    await post(page.request, `${base}/sprints/${sprint1}/start`, {
+      goal: 'Запустить онбординг',
+      ...dates,
+    }),
+    'start sprint',
+  );
+  for (const [number, status] of [
+    [2, 'in_progress'],
+    [3, 'review'],
+    [4, 'done'],
+  ] as const) {
+    const response = await page.request.patch(`${BACKEND_URL}/api${base}/issues/TKT-${number}`, {
+      headers,
+      data: { status },
+    });
+    await expectOk(response, `status of TKT-${number}`);
+  }
+  return { org };
+}
+
 /** Setups by name, referenced from the `setup` field of a route in the routes file. */
 export const screenshotSetups: Record<string, ScreenshotSetup> = {
   /** Signed-in user with a pending invitation from another organization. */
@@ -500,5 +571,21 @@ export const screenshotSetups: Record<string, ScreenshotSetup> = {
   'onboarding-project': async (page, path) => {
     const org = await ownOrganization(page);
     return path.replace(':orgSlug', org.slug);
+  },
+
+  /** Backlog with an active sprint, a planned sprint and the backlog section; the path uses `:orgSlug`. */
+  'backlog-sprints': async (page, path) => {
+    const { org } = await seedSprints(page);
+    return openLoaded(page, path.replace(':orgSlug', org.slug), page.getByText('Спринт 2'));
+  },
+
+  /** Board of the active sprint with cards in every column; the path uses `:orgSlug`. */
+  'sprint-board': async (page, path) => {
+    const { org } = await seedSprints(page);
+    return openLoaded(
+      page,
+      path.replace(':orgSlug', org.slug),
+      page.getByText('Запустить онбординг'),
+    );
   },
 };
