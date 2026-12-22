@@ -6,12 +6,25 @@
   "announce": {
     "moved": "{{key}} перемещена в {{column}}"
   },
+  "drag": {
+    "roleDescription": "перетаскиваемая карточка",
+    "instructions": "Чтобы переместить задачу в соседнюю колонку, нажмите Shift+→ или Shift+←. Чтобы открыть карточку задачи, нажмите Enter.",
+    "lifted": "{{key}} поднята из колонки {{column}}",
+    "over": "{{key}} над колонкой {{column}}",
+    "cancelled": "Перемещение {{key}} отменено"
+  },
   "header": {
     "label": "Спринт",
     "goal": "Цель спринта",
-    "daysLeft": "Осталось {{days}} дн.",
+    "daysLeft_one": "Осталось {{count}} дн.",
+    "daysLeft_few": "Осталось {{count}} дн.",
+    "daysLeft_many": "Осталось {{count}} дн.",
+    "daysLeft_other": "Осталось {{count}} дн.",
     "lastDay": "Последний день",
-    "overdue": "Срок вышел {{days}} дн. назад"
+    "overdue_one": "Срок вышел {{count}} дн. назад",
+    "overdue_few": "Срок вышел {{count}} дн. назад",
+    "overdue_many": "Срок вышел {{count}} дн. назад",
+    "overdue_other": "Срок вышел {{count}} дн. назад"
   },
   "columns": {
     "label": "Колонки доски"

@@ -6,12 +6,21 @@
   "announce": {
     "moved": "{{key}} moved to {{column}}"
   },
+  "drag": {
+    "roleDescription": "draggable card",
+    "instructions": "To move the issue to the next column, press Shift+→ or Shift+←. To open the issue card, press Enter.",
+    "lifted": "{{key}} lifted from {{column}}",
+    "over": "{{key}} is over {{column}}",
+    "cancelled": "Move of {{key}} cancelled"
+  },
   "header": {
     "label": "Sprint",
     "goal": "Sprint goal",
-    "daysLeft": "{{days}} days left",
+    "daysLeft_one": "{{count}} day left",
+    "daysLeft_other": "{{count}} days left",
     "lastDay": "Last day",
-    "overdue": "Overdue by {{days}} days"
+    "overdue_one": "Overdue by {{count}} day",
+    "overdue_other": "Overdue by {{count}} days"
   },
   "columns": {
     "label": "Board columns"

@@ -18,9 +18,9 @@ describe('BoardIssueCard', () => {
           type: 'story',
           priority: 'high',
           storyPoints: 5,
-          assignee: { userId: 'u1', name: 'Анна', avatarUrl: null },
-          labels: [{ id: 'l1', name: 'frontend', color: 'blue' }],
         })}
+        labels={<span>frontend</span>}
+        avatar={<span role="img" aria-label="Анна" />}
       />,
     );
 

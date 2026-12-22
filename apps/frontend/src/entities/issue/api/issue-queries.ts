@@ -31,7 +31,11 @@ export const backlogQuery = (orgId: string, key: string) =>
       }),
   });
 
-/** Loads the board of the active sprint of a project. `sprint` is null without an active sprint. */
+/**
+ * Loads the board of the active sprint of a project. `sprint` is null without an active sprint.
+ * The board is never fresh: the backlog and the members change it, and they are other screens. So
+ * it is read again each time it is shown, and their mutations do not have to know about it.
+ */
 export const boardQuery = (orgId: string, projectKey: string) =>
   queryOptions({
     queryKey: issueKeys.board(orgId, projectKey),
@@ -39,6 +43,7 @@ export const boardQuery = (orgId: string, projectKey: string) =>
       apiFetch(`/organizations/${orgId}/projects/${encodeURIComponent(projectKey)}/board`, {
         schema: boardResponseSchema,
       }),
+    staleTime: 0,
   });
 
 /** Loads the full card of an issue. `issueKey` is a key like `TKT-12`. */

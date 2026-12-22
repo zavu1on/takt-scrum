@@ -1,19 +1,25 @@
 import {
   DndContext,
-  PointerSensor,
+  DragOverlay,
+  MouseSensor,
+  TouchSensor,
   pointerWithin,
   rectIntersection,
   useSensor,
   useSensors,
   type CollisionDetection,
   type DragEndEvent,
+  type DragStartEvent,
 } from '@dnd-kit/core';
-import { BOARD_STATUSES, type BoardStatus } from '@takt/contracts';
+import { BOARD_STATUSES, type BoardIssue, type BoardStatus } from '@takt/contracts';
 import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { boardColumnOf } from '@/entities/issue';
+import type { DragCardData } from '../lib/drag-data';
 import { useMoveIssueOnBoardMutation } from '../api/use-move-issue-on-board-mutation';
+import { boardAnnouncements } from '../lib/board-announcements';
+import { BoardCard } from './board-card';
 import { BoardMoveContext, type BoardMoveState } from './board-move-context';
-import type { DragCardData } from './draggable-board-card';
 
 interface BoardDndProviderProps {
   organizationId: string;
@@ -31,7 +37,8 @@ const collisionDetection: CollisionDetection = (args) => {
 
 /**
  * Holds the one `DndContext` of the board. Columns are drop zones and cards are dragged whole,
- * without a handle: a pointer that moves less than 6 px is a click. There is no keyboard sensor,
+ * without a handle: a mouse that moves less than 6 px is a click. A finger has to rest on the
+ * card first, so a swipe scrolls the page and changes no status. There is no keyboard sensor,
  * because it would take `Enter` and `Space`, and `Enter` opens the card. The keys `Shift+←/→`
  * move the card instead.
  */
@@ -41,12 +48,15 @@ export function BoardDndProvider({
   canMove,
   children,
 }: BoardDndProviderProps) {
+  const { t } = useTranslation(['board', 'issue']);
   const contextId = useId();
   const mutation = useMoveIssueOnBoardMutation(organizationId, projectKey);
-  const pointer = useSensor(PointerSensor, { activationConstraint: { distance: 6 } });
-  const sensors = useSensors(...(canMove ? [pointer] : []));
+  const mouse = useSensor(MouseSensor, { activationConstraint: { distance: 6 } });
+  const touch = useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } });
+  const sensors = useSensors(canMove ? mouse : null, canMove ? touch : null);
   const { mutate } = mutation;
   const [announcement, setAnnouncement] = useState('');
+  const [lifted, setLifted] = useState<BoardIssue | null>(null);
   const focusRequest = useRef<string | null>(null);
 
   const state = useMemo<BoardMoveState>(
@@ -59,13 +69,18 @@ export function BoardDndProvider({
     [canMove, mutate],
   );
 
+  function handleDragStart({ active }: DragStartEvent) {
+    setLifted((active.data.current as DragCardData | undefined)?.issue ?? null);
+  }
+
   function handleDragEnd({ active, over }: DragEndEvent) {
+    setLifted(null);
     const card = active.data.current as DragCardData | undefined;
     const status = over?.id as BoardStatus | undefined;
     if (!card || !status || !BOARD_STATUSES.includes(status)) return;
     // A drop on the column the card stands in changes nothing.
-    if (boardColumnOf(card.status) === status) return;
-    state.move(card.key, status);
+    if (boardColumnOf(card.issue.status) === status) return;
+    state.move(card.issue.key, status);
   }
 
   return (
@@ -74,9 +89,25 @@ export function BoardDndProvider({
         id={contextId}
         sensors={sensors}
         collisionDetection={collisionDetection}
+        accessibility={boardAnnouncements(t)}
+        onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
+        onDragCancel={() => setLifted(null)}
       >
         {children}
+        {/* No drop animation: the card is not yet in its new column at the drop, so the copy
+            would fly back to the old one. */}
+        <DragOverlay dropAnimation={null}>
+          {lifted && (
+            // The copy is decoration: the real card keeps the focus and the handlers.
+            <BoardCard
+              issue={lifted}
+              aria-hidden
+              inert
+              className="cursor-grabbing shadow-lg motion-safe:scale-[1.02]"
+            />
+          )}
+        </DragOverlay>
       </DndContext>
       <div role="status" aria-live="polite" className="sr-only">
         {announcement}

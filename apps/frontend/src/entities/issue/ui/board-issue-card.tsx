@@ -1,8 +1,6 @@
 import type { BoardIssue } from '@takt/contracts';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LabelChip } from '@/entities/label';
-import { UserAvatar } from '@/entities/user';
 import { cn } from '@/shared/lib/utils';
 import { Badge } from '@/shared/ui/badge';
 import { IssuePriorityIcon } from './issue-priority-icon';
@@ -10,6 +8,10 @@ import { IssueTypeIcon } from './issue-type-icon';
 
 interface BoardIssueCardProps extends Omit<ComponentProps<'div'>, 'children'> {
   issue: BoardIssue;
+  /** The chips of the labels. Another slice owns them, so the caller gives them. */
+  labels?: ReactNode;
+  /** The avatar of the assignee. Another slice owns it, so the caller gives it. */
+  avatar?: ReactNode;
 }
 
 /**
@@ -17,7 +19,13 @@ interface BoardIssueCardProps extends Omit<ComponentProps<'div'>, 'children'> {
  * mark. The board owns the focus, the clicks and the keys, so the card passes `ref`, `tabIndex`
  * and the handlers to the root.
  */
-export function BoardIssueCard({ issue, className, ...cardProps }: BoardIssueCardProps) {
+export function BoardIssueCard({
+  issue,
+  labels,
+  avatar,
+  className,
+  ...cardProps
+}: BoardIssueCardProps) {
   const { t } = useTranslation('backlog');
   return (
     <div
@@ -28,13 +36,7 @@ export function BoardIssueCard({ issue, className, ...cardProps }: BoardIssueCar
       )}
     >
       <span className="break-words">{issue.title}</span>
-      {issue.labels.length > 0 && (
-        <span className="flex flex-wrap gap-1">
-          {issue.labels.map((label) => (
-            <LabelChip key={label.id} label={label} />
-          ))}
-        </span>
-      )}
+      {labels && <span className="flex flex-wrap gap-1">{labels}</span>}
       <span className="flex flex-wrap items-center gap-2">
         <IssueTypeIcon type={issue.type} />
         <span className="text-sm font-medium text-muted-foreground">{issue.key}</span>
@@ -50,16 +52,7 @@ export function BoardIssueCard({ issue, className, ...cardProps }: BoardIssueCar
               {issue.storyPoints}
             </Badge>
           )}
-          {issue.assignee && (
-            <UserAvatar
-              size="sm"
-              user={{
-                id: issue.assignee.userId,
-                name: issue.assignee.name,
-                avatarUrl: issue.assignee.avatarUrl,
-              }}
-            />
-          )}
+          {avatar}
         </span>
       </span>
     </div>

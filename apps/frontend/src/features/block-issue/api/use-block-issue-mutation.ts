@@ -4,12 +4,13 @@ import { issueCardSchema, issueKeys, type IssueCard } from '@/entities/issue';
 import { issueHistoryKeys } from '@/entities/issue-history';
 import { apiFetch } from '@/shared/api/http';
 
-/** Puts the answer of the server into the card and reads the backlog and the history again. */
+/** Puts the answer of the server into the card and reads the backlog, the board and the history again. */
 export function useIssueBlockerCache(organizationId: string, projectKey: string, issueKey: string) {
   const queryClient = useQueryClient();
   return (card: IssueCard) => {
     queryClient.setQueryData(issueKeys.detail(organizationId, projectKey, issueKey), card);
     void queryClient.invalidateQueries({ queryKey: issueKeys.backlog(organizationId, projectKey) });
+    void queryClient.invalidateQueries({ queryKey: issueKeys.board(organizationId, projectKey) });
     void queryClient.invalidateQueries({
       queryKey: issueHistoryKeys.list(organizationId, projectKey, issueKey),
     });

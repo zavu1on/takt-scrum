@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'sonner';
 import { boardQuery } from '@/entities/issue';
+import { i18n } from '@/shared/i18n';
 import {
   boardIs,
   issueIsMovedOnBoard,
@@ -143,6 +144,19 @@ describe('SprintBoard', () => {
     expect(await screen.findByText('Срок вышел 2 дн. назад')).toBeInTheDocument();
   });
 
+  it.each([
+    ['2027-01-16', '1 day left'],
+    ['2027-01-11', '6 days left'],
+    ['2027-01-18', 'Overdue by 1 day'],
+    ['2027-01-19', 'Overdue by 2 days'],
+  ])('counts the days in English on %s: %s', async (today, text) => {
+    await i18n.changeLanguage('en');
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${today}T09:00:00Z`) });
+    server.use(boardIs([]));
+    renderSprintBoard();
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
   it('puts the issues into the column of their status in the order of the sprint', async () => {
     server.use(
       boardIs([
@@ -241,6 +255,64 @@ describe('SprintBoard', () => {
       await waitFor(() =>
         expect(screen.getByRole('button', { name: /Форма входа/ })).toHaveFocus(),
       );
+    });
+
+    /** Answers the move with `500` only when the test says so. */
+    function moveFailsLater() {
+      let fail = () => {};
+      server.use(
+        http.put(
+          '*/api/organizations/:orgId/projects/:key/issues/:issueRef/board-status',
+          async () => {
+            await new Promise<void>((resolve) => (fail = resolve));
+            return HttpResponse.json(
+              { statusCode: 500, error: 'Error', message: 'Failed' },
+              { status: 500 },
+            );
+          },
+        ),
+      );
+      return () => fail();
+    }
+
+    const cardIn = (column: string, title: RegExp) =>
+      within(screen.getByRole('region', { name: new RegExp(`^${column}`) })).getByRole('button', {
+        name: title,
+      });
+
+    it('keeps the focus on the card that returns after a refused key move', async () => {
+      server.use(boardIs([makeBoardIssue({ key: 'TKT-1', title: 'Форма входа', status: 'todo' })]));
+      const fail = moveFailsLater();
+      const user = userEvent.setup();
+      renderSprintBoard();
+      (await screen.findByRole('button', { name: /Форма входа/ })).focus();
+      await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
+      await waitFor(() => expect(cardIn('In Progress', /Форма входа/)).toHaveFocus());
+
+      fail();
+
+      await waitFor(() => expect(cardIn('To Do', /Форма входа/)).toHaveFocus());
+    });
+
+    it('leaves the focus where the user has put it when a refused card returns', async () => {
+      server.use(
+        boardIs([
+          makeBoardIssue({ key: 'TKT-1', title: 'Форма входа', status: 'todo' }),
+          makeBoardIssue({ key: 'TKT-2', title: 'Отчёт', status: 'todo' }),
+        ]),
+      );
+      const fail = moveFailsLater();
+      const user = userEvent.setup();
+      renderSprintBoard();
+      (await screen.findByRole('button', { name: /Форма входа/ })).focus();
+      await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
+      await waitFor(() => expect(cardIn('In Progress', /Форма входа/)).toHaveFocus());
+      cardIn('To Do', /Отчёт/).focus();
+
+      fail();
+
+      await waitFor(() => expect(cardIn('To Do', /Форма входа/)).toBeInTheDocument());
+      expect(cardIn('To Do', /Отчёт/)).toHaveFocus();
     });
 
     it('does not move a card of a viewer by a drag or by Shift+ArrowRight', async () => {

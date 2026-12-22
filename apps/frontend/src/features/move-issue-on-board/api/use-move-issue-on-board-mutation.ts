@@ -1,5 +1,5 @@
-import type { BoardResponse, BoardStatus } from '@takt/contracts';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { BoardResponse, BoardStatus, IssueStatus } from '@takt/contracts';
+import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { z } from 'zod';
@@ -15,10 +15,7 @@ interface MoveIssueOnBoardVariables {
   status: BoardStatus;
 }
 
-function withStatus(
-  board: BoardResponse | undefined,
-  { issueKey, status }: MoveIssueOnBoardVariables,
-) {
+function withStatus(board: BoardResponse | undefined, issueKey: string, status: IssueStatus) {
   return (
     board && {
       ...board,
@@ -27,23 +24,37 @@ function withStatus(
   );
 }
 
+// The last status of each moving issue that the server is known to have. It lives with the client,
+// not with the hook, because the queued moves of a board go on after the board is closed.
+const serverStatusesByClient = new WeakMap<QueryClient, Map<string, IssueStatus>>();
+
+function serverStatusesOf(queryClient: QueryClient) {
+  const statuses = serverStatusesByClient.get(queryClient) ?? new Map<string, IssueStatus>();
+  serverStatusesByClient.set(queryClient, statuses);
+  return statuses;
+}
+
 /**
  * Sends `PUT /api/organizations/:orgId/projects/:key/issues/:issueKey/board-status`. The cached
  * board shows the new status at once, and the card takes its place by the order of the sprint,
- * because the columns filter one list. The status goes back when the request fails. The moves of
- * one board go one after another, in the order of the calls.
+ * because the columns filter one list. The moves of one board go one after another, in the order
+ * of the calls. When a request fails, only its issue goes back, to the last status the server is
+ * known to have. It stays where it is while a later move of the same issue waits in the queue.
  */
 export function useMoveIssueOnBoardMutation(organizationId: string, projectKey: string) {
   const { t } = useTranslation('board');
   const queryClient = useQueryClient();
   const boardKey = issueKeys.board(organizationId, projectKey);
   const mutationKey = ['issues', organizationId, 'board-move', projectKey] as const;
-  return useMutation<
-    void,
-    Error,
-    MoveIssueOnBoardVariables,
-    { snapshot: BoardResponse | undefined }
-  >({
+  const statusId = (issueKey: string) => `${mutationKey.join('/')}/${issueKey}`;
+  // Counts the current move too: it is pending until its callbacks have run.
+  const pendingMovesOf = (issueKey: string) =>
+    queryClient.isMutating({
+      mutationKey,
+      predicate: ({ state }) =>
+        (state.variables as MoveIssueOnBoardVariables).issueKey === issueKey,
+    });
+  return useMutation<void, Error, MoveIssueOnBoardVariables>({
     mutationKey,
     scope: { id: mutationKey.join('/') },
     mutationFn: ({ issueKey, status }) =>
@@ -51,16 +62,26 @@ export function useMoveIssueOnBoardMutation(organizationId: string, projectKey: 
         `/organizations/${organizationId}/projects/${encodeURIComponent(projectKey)}/issues/${encodeURIComponent(issueKey)}/board-status`,
         { method: 'PUT', body: { status }, schema: z.void() },
       ),
-    onMutate: async (variables) => {
+    onMutate: async ({ issueKey, status }) => {
       // The status goes to the cache before the first await, so a press that follows at once
       // reads it. Cancelling a fetch can restore older data, so the move is applied again after.
-      const snapshot = queryClient.getQueryData<BoardResponse>(boardKey);
-      queryClient.setQueryData<BoardResponse>(boardKey, (board) => withStatus(board, variables));
+      const current = queryClient
+        .getQueryData<BoardResponse>(boardKey)
+        ?.issues.find((issue) => issue.key === issueKey)?.status;
+      // With an earlier move of the issue still pending, the cache holds its unconfirmed status.
+      if (current && pendingMovesOf(issueKey) === 1) {
+        serverStatusesOf(queryClient).set(statusId(issueKey), current);
+      }
+      const apply = () =>
+        queryClient.setQueryData<BoardResponse>(boardKey, (board) =>
+          withStatus(board, issueKey, status),
+        );
+      apply();
       await queryClient.cancelQueries({ queryKey: boardKey });
-      queryClient.setQueryData<BoardResponse>(boardKey, (board) => withStatus(board, variables));
-      return { snapshot };
+      apply();
     },
-    onSuccess: (_data, { issueKey }) => {
+    onSuccess: (_data, { issueKey, status }) => {
+      serverStatusesOf(queryClient).set(statusId(issueKey), status);
       // The server writes the entry of the history, and the open card shows the status.
       void queryClient.invalidateQueries({
         queryKey: issueKeys.detail(organizationId, projectKey, issueKey),
@@ -69,8 +90,13 @@ export function useMoveIssueOnBoardMutation(organizationId: string, projectKey: 
         queryKey: issueHistoryKeys.list(organizationId, projectKey, issueKey),
       });
     },
-    onError: (error, _variables, context) => {
-      if (context?.snapshot) queryClient.setQueryData(boardKey, context.snapshot);
+    onError: (error, { issueKey }) => {
+      const known = serverStatusesOf(queryClient).get(statusId(issueKey));
+      if (known && pendingMovesOf(issueKey) === 1) {
+        queryClient.setQueryData<BoardResponse>(boardKey, (board) =>
+          withStatus(board, issueKey, known),
+        );
+      }
       const notOnBoard =
         error instanceof ApiRequestError && error.apiError.code === 'ISSUE_NOT_ON_BOARD';
       toast.error(t(notOnBoard ? 'move.notOnBoard' : 'move.failed'));

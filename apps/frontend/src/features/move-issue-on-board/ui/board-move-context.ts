@@ -9,8 +9,8 @@ export interface BoardMoveState {
   /** Puts a text in the live region, so a screen reader says it. */
   announce: (text: string) => void;
   /**
-   * The key of the card that must take the focus when it appears in its new column. A card
-   * changes its column list, so React makes a new element for it and the focus is lost.
+   * The key of the card that had the focus when it left its column. It takes the focus when it
+   * appears in the other one.
    */
   focusRequest: RefObject<string | null>;
 }

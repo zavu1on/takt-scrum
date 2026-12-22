@@ -38,26 +38,32 @@ export function ProjectBoardPage() {
   const organizationId = organization?.id ?? '';
   const enabled = Boolean(organization);
   const { data: project } = useQuery({ ...projectQuery(organizationId, projectKey), enabled });
-  const { data: detail } = useQuery({ ...organizationQuery(organizationId), enabled });
+  const detail = useQuery({ ...organizationQuery(organizationId), enabled });
   const board = useQuery({ ...boardQuery(organizationId, projectKey), enabled });
   if (!organization) return null;
+  // The board needs both: its cards, and the time zone of the organization for the header.
+  const failed = [detail, board].filter((query) => query.error && !query.data);
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-6 md:px-6">
-      {board.error && !board.data ? (
+      {failed.length > 0 ? (
         <Alert variant="destructive">
           <AlertTitle>{t('error.title')}</AlertTitle>
           <AlertDescription>
-            <Button variant="outline" size="sm" onClick={() => void board.refetch()}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => failed.forEach((query) => void query.refetch())}
+            >
               {t('error.retry')}
             </Button>
           </AlertDescription>
         </Alert>
-      ) : board.data && detail ? (
+      ) : board.data && detail.data ? (
         <SprintBoard
           organizationId={organizationId}
           projectKey={projectKey}
           board={board.data}
-          timeZone={detail.timezone}
+          timeZone={detail.data.timezone}
           canMove={hasProjectPermission(project, 'move_issues')}
           onOpenIssue={(key) => void navigate(toIssue(key))}
           focusIssueKey={state?.focusIssueKey}

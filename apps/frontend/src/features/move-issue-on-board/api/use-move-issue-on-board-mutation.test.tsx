@@ -132,3 +132,95 @@ describe('useMoveIssueOnBoardMutation', () => {
     observers.forEach((unsubscribe) => unsubscribe());
   });
 });
+
+/** Answers each move only when the test says so, in the order the requests arrive. */
+function movesAnswerOnDemand() {
+  const answers: Array<(status: 204 | 500) => void> = [];
+  server.use(
+    http.put('*/api/organizations/:orgId/projects/:key/issues/:issueRef/board-status', async () => {
+      const status = await new Promise<204 | 500>((resolve) => answers.push(resolve));
+      return status === 204
+        ? new HttpResponse(null, { status })
+        : HttpResponse.json({ statusCode: status, error: 'Error', message: 'Failed' }, { status });
+    }),
+    // The board cannot be read again, so only the rollback decides what the user sees.
+    http.get('*/api/organizations/:orgId/projects/:key/board', () =>
+      HttpResponse.json({ statusCode: 500, error: 'Error', message: 'Failed' }, { status: 500 }),
+    ),
+  );
+  /** Waits for the request with the given number, counting from 1, and answers it. */
+  return async (number: number, status: 204 | 500) => {
+    await waitFor(() => expect(answers).toHaveLength(number));
+    await act(async () => answers[number - 1]!(status));
+  };
+}
+
+describe('useMoveIssueOnBoardMutation with queued moves', () => {
+  function queue(...moves: Array<[issueKey: string, status: 'in_progress' | 'review' | 'done']>) {
+    const board = setup();
+    const observer = new QueryObserver(board.queryClient, boardQuery('org-1', 'TKT'));
+    observer.subscribe(() => undefined);
+    for (const [issueKey, status] of moves) {
+      act(() => board.result.current.mutate({ issueKey, status }));
+    }
+    const settled = () => waitFor(() => expect(board.queryClient.isMutating()).toBe(0));
+    return { ...board, settled };
+  }
+
+  it('keeps the move of another issue when the first one fails', async () => {
+    const answer = movesAnswerOnDemand();
+    const { statuses } = queue(['TKT-1', 'done'], ['TKT-2', 'review']);
+    await waitFor(() => expect(statuses()).toEqual(['TKT-1:done', 'TKT-2:review']));
+
+    await answer(1, 500);
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    await waitFor(() => expect(statuses()).toEqual(['TKT-1:todo', 'TKT-2:review']));
+  });
+
+  it('leaves the issue at its later status while that move is queued', async () => {
+    const answer = movesAnswerOnDemand();
+    const { statuses, settled } = queue(['TKT-1', 'in_progress'], ['TKT-1', 'review']);
+
+    await answer(1, 500);
+    // The second request starts only after the failure of the first one is handled.
+    await answer(2, 204);
+
+    await settled();
+    expect(statuses()).toEqual(['TKT-1:review', 'TKT-2:todo']);
+  });
+
+  it('does not show the old status between a failure and the queued move of the same issue', async () => {
+    const answer = movesAnswerOnDemand();
+    const { queryClient, statuses } = queue(['TKT-1', 'in_progress'], ['TKT-1', 'review']);
+    const seen: string[] = [];
+    queryClient.getQueryCache().subscribe(() => seen.push(statuses()![0]!));
+
+    await answer(1, 500);
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+
+    expect(seen).not.toContain('TKT-1:todo');
+  });
+
+  it('returns to the status of the server when both moves and the next read fail', async () => {
+    const answer = movesAnswerOnDemand();
+    const { statuses, settled } = queue(['TKT-1', 'in_progress'], ['TKT-1', 'review']);
+
+    await answer(1, 500);
+    await answer(2, 500);
+
+    await settled();
+    expect(statuses()).toEqual(['TKT-1:todo', 'TKT-2:todo']);
+  });
+
+  it('returns to the status of an earlier move that the server has taken', async () => {
+    const answer = movesAnswerOnDemand();
+    const { statuses, settled } = queue(['TKT-1', 'in_progress'], ['TKT-1', 'review']);
+
+    await answer(1, 204);
+    await answer(2, 500);
+
+    await settled();
+    expect(statuses()).toEqual(['TKT-1:in_progress', 'TKT-2:todo']);
+  });
+});
