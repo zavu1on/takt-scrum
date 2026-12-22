@@ -15,24 +15,11 @@
   },
   "header": {
     "label": "Спринт",
-    "goal": "Цель спринта",
-    "daysLeft_one": "Осталось {{count}} дн.",
-    "daysLeft_few": "Осталось {{count}} дн.",
-    "daysLeft_many": "Осталось {{count}} дн.",
-    "daysLeft_other": "Осталось {{count}} дн.",
-    "lastDay": "Последний день",
-    "overdue_one": "Срок вышел {{count}} дн. назад",
-    "overdue_few": "Срок вышел {{count}} дн. назад",
-    "overdue_many": "Срок вышел {{count}} дн. назад",
-    "overdue_other": "Срок вышел {{count}} дн. назад"
+    "goal": "Цель спринта"
   },
   "columns": {
     "label": "Колонки доски",
     "filtered": "{{shown}} из {{count}}"
-  },
-  "empty": {
-    "title": "Нет активного спринта",
-    "action": "Спланировать"
   },
   "error": {
     "title": "Не удалось загрузить доску",

@@ -26,6 +26,8 @@
     "overload": "Оценка спринта превышает среднюю velocity на 20% и больше",
     "active": "Активный",
     "goal": "Цель: {{goal}}",
+    "pageLink": "Страница спринта",
+    "pageLinkLabel": "Страница спринта «{{name}}»",
     "scope": "Коммит: {{committed}} SP · Сейчас: {{current}} SP",
     "scopeDelta": "({{delta}})"
   },
@@ -47,5 +49,61 @@
       "summary_other": "{{count}} задачи · {{points}} SP"
     },
     "failed": "Не удалось начать спринт"
+  },
+  "overview": {
+    "status": {
+      "planned": "Запланирован",
+      "active": "Активный",
+      "completed": "Завершён"
+    },
+    "openBoard": "Открыть доску",
+    "progress": {
+      "issues": "Задачи: {{done}} из {{total}}",
+      "points": "SP: {{done}} из {{total}}"
+    },
+    "error": {
+      "title": "Не удалось загрузить спринт",
+      "retry": "Повторить"
+    },
+    "notFound": {
+      "title": "Спринт не найден",
+      "toBacklog": "К бэклогу"
+    },
+    "scope": {
+      "title": "Изменения скоупа",
+      "added": "Добавлена, {{points}} SP",
+      "removed": "Убрана, {{points}} SP",
+      "estimate": "Оценка: {{before}} → {{after}} SP",
+      "addedUnestimated": "Добавлена, без оценки",
+      "removedUnestimated": "Убрана, без оценки",
+      "empty": "Скоуп не менялся"
+    },
+    "readiness": {
+      "title": "Готовность спринта",
+      "done": "Выполнено",
+      "notDone": "Не выполнено",
+      "hasIssues": "В спринте есть задачи",
+      "allEstimated": "Все задачи оценены",
+      "withinVelocity": "Сумма SP в пределах velocity",
+      "unestimated": "Без оценки: {{number}}",
+      "velocity": "{{points}} SP при velocity {{velocity}} SP",
+      "toBacklog": "К бэклогу"
+    },
+    "result": "Коммит: {{committed}} SP · Выполнено: {{completed}} SP"
+  },
+  "noActive": {
+    "title": "Нет активного спринта",
+    "action": "Спланировать"
+  },
+  "daysLeft": {
+    "left_one": "Осталось {{count}} дн.",
+    "left_few": "Осталось {{count}} дн.",
+    "left_many": "Осталось {{count}} дн.",
+    "left_other": "Осталось {{count}} дн.",
+    "lastDay": "Последний день",
+    "overdue_one": "Срок вышел {{count}} дн. назад",
+    "overdue_few": "Срок вышел {{count}} дн. назад",
+    "overdue_many": "Срок вышел {{count}} дн. назад",
+    "overdue_other": "Срок вышел {{count}} дн. назад"
   }
 }

@@ -385,6 +385,12 @@ export const boardIs = (issues: BoardIssue[], onRead?: () => void) =>
     return HttpResponse.json(board);
   });
 
+/** Answers `GET .../projects/:key/board` with the given sprint, or `null`, and no issues. */
+export const boardSprintIs = (sprint: Sprint | null) =>
+  http.get('*/api/organizations/:orgId/projects/:key/board', () =>
+    HttpResponse.json({ sprint, issues: [] } satisfies BoardResponse),
+  );
+
 /** Answers `PUT .../issues/:issueRef/board-status` with `204` and reports the request. */
 export const issueIsMovedOnBoard = (
   onMove?: (issueRef: string, request: MoveIssueOnBoardRequest) => void,

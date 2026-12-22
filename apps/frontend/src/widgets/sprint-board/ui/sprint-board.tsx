@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BOARD_COLUMNS, boardColumnOf } from '@/entities/issue';
 import { useCurrentUser } from '@/entities/session';
+import { NoActiveSprint } from '@/entities/sprint';
 import {
   BoardFilterBar,
   matchesBoardFilter,
@@ -14,7 +15,6 @@ import {
   DraggableBoardCard,
 } from '@/features/move-issue-on-board';
 import { BoardColumn } from './board-column';
-import { BoardEmptyState } from './board-empty-state';
 import { SprintBoardHeader } from './sprint-board-header';
 
 interface SprintBoardProps {
@@ -59,7 +59,7 @@ export function SprintBoard({
       ?.focus();
   }, [focusIssueKey, hasSprint]);
 
-  if (!board.sprint) return <BoardEmptyState />;
+  if (!board.sprint) return <NoActiveSprint />;
   const visible = board.issues.filter((issue) => matchesBoardFilter(issue, filter));
   return (
     <div className="flex flex-col gap-4">

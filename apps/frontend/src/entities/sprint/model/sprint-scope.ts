@@ -7,12 +7,16 @@ export interface SprintScope {
   delta: number;
 }
 
+/** Compares the points committed at the start with the points of the sprint now. */
+export function compareSprintScope(committed: number, current: number): SprintScope {
+  return { committed, current, delta: current - committed };
+}
+
 /**
- * Compares the points committed at the start with the points of all issues of the section now.
+ * The scope of the section of the active sprint in the backlog.
  * The filter of the page does not matter: pass the whole section, not the visible rows.
  */
 export function sprintScopeSummary(section: SprintBacklogSection): SprintScope {
-  const committed = section.sprint.committedPoints ?? 0;
   const current = section.issues.reduce((sum, issue) => sum + (issue.storyPoints ?? 0), 0);
-  return { committed, current, delta: current - committed };
+  return compareSprintScope(section.sprint.committedPoints ?? 0, current);
 }

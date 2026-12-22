@@ -1,4 +1,4 @@
-import { sprintDefaultsResponseSchema } from '@takt/contracts';
+import { sprintDefaultsResponseSchema, sprintOverviewResponseSchema } from '@takt/contracts';
 import { queryOptions } from '@tanstack/react-query';
 import { apiFetch } from '@/shared/api/http';
 
@@ -6,6 +6,8 @@ export const sprintKeys = {
   all: (orgId: string) => ['sprints', orgId] as const,
   defaults: (orgId: string, projectKey: string) =>
     [...sprintKeys.all(orgId), 'defaults', projectKey] as const,
+  overview: (orgId: string, projectKey: string, sprintNumber: string) =>
+    [...sprintKeys.all(orgId), 'overview', projectKey, sprintNumber] as const,
 };
 
 /** Loads the number and the dates that the dialog of a new sprint starts with. */
@@ -17,4 +19,20 @@ export const sprintDefaultsQuery = (orgId: string, projectKey: string) =>
         `/organizations/${orgId}/projects/${encodeURIComponent(projectKey)}/sprints/defaults`,
         { schema: sprintDefaultsResponseSchema },
       ),
+  });
+
+/**
+ * Loads everything the page of one sprint shows. It is never fresh: issue mutations change it, and
+ * they do not know about its key.
+ * @param sprintNumber The number as it stands in the address. The server rejects a malformed one.
+ */
+export const sprintOverviewQuery = (orgId: string, projectKey: string, sprintNumber: string) =>
+  queryOptions({
+    queryKey: sprintKeys.overview(orgId, projectKey, sprintNumber),
+    queryFn: () =>
+      apiFetch(
+        `/organizations/${orgId}/projects/${encodeURIComponent(projectKey)}/sprints/${encodeURIComponent(sprintNumber)}`,
+        { schema: sprintOverviewResponseSchema },
+      ),
+    staleTime: 0,
   });

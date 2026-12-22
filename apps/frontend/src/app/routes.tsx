@@ -13,9 +13,11 @@ import { OrgHomePage } from '@/pages/org-home';
 import { OrgSettingsGeneralPage } from '@/pages/org-settings-general';
 import { OrgSettingsInvitationsPage } from '@/pages/org-settings-invitations';
 import { OrgSettingsMembersPage } from '@/pages/org-settings-members';
+import { ProjectActiveSprintPage } from '@/pages/project-active-sprint';
 import { ProjectBacklogPage } from '@/pages/project-backlog';
 import { ProjectBoardPage } from '@/pages/project-board';
 import { ProjectSettingsPage } from '@/pages/project-settings';
+import { ProjectSprintPage } from '@/pages/project-sprint';
 import { ProjectsPage } from '@/pages/projects';
 import { ResetPage } from '@/pages/reset';
 import { SettingsAccountPage } from '@/pages/settings-account';
@@ -86,6 +88,8 @@ export function createRoutes(queryClient: QueryClient): RouteObject[] {
                     { path: 'issues/:issueKey', Component: ProjectBacklogPage },
                     { path: 'board', Component: ProjectBoardPage },
                     { path: 'board/issues/:issueKey', Component: ProjectBoardPage },
+                    { path: 'sprints/active', Component: ProjectActiveSprintPage },
+                    { path: 'sprints/:sprintNumber', Component: ProjectSprintPage },
                     { path: 'settings', Component: ProjectSettingsPage },
                   ],
                 },

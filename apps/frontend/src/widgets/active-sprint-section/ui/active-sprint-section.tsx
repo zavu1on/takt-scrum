@@ -5,7 +5,13 @@ import { useTranslation } from 'react-i18next';
 import { matchesBacklogFilter, useResolvedBacklogFilter } from '@/features/filter-issues';
 import { SectionIssueList, useSprintZoneRef } from '@/features/rank-issue';
 import { backlogQuery, sectionTotals } from '@/entities/issue';
-import { formatSprintDates, isActiveSprintSection, sprintScopeSummary } from '@/entities/sprint';
+import {
+  formatSprintDates,
+  isActiveSprintSection,
+  SprintPageLink,
+  SprintScopeLine,
+  sprintScopeSummary,
+} from '@/entities/sprint';
 import { cn } from '@/shared/lib/utils';
 import { Badge } from '@/shared/ui/badge';
 import { Expandable } from '@/shared/ui/expandable';
@@ -49,51 +55,51 @@ export function ActiveSprintSection({
   return (
     <section ref={zoneRef} aria-labelledby={headingId} className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
-        <h2 id={headingId} className="font-display text-xl leading-tight font-bold">
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-controls={contentId}
-            onClick={() => setOpen((value) => !value)}
-            className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-1 rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
+          <h2
+            id={headingId}
+            className="min-w-0 flex-1 basis-80 font-display text-xl leading-tight font-bold"
           >
-            <ChevronDown
-              aria-hidden
-              className={cn(
-                'size-4 shrink-0 self-center transition-transform duration-(--duration-micro) ease-(--ease-soft)',
-                !open && '-rotate-90',
-              )}
-            />
-            <span>{sprint.name}</span>
-            <Badge variant="secondary" className="self-center">
-              {t('sprints:section.active')}
-            </Badge>
-            <span className="text-sm font-normal text-muted-foreground">
-              {formatSprintDates(sprint.startDate, sprint.endDate, i18n.language)}
-            </span>
-            <span className="ml-auto text-sm font-normal text-muted-foreground">
-              {filtered
-                ? t('backlog:totalsFiltered', {
-                    shown: totals.count,
-                    count: section.issues.length,
-                    points: totals.storyPoints,
-                  })
-                : t('backlog:totals', { count: totals.count, points: totals.storyPoints })}
-            </span>
-          </button>
-        </h2>
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-controls={contentId}
+              onClick={() => setOpen((value) => !value)}
+              className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-1 rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              <ChevronDown
+                aria-hidden
+                className={cn(
+                  'size-4 shrink-0 self-center transition-transform duration-(--duration-micro) ease-(--ease-soft)',
+                  !open && '-rotate-90',
+                )}
+              />
+              <span className="max-w-[calc(100%-1.75rem)]">{sprint.name}</span>
+              <Badge variant="secondary" className="self-center">
+                {t('sprints:section.active')}
+              </Badge>
+              <span className="text-sm font-normal text-muted-foreground">
+                {formatSprintDates(sprint.startDate, sprint.endDate, i18n.language)}
+              </span>
+              <span className="ml-auto text-sm font-normal text-muted-foreground">
+                {filtered
+                  ? t('backlog:totalsFiltered', {
+                      shown: totals.count,
+                      count: section.issues.length,
+                      points: totals.storyPoints,
+                    })
+                  : t('backlog:totals', { count: totals.count, points: totals.storyPoints })}
+              </span>
+            </button>
+          </h2>
+          <SprintPageLink sprint={sprint} className="max-md:ml-7" />
+        </div>
         {sprint.goal && (
           <p className="pl-7 text-sm text-muted-foreground">
             {t('sprints:section.goal', { goal: sprint.goal })}
           </p>
         )}
-        <p className="pl-7 text-sm text-muted-foreground">
-          {t('sprints:section.scope', { committed: scope.committed, current: scope.current })}
-          {scope.delta !== 0 &&
-            ` ${t('sprints:section.scopeDelta', {
-              delta: `${scope.delta > 0 ? '+' : '\u2212'}${Math.abs(scope.delta)}`,
-            })}`}
-        </p>
+        <SprintScopeLine scope={scope} className="pl-7 text-sm text-muted-foreground" />
       </div>
       <Expandable id={contentId} open={open}>
         <SectionIssueList

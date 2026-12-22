@@ -6,8 +6,8 @@ import { issueKeys } from '@/entities/issue';
 
 /**
  * Sends `POST /api/organizations/:orgId/projects/:key/sprints/:sprintId/start`. After the start
- * the backlog and the issue cards of the project are refetched. After `409` only the backlog is,
- * so the buttons show the new reason.
+ * the backlog, the board and the issue cards of the project are refetched. After `409` only the
+ * backlog is, so the buttons show the new reason.
  */
 export function useStartSprintMutation(
   organizationId: string,
@@ -29,6 +29,7 @@ export function useStartSprintMutation(
     onSuccess: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: backlogKey }),
+        queryClient.invalidateQueries({ queryKey: issueKeys.board(organizationId, projectKey) }),
         queryClient.invalidateQueries({
           queryKey: [...issueKeys.all(organizationId), 'detail', projectKey],
         }),

@@ -14,6 +14,7 @@ import {
   formatSprintDates,
   isSprintOverloaded,
   plannedSprintSections,
+  SprintPageLink,
 } from '@/entities/sprint';
 import { cn } from '@/shared/lib/utils';
 import { Alert, AlertDescription } from '@/shared/ui/alert';
@@ -87,7 +88,7 @@ function SprintSection({
                   !open && '-rotate-90',
                 )}
               />
-              <span>{sprint.name}</span>
+              <span className="max-w-[calc(100%-1.75rem)]">{sprint.name}</span>
               <span className="text-sm font-normal text-muted-foreground">
                 {formatSprintDates(sprint.startDate, sprint.endDate, i18n.language)}
               </span>
@@ -104,6 +105,7 @@ function SprintSection({
             </button>
           </h2>
         </div>
+        <SprintPageLink sprint={sprint} />
         {canManageSprints && (
           <StartSprintButton
             organizationId={organizationId}

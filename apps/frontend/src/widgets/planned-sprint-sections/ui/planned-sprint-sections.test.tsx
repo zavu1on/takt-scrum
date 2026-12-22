@@ -27,6 +27,7 @@ import {
 } from '@/test/projects';
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
+import { makeSprintOverview, sprintOverviewIs } from '@/test/sprints';
 import { makeUser, meAs } from '@/test/users';
 import { moveIssue } from '@/entities/issue';
 import type { BacklogResponse, ProjectAccess } from '@takt/contracts';
@@ -422,5 +423,38 @@ describe('PlannedSprintSections', () => {
       const again = await open();
       expect(again.header).toHaveAttribute('aria-expanded', 'true');
     });
+  });
+
+  it('opens the page of the sprint from the «Страница спринта» link of its section', async () => {
+    signedIn();
+    const sprint = makeSprint({ name: 'Спринт 2', number: 2 });
+    server.use(
+      backlogSectionsAre([makeSprintSection(sprint), backlogSection]),
+      sprintOverviewIs({ ...makeSprintOverview(), sprint }),
+    );
+    const { router } = renderWithProviders('/o/acme/p/TKT/backlog');
+
+    await userEvent.click(await screen.findByRole('link', { name: 'Страница спринта «Спринт 2»' }));
+
+    expect(router.state.location.pathname).toBe('/o/acme/p/TKT/sprints/2');
+  });
+
+  it('collapses on the name of the section and keeps the link to the sprint page', async () => {
+    signedIn();
+    server.use(
+      backlogSectionsAre([
+        makeSprintSection(makeSprint({ name: 'Спринт 2', number: 2 })),
+        backlogSection,
+      ]),
+    );
+    const { router } = renderWithProviders('/o/acme/p/TKT/backlog');
+    const sprint = await screen.findByRole('region', { name: /Спринт 2/ });
+    const toggle = within(sprint).getByRole('button', { name: /Спринт 2/ });
+
+    await userEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(router.state.location.pathname).toBe('/o/acme/p/TKT/backlog');
+    expect(within(sprint).getByRole('link', { name: 'Страница спринта «Спринт 2»' })).toBeVisible();
   });
 });

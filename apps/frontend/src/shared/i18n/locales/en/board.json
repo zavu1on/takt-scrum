@@ -15,20 +15,11 @@
   },
   "header": {
     "label": "Sprint",
-    "goal": "Sprint goal",
-    "daysLeft_one": "{{count}} day left",
-    "daysLeft_other": "{{count}} days left",
-    "lastDay": "Last day",
-    "overdue_one": "Overdue by {{count}} day",
-    "overdue_other": "Overdue by {{count}} days"
+    "goal": "Sprint goal"
   },
   "columns": {
     "label": "Board columns",
     "filtered": "{{shown}} of {{count}}"
-  },
-  "empty": {
-    "title": "No active sprint",
-    "action": "Plan"
   },
   "error": {
     "title": "Could not load the board",

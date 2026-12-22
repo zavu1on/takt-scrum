@@ -14,8 +14,24 @@ import {
   makeSprint,
   makeSprintSection,
 } from '@/test/issues';
-import { projectMembersAre } from '@/test/projects';
+import {
+  makeOrganizationDetail,
+  makeOrganizationItem,
+  organizationDetailIs,
+  organizationsAre,
+  visitsAccepted,
+} from '@/test/organizations';
+import {
+  makeProject,
+  projectDetailIs,
+  projectMembersAre,
+  projectsAre,
+  projectVisitsAccepted,
+} from '@/test/projects';
+import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
+import { makeSprintOverview, sprintOverviewIs } from '@/test/sprints';
+import { makeUser, meAs } from '@/test/users';
 import { ActiveSprintSection } from './active-sprint-section';
 
 const ORG = '11111111-1111-4111-8111-111111111111';
@@ -220,5 +236,29 @@ describe('ActiveSprintSection', () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.queryByRole('region')).toBeNull();
     expect(screen.queryByText('Активный')).toBeNull();
+  });
+
+  it('leads a viewer to the page of the active sprint from the «Страница спринта» link', async () => {
+    const acme = makeOrganizationItem({ name: 'Acme', slug: 'acme' });
+    const tkt = makeProject({ key: 'TKT', name: 'Takt' });
+    const sprint = makeSprint({ name: 'Спринт 1', number: 1, status: 'active' });
+    server.use(
+      meAs(makeUser()),
+      organizationsAre([acme]),
+      visitsAccepted(),
+      organizationDetailIs(makeOrganizationDetail(acme)),
+      projectsAre([tkt]),
+      projectDetailIs(tkt, { role: 'viewer', scrumRole: null, permissions: ['view'] }),
+      projectVisitsAccepted(),
+      projectMembersAre([]),
+      labelsAre([]),
+      backlogSectionsAre([makeSprintSection(sprint), { kind: 'backlog', issues: [] }]),
+      sprintOverviewIs({ ...makeSprintOverview(), sprint }),
+    );
+    const { router } = renderWithProviders('/o/acme/p/TKT/backlog');
+
+    await userEvent.click(await screen.findByRole('link', { name: 'Страница спринта «Спринт 1»' }));
+
+    expect(router.state.location.pathname).toBe('/o/acme/p/TKT/sprints/1');
   });
 });

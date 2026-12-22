@@ -3,9 +3,15 @@ import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-quer
 import { http, HttpResponse } from 'msw';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { backlogQuery } from '@/entities/issue';
+import { backlogQuery, boardQuery } from '@/entities/issue';
 import { ThemeProvider } from '@/shared/lib/theme';
-import { backlogSectionsAre, makeIssue, makeSprint, makeSprintSection } from '@/test/issues';
+import {
+  backlogSectionsAre,
+  boardSprintIs,
+  makeIssue,
+  makeSprint,
+  makeSprintSection,
+} from '@/test/issues';
 import { server } from '@/test/server';
 import { sprintIsStarted, sprintStartFails } from '@/test/sprints';
 import { StartSprintButton } from '../index';
@@ -44,7 +50,7 @@ function setup(points: (1 | 2 | 3 | 5 | 8 | 13 | 21)[] = [5, 3]) {
       </QueryClientProvider>
     </ThemeProvider>,
   );
-  return { user: userEvent.setup(), section, backlog };
+  return { user: userEvent.setup(), section, backlog, client };
 }
 
 async function openDialog(user: ReturnType<typeof userEvent.setup>) {
@@ -81,6 +87,23 @@ describe('StartSprintButton', () => {
       },
     ]);
     await waitFor(() => expect(backlogRequests).toBeGreaterThan(0));
+  });
+
+  it('makes the cached board stale, so it shows the started sprint', async () => {
+    server.use(sprintIsStarted(), backlogSectionsAre([]));
+    const { user, client } = setup();
+    const board = boardQuery(ORG_ID, 'TKT');
+    client.setQueryData(board.queryKey, { sprint: null, issues: [] });
+    server.use(boardSprintIs(makeSprint({ name: 'Спринт 1', status: 'active' })));
+    const dialog = await openDialog(user);
+    await user.type(screen.getByLabelText('Цель спринта'), 'Цель');
+    await user.click(within(dialog).getByRole('button', { name: 'Начать спринт' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    // Data that is still fresh for the reader comes from the cache unless the start invalidated it.
+    const read = await client.fetchQuery({ ...board, staleTime: 60_000 });
+
+    expect(read.sprint?.name).toBe('Спринт 1');
   });
 
   it('starts despite the velocity warning', async () => {
