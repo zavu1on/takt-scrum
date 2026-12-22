@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { useCurrentOrganization } from '@/entities/organization';
-import { BacklogFilterPanel } from '@/features/filter-backlog';
+import { BacklogFilterPanel } from '@/features/filter-issues';
 import { IssueDragProvider } from '@/features/rank-issue';
 import { hasProjectPermission, projectQuery } from '@/entities/project';
 import { ActiveSprintSection } from '@/widgets/active-sprint-section';

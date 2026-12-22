@@ -8,7 +8,7 @@ import {
   emptyBacklogFilter,
   matchesBacklogFilter,
   useResolvedBacklogFilter,
-} from '@/features/filter-backlog';
+} from '@/features/filter-issues';
 import { SectionIssueList } from '@/features/rank-issue';
 import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';

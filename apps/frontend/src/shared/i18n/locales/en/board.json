@@ -23,7 +23,8 @@
     "overdue_other": "Overdue by {{count}} days"
   },
   "columns": {
-    "label": "Board columns"
+    "label": "Board columns",
+    "filtered": "{{shown}} of {{count}}"
   },
   "empty": {
     "title": "No active sprint",
@@ -32,5 +33,9 @@
   "error": {
     "title": "Could not load the board",
     "retry": "Retry"
+  },
+  "filters": {
+    "onlyMine": "Only mine",
+    "noMatch": "No issues match the selected filters"
   }
 }

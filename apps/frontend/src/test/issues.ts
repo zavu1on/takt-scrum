@@ -373,7 +373,7 @@ export const issueSearchFails = (status = 500) =>
 
 /** An issue of the board. Task `TKT-n` in To Do without an assignee or labels by default. */
 export function makeBoardIssue(overrides: Partial<BoardIssue> = {}): BoardIssue {
-  const { assigneeId: _a, epicId: _e, labelIds: _l, ready: _r, ...summary } = makeIssue();
+  const { assigneeId: _a, labelIds: _l, ready: _r, ...summary } = makeIssue();
   return { ...summary, status: 'todo', assignee: null, labels: [], ...overrides };
 }
 

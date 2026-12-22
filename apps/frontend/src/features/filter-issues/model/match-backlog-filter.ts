@@ -1,7 +1,6 @@
 import type { BacklogIssue } from '@takt/contracts';
-import { NONE, type BacklogFilter } from './backlog-filter';
-
-const anyOf = <T>(chosen: readonly T[], value: T) => chosen.length === 0 || chosen.includes(value);
+import type { BacklogFilter } from './backlog-filter';
+import { anyOf, matchesIssueFilter } from './match-issue-filter';
 
 /**
  * Tells whether the issue passes the filter. Values of one filter are joined with "or", the
@@ -10,11 +9,8 @@ const anyOf = <T>(chosen: readonly T[], value: T) => chosen.length === 0 || chos
 export function matchesBacklogFilter(issue: BacklogIssue, filter: BacklogFilter): boolean {
   const query = filter.query.trim().toLowerCase();
   return (
-    anyOf(filter.types, issue.type) &&
+    matchesIssueFilter(issue, filter) &&
     anyOf(filter.priorities, issue.priority) &&
-    anyOf(filter.epicIds, issue.epicId ?? NONE) &&
-    anyOf(filter.assigneeIds, issue.assigneeId ?? NONE) &&
-    (filter.labelIds.length === 0 || issue.labelIds.some((id) => filter.labelIds.includes(id))) &&
     (!filter.ready || issue.ready) &&
     (query === '' ||
       issue.title.toLowerCase().includes(query) ||

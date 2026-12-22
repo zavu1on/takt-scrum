@@ -4,7 +4,7 @@ import { makeIssue } from '@/test/issues';
 import { BoardIssueCard } from './board-issue-card';
 
 function makeBoardIssue(overrides: Partial<BoardIssue> = {}): BoardIssue {
-  const { assigneeId: _a, epicId: _e, labelIds: _l, ready: _r, ...summary } = makeIssue();
+  const { assigneeId: _a, labelIds: _l, ready: _r, ...summary } = makeIssue();
   return { ...summary, assignee: null, labels: [], ...overrides };
 }
 

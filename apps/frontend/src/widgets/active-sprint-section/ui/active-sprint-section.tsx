@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ChevronDown } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { matchesBacklogFilter, useResolvedBacklogFilter } from '@/features/filter-backlog';
+import { matchesBacklogFilter, useResolvedBacklogFilter } from '@/features/filter-issues';
 import { SectionIssueList, useSprintZoneRef } from '@/features/rank-issue';
 import { backlogQuery, sectionTotals } from '@/entities/issue';
 import { formatSprintDates, isActiveSprintSection, sprintScopeSummary } from '@/entities/sprint';

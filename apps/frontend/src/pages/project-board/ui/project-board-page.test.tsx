@@ -10,6 +10,7 @@ import {
   issueDetailIs,
   issueIsMoved,
   issueIsBlocked,
+  issueIsDeleted,
   issueUpdates,
   labelsAre,
   makeBoardIssue,
@@ -29,6 +30,7 @@ import {
 import {
   LEAD_ACCESS,
   makeProject,
+  makeProjectMember,
   projectDetailIs,
   projectMembersAre,
   projectsAre,
@@ -61,6 +63,10 @@ function signedIn(
       }),
     ),
     commentsAre([]),
+    // The values of the board filters.
+    backlogIs([]),
+    projectMembersAre([]),
+    labelsAre([]),
   );
 }
 
@@ -215,6 +221,137 @@ describe('ProjectBoardPage', () => {
     await user.click(within(panel).getByRole('button', { name: 'Снять блокировку' }));
 
     await waitFor(async () => expect(await card()).not.toHaveTextContent('Заблокировано'));
+  });
+});
+
+describe('ProjectBoardPage with a filter', () => {
+  const anna = makeProjectMember({ userId: makeUser().id, name: 'Анна', role: 'lead' });
+  const vera = makeProjectMember({
+    userId: '3f1c2a52-6a0e-4a3b-9d61-0a1f6a0f0a22',
+    name: 'Вера',
+    role: 'member',
+  });
+  const assignee = ({ userId, name, avatarUrl }: typeof anna) => ({ userId, name, avatarUrl });
+  const issues = () => [
+    makeBoardIssue({ key: 'TKT-2', type: 'bug', title: 'Падает вход', assignee: assignee(anna) }),
+    makeBoardIssue({ key: 'TKT-3', type: 'story', title: 'Отчёт', assignee: assignee(vera) }),
+  ];
+  const detail = makeIssueDetail({
+    key: 'TKT-2',
+    type: 'bug',
+    title: 'Падает вход',
+    status: 'todo',
+    assignee: assignee(anna),
+  });
+
+  function serve(board = issues()) {
+    signedIn(board);
+    server.use(projectMembersAre([anna, vera]), issueDetailIs(detail));
+    return board;
+  }
+
+  const boardCard = async (name: RegExp = /Падает вход/) => {
+    const column = await screen.findByRole('region', { name: /^To Do/ });
+    return within(column).findByRole('button', { name });
+  };
+  const todo = () => screen.getByRole('region', { name: /^To Do/ });
+  const onlyMine = () => screen.getByRole('button', { name: 'Только мои' });
+  const openedPanel = async () => {
+    const panel = await screen.findByRole('dialog', { name: /TKT-2/ });
+    await within(panel).findByRole('heading', { level: 2, name: 'Падает вход' });
+    return panel;
+  };
+
+  it('keeps the filter when a card is opened and closed by Esc', async () => {
+    serve();
+    const { router } = renderWithProviders('/o/acme/p/TKT/board?type=bug');
+    await userEvent.click(await boardCard());
+    await openedPanel();
+    expect(router.state.location.pathname).toBe('/o/acme/p/TKT/board/issues/TKT-2');
+    expect(router.state.location.search).toBe('?type=bug');
+
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/o/acme/p/TKT/board'));
+    expect(router.state.location.search).toBe('?type=bug');
+    expect(screen.getByRole('button', { name: 'Тип · 1' })).toBeInTheDocument();
+    expect(within(todo()).queryByText('Отчёт')).not.toBeInTheDocument();
+    await waitFor(async () => expect(await boardCard()).toHaveFocus());
+  });
+
+  it('keeps the filter when the key of the address is corrected', async () => {
+    serve();
+    const { router } = renderWithProviders('/o/acme/p/TKT/board/issues/tkt-2?type=bug');
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/o/acme/p/TKT/board/issues/TKT-2'),
+    );
+    expect(router.state.location.search).toBe('?type=bug');
+  });
+
+  it('keeps the filter when the issue of the panel is deleted', async () => {
+    const board = serve();
+    server.use(issueIsDeleted(() => board.splice(0, 1)));
+    const user = userEvent.setup();
+    const { router } = renderWithProviders('/o/acme/p/TKT/board/issues/TKT-2?type=bug');
+    const panel = await openedPanel();
+
+    await user.click(within(panel).getByRole('button', { name: 'Ещё действия' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Удалить задачу' }));
+    const confirm = await screen.findByRole('alertdialog');
+    await user.click(within(confirm).getByRole('button', { name: 'Удалить' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/o/acme/p/TKT/board'));
+    expect(router.state.location.search).toBe('?type=bug');
+  });
+
+  it('restores «Только мои» and the type from the address', async () => {
+    serve([...issues(), makeBoardIssue({ key: 'TKT-4', title: 'Экспорт', type: 'bug' })]);
+    renderWithProviders(`/o/acme/p/TKT/board?assignee=${anna.userId}&type=bug`);
+    expect(await boardCard()).toBeInTheDocument();
+    await waitFor(() => expect(onlyMine()).toHaveAttribute('aria-pressed', 'true'));
+    expect(screen.getByRole('button', { name: 'Тип · 1' })).toBeInTheDocument();
+    expect(within(todo()).getAllByRole('button')).toHaveLength(1);
+  });
+
+  it('shows a colleague the cards of the sender without pressing «Только мои»', async () => {
+    serve();
+    server.use(meAs(makeUser({ id: vera.userId, name: 'Вера' })));
+    renderWithProviders(`/o/acme/p/TKT/board?assignee=${anna.userId}`);
+    expect(await boardCard()).toBeInTheDocument();
+    expect(within(todo()).queryByText('Отчёт')).not.toBeInTheDocument();
+    const avatars = screen.getByRole('toolbar', { name: 'Исполнитель' });
+    expect(await within(avatars).findByRole('button', { name: 'Анна' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await waitFor(() => expect(onlyMine()).toHaveAttribute('aria-pressed', 'false'));
+  });
+
+  it('hides a card that the panel has given to another member', async () => {
+    const board = serve([
+      issues()[0]!,
+      makeBoardIssue({ key: 'TKT-3', title: 'Отчёт', assignee: assignee(vera) }),
+    ]);
+    server.use(
+      issueUpdates(detail, () => (board[0] = { ...board[0]!, assignee: assignee(vera) }), {
+        apply: () => ({ assignee: assignee(vera) }),
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(`/o/acme/p/TKT/board/issues/TKT-2?assignee=${anna.userId}`);
+    const panel = await openedPanel();
+    expect(await boardCard()).toBeInTheDocument();
+
+    const field = within(panel).getByText('Исполнитель', { selector: 'dt' })
+      .nextElementSibling as HTMLElement;
+    await user.click(within(field).getByRole('combobox'));
+    await user.click(await screen.findByRole('option', { name: /Вера/ }));
+
+    await waitFor(() => expect(within(todo()).queryByText('Падает вход')).not.toBeInTheDocument());
+    expect(screen.getByRole('heading', { level: 3, name: /^To Do/ })).toHaveTextContent(
+      'To Do 0 из 2',
+    );
+    expect(screen.getByRole('dialog', { name: /TKT-2/ })).toBeInTheDocument();
   });
 });
 

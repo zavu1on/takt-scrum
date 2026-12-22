@@ -7,13 +7,17 @@ import { toast } from 'sonner';
 import { boardQuery } from '@/entities/issue';
 import { i18n } from '@/shared/i18n';
 import {
+  backlogIs,
   boardIs,
   issueIsMovedOnBoard,
   issueMoveOnBoardFails,
+  labelsAre,
   makeBoardIssue,
   makeSprint,
 } from '@/test/issues';
+import { projectMembersAre } from '@/test/projects';
 import { server } from '@/test/server';
+import { makeUser, meAs } from '@/test/users';
 import { SprintBoard } from './sprint-board';
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn<(message: string) => void>() } }));
@@ -68,17 +72,20 @@ function Where() {
   return <p data-testid="where">{useLocation().pathname}</p>;
 }
 
-function renderSprintBoard(options: { canMove?: boolean; timeZone?: string } = {}) {
+function renderSprintBoard({
+  search = '',
+  ...props
+}: { canMove?: boolean; timeZone?: string; search?: string } = {}) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={['/p/TKT/board']}>
+      <MemoryRouter initialEntries={[`/p/TKT/board${search}`]}>
         <Where />
         <Routes>
           <Route path="p/:key">
-            <Route path="board" element={<LiveBoard {...options} />} />
+            <Route path="board" element={<LiveBoard {...props} />} />
             <Route path="backlog" element={<p>Backlog page</p>} />
           </Route>
         </Routes>
@@ -94,6 +101,10 @@ function keysIn(column: string) {
 }
 
 describe('SprintBoard', () => {
+  // The board loads the values of its filters.
+  beforeEach(() =>
+    server.use(meAs(makeUser()), backlogIs([]), projectMembersAre([]), labelsAre([])),
+  );
   afterEach(() => vi.useRealTimers());
 
   it('shows the sprint header and the columns in order', async () => {
@@ -337,5 +348,150 @@ describe('SprintBoard', () => {
     renderSprintBoard({ canMove: false });
     expect(await screen.findByText('Форма входа')).toBeInTheDocument();
     expect(screen.getAllByRole('region')).toHaveLength(4);
+  });
+
+  describe('filtering', () => {
+    const headings = () => screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+
+    async function chooseType(user: ReturnType<typeof userEvent.setup>, type: string) {
+      await user.click(await screen.findByRole('button', { name: /^Тип/ }));
+      await user.click(screen.getByRole('option', { name: new RegExp(type) }));
+      await user.keyboard('{Escape}');
+    }
+
+    const reset = () => screen.queryByRole('button', { name: 'Сбросить фильтры' });
+
+    it('shows the matching cards and the visible and total numbers of the columns', async () => {
+      server.use(
+        boardIs([
+          makeBoardIssue({ key: 'TKT-2', type: 'bug', status: 'todo' }),
+          makeBoardIssue({ key: 'TKT-3', type: 'story', status: 'todo' }),
+          makeBoardIssue({ key: 'TKT-4', type: 'task', status: 'todo' }),
+          makeBoardIssue({ key: 'TKT-5', type: 'story', status: 'review' }),
+        ]),
+      );
+      const user = userEvent.setup();
+      renderSprintBoard();
+      await chooseType(user, 'Bug');
+      expect(headings()).toEqual([
+        'To Do 1 из 3',
+        'In Progress 0 из 0',
+        'Review 0 из 1',
+        'Done 0 из 0',
+      ]);
+      expect(keysIn('To Do')).toEqual(['TKT-2']);
+      expect(keysIn('Review')).toEqual([]);
+      expect(screen.queryByText('Нет задач по выбранным фильтрам')).not.toBeInTheDocument();
+    });
+
+    it('shows the total numbers again after the reset', async () => {
+      server.use(
+        boardIs([
+          makeBoardIssue({ key: 'TKT-2', type: 'bug' }),
+          makeBoardIssue({ key: 'TKT-3', type: 'story' }),
+          makeBoardIssue({ key: 'TKT-4', type: 'task' }),
+        ]),
+      );
+      const user = userEvent.setup();
+      renderSprintBoard({ search: '?type=bug' });
+      await waitFor(() => expect(headings()[0]).toBe('To Do 1 из 3'));
+      await user.click(reset()!);
+      expect(headings()[0]).toBe('To Do 3');
+      expect(keysIn('To Do')).toEqual(['TKT-2', 'TKT-3', 'TKT-4']);
+      expect(reset()).not.toBeInTheDocument();
+    });
+
+    it('says that no issue matches and keeps the columns', async () => {
+      server.use(boardIs([makeBoardIssue({ key: 'TKT-1', type: 'story' })]));
+      const user = userEvent.setup();
+      renderSprintBoard();
+      await chooseType(user, 'Bug');
+      expect(screen.getByText('Нет задач по выбранным фильтрам')).toBeInTheDocument();
+      expect(screen.getAllByRole('region')).toHaveLength(4);
+      expect(keysIn('To Do')).toEqual([]);
+      expect(reset()).toBeInTheDocument();
+    });
+
+    it('has no filters without an active sprint', async () => {
+      server.use(
+        http.get('*/api/organizations/:orgId/projects/:key/board', () =>
+          HttpResponse.json({ sprint: null, issues: [] }),
+        ),
+      );
+      renderSprintBoard({ search: '?type=bug' });
+      expect(await screen.findByText('Нет активного спринта')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Тип/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('toolbar', { name: 'Исполнитель' })).not.toBeInTheDocument();
+      expect(reset()).not.toBeInTheDocument();
+    });
+
+    describe('moving cards', () => {
+      let restoreRects = () => undefined as void;
+      beforeEach(() => {
+        restoreRects = layOutColumns();
+      });
+      afterEach(() => restoreRects());
+
+      /** Serves a board that applies the moves and records every request. */
+      function serveMovableBoard(issues: ReturnType<typeof makeBoardIssue>[]) {
+        const requests: unknown[] = [];
+        server.use(
+          http.get('*/api/organizations/:orgId/projects/:key/board', () =>
+            HttpResponse.json({ sprint: makeSprint({ status: 'active' }), issues }),
+          ),
+          issueIsMovedOnBoard((ref, body) => {
+            requests.push([ref, body]);
+            const index = issues.findIndex((issue) => issue.key === ref);
+            issues[index] = { ...issues[index]!, status: body.status };
+          }),
+        );
+        return requests;
+      }
+
+      it('drags a card while others are hidden and keeps the order of the sprint', async () => {
+        const requests = serveMovableBoard([
+          makeBoardIssue({ key: 'TKT-2', type: 'bug', title: 'Падает вход', status: 'todo' }),
+          makeBoardIssue({ key: 'TKT-3', type: 'story', status: 'todo' }),
+          makeBoardIssue({ key: 'TKT-4', type: 'story', status: 'in_progress' }),
+        ]);
+        const user = userEvent.setup();
+        renderSprintBoard({ search: '?type=bug' });
+        await drag(user, await screen.findByRole('button', { name: /Падает вход/ }), 1);
+
+        await waitFor(() => expect(keysIn('In Progress')).toEqual(['TKT-2']));
+        expect(headings().slice(0, 2)).toEqual(['To Do 0 из 1', 'In Progress 1 из 2']);
+        await waitFor(() => expect(requests).toEqual([['TKT-2', { status: 'in_progress' }]]));
+        // dnd-kit swallows clicks for 50 ms after a drag.
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        await user.click(reset()!);
+        expect(keysIn('To Do')).toEqual(['TKT-3']);
+        expect(keysIn('In Progress')).toEqual(['TKT-2', 'TKT-4']);
+      });
+
+      it('moves a card by Shift+ArrowRight while others are hidden and keeps the focus', async () => {
+        const requests = serveMovableBoard([
+          makeBoardIssue({
+            key: 'TKT-2',
+            type: 'bug',
+            title: 'Падает вход',
+            status: 'in_progress',
+          }),
+          makeBoardIssue({ key: 'TKT-3', type: 'story', status: 'in_progress' }),
+        ]);
+        const user = userEvent.setup();
+        renderSprintBoard({ search: '?type=bug' });
+        (await screen.findByRole('button', { name: /Падает вход/ })).focus();
+        await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
+
+        await waitFor(() => expect(keysIn('Review')).toEqual(['TKT-2']));
+        await waitFor(() => expect(requests).toEqual([['TKT-2', { status: 'review' }]]));
+        expect(screen.getAllByRole('status').map((live) => live.textContent)).toContain(
+          'TKT-2 перемещена в Review',
+        );
+        await waitFor(() =>
+          expect(screen.getByRole('button', { name: /Падает вход/ })).toHaveFocus(),
+        );
+      });
+    });
   });
 });

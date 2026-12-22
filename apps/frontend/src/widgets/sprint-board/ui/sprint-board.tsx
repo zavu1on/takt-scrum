@@ -1,6 +1,13 @@
 import type { BoardResponse } from '@takt/contracts';
 import { useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { BOARD_COLUMNS, boardColumnOf } from '@/entities/issue';
+import { useCurrentUser } from '@/entities/session';
+import {
+  BoardFilterBar,
+  matchesBoardFilter,
+  useResolvedBoardFilter,
+} from '@/features/filter-issues';
 import {
   BoardDndProvider,
   BoardDropColumn,
@@ -34,6 +41,12 @@ export function SprintBoard({
   onOpenIssue,
   focusIssueKey,
 }: SprintBoardProps) {
+  const { t } = useTranslation('board');
+  const { data: user } = useCurrentUser();
+  const { filter, setFilter, options, isActive } = useResolvedBoardFilter(
+    organizationId,
+    projectKey,
+  );
   const columnsRef = useRef<HTMLDivElement>(null);
   const hasSprint = board.sprint !== null;
 
@@ -47,16 +60,33 @@ export function SprintBoard({
   }, [focusIssueKey, hasSprint]);
 
   if (!board.sprint) return <BoardEmptyState />;
+  const visible = board.issues.filter((issue) => matchesBoardFilter(issue, filter));
   return (
     <div className="flex flex-col gap-4">
       <SprintBoardHeader sprint={board.sprint} timeZone={timeZone} />
+      <BoardFilterBar
+        filter={filter}
+        onChange={setFilter}
+        options={options}
+        currentUserId={user?.id}
+      />
+      {board.issues.length > 0 && visible.length === 0 && (
+        <p className="text-muted-foreground">{t('filters.noMatch')}</p>
+      )}
       <BoardDndProvider organizationId={organizationId} projectKey={projectKey} canMove={canMove}>
         <div ref={columnsRef} className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
           {BOARD_COLUMNS.map((status) => {
-            const issues = board.issues.filter((issue) => boardColumnOf(issue.status) === status);
+            const inColumn = (issue: (typeof visible)[number]) =>
+              boardColumnOf(issue.status) === status;
+            const issues = visible.filter(inColumn);
             return (
               <BoardDropColumn key={status} status={status} className="rounded-lg">
-                <BoardColumn status={status} count={issues.length}>
+                <BoardColumn
+                  status={status}
+                  shown={issues.length}
+                  count={board.issues.filter(inColumn).length}
+                  isFiltered={isActive}
+                >
                   {issues.map((issue) => (
                     <li key={issue.id} data-issue-key={issue.key}>
                       <DraggableBoardCard issue={issue} onOpen={() => onOpenIssue(issue.key)} />

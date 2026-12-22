@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { TriangleAlert } from 'lucide-react';
 import type { BacklogResponse, SprintBacklogSection } from '@takt/contracts';
 import { CreateSprintButton } from '@/features/create-sprint';
-import { matchesBacklogFilter, useResolvedBacklogFilter } from '@/features/filter-backlog';
+import { matchesBacklogFilter, useResolvedBacklogFilter } from '@/features/filter-issues';
 import { SectionIssueList, useSprintZoneRef } from '@/features/rank-issue';
 import { backlogQuery, sectionTotals } from '@/entities/issue';
 import { StartSprintButton } from '@/features/start-sprint';
