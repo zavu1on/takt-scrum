@@ -2,7 +2,7 @@
 
 ## 1. [contracts] Ответ страницы спринта
 
-- [ ] 1.1 [contracts] Добавить `sprintOverviewResponseSchema` со спринтом, выполненными SP, прогрессом, velocity и журналом скоупа по design D1, реэкспортировать модуль и собрать пакет; тесты принимают активный и завершённый спринт, запись без автора и отклоняют неизвестный вид записи, отрицательные числа и ответ без `progress` (covers sprint-overview: Данные активного спринта, Данные завершённого спринта, Записи трёх видов, Автор удалил аккаунт). `verify: pnpm --filter @takt/contracts test sprint-overview && pnpm --filter @takt/contracts build`
+- [x] 1.1 [contracts] Добавить `sprintOverviewResponseSchema` со спринтом, выполненными SP, прогрессом, velocity и журналом скоупа по design D1, реэкспортировать модуль и собрать пакет; тесты принимают активный и завершённый спринт, запись без автора и отклоняют неизвестный вид записи, отрицательные числа и ответ без `progress` (covers sprint-overview: Данные активного спринта, Данные завершённого спринта, Записи трёх видов, Автор удалил аккаунт). `verify: pnpm --filter @takt/contracts test sprint-overview && pnpm --filter @takt/contracts build`
 
 ## 2. [backend] Чтение спринта по номеру
 
