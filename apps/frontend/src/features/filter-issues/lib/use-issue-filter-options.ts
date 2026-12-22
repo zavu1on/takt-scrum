@@ -22,7 +22,7 @@ export function useIssueFilterOptions(organizationId: string, projectKey: string
       .map(({ userId, name, avatarUrl }) => ({ userId, name, avatarUrl }));
     return { epics, assignees, labels: labels ?? [] };
   }, [backlogIssues, members, labels]);
-  /** The ids of the loaded lists, for `knownValues`. */
+  // The ids of the loaded lists, for `knownValues`.
   const ids = useMemo<IssueFilterIds>(
     () => ({
       epicIds: backlogIssues ? options.epics.map(({ id }) => id) : undefined,
@@ -34,7 +34,7 @@ export function useIssueFilterOptions(organizationId: string, projectKey: string
   return {
     options,
     ids,
-    /** Whether the backlog is loaded, so the options hold the epics. */
+    // Whether the backlog is loaded, so the options hold the epics.
     isReady: Boolean(backlogIssues),
   };
 }

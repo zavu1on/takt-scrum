@@ -1,6 +1,7 @@
 import { UserRoundX } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { UserAvatar } from '@/entities/user';
+import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { Toggle } from '@/shared/ui/toggle';
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
@@ -23,8 +24,12 @@ interface BoardFilterBarProps {
 }
 
 // The ring marks the chosen avatar, so the state does not depend on the background colour only.
-const AVATAR_ITEM =
-  'size-8 rounded-full p-0 data-[state=on]:ring-2 data-[state=on]:ring-primary data-[state=on]:ring-offset-2 data-[state=on]:ring-offset-background';
+// Its box-shadow hides the focus ring of the toggle, so the focus has its own outline around it.
+// `outline-solid` is needed, because the base `outline-none` turns the outline style off.
+const AVATAR_ITEM = cn(
+  'size-8 rounded-full p-0 data-[state=on]:ring-2 data-[state=on]:ring-primary data-[state=on]:ring-offset-2 data-[state=on]:ring-offset-background',
+  'focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-foreground focus-visible:outline-solid',
+);
 
 /**
  * The bar above the columns of the board: «Только мои», the assignees as avatars, the filters by

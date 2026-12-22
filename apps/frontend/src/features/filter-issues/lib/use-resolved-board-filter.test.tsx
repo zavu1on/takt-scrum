@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { describe, expect, it } from 'vitest';
@@ -92,7 +93,7 @@ describe('useResolvedBoardFilter', () => {
   it('writes the chosen values into the address by replacing the history entry', async () => {
     serveValues();
     const router = renderAt('/board?priority=high');
-    screen.getByRole('button', { name: 'story' }).click();
+    await userEvent.click(screen.getByRole('button', { name: 'story' }));
     await waitFor(() => expect(router.state.location.search).toBe('?priority=high&type=story'));
     expect(router.state.historyAction).toBe('REPLACE');
   });
