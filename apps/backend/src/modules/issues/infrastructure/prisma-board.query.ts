@@ -16,6 +16,7 @@ interface BoardRow {
   blocking_number: number | null;
   blocking_title: string | null;
   assignee_id: string | null;
+  epic_id: string | null;
   labels: { id: string; name: string; color: string }[];
 }
 
@@ -31,7 +32,7 @@ export class PrismaBoardQuery extends BoardQuery {
       SELECT i.id, i.number, i.type::text AS type, i.title, i.status::text AS status,
              i.priority::text AS priority, i.story_points, i.blocked_reason,
              b.id AS blocking_id, b.number AS blocking_number, b.title AS blocking_title,
-             i.assignee_id,
+             i.assignee_id, i.parent_id AS epic_id,
              COALESCE((SELECT jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'color', l.color)
                                         ORDER BY l.name_key COLLATE "C")
                        FROM issue_labels il JOIN labels l ON l.id = il.label_id
@@ -51,6 +52,7 @@ export class PrismaBoardQuery extends BoardQuery {
       priority: row.priority as IssuePriorities,
       storyPoints: row.story_points,
       assigneeId: row.assignee_id,
+      epicId: row.epic_id,
       labels: row.labels,
       blocker:
         row.blocked_reason === null

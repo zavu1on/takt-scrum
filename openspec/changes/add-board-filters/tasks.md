@@ -6,7 +6,7 @@
 
 ## 2. [backend] Эпик в ответе доски
 
-- [ ] 2.1 [backend] Отдавать `epicId` в `GET .../board` по design D2: `BoardIssueView`, `PrismaBoardQuery`, `InMemoryBoardQuery` и `board.mapper.ts`; тесты use case, `prisma-board.query.int-spec.ts` и `board.controller.int-spec.ts` проверяют идентификатор эпика у задачи с эпиком и `null` у задачи без него (covers sprint-board: Эпик задачи на доске, Доска активного спринта). `verify: pnpm --filter @takt/backend typecheck && pnpm --filter @takt/backend test:unit get-board && pnpm --filter @takt/backend test:int board`
+- [x] 2.1 [backend] Отдавать `epicId` в `GET .../board` по design D2: `BoardIssueView`, `PrismaBoardQuery`, `InMemoryBoardQuery` и `board.mapper.ts`; тесты use case, `prisma-board.query.int-spec.ts` и `board.controller.int-spec.ts` проверяют идентификатор эпика у задачи с эпиком и `null` у задачи без него (covers sprint-board: Эпик задачи на доске, Доска активного спринта). `verify: pnpm --filter @takt/backend typecheck && pnpm --filter @takt/backend test:unit get-board && pnpm --filter @takt/backend test:int board`
 
 ## 3. [frontend] Фильтры на доске
 

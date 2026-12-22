@@ -27,6 +27,7 @@ export class InMemoryBoardQuery extends BoardQuery {
         storyPoints: issue.storyPoints?.value ?? null,
         blocker: blockerView(inProject, issue.blocker),
         assigneeId: issue.assigneeId,
+        epicId: issue.epicId,
         labels: labels
           .filter((label) => issue.labelIds.ids.includes(label.id))
           .map((label) => ({ id: label.id, name: label.name.value, color: label.color })),

@@ -17,6 +17,7 @@ export function toBoardResponse({ sprint, issues }: Board, projectKey: string): 
       storyPoints: issue.storyPoints,
       blocker: toBlocker(issue.blocker, projectKey),
       assignee: issue.assignee,
+      epicId: issue.epicId,
       labels: issue.labels,
     })),
   });

@@ -56,6 +56,8 @@ describe('PrismaBoardQuery', () => {
       sprintId?: string | null;
       status?: 'backlog' | 'todo' | 'in_progress';
       deletedAt?: Date;
+      type?: 'story' | 'epic';
+      parentId?: string;
     },
   ) =>
     prisma.issue.create({
@@ -64,7 +66,8 @@ describe('PrismaBoardQuery', () => {
         organizationId: project.organizationId,
         projectId: project.projectId,
         number: fields.number,
-        type: 'story',
+        type: fields.type ?? 'story',
+        parentId: fields.parentId ?? null,
         title: `Issue ${fields.number}`,
         status: fields.status ?? 'todo',
         priority: 'high',
@@ -151,6 +154,7 @@ describe('PrismaBoardQuery', () => {
       priority: 'high',
       storyPoints: 5,
       assigneeId: userId,
+      epicId: null,
       blocker: {
         reason: 'Ждём API',
         blockingIssue: { id: blocking.id, number: 2, title: 'Issue 2' },
@@ -177,6 +181,18 @@ describe('PrismaBoardQuery', () => {
     const issues = await query.sprintIssues(project.projectId, sprintId);
 
     expect(issues.map((issue) => issue.number)).toEqual([1]);
+  });
+
+  it('returns the id of the epic of an issue and null for an issue without an epic', async () => {
+    const project = await aProject('TKT');
+    const sprintId = await aSprint(project, 1, 'active');
+    const epic = await anIssue(project, { number: 8, rank: 'i00008', type: 'epic' });
+    await anIssue(project, { number: 1, rank: 'i00000', sprintId, parentId: epic.id });
+    await anIssue(project, { number: 2, rank: 'i00001', sprintId });
+
+    const issues = await query.sprintIssues(project.projectId, sprintId);
+
+    expect(issues.map((issue) => issue.epicId)).toEqual([epic.id, null]);
   });
 
   it('returns an issue with the status backlog that was added to the sprint', async () => {

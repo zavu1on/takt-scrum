@@ -19,6 +19,7 @@ export interface BoardIssueView {
   storyPoints: number | null;
   blocker: IssueBlockerView | null;
   assigneeId: string | null;
+  epicId: string | null;
   /** Ordered by name without regard to case. */
   labels: BoardLabelView[];
 }

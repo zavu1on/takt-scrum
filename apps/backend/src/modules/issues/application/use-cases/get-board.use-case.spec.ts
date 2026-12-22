@@ -90,6 +90,16 @@ describe('GetBoardUseCase', () => {
     expect(board.issues[0]?.assignee).toBeNull();
   });
 
+  it('returns the id of the epic of an issue and null for an issue without an epic', async () => {
+    sprints.add('project-1', sprint('s1', 1, 'active'));
+    await issues.add(anIssue({ id: 'i1', sprintId: 's1', epicId: 'epic-8', rank: 'i00000' }));
+    await issues.add(anIssue({ id: 'i2', number: 2, sprintId: 's1', rank: 'i00001' }));
+
+    const board = await getBoard.execute({ projectId: 'project-1' });
+
+    expect(board.issues.map((issue) => issue.epicId)).toEqual(['epic-8', null]);
+  });
+
   it('returns no sprint and no issues for a project without sprints', async () => {
     expect(await getBoard.execute({ projectId: 'project-1' })).toEqual({
       sprint: null,

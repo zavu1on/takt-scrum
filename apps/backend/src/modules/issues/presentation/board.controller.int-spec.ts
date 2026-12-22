@@ -180,6 +180,22 @@ describe('sprint board (integration)', () => {
       });
     });
 
+    it('answers the id of the epic of an issue and null for an issue without an epic', async () => {
+      const w = await boardWorld();
+      const epic = await kit
+        .send('post', `${w.url()}/issues`, w.anna.cookie)
+        .send({ type: 'epic', title: 'Эпик' })
+        .expect(201);
+      await kit.prisma.issue.updateMany({
+        where: { organizationId: w.org.id, project: { key: 'TKT' }, number: 1 },
+        data: { parentId: epic.body.id },
+      });
+
+      const body = boardResponseSchema.parse((await w.board(w.anna.cookie).expect(200)).body);
+
+      expect(body.issues.slice(0, 2).map((issue) => issue.epicId)).toEqual([epic.body.id, null]);
+    });
+
     it('does not list the issues of the backlog or of the planned sprint', async () => {
       const w = await boardWorld();
 
