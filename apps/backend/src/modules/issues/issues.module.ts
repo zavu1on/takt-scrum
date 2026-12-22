@@ -17,6 +17,7 @@ import { PrismaBoardQuery } from './infrastructure/prisma-board.query.js';
 import { BoardController } from './presentation/board.controller.js';
 import { BacklogQuery } from './application/ports/backlog.query.js';
 import { AssigneePolicy } from './application/ports/assignee-policy.js';
+import { ProjectLock } from './application/ports/project-lock.js';
 import { IssueDetailQuery } from './application/ports/issue-detail.query.js';
 import { Clock } from './application/ports/clock.js';
 import { IssueActivityLog } from './application/ports/issue-activity-log.js';
@@ -58,6 +59,7 @@ import { PrismaCommentRepository } from './infrastructure/prisma-comment.reposit
 import { PrismaBacklogQuery } from './infrastructure/prisma-backlog.query.js';
 import { AuthIssueUserDirectory } from './infrastructure/auth-issue-user-directory.js';
 import { ProjectsAssigneePolicy } from './infrastructure/projects-assignee-policy.js';
+import { ProjectsProjectLock } from './infrastructure/projects-project-lock.js';
 import { PrismaIssueDetailQuery } from './infrastructure/prisma-issue-detail.query.js';
 import { PrismaLabelRepository } from './infrastructure/prisma-label.repository.js';
 import { PrismaIssueNumberSequence } from './infrastructure/prisma-issue-number-sequence.js';
@@ -90,6 +92,7 @@ import { IssuesController } from './presentation/issues.controller.js';
     { provide: IssueUserDirectory, useClass: AuthIssueUserDirectory },
     { provide: LabelRepository, useClass: PrismaLabelRepository },
     { provide: AssigneePolicy, useClass: ProjectsAssigneePolicy },
+    { provide: ProjectLock, useClass: ProjectsProjectLock },
     { provide: Clock, useClass: SystemClock },
     { provide: CommentRepository, useClass: PrismaCommentRepository },
     { provide: CommentQuery, useClass: PrismaCommentQuery },

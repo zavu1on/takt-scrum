@@ -21,6 +21,7 @@ import { RemoveDepartedMembersUseCase } from './application/use-cases/remove-dep
 import { FilterProjectMembersUseCase } from './application/use-cases/filter-project-members.use-case.js';
 import { CheckProjectAssigneeUseCase } from './application/use-cases/check-project-assignee.use-case.js';
 import { ResolveProjectAccessUseCase } from './application/use-cases/resolve-project-access.use-case.js';
+import { LockProjectUseCase } from './application/use-cases/lock-project.use-case.js';
 import { GetProjectUseCase } from './application/use-cases/get-project.use-case.js';
 import { CreateProjectUseCase } from './application/use-cases/create-project.use-case.js';
 import { OrganizationsMemberDirectory } from './infrastructure/organizations-member-directory.js';
@@ -50,6 +51,7 @@ import { ProjectsController } from './presentation/projects.controller.js';
     ResolveProjectAccessUseCase,
     CheckProjectAssigneeUseCase,
     FilterProjectMembersUseCase,
+    LockProjectUseCase,
     ListProjectsUseCase,
     MarkProjectFavoriteUseCase,
     UnmarkProjectFavoriteUseCase,
@@ -64,6 +66,7 @@ import { ProjectsController } from './presentation/projects.controller.js';
     ResolveProjectAccessUseCase,
     CheckProjectAssigneeUseCase,
     FilterProjectMembersUseCase,
+    LockProjectUseCase,
     ProjectMemberExitHandlers,
   ],
 })

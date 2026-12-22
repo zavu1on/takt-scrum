@@ -1,12 +1,14 @@
 import type { INestApplication } from '@nestjs/common';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createTestApp } from '../../../../../test/create-test-app.js';
 import { PrismaUnitOfWork } from '../../../../prisma/prisma-unit-of-work.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { newId } from '../../../../shared/domain/id.js';
-import { IssueTypes } from '../../domain/issue-enums.js';
+import { IssueStatuses, IssueTypes } from '../../domain/issue-enums.js';
 import { StartSprintUseCase } from '../../../sprints/application/use-cases/start-sprint.use-case.js';
 import { ActiveSprintExistsError } from '../../../sprints/domain/sprints.errors.js';
+import { ProjectRepository } from '../../../projects/application/ports/project.repository.js';
+import { RemoveProjectMemberUseCase } from '../../../projects/application/use-cases/remove-project-member.use-case.js';
 import { anIssueRow } from '../../testing/issue-row.js';
 import { PrismaIssueActivityLog } from '../../infrastructure/prisma-issue-activity.log.js';
 import { PrismaIssueRepository } from '../../infrastructure/prisma-issue.repository.js';
@@ -20,6 +22,7 @@ import { IssueRepository } from '../ports/issue.repository.js';
 import { BlockIssueUseCase } from './block-issue.use-case.js';
 import { DeleteIssueUseCase } from './delete-issue.use-case.js';
 import { MoveIssueInBacklogUseCase } from './move-issue-in-backlog.use-case.js';
+import { MoveIssueOnBoardUseCase } from './move-issue-on-board.use-case.js';
 import { UpdateIssueUseCase } from './update-issue.use-case.js';
 
 const LOCK_METHODS = [
@@ -62,6 +65,21 @@ class Rendezvous {
     if (this.arrived === 2) this.release();
     await Promise.race([this.open, new Promise((resolve) => setTimeout(resolve, 700))]);
   }
+}
+
+/** The same pause for a lock method of an adapter that the app already holds. */
+function pauseAfterNextCall<T extends object>(
+  target: T,
+  method: keyof T & string,
+  rendezvous: Rendezvous,
+) {
+  const methods = target as Record<string, (...args: unknown[]) => Promise<unknown>>;
+  const original = methods[method]!.bind(target);
+  return vi.spyOn(methods, method).mockImplementationOnce(async (...args) => {
+    const result = await original(...args);
+    await rendezvous.arrive();
+    return result;
+  });
 }
 
 const settle = async (...runs: Promise<unknown>[]) => {
@@ -330,6 +348,78 @@ describe('lock order of the issue use cases', () => {
     expect(new Set(rows.map((row) => row.backlogRank)).size).toBe(3);
     const ordered = [...rows].sort((a, b) => (a.backlogRank < b.backlogRank ? -1 : 1));
     expect(ordered[0]!.id).toBe(anchor.id);
+  });
+
+  it('does not deadlock when an issue moves on the board while its assignee is removed from the project', async () => {
+    const project = await aProject();
+    const aMember = async (projectRole: 'lead' | 'member') => {
+      const memberId = newId();
+      await prisma.user.create({
+        data: {
+          id: memberId,
+          name: projectRole,
+          email: `${projectRole}-${memberId}@example.com`,
+          emailVerified: true,
+          timezone: 'UTC',
+        },
+      });
+      const membershipId = newId();
+      await prisma.membership.create({
+        data: {
+          id: membershipId,
+          organizationId: project.organizationId,
+          userId: memberId,
+          role: projectRole === 'lead' ? 'owner' : 'member',
+          joinedAt: new Date('2026-12-01T00:00:00Z'),
+        },
+      });
+      await prisma.projectMember.create({
+        data: { id: newId(), ...project, membershipId, role: projectRole },
+      });
+      return { userId: memberId, membershipId };
+    };
+    const lead = await aMember('lead');
+    const assignee = await aMember('member');
+    const sprintId = newId();
+    await prisma.sprint.create({
+      data: {
+        id: sprintId,
+        ...project,
+        number: 1,
+        name: 'Sprint 1',
+        status: 'active',
+        startDate: new Date('2027-01-04'),
+        endDate: new Date('2027-01-17'),
+      },
+    });
+    const issueId = await anIssueRow(prisma, project, 1, { sprintId });
+    await prisma.issue.update({ where: { id: issueId }, data: { assigneeId: assignee.userId } });
+    const rendezvous = new Rendezvous();
+    const spies = [
+      pauseAfterNextCall(app.get(IssueRepository), 'findByRefForUpdate', rendezvous),
+      pauseAfterNextCall(app.get(ProjectRepository), 'findByKeyForUpdate', rendezvous),
+    ];
+
+    const errors = await settle(
+      app.get(MoveIssueOnBoardUseCase).execute({
+        ...command(project),
+        ref: 'TKT-1',
+        status: IssueStatuses.InProgress,
+      }),
+      app.get(RemoveProjectMemberUseCase).execute({
+        organizationId: project.organizationId,
+        actorMembershipId: lead.membershipId,
+        actorUserId: lead.userId,
+        key: 'TKT',
+        membershipId: assignee.membershipId,
+      }),
+    );
+    for (const spy of spies) spy.mockRestore();
+
+    expect(errors).toEqual([null, null]);
+    const row = await prisma.issue.findUniqueOrThrow({ where: { id: issueId } });
+    expect(row.status).toBe('in_progress');
+    expect(row.assigneeId).toBeNull();
   });
 
   describe('starting a sprint', () => {

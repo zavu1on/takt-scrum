@@ -5,6 +5,7 @@ import { IssueStatuses } from '../../domain/issue-enums.js';
 import { IssueRefByNumber } from '../../domain/issue-ref.js';
 import { IssueNotFoundError, IssueNotOnBoardError } from '../../domain/issues.errors.js';
 import { FakeBacklogSprints } from '../../testing/fake-backlog-sprints.js';
+import { FakeProjectLock } from '../../testing/fake-project-lock.js';
 import { FixedClock } from '../../testing/fixed-clock.js';
 import { ImmediateUnitOfWork } from '../../testing/immediate-unit-of-work.js';
 import { InMemoryIssueActivityLog } from '../../testing/in-memory-issue-activity.log.js';
@@ -39,6 +40,7 @@ describe('MoveIssueOnBoardUseCase', () => {
     sprints.add('project-1', sprint('s1', 1, 'active'), sprint('s2', 2, 'planned'));
     activity = new InMemoryIssueActivityLog();
     moveOnBoard = new MoveIssueOnBoardUseCase(
+      new FakeProjectLock(),
       issues,
       sprints,
       new ImmediateUnitOfWork(),

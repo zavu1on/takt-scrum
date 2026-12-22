@@ -9,6 +9,7 @@ import { BacklogSprints } from '../ports/backlog-sprints.js';
 import { Clock } from '../ports/clock.js';
 import { IssueActivityLog } from '../ports/issue-activity-log.js';
 import { IssueRepository } from '../ports/issue.repository.js';
+import { ProjectLock } from '../ports/project-lock.js';
 
 export interface MoveIssueOnBoardCommand {
   organizationId: string;
@@ -25,6 +26,7 @@ export interface MoveIssueOnBoardCommand {
 @Injectable()
 export class MoveIssueOnBoardUseCase {
   constructor(
+    private readonly projects: ProjectLock,
     private readonly issues: IssueRepository,
     private readonly sprints: BacklogSprints,
     private readonly unitOfWork: UnitOfWork,
@@ -33,15 +35,17 @@ export class MoveIssueOnBoardUseCase {
   ) {}
 
   /**
-   * Only the row of the issue is locked, `FOR UPDATE`. Moving an issue in the backlog takes the
-   * backlog lock first and the issue row after it, so the two actions wait for each other
-   * without a deadlock, and the move to the board reads the new sprint of the issue.
+   * Locks the project row `FOR SHARE` and then the issue row `FOR UPDATE`. The history entry
+   * refers to the project, and removing a member holds the project row while it clears the
+   * assignee of the issues, so the other order would deadlock. Moving an issue in the backlog
+   * locks the same issue row, so this action waits for it and reads the new sprint of the issue.
    * @throws IssueNotFoundError when the project has no such issue
    * @throws IssueNotOnBoardError when the issue is not in the active sprint
    */
   async execute(command: MoveIssueOnBoardCommand): Promise<void> {
     const ref = IssueRef.parse(command.ref, command.projectKey);
     await this.unitOfWork.run(async () => {
+      await this.projects.holdShared(command.organizationId, command.projectId);
       const issue = await this.issues.findByRefForUpdate(command.projectId, ref);
       if (issue === null) throw new IssueNotFoundError('The issue is not found in the project');
 
