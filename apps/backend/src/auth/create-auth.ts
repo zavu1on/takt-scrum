@@ -27,6 +27,8 @@ import { LoginAttemptLimiter } from './login-attempts/login-attempt-limiter.js';
 const SESSION_EXPIRES_IN_SECONDS = 30 * 24 * 60 * 60;
 const SESSION_UPDATE_AGE_SECONDS = 24 * 60 * 60;
 const RATE_LIMIT_WINDOW_SECONDS = 60;
+const VERIFY_EMAIL_RATE_LIMIT_WINDOW_SECONDS = 10;
+const VERIFY_EMAIL_RATE_LIMIT_MIN_MAX = 100;
 
 export interface AuthDeps {
   /** Prisma Client (or any object with the same delegates). */
@@ -74,6 +76,13 @@ function tooManyAttempts(message: string, retryAfterSeconds: number) {
 export function createAuth(deps: AuthDeps) {
   const isProduction = deps.nodeEnv === 'production';
   const rateLimitRule = { window: RATE_LIMIT_WINDOW_SECONDS, max: deps.rateLimitMax };
+
+  // Better Auth gives this path its global default of 100 requests per 10 seconds. The full e2e suite
+  // goes over it, so a higher configured limit must apply here too. The limit never drops below 100.
+  const verifyEmailRateLimitRule = {
+    window: VERIFY_EMAIL_RATE_LIMIT_WINDOW_SECONDS,
+    max: Math.max(VERIFY_EMAIL_RATE_LIMIT_MIN_MAX, deps.rateLimitMax),
+  };
 
   return betterAuth({
     secret: deps.secret,
@@ -229,6 +238,7 @@ export function createAuth(deps: AuthDeps) {
         '/request-password-reset': rateLimitRule,
         // Replaces the built-in limit of 3 requests per 10 seconds for sensitive paths.
         '/change-email': rateLimitRule,
+        '/verify-email': verifyEmailRateLimitRule,
       },
     },
     hooks: {
