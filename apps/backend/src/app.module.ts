@@ -6,6 +6,7 @@ import { LoggerModule } from 'nestjs-pino';
 import { OriginGuard } from './auth/origin.guard.js';
 import { SessionGuard } from './auth/session.guard.js';
 import { AuthModule } from './auth/auth.module.js';
+import { ClockModule } from './clock/clock.module.js';
 import { AppConfigModule } from './config/app-config.module.js';
 import { AppConfig } from './config/app-config.service.js';
 import { HealthModule } from './health/health.module.js';
@@ -42,6 +43,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
         throttlers: [{ ttl: config.throttleTtlMs, limit: config.throttleLimit }],
       }),
     }),
+    ClockModule,
     PrismaModule,
     StorageModule,
     AuthModule,

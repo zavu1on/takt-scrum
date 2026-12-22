@@ -30,6 +30,15 @@ export const envSchema = z
     S3_BUCKET: z.string().min(1).default('takt-files'),
     GITHUB_CLIENT_ID: z.string().min(1).optional(),
     GITHUB_CLIENT_SECRET: z.string().min(1).optional(),
+    // Lets a request set the server time. Only for e2e tests.
+    E2E_CLOCK: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
+  })
+  .refine((env) => !(env.E2E_CLOCK && env.NODE_ENV === 'production'), {
+    message: 'E2E_CLOCK must not be true when NODE_ENV is production',
+    path: ['E2E_CLOCK'],
   })
   .refine((env) => (env.SMTP_USER === undefined) === (env.SMTP_PASS === undefined), {
     message: 'SMTP_USER and SMTP_PASS must be set together or not at all',

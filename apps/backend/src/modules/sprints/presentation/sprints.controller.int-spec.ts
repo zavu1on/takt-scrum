@@ -8,7 +8,6 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp } from '../../../../test/create-test-app.js';
 import { organizationTestKit } from '../../../../test/organization-test-helpers.js';
-import { CalendarDate } from '../domain/calendar-date.js';
 
 const errorOf = (body: unknown) => apiErrorSchema.parse(body);
 
@@ -17,7 +16,7 @@ describe('sprints (integration)', () => {
   let kit: ReturnType<typeof organizationTestKit>;
 
   beforeAll(async () => {
-    app = await createTestApp();
+    app = await createTestApp({ e2eClock: true });
     kit = organizationTestKit(app);
   });
 
@@ -149,23 +148,20 @@ describe('sprints (integration)', () => {
   });
 
   describe('GET /sprints/defaults', () => {
-    const todayIn = async (organizationId: string) => {
-      const org = await kit.prisma.organization.findUniqueOrThrow({
-        where: { id: organizationId },
-      });
-      return CalendarDate.todayIn(org.timezone, new Date());
-    };
+    // Already 4 January in Moscow, the timezone of the organization, but still 3 January in UTC.
+    const NOW = '2027-01-03T21:30:00Z';
+    const defaultsNow = (w: Awaited<ReturnType<typeof world>>) =>
+      w.defaults(w.anna.cookie).set('X-Takt-Now', NOW);
 
     it('proposes number 1, today and today plus 13 days for a project without sprints', async () => {
       const w = await world();
-      const today = await todayIn(w.org.id);
 
-      const res = await w.defaults(w.anna.cookie).expect(200);
+      const res = await defaultsNow(w).expect(200);
 
       expect(sprintDefaultsResponseSchema.parse(res.body)).toEqual({
         number: 1,
-        startDate: today.toString(),
-        endDate: today.addDays(13).toString(),
+        startDate: '2027-01-04',
+        endDate: '2027-01-17',
       });
     });
 
@@ -173,7 +169,7 @@ describe('sprints (integration)', () => {
       const w = await world();
       await w.create(w.anna.cookie, sprint('Спринт 1', '2999-01-04', '2999-01-17')).expect(201);
 
-      const res = await w.defaults(w.anna.cookie).expect(200);
+      const res = await defaultsNow(w).expect(200);
 
       expect(res.body).toEqual({ number: 2, startDate: '2999-01-18', endDate: '2999-01-31' });
     });
@@ -184,13 +180,12 @@ describe('sprints (integration)', () => {
         where: { organizationId: w.org.id },
         data: { defaultSprintDays: 7 },
       });
-      const today = await todayIn(w.org.id);
 
-      const res = await w.defaults(w.anna.cookie).expect(200);
+      const res = await defaultsNow(w).expect(200);
 
       expect(res.body).toMatchObject({
-        startDate: today.toString(),
-        endDate: today.addDays(6).toString(),
+        startDate: '2027-01-04',
+        endDate: '2027-01-10',
       });
     });
   });

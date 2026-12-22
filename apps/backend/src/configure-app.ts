@@ -7,7 +7,10 @@ import { Logger } from 'nestjs-pino';
 import { AUTH } from './auth/auth.constants.js';
 import type { Auth } from './auth/create-auth.js';
 import { clientIpMiddleware } from './auth/client-ip.middleware.js';
+import { requestTimeMiddleware } from './clock/request-time.middleware.js';
+import { ServerClock } from './clock/server-clock.js';
 import { AllExceptionsFilter } from './common/all-exceptions.filter.js';
+import { AppConfig } from './config/app-config.service.js';
 import { ORGANIZATION_ERROR_MAPPINGS } from './modules/organizations/presentation/organizations-error.mapping.js';
 import { ISSUE_ERROR_MAPPINGS } from './modules/issues/presentation/issues-error.mapping.js';
 import { SPRINT_ERROR_MAPPINGS } from './modules/sprints/presentation/sprints-error.mapping.js';
@@ -25,6 +28,10 @@ export function configureApp(app: INestApplication) {
   // holds the whole matched path, and the verification link needs its query.
   app.use('/api/auth', clientIpMiddleware, toNodeHandler(app.get<Auth>(AUTH)));
   expressApp.useBodyParser('json');
+  // After the body parser, so the time does not depend on the events of the request stream.
+  if (app.get(AppConfig).e2eClock) {
+    app.use(requestTimeMiddleware(app.get(ServerClock)));
+  }
   app.useGlobalPipes(new StandardSchemaValidationPipe());
   app.useGlobalFilters(
     new AllExceptionsFilter([

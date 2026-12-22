@@ -109,4 +109,30 @@ describe('envSchema', () => {
   it('rejects an SMTP_PORT outside the port range', () => {
     expect(envSchema.safeParse({ ...validEnv, SMTP_PORT: '70000' }).success).toBe(false);
   });
+
+  it('keeps the e2e clock off by default', () => {
+    expect(envSchema.parse(validEnv).E2E_CLOCK).toBe(false);
+  });
+
+  it('parses E2E_CLOCK as a boolean', () => {
+    expect(envSchema.parse({ ...validEnv, E2E_CLOCK: 'true' }).E2E_CLOCK).toBe(true);
+    expect(envSchema.parse({ ...validEnv, E2E_CLOCK: 'false' }).E2E_CLOCK).toBe(false);
+  });
+
+  it('rejects an E2E_CLOCK that is not true or false', () => {
+    expect(envSchema.safeParse({ ...validEnv, E2E_CLOCK: '1' }).success).toBe(false);
+  });
+
+  it('accepts E2E_CLOCK=true in development', () => {
+    expect(
+      envSchema.parse({ ...validEnv, NODE_ENV: 'development', E2E_CLOCK: 'true' }).E2E_CLOCK,
+    ).toBe(true);
+  });
+
+  it('rejects E2E_CLOCK=true in production on the path E2E_CLOCK', () => {
+    const result = envSchema.safeParse({ ...validEnv, NODE_ENV: 'production', E2E_CLOCK: 'true' });
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([['E2E_CLOCK']]);
+  });
 });

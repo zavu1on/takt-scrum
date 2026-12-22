@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp } from '../../../../test/create-test-app.js';
+import { ServerClock } from '../../../clock/server-clock.js';
 import { PrismaUnitOfWork } from '../../../prisma/prisma-unit-of-work.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { newId } from '../../../shared/domain/id.js';
@@ -89,7 +90,7 @@ describe('PrismaIssueNumberSequence and PrismaIssueRepository', () => {
       sequence,
       unitOfWork,
       new PrismaIssueActivityLog(prisma),
-      new SystemClock(),
+      new SystemClock(new ServerClock()),
     );
     const created = [];
     for (let index = 1; index <= count; index += 1) {
@@ -177,7 +178,7 @@ describe('PrismaIssueNumberSequence and PrismaIssueRepository', () => {
       new FakeSprintScope(),
       unitOfWork,
       new PrismaIssueActivityLog(prisma),
-      new SystemClock(),
+      new SystemClock(new ServerClock()),
     );
     const base = {
       organizationId: project.organizationId,
@@ -210,14 +211,14 @@ describe('PrismaIssueNumberSequence and PrismaIssueRepository', () => {
       new FakeSprintScope(),
       unitOfWork,
       new PrismaIssueActivityLog(prisma),
-      new SystemClock(),
+      new SystemClock(new ServerClock()),
     );
     const create = new CreateIssueUseCase(
       issues,
       sequence,
       unitOfWork,
       new PrismaIssueActivityLog(prisma),
-      new SystemClock(),
+      new SystemClock(new ServerClock()),
     );
 
     await Promise.all([
@@ -272,7 +273,7 @@ describe('PrismaIssueNumberSequence and PrismaIssueRepository', () => {
       sequence,
       unitOfWork,
       new PrismaIssueActivityLog(prisma),
-      new SystemClock(),
+      new SystemClock(new ServerClock()),
     );
     const command = {
       organizationId: project.organizationId,
