@@ -24,13 +24,13 @@ export async function createSprint(
   return ((await response.json()) as { id: string }).id;
 }
 
-/** Puts an issue into a sprint after another issue, or first. */
+/** Puts an issue into a sprint, or into the backlog for `null`, after another issue or first. */
 export async function moveIssue(
   account: Account,
   organization: OrganizationSummary,
   project: ProjectSummary,
   issueId: string,
-  sprintId: string,
+  sprintId: string | null,
   afterIssueId: string | null = null,
 ) {
   const response = await account.api.put(
