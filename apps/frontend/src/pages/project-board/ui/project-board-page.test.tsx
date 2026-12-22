@@ -58,7 +58,11 @@ function openCardDetail() {
   server.use(issueDetailIs(makeIssueDetail({ key: 'TKT-1', title: 'Форма входа' })));
 }
 
-const card = () => screen.findByRole('button', { name: /Форма входа/ });
+// The panel is not modal and its title is also a button, so the card is searched on the board only.
+const card = async () => {
+  const column = await screen.findByRole('region', { name: /^To Do/ });
+  return within(column).findByRole('button', { name: /Форма входа/ });
+};
 
 describe('ProjectBoardPage', () => {
   it('opens the card over the board by a click', async () => {
@@ -87,7 +91,8 @@ describe('ProjectBoardPage', () => {
     signedIn();
     openCardDetail();
     renderWithProviders('/o/acme/p/TKT/board/issues/TKT-1');
-    expect(await screen.findByRole('dialog', { name: /TKT-1/ })).toBeInTheDocument();
+    const panel = await screen.findByRole('dialog', { name: /TKT-1/ });
+    await within(panel).findByRole('heading', { level: 2, name: 'Форма входа' });
     expect(await card()).toBeInTheDocument();
   });
 
