@@ -96,3 +96,34 @@ test('another account signs out through the invitation page and accepts with the
   await expect(glebPage).toHaveURL(`/o/${acme.slug}`);
   await expect(glebPage.getByRole('heading', { name: 'Acme' })).toBeVisible();
 });
+
+test.describe('with the server time in the future', () => {
+  test.use({ now: '2099-01-04T09:00:00Z' });
+
+  test('the invitation mail arrives at once and the guest sees a pending invitation', async ({
+    page,
+    createAccount,
+    verifyEmail,
+    createOrganization,
+    inviteMembers,
+  }) => {
+    const anna = await createAccount('Анна');
+    await verifyEmail(anna);
+    const acme = await createOrganization(anna, 'Acme');
+    const veraEmail = inviteeEmail();
+    await inviteMembers(anna, acme, [veraEmail]);
+
+    // The mail queue works in real time, so the mail does not wait for 2099.
+    const { link } = await waitForInvitation(veraEmail, 'Анна', 'Acme');
+
+    // Proves that the backend took the time of the test: the invitation lives 7 days from it.
+    const sent = await anna.api.get(
+      `http://localhost:5000/api/organizations/${acme.id}/invitations`,
+    );
+    expect(await sent.json()).toMatchObject([{ expiresAt: '2099-01-11T09:00:00.000Z' }]);
+
+    await page.goto(link);
+    await expect(page.getByRole('heading', { name: 'Анна приглашает вас в Acme' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Зарегистрироваться' })).toBeVisible();
+  });
+});

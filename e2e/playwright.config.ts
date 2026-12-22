@@ -25,7 +25,8 @@ export default defineConfig({
       cwd: repoRoot,
       url: 'http://[::1]:5000/api/health',
       // All tests call the API from one IP, so the default limits (20 auth requests and 100 requests per minute) would answer 429.
-      env: { AUTH_RATE_LIMIT_MAX: '1000', THROTTLE_LIMIT: '100000' },
+      // E2E_CLOCK lets a test set the current time of its requests (the `now` option of the fixtures).
+      env: { AUTH_RATE_LIMIT_MAX: '1000', THROTTLE_LIMIT: '100000', E2E_CLOCK: 'true' },
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
     },

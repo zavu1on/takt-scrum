@@ -5,20 +5,8 @@ import { joinOrganization, membershipIdOf } from '../support/organization-member
 const BACKEND_URL = 'http://localhost:5000';
 const APP_ORIGIN = 'http://localhost:3000';
 
-/** Moves a `YYYY-MM-DD` day by a number of days. The dates are calendar days, so UTC is safe. */
-function addDays(day: string, days: number) {
-  const date = new Date(`${day}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-}
-
-/** Today in the time zone of the organization, because the server computes the default dates there. */
-async function todayInOrganization(account: Account, organization: OrganizationSummary) {
-  const response = await account.api.get(`${BACKEND_URL}/api/organizations/${organization.id}`);
-  expect(response.ok(), 'organization was not loaded').toBe(true);
-  const { timezone } = (await response.json()) as { timezone: string };
-  return new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date());
-}
+// In Moscow, the time zone of the organization, it is already 4 January, and in UTC still 3 January.
+test.use({ now: '2027-01-03T21:30:00Z' });
 
 async function createSprintViaApi(
   account: Account,
@@ -43,7 +31,6 @@ test('lead creates two sprints from the dialog and sees them above the backlog',
   await verifyEmail(anna);
   const acme = await createOrganization(anna, 'Acme');
   const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
-  const today = await todayInOrganization(anna, acme);
   const page = await anna.openPage();
   await page.goto(`/o/${acme.slug}/p/${takt.key}/backlog`);
 
@@ -54,9 +41,8 @@ test('lead creates two sprints from the dialog and sees them above the backlog',
   await page.getByRole('button', { name: 'Создать спринт' }).click();
   const dialog = page.getByRole('dialog', { name: 'Новый спринт' });
   await expect(dialog.getByLabel('Название')).toHaveValue('Спринт 1');
-  await expect(dialog.getByLabel('Начало')).toHaveValue(today);
-  const firstEnd = addDays(today, 13);
-  await expect(dialog.getByLabel('Конец')).toHaveValue(firstEnd);
+  await expect(dialog.getByLabel('Начало')).toHaveValue('2027-01-04');
+  await expect(dialog.getByLabel('Конец')).toHaveValue('2027-01-17');
   await dialog.getByRole('button', { name: 'Создать' }).click();
   await expect(dialog).toBeHidden();
 
@@ -70,7 +56,8 @@ test('lead creates two sprints from the dialog and sees them above the backlog',
 
   await page.getByRole('button', { name: 'Создать спринт' }).click();
   await expect(dialog.getByLabel('Название')).toHaveValue('Спринт 2');
-  await expect(dialog.getByLabel('Начало')).toHaveValue(addDays(firstEnd, 1));
+  await expect(dialog.getByLabel('Начало')).toHaveValue('2027-01-18');
+  await expect(dialog.getByLabel('Конец')).toHaveValue('2027-01-31');
   await dialog.getByLabel('Название').fill('Релиз 1.0');
   await dialog.getByRole('button', { name: 'Создать' }).click();
   await expect(dialog).toBeHidden();
@@ -91,16 +78,15 @@ test('lead collapses and expands a sprint section, which is expanded again after
   await verifyEmail(anna);
   const acme = await createOrganization(anna, 'Acme');
   const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
-  const today = await todayInOrganization(anna, acme);
   await createSprintViaApi(anna, acme, takt, {
     name: 'Спринт 1',
-    startDate: today,
-    endDate: addDays(today, 13),
+    startDate: '2027-01-04',
+    endDate: '2027-01-17',
   });
   await createSprintViaApi(anna, acme, takt, {
     name: 'Спринт 2',
-    startDate: addDays(today, 14),
-    endDate: addDays(today, 27),
+    startDate: '2027-01-18',
+    endDate: '2027-01-31',
   });
   const page = await anna.openPage();
   await page.goto(`/o/${acme.slug}/p/${takt.key}/backlog`);

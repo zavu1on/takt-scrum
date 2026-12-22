@@ -3,7 +3,9 @@ import {
   test as base,
   expect,
   type APIRequestContext,
+  type Browser,
   type BrowserContext,
+  type BrowserContextOptions,
   type Page,
 } from '@playwright/test';
 import { extractLink, waitForMail } from '../support/mailpit';
@@ -59,6 +61,14 @@ export interface IssueChanges {
   acceptanceCriteria?: Array<{ text: string; done: boolean }>;
   /** A ProseMirror document of the rich text editor. */
   description?: Record<string, unknown> | null;
+}
+
+interface Options {
+  /**
+   * The current time of the test as an ISO 8601 UTC instant. The backend and the browser both
+   * see it, and it does not move. Without it they use the real time.
+   */
+  now: string | undefined;
 }
 
 interface Fixtures {
@@ -121,8 +131,35 @@ async function signUp(request: APIRequestContext, user: TestUser) {
   expect(response.ok(), `sign-up failed: ${response.status()}`).toBe(true);
 }
 
-export const test = base.extend<Fixtures>({
-  createAccount: async ({ browser, playwright }, use) => {
+async function freezeBrowserTime(context: BrowserContext, now: string | undefined) {
+  if (now) await context.clock.setFixedTime(new Date(now));
+}
+
+async function newSignedInContext(
+  browser: Browser,
+  storageState: BrowserContextOptions['storageState'],
+  now: string | undefined,
+) {
+  const context = await browser.newContext({
+    baseURL: APP_ORIGIN,
+    storageState,
+    locale: 'ru-RU',
+  });
+  await freezeBrowserTime(context, now);
+  return context;
+}
+
+export const test = base.extend<Options & Fixtures>({
+  now: [undefined, { option: true }],
+  // Playwright applies these headers to every browser and API context of the test.
+  extraHTTPHeaders: async ({ extraHTTPHeaders, now }, use) => {
+    await use(now ? { ...extraHTTPHeaders, 'X-Takt-Now': now } : extraHTTPHeaders);
+  },
+  context: async ({ context, now }, use) => {
+    await freezeBrowserTime(context, now);
+    await use(context);
+  },
+  createAccount: async ({ browser, playwright, now }, use) => {
     const contexts: Array<APIRequestContext | BrowserContext> = [];
     await use(async (name = 'Анна') => {
       const user: TestUser = {
@@ -137,11 +174,7 @@ export const test = base.extend<Fixtures>({
         user,
         api,
         openPage: async () => {
-          const context = await browser.newContext({
-            baseURL: APP_ORIGIN,
-            storageState: await api.storageState(),
-            locale: 'ru-RU',
-          });
+          const context = await newSignedInContext(browser, await api.storageState(), now);
           contexts.push(context);
           return context.newPage();
         },
@@ -246,7 +279,7 @@ export const test = base.extend<Fixtures>({
       return user;
     });
   },
-  signedInPage: async ({ browser, playwright }, use) => {
+  signedInPage: async ({ browser, playwright, now }, use) => {
     const user: TestUser = {
       name: 'Анна',
       email: `user-${randomUUID()}@example.com`,
@@ -258,11 +291,7 @@ export const test = base.extend<Fixtures>({
     const storageState = await api.storageState();
     await api.dispose();
 
-    const context = await browser.newContext({
-      baseURL: APP_ORIGIN,
-      storageState,
-      locale: 'ru-RU',
-    });
+    const context = await newSignedInContext(browser, storageState, now);
     const page = await context.newPage();
     await use({ page, user });
     await context.close();
