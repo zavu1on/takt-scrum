@@ -1,84 +1,17 @@
+import { expect, test } from '../fixtures';
 import {
-  expect,
-  test,
-  type Account,
-  type OrganizationSummary,
-  type ProjectSummary,
-} from '../fixtures';
-import type { Locator, Page } from '@playwright/test';
+  cardIn,
+  createSprint,
+  dragCard,
+  moveIssue,
+  projectUrl,
+  startSprint,
+} from '../support/sprint-board';
 
 const BACKEND_URL = 'http://localhost:5000';
 const APP_ORIGIN = 'http://localhost:3000';
 
 const SPRINT_1_DATES = { startDate: '2027-01-04', endDate: '2027-01-17' };
-
-function projectUrl(organization: OrganizationSummary, project: ProjectSummary) {
-  return `${BACKEND_URL}/api/organizations/${organization.id}/projects/${project.key}`;
-}
-
-/** Creates a planned sprint with explicit dates through the API. */
-async function createSprint(
-  account: Account,
-  organization: OrganizationSummary,
-  project: ProjectSummary,
-  name: string,
-  dates: { startDate: string; endDate: string },
-) {
-  const response = await account.api.post(`${projectUrl(organization, project)}/sprints`, {
-    headers: { Origin: APP_ORIGIN },
-    data: { name, ...dates },
-  });
-  expect(response.status(), 'sprint was not created').toBe(201);
-  return ((await response.json()) as { id: string }).id;
-}
-
-/** Puts an issue into a sprint after another issue, or first. */
-async function moveIssue(
-  account: Account,
-  organization: OrganizationSummary,
-  project: ProjectSummary,
-  issueId: string,
-  sprintId: string,
-  afterIssueId: string | null = null,
-) {
-  const response = await account.api.put(
-    `${projectUrl(organization, project)}/issues/${issueId}/backlog-position`,
-    { headers: { Origin: APP_ORIGIN }, data: { sprintId, afterIssueId } },
-  );
-  expect(response.status(), 'issue was not moved').toBe(204);
-}
-
-async function startSprint(
-  account: Account,
-  organization: OrganizationSummary,
-  project: ProjectSummary,
-  sprintId: string,
-  body: { goal: string; startDate: string; endDate: string },
-) {
-  const response = await account.api.post(
-    `${projectUrl(organization, project)}/sprints/${sprintId}/start`,
-    { headers: { Origin: APP_ORIGIN }, data: body },
-  );
-  expect(response.status(), 'sprint was not started').toBe(200);
-}
-
-const cardIn = (where: Locator, key: string) =>
-  where.getByRole('button', { name: new RegExp(key) });
-
-/** Drags a card to a column with real mouse events, in steps so the 6 px threshold is passed. */
-async function dragCard(page: Page, card: Locator, column: Locator) {
-  const from = await card.boundingBox();
-  const to = await column.boundingBox();
-  expect(from, 'card has no box').not.toBeNull();
-  expect(to, 'column has no box').not.toBeNull();
-  await page.mouse.move(from!.x + from!.width / 2, from!.y + from!.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(from!.x + from!.width / 2 + 10, from!.y + from!.height / 2 + 10, {
-    steps: 3,
-  });
-  await page.mouse.move(to!.x + to!.width / 2, to!.y + to!.height / 2, { steps: 15 });
-  await page.mouse.up();
-}
 
 test('lead opens the board from the backlog, moves a card across the columns and sees it in the history', async ({
   createAccount,
