@@ -2,7 +2,7 @@
 
 ## 1. [contracts] Эпик в задаче доски
 
-- [ ] 1.1 [contracts] Добавить обязательное поле `epicId` (UUID или `null`) в `boardIssueSchema` по design D1 и собрать пакет; тесты принимают задачу с эпиком и с `epicId: null` и отклоняют задачу без `epicId` (covers sprint-board: Эпик задачи на доске). `verify: pnpm --filter @takt/contracts test board && pnpm --filter @takt/contracts build`
+- [x] 1.1 [contracts] Добавить обязательное поле `epicId` (UUID или `null`) в `boardIssueSchema` по design D1 и собрать пакет; тесты принимают задачу с эпиком и с `epicId: null` и отклоняют задачу без `epicId` (covers sprint-board: Эпик задачи на доске). `verify: pnpm --filter @takt/contracts test board && pnpm --filter @takt/contracts build`
 
 ## 2. [backend] Эпик в ответе доски
 

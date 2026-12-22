@@ -7,6 +7,7 @@ import { labelSchema } from './labels.js';
 export const boardIssueSchema = issueSummarySchema.extend({
   assignee: issueUserSchema.nullable(),
   labels: z.array(labelSchema),
+  epicId: z.uuid().nullable(),
 });
 export type BoardIssue = z.infer<typeof boardIssueSchema>;
 

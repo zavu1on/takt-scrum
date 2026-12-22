@@ -17,6 +17,7 @@ const issue = {
   priority: 'medium',
   storyPoints: 3,
   blocker: null,
+  epicId: '6f2b8c1e-5d4a-4e6b-8a7c-1d2e3f4a5b6c',
   assignee: { userId: 'u1', name: 'Vera', avatarUrl: null },
   labels: [{ id: '4f2b8c1e-5d4a-4e6b-8a7c-1d2e3f4a5b6c', name: 'ui', color: 'blue' }],
 };
@@ -49,6 +50,26 @@ describe('boardResponseSchema', () => {
 });
 
 describe('boardIssueSchema', () => {
+  it('keeps the epic of an issue', () => {
+    const epicId = '6f2b8c1e-5d4a-4e6b-8a7c-1d2e3f4a5b6c';
+    const result = boardIssueSchema.safeParse({ ...issue, epicId });
+    expect(result.data?.epicId).toBe('6f2b8c1e-5d4a-4e6b-8a7c-1d2e3f4a5b6c');
+  });
+
+  it('accepts an issue without an epic', () => {
+    const result = boardIssueSchema.safeParse({ ...issue, epicId: null });
+    expect(result.data?.epicId).toBeNull();
+  });
+
+  it('rejects an issue without epicId', () => {
+    const { epicId: _epicId, ...rest } = issue;
+    expect(boardIssueSchema.safeParse(rest).success).toBe(false);
+  });
+
+  it('rejects an epicId that is not a UUID', () => {
+    expect(boardIssueSchema.safeParse({ ...issue, epicId: 'TAKT-8' }).success).toBe(false);
+  });
+
   it('rejects an issue without assignee', () => {
     const { assignee: _assignee, ...rest } = issue;
     expect(boardIssueSchema.safeParse(rest).success).toBe(false);
