@@ -25,6 +25,14 @@ export class InMemorySprintScopeRepository extends SprintScopeRepository {
     return Promise.resolve();
   }
 
+  listChanges(sprintId: string): Promise<SprintScopeChange[]> {
+    const found = this.changes.filter((change) => change.sprintId === sprintId);
+    found.sort(
+      (a, b) => b.occurredAt.getTime() - a.occurredAt.getTime() || b.id.localeCompare(a.id),
+    );
+    return Promise.resolve(found);
+  }
+
   append(change: SprintScopeChange): Promise<void> {
     this.changes.push(change);
     return Promise.resolve();

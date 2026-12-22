@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { ProgressIssue } from '../domain/sprint-progress.js';
 
 /** An issue of a sprint as the start needs it. */
 export interface SprintIssueView {
@@ -6,12 +7,24 @@ export interface SprintIssueView {
   storyPoints: number | null;
 }
 
-/** What the sprints context needs from the issues context to start a sprint. */
+/** An issue as the scope log names it. */
+export interface SprintIssueRef {
+  id: string;
+  number: number;
+  title: string;
+  deleted: boolean;
+}
+
+/** What the sprints context needs from the issues context. */
 export interface SprintIssuesSource {
   /** Waits in the queue of the backlog of the project until the end of the transaction. */
   lockBacklog(projectId: string): Promise<void>;
   /** @returns the issues of the sprint that are not deleted, in rank order */
   listIssues(projectId: string, sprintId: string): Promise<SprintIssueView[]>;
+  /** @returns the issues of the sprint that are not deleted; reads without locks */
+  progressIssues(projectId: string, sprintId: string): Promise<ProgressIssue[]>;
+  /** @returns the issues of the project with the ids, deleted ones too, with their current title */
+  issueRefs(projectId: string, issueIds: readonly string[]): Promise<SprintIssueRef[]>;
 }
 
 /**
@@ -32,6 +45,14 @@ export class SprintIssuesGateway implements SprintIssuesSource {
 
   async listIssues(projectId: string, sprintId: string): Promise<SprintIssueView[]> {
     return this.bound().listIssues(projectId, sprintId);
+  }
+
+  async progressIssues(projectId: string, sprintId: string): Promise<ProgressIssue[]> {
+    return this.bound().progressIssues(projectId, sprintId);
+  }
+
+  async issueRefs(projectId: string, issueIds: readonly string[]): Promise<SprintIssueRef[]> {
+    return this.bound().issueRefs(projectId, issueIds);
   }
 
   private bound(): SprintIssuesSource {

@@ -43,6 +43,13 @@ export class PrismaSprintRepository extends SprintRepository {
     ];
   }
 
+  async findByNumber(projectId: string, number: number): Promise<Sprint | null> {
+    const row = await this.prisma.db.sprint.findUnique({
+      where: { projectId_number: { projectId, number } },
+    });
+    return row === null ? null : sprintMapper.toDomain(row);
+  }
+
   async findInProjectForUpdate(projectId: string, sprintId: string): Promise<Sprint | null> {
     if (!UUID_PATTERN.test(sprintId)) {
       return null;

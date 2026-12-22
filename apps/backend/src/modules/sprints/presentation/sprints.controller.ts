@@ -4,9 +4,11 @@ import {
   type CreateSprintRequest,
   type Sprint,
   type SprintDefaultsResponse,
+  type SprintOverviewResponse,
   type StartSprintRequest,
   createSprintRequestSchema,
   sprintDefaultsResponseSchema,
+  sprintOverviewResponseSchema,
   sprintSchema,
   startSprintRequestSchema,
 } from '@takt/contracts';
@@ -20,9 +22,11 @@ import {
   RequireProjectPermission,
 } from '../../projects/presentation/project-access.decorators.js';
 import { GetSprintDefaultsUseCase } from '../application/use-cases/get-sprint-defaults.use-case.js';
+import { GetSprintOverviewUseCase } from '../application/use-cases/get-sprint-overview.use-case.js';
 import { StartSprintUseCase } from '../application/use-cases/start-sprint.use-case.js';
 import { PlanSprintUseCase } from '../application/use-cases/plan-sprint.use-case.js';
-import { toSprintBody, toSprintDefaultsBody } from './sprint.mapper.js';
+import { parseSprintNumberParam } from './sprint-number-param.js';
+import { toSprintBody, toSprintDefaultsBody, toSprintOverviewBody } from './sprint.mapper.js';
 
 @ApiTags('sprints')
 @Controller('organizations/:orgId/projects/:projectKey/sprints')
@@ -32,6 +36,7 @@ export class SprintsController {
     private readonly planSprint: PlanSprintUseCase,
     private readonly getDefaults: GetSprintDefaultsUseCase,
     private readonly startSprint: StartSprintUseCase,
+    private readonly getOverview: GetSprintOverviewUseCase,
   ) {}
 
   @Get('defaults')
@@ -48,6 +53,20 @@ export class SprintsController {
       sprintLengthDays: project.sprintLength.days,
     });
     return toSprintDefaultsBody(defaults);
+  }
+
+  // Declared after `defaults`, so that the static segment wins over the number.
+  @Get(':sprintNumber')
+  @ApiOkResponse({ standardSchema: sprintOverviewResponseSchema })
+  async overview(
+    @CurrentProjectAccess() { project }: ResolvedProjectAccess,
+    @Param('sprintNumber') sprintNumber: string,
+  ): Promise<SprintOverviewResponse> {
+    const overview = await this.getOverview.execute({
+      projectId: project.id,
+      number: parseSprintNumberParam(sprintNumber),
+    });
+    return toSprintOverviewBody(overview, project.key.value);
   }
 
   @Post()

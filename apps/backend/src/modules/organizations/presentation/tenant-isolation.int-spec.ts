@@ -167,6 +167,11 @@ const ROUTES: {
   },
   {
     method: 'get',
+    path: '/api/organizations/:orgId/projects/:projectKey/sprints/:sprintNumber',
+    adminOnly: false,
+  },
+  {
+    method: 'get',
     path: '/api/organizations/:orgId/projects/:projectKey/board',
     adminOnly: false,
   },
@@ -185,6 +190,7 @@ const withId = (path: string, orgId: string) =>
     .replace(':issueRef', randomUUID())
     .replace(':commentId', randomUUID())
     .replace(':sprintId', randomUUID())
+    .replace(':sprintNumber', '1')
     .replace(':projectKey', 'TKT');
 
 describe('tenant isolation (integration)', () => {

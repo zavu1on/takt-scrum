@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { SprintScopeRepository } from '../application/ports/sprint-scope.repository.js';
 import type { SprintScopeChange } from '../domain/sprint-scope-change.js';
+import { sprintScopeChangeMapper } from './sprint-scope-change.mapper.js';
 import { SprintScopeItem, type SprintScopeOutcomes } from '../domain/sprint-scope-item.js';
 
 @Injectable()
@@ -45,6 +46,15 @@ export class PrismaSprintScopeRepository extends SprintScopeRepository {
       // The first addition, its estimate and the commitment flag never change.
       update: { removedAt: item.removedAt, outcome: item.outcome },
     });
+  }
+
+  async listChanges(sprintId: string): Promise<SprintScopeChange[]> {
+    const rows = await this.prisma.db.sprintScopeChange.findMany({
+      where: { sprintId },
+      // Ids are UUID v7, so entries of the same moment also go from the newest to the oldest.
+      orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
+    });
+    return rows.map((row) => sprintScopeChangeMapper.toDomain(row));
   }
 
   async append(change: SprintScopeChange): Promise<void> {

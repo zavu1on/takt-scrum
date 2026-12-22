@@ -228,4 +228,33 @@ describe('PrismaSprintScopeRepository', () => {
     expect(await prisma.sprintScopeChange.count({ where: { sprintId: scene.sprintId } })).toBe(0);
     expect(await prisma.sprintIssue.count({ where: { sprintId: scene.sprintId } })).toBe(0);
   });
+
+  it('lists the log of the sprint from the newest entry to the oldest, ties by id', async () => {
+    const scene = await aScene();
+    const other = await aScene();
+    const base = (of: typeof scene, id: string, occurredAt: string): SprintScopeChangeBase => ({
+      id,
+      organizationId: of.organizationId,
+      sprintId: of.sprintId,
+      issueId: of.issueId,
+      actorId: of.actorId,
+      occurredAt: new Date(occurredAt),
+    });
+    const [first, second, third] = [newId(), newId(), newId()];
+    const removed = IssueRemovedFromSprint.of(base(scene, first, '2027-01-08T10:00:00Z'), 5);
+    const added = IssueAddedToSprint.of(base(scene, second, '2027-01-06T10:00:00Z'), 3);
+    const changed = IssueEstimateChangedInSprint.of(
+      base(scene, third, '2027-01-06T10:00:00Z'),
+      3,
+      5,
+    );
+    await scope.append(added);
+    await scope.append(removed);
+    await scope.append(changed);
+    await scope.append(IssueAddedToSprint.of(base(other, newId(), '2027-01-09T10:00:00Z'), 1));
+
+    const changes = await scope.listChanges(scene.sprintId);
+
+    expect(changes).toEqual([removed, changed, added]);
+  });
 });

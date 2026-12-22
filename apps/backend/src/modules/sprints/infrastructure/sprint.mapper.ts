@@ -21,6 +21,7 @@ export const sprintMapper = {
       goal: row.goal === null ? null : SprintGoal.restore(row.goal),
       startedAt: row.startedAt,
       committedPoints: row.committedPoints,
+      completedPoints: row.completedPoints,
     });
   },
 

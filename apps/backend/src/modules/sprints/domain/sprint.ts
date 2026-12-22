@@ -21,6 +21,8 @@ export interface SprintState {
   goal: SprintGoal | null;
   startedAt: Date | null;
   committedPoints: number | null;
+  /** Points of the done issues at the completion; null until the sprint is completed. */
+  completedPoints: number | null;
 }
 
 export interface StartSprintInput {
@@ -52,6 +54,7 @@ export class Sprint {
       goal: null,
       startedAt: null,
       committedPoints: null,
+      completedPoints: null,
     });
   }
 
@@ -125,5 +128,8 @@ export class Sprint {
   }
   get committedPoints(): number | null {
     return this.state.committedPoints;
+  }
+  get completedPoints(): number | null {
+    return this.state.completedPoints;
   }
 }

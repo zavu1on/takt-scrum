@@ -18,6 +18,9 @@ export abstract class SprintRepository {
   /** @returns the sprint when it belongs to the project, or null for an unknown id, a malformed id or another project */
   abstract findInProject(projectId: string, sprintId: string): Promise<Sprint | null>;
 
+  /** @returns the sprint of the project with the number, or null when the project has none */
+  abstract findByNumber(projectId: string, number: number): Promise<Sprint | null>;
+
   /**
    * Like `findInProject`, and locks the row until the end of the transaction.
    * @returns the sprint, or null for an unknown id, a malformed id or another project

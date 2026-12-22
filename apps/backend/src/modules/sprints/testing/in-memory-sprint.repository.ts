@@ -44,6 +44,12 @@ export class InMemorySprintRepository extends SprintRepository {
     return Promise.resolve([...active, ...planned]);
   }
 
+  findByNumber(projectId: string, number: number): Promise<Sprint | null> {
+    return Promise.resolve(
+      this.inProject(projectId).find((sprint) => sprint.number === number) ?? null,
+    );
+  }
+
   findInProjectForUpdate(projectId: string, sprintId: string): Promise<Sprint | null> {
     return this.findInProject(projectId, sprintId);
   }

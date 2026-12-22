@@ -9,6 +9,9 @@ export abstract class SprintScopeRepository {
   /** Inserts a new record, or updates `removed_at` and `outcome` of the stored one. */
   abstract save(item: SprintScopeItem): Promise<void>;
 
+  /** @returns the log of the sprint from the newest entry to the oldest */
+  abstract listChanges(sprintId: string): Promise<SprintScopeChange[]>;
+
   /** Adds an entry to the scope log. */
   abstract append(change: SprintScopeChange): Promise<void>;
 }

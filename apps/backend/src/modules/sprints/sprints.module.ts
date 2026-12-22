@@ -7,10 +7,13 @@ import { SprintNumberSequence } from './application/ports/sprint-number-sequence
 import { SprintIssuesGateway } from './application/sprint-issues-gateway.js';
 import { SprintRepository } from './application/ports/sprint.repository.js';
 import { SprintScopeRepository } from './application/ports/sprint-scope.repository.js';
+import { SprintUserDirectory } from './application/ports/sprint-user-directory.js';
+import { AuthSprintUserDirectory } from './infrastructure/auth-sprint-user-directory.js';
 import { AddIssueToSprintScopeUseCase } from './application/use-cases/add-issue-to-sprint-scope.use-case.js';
 import { GetProjectVelocityUseCase } from './application/use-cases/get-project-velocity.use-case.js';
 import { GetSprintDefaultsUseCase } from './application/use-cases/get-sprint-defaults.use-case.js';
 import { GetSprintUseCase } from './application/use-cases/get-sprint.use-case.js';
+import { GetSprintOverviewUseCase } from './application/use-cases/get-sprint-overview.use-case.js';
 import { ListOpenSprintsUseCase } from './application/use-cases/list-open-sprints.use-case.js';
 import { PlanSprintUseCase } from './application/use-cases/plan-sprint.use-case.js';
 import { RecordSprintEstimateChangeUseCase } from './application/use-cases/record-sprint-estimate-change.use-case.js';
@@ -33,12 +36,14 @@ import { SprintsController } from './presentation/sprints.controller.js';
     { provide: SprintNumberSequence, useClass: PrismaSprintNumberSequence },
     { provide: OrganizationTimeZone, useClass: OrganizationsTimeZone },
     { provide: Clock, useClass: SystemClock },
+    { provide: SprintUserDirectory, useClass: AuthSprintUserDirectory },
     PlanSprintUseCase,
     StartSprintUseCase,
     GetSprintDefaultsUseCase,
     ListOpenSprintsUseCase,
     GetSprintUseCase,
     GetProjectVelocityUseCase,
+    GetSprintOverviewUseCase,
     AddIssueToSprintScopeUseCase,
     RemoveIssueFromSprintScopeUseCase,
     RecordSprintEstimateChangeUseCase,
