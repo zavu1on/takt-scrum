@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
+import { ListActiveSprintsUseCase } from '../../sprints/application/use-cases/list-active-sprints.use-case.js';
 import { ListOpenSprintsUseCase } from '../../sprints/application/use-cases/list-open-sprints.use-case.js';
 import { GetProjectVelocityUseCase } from '../../sprints/application/use-cases/get-project-velocity.use-case.js';
 import { GetSprintUseCase } from '../../sprints/application/use-cases/get-sprint.use-case.js';
 import {
+  type ActiveSprintView,
   BacklogSprints,
   type OpenSprintView,
   type SprintSummaryView,
@@ -15,6 +17,7 @@ export class SprintsBacklogSprints extends BacklogSprints {
     private readonly listOpen: ListOpenSprintsUseCase,
     private readonly getSprint: GetSprintUseCase,
     private readonly projectVelocity: GetProjectVelocityUseCase,
+    private readonly listActive: ListActiveSprintsUseCase,
   ) {
     super();
   }
@@ -31,6 +34,11 @@ export class SprintsBacklogSprints extends BacklogSprints {
       startDate: sprint.period.start.toString(),
       endDate: sprint.period.end.toString(),
     }));
+  }
+
+  async activeSprints(projectIds: readonly string[]): Promise<ActiveSprintView[]> {
+    const sprints = await this.listActive.execute({ projectIds });
+    return sprints.map(({ id, number, name }) => ({ id, number, name: name.value }));
   }
 
   async findSprint(projectId: string, sprintId: string): Promise<SprintSummaryView | null> {

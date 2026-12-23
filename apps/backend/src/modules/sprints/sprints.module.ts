@@ -3,6 +3,10 @@ import { OrganizationsModule } from '../organizations/organizations.module.js';
 import { ProjectsModule } from '../projects/projects.module.js';
 import { Clock } from './application/ports/clock.js';
 import { ProjectLock } from './application/ports/project-lock.js';
+import { VisibleProjects } from './application/ports/visible-projects.js';
+import { GetActiveSprintCardsUseCase } from './application/use-cases/get-active-sprint-cards.use-case.js';
+import { ListActiveSprintsUseCase } from './application/use-cases/list-active-sprints.use-case.js';
+import { ProjectsVisibleProjects } from './infrastructure/projects-visible-projects.js';
 import { CompleteSprintUseCase } from './application/use-cases/complete-sprint.use-case.js';
 import { ProjectsProjectLock } from './infrastructure/projects-project-lock.js';
 import { OrganizationTimeZone } from './application/ports/organization-time-zone.js';
@@ -28,12 +32,13 @@ import { PrismaSprintNumberSequence } from './infrastructure/prisma-sprint-numbe
 import { PrismaSprintRepository } from './infrastructure/prisma-sprint.repository.js';
 import { PrismaSprintScopeRepository } from './infrastructure/prisma-sprint-scope.repository.js';
 import { SystemClock } from './infrastructure/system-clock.js';
+import { ActiveSprintsController } from './presentation/active-sprints.controller.js';
 import { SprintsController } from './presentation/sprints.controller.js';
 
 /** Sprints bounded context. `UnitOfWork` comes from the global `PrismaModule`. */
 @Module({
   imports: [OrganizationsModule, ProjectsModule],
-  controllers: [SprintsController],
+  controllers: [SprintsController, ActiveSprintsController],
   providers: [
     { provide: SprintRepository, useClass: PrismaSprintRepository },
     { provide: SprintScopeRepository, useClass: PrismaSprintScopeRepository },
@@ -42,6 +47,9 @@ import { SprintsController } from './presentation/sprints.controller.js';
     { provide: Clock, useClass: SystemClock },
     { provide: ProjectLock, useClass: ProjectsProjectLock },
     { provide: SprintUserDirectory, useClass: AuthSprintUserDirectory },
+    { provide: VisibleProjects, useClass: ProjectsVisibleProjects },
+    ListActiveSprintsUseCase,
+    GetActiveSprintCardsUseCase,
     PlanSprintUseCase,
     StartSprintUseCase,
     CompleteSprintUseCase,
@@ -57,6 +65,7 @@ import { SprintsController } from './presentation/sprints.controller.js';
     SprintIssuesGateway,
   ],
   exports: [
+    ListActiveSprintsUseCase,
     ListOpenSprintsUseCase,
     GetSprintUseCase,
     GetProjectVelocityUseCase,

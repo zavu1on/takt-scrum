@@ -1,4 +1,5 @@
 import {
+  type ActiveSprintView,
   BacklogSprints,
   type OpenSprintView,
   type SprintSummaryView,
@@ -36,6 +37,16 @@ export class FakeBacklogSprints extends BacklogSprints {
       ...open.filter((sprint) => sprint.status === 'active'),
       ...open.filter((sprint) => sprint.status === 'planned'),
     ]);
+  }
+
+  activeSprints(projectIds: readonly string[]): Promise<ActiveSprintView[]> {
+    return Promise.resolve(
+      projectIds.flatMap((projectId) =>
+        (this.byProject.get(projectId) ?? [])
+          .filter((sprint) => sprint.status === 'active')
+          .map(({ id, number, name }) => ({ id, number, name })),
+      ),
+    );
   }
 
   findSprint(projectId: string, sprintId: string): Promise<SprintSummaryView | null> {

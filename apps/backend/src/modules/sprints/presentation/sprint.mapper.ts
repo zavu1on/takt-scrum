@@ -1,10 +1,13 @@
 import {
+  type ActiveSprintsResponse,
   type Sprint as SprintBody,
   type SprintHistoryResponse,
   type SprintOverviewResponse,
+  activeSprintsResponseSchema,
   sprintHistoryResponseSchema,
   sprintOverviewResponseSchema,
 } from '@takt/contracts';
+import type { ActiveSprintCard } from '../application/use-cases/get-active-sprint-cards.use-case.js';
 import type { SprintOverview } from '../application/use-cases/get-sprint-overview.use-case.js';
 import type { SprintDefaults } from '../application/use-cases/get-sprint-defaults.use-case.js';
 import type { Sprint } from '../domain/sprint.js';
@@ -20,6 +23,16 @@ export function toSprintBody(sprint: Sprint): SprintBody {
     startDate: sprint.period.start.toString(),
     endDate: sprint.period.end.toString(),
   };
+}
+
+export function toActiveSprintsBody(cards: ActiveSprintCard[]): ActiveSprintsResponse {
+  return activeSprintsResponseSchema.parse({
+    sprints: cards.map(({ project, sprint, progress }) => ({
+      project,
+      sprint: toSprintBody(sprint),
+      progress,
+    })),
+  });
 }
 
 export function toSprintHistoryBody(sprints: Sprint[]): SprintHistoryResponse {

@@ -22,6 +22,9 @@ export abstract class SprintRepository {
    */
   abstract listCompleted(projectId: string): Promise<Sprint[]>;
 
+  /** @returns the active sprints of the listed projects, in no particular order */
+  abstract listActive(projectIds: readonly string[]): Promise<Sprint[]>;
+
   /** @returns the sprint when it belongs to the project, or null for an unknown id, a malformed id or another project */
   abstract findInProject(projectId: string, sprintId: string): Promise<Sprint | null>;
 

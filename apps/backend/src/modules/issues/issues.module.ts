@@ -72,6 +72,13 @@ import { IssueHistoryController } from './presentation/issue-history.controller.
 import { IssueCommentsController } from './presentation/issue-comments.controller.js';
 import { IssuesController } from './presentation/issues.controller.js';
 
+import { MyIssuesQuery } from './application/ports/my-issues.query.js';
+import { VisibleProjects } from './application/ports/visible-projects.js';
+import { ListMyIssuesUseCase } from './application/use-cases/list-my-issues.use-case.js';
+import { PrismaMyIssuesQuery } from './infrastructure/prisma-my-issues.query.js';
+import { ProjectsVisibleProjects } from './infrastructure/projects-visible-projects.js';
+import { MyIssuesController } from './presentation/my-issues.controller.js';
+
 /** Issues bounded context. `UnitOfWork` comes from the global `PrismaModule`. */
 @Module({
   imports: [OrganizationsModule, ProjectsModule, SprintsModule],
@@ -82,6 +89,7 @@ import { IssuesController } from './presentation/issues.controller.js';
     IssueHistoryController,
     IssueSearchController,
     BoardController,
+    MyIssuesController,
   ],
   providers: [
     { provide: IssueRepository, useClass: PrismaIssueRepository },
@@ -103,6 +111,9 @@ import { IssuesController } from './presentation/issues.controller.js';
     { provide: IssueActivityLog, useClass: PrismaIssueActivityLog },
     { provide: IssueHistoryQuery, useClass: PrismaIssueHistoryQuery },
     { provide: IssueParticipants, useClass: ContextIssueParticipants },
+    { provide: MyIssuesQuery, useClass: PrismaMyIssuesQuery },
+    { provide: VisibleProjects, useClass: ProjectsVisibleProjects },
+    ListMyIssuesUseCase,
     CommentCards,
     AddCommentUseCase,
     ListCommentsUseCase,

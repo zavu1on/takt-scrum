@@ -54,6 +54,13 @@ export class PrismaSprintRepository extends SprintRepository {
     ];
   }
 
+  async listActive(projectIds: readonly string[]): Promise<Sprint[]> {
+    const rows = await this.prisma.db.sprint.findMany({
+      where: { projectId: { in: [...projectIds] }, status: SprintStatuses.Active },
+    });
+    return rows.map((row) => sprintMapper.toDomain(row));
+  }
+
   async listCompleted(projectId: string): Promise<Sprint[]> {
     const rows = await this.prisma.db.sprint.findMany({
       where: { projectId, status: SprintStatuses.Completed },

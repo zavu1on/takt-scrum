@@ -8,6 +8,7 @@ import { CalendarDate } from '../domain/calendar-date.js';
 import { SprintGoal } from '../domain/sprint-goal.js';
 import { SprintPeriod } from '../domain/sprint-period.js';
 import { ActiveSprintExistsError } from '../domain/sprints.errors.js';
+import { SprintStatuses } from '../domain/sprint-statuses.js';
 import { anIssueRow } from '../../issues/testing/issue-row.js';
 import { aSprint } from '../testing/sprint.factory.js';
 import { PrismaSprintNumberSequence } from './prisma-sprint-number-sequence.js';
@@ -189,6 +190,29 @@ describe('PrismaSprintRepository and PrismaSprintNumberSequence', () => {
     await complete(other, 1, 40, '2027-01-17T12:00:00Z');
 
     expect(await sprints.recentCompletedPoints(project.projectId, 3)).toEqual([]);
+  });
+
+  describe('listActive', () => {
+    it('returns only the active sprints of the listed projects', async () => {
+      const [tkt, web, other] = [await aProject(), await aProject(), await aProject()];
+      await store(tkt, { number: 1, status: SprintStatuses.Completed });
+      const tktActive = await store(tkt, { number: 2, status: SprintStatuses.Active });
+      await store(tkt, { number: 3 });
+      const webActive = await store(web, { number: 1, status: SprintStatuses.Active });
+      await store(other, { number: 1, status: SprintStatuses.Active });
+
+      const listed = await sprints.listActive([tkt.projectId, web.projectId]);
+
+      expect(listed.map((sprint) => sprint.id).toSorted()).toEqual(
+        [tktActive.id, webActive.id].toSorted(),
+      );
+    });
+
+    it('returns no sprints for an empty list of projects', async () => {
+      await store(await aProject(), { number: 1, status: SprintStatuses.Active });
+
+      expect(await sprints.listActive([])).toEqual([]);
+    });
   });
 
   describe('listCompleted', () => {

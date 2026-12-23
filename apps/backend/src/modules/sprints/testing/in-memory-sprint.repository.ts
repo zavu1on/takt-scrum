@@ -47,6 +47,15 @@ export class InMemorySprintRepository extends SprintRepository {
     return Promise.resolve([...active, ...planned]);
   }
 
+  listActive(projectIds: readonly string[]): Promise<Sprint[]> {
+    return Promise.resolve(
+      this.sprints.filter(
+        (sprint) =>
+          sprint.status === SprintStatuses.Active && projectIds.includes(sprint.projectId),
+      ),
+    );
+  }
+
   listCompleted(projectId: string): Promise<Sprint[]> {
     return Promise.resolve(this.completedNewestFirst(projectId));
   }

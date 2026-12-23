@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
-import { apiErrorSchema } from '@takt/contracts';
+import {
+  activeSprintsResponseSchema,
+  apiErrorSchema,
+  myIssuesResponseSchema,
+} from '@takt/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { uniqueEmail } from '../../../../test/auth-helpers.js';
 import { createTestApp } from '../../../../test/create-test-app.js';
@@ -20,6 +24,8 @@ const ROUTES: {
   { method: 'post', path: '/api/organizations/:orgId/leave', adminOnly: false },
   { method: 'post', path: '/api/organizations/:orgId/ownership-transfer', adminOnly: true },
   { method: 'get', path: '/api/organizations/:orgId/members', adminOnly: false },
+  { method: 'get', path: '/api/organizations/:orgId/active-sprints', adminOnly: false },
+  { method: 'get', path: '/api/organizations/:orgId/my-issues', adminOnly: false },
   { method: 'patch', path: '/api/organizations/:orgId/members/:membershipId', adminOnly: true },
   { method: 'delete', path: '/api/organizations/:orgId/members/:membershipId', adminOnly: true },
   { method: 'get', path: '/api/organizations/:orgId/invitations', adminOnly: true },
@@ -459,6 +465,83 @@ describe('tenant isolation (integration)', () => {
         .send({ goal: 'Цель', startDate: '2027-01-04', endDate: '2027-01-17' })
         .expect(200);
     };
+
+    it('gives a member of both organizations only the active sprint of the organization in the address', async () => {
+      const { anna, acme, beta } = await issueWorld();
+      for (const [org, key] of [
+        [acme, 'TKT'],
+        [beta, 'BET'],
+      ] as const) {
+        const base = `/api/organizations/${org.id}/projects/${key}`;
+        const issue = await kit
+          .send('post', `${base}/issues`, anna.cookie)
+          .send({ type: 'task', title: 'Задача спринта' })
+          .expect(201);
+        const sprint = await kit
+          .send('post', `${base}/sprints`, anna.cookie)
+          .send({ name: 'Спринт 1', startDate: '2027-01-04', endDate: '2027-01-17' })
+          .expect(201);
+        const sprintId = (sprint.body as { id: string }).id;
+        await kit
+          .send(
+            'put',
+            `${base}/issues/${(issue.body as { id: string }).id}/backlog-position`,
+            anna.cookie,
+          )
+          .send({ sprintId, afterIssueId: null })
+          .expect(204);
+        await kit
+          .send('post', `${base}/sprints/${sprintId}/start`, anna.cookie)
+          .send({ goal: 'Цель', startDate: '2027-01-04', endDate: '2027-01-17' })
+          .expect(200);
+      }
+
+      const res = await kit
+        .send('get', `/api/organizations/${acme.id}/active-sprints`, anna.cookie)
+        .expect(200);
+
+      const { sprints } = activeSprintsResponseSchema.parse(res.body);
+      expect(sprints.map((item) => item.project.key)).toEqual(['TKT']);
+    });
+
+    it('gives a member of both organizations only the own issues of the organization in the address', async () => {
+      const { anna, acme, beta, betaIssueId } = await issueWorld();
+      const created = await kit
+        .send('post', `/api/organizations/${acme.id}/projects/TKT/issues`, anna.cookie)
+        .send({ type: 'task', title: 'Своя' })
+        .expect(201);
+      const annaUser = await kit.prisma.user.findFirstOrThrow({ where: { email: anna.email } });
+      for (const [org, key, issueId] of [
+        [acme, 'TKT', (created.body as { id: string }).id],
+        [beta, 'BET', betaIssueId],
+      ] as const) {
+        const base = `/api/organizations/${org.id}/projects/${key}`;
+        await kit
+          .send('patch', `${base}/issues/${key}-1`, anna.cookie)
+          .send({ assigneeId: annaUser.id })
+          .expect(200);
+        const sprint = await kit
+          .send('post', `${base}/sprints`, anna.cookie)
+          .send({ name: 'Спринт 1', startDate: '2027-01-04', endDate: '2027-01-17' })
+          .expect(201);
+        const sprintId = (sprint.body as { id: string }).id;
+        await kit
+          .send('put', `${base}/issues/${issueId}/backlog-position`, anna.cookie)
+          .send({ sprintId, afterIssueId: null })
+          .expect(204);
+        await kit
+          .send('post', `${base}/sprints/${sprintId}/start`, anna.cookie)
+          .send({ goal: 'Цель', startDate: '2027-01-04', endDate: '2027-01-17' })
+          .expect(200);
+      }
+
+      const res = await kit
+        .send('get', `/api/organizations/${acme.id}/my-issues`, anna.cookie)
+        .expect(200);
+
+      const { issues } = myIssuesResponseSchema.parse(res.body);
+      expect(issues.map((issue) => issue.key)).toEqual(['TKT-1']);
+    });
 
     it('answers 404 ORGANIZATION_NOT_FOUND to reading the board and moving BET-1 without membership in "Beta" and keeps it', async () => {
       const { anna, gleb, beta, betaIssueId } = await issueWorld();
