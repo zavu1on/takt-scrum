@@ -42,6 +42,11 @@ describe('sprintHistoryResponseSchema', () => {
     expect(sprintHistoryResponseSchema.safeParse({ sprints: [{ sprint }] }).success).toBe(false);
   });
 
+  it('rejects an item without the sprint', () => {
+    const response = { sprints: [{ completedPoints: 5 }] };
+    expect(sprintHistoryResponseSchema.safeParse(response).success).toBe(false);
+  });
+
   it('rejects a response without sprints', () => {
     expect(sprintHistoryResponseSchema.safeParse({}).success).toBe(false);
   });
