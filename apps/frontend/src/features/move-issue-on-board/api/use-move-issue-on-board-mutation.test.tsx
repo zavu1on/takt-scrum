@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { boardQuery, issueDetailQuery, issueKeys } from '@/entities/issue';
 import { issueHistoryQuery } from '@/entities/issue-history';
 import { makeHistoryEntry } from '@/test/history';
+import { watchHomeQueries } from '@/test/home';
 import {
   boardIs,
   issueIsMovedOnBoard,
@@ -130,6 +131,18 @@ describe('useMoveIssueOnBoardMutation', () => {
 
     await waitFor(() => expect([boardReads, cardReads, historyReads]).toEqual([2, 2, 2]));
     observers.forEach((unsubscribe) => unsubscribe());
+  });
+});
+
+describe('useMoveIssueOnBoardMutation and the home', () => {
+  it('reads my issues and the active sprints again after a move', async () => {
+    server.use(issueIsMovedOnBoard());
+    const { queryClient, result } = setup();
+    const reads = await watchHomeQueries(queryClient);
+
+    await act(() => result.current.mutateAsync({ issueKey: 'TKT-1', status: 'done' }));
+
+    await waitFor(() => expect(reads).toEqual({ myIssues: 2, activeSprints: 2 }));
   });
 });
 

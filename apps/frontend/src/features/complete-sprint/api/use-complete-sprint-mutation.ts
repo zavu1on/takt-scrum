@@ -22,6 +22,7 @@ export function useInvalidateAfterCompletion(organizationId: string, projectKey:
     void queryClient.invalidateQueries({
       queryKey: [...issueKeys.all(organizationId), 'detail', projectKey],
     });
+    void queryClient.invalidateQueries({ queryKey: issueKeys.mine(organizationId) });
   };
 }
 
@@ -34,8 +35,8 @@ export function useIsCompletingSprint(sprintId: string): boolean {
 
 /**
  * Sends `POST /api/organizations/:orgId/projects/:key/sprints/:sprintId/complete`. After the
- * completion the sprints, the board, the backlog and the issue cards of the project are refetched,
- * also when someone else has completed the sprint first.
+ * completion the sprints, the board, the backlog and the issue cards of the project and my issues are
+ * refetched, also when someone else has completed the sprint first.
  */
 export function useCompleteSprintMutation(
   organizationId: string,

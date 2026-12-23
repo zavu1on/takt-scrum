@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { issueKeys } from '@/entities/issue';
 import { issueHistoryKeys } from '@/entities/issue-history';
 import { projectKeys } from '@/entities/project';
+import { sprintKeys } from '@/entities/sprint';
 import { ApiRequestError, apiFetch } from '@/shared/api/http';
 
 interface MoveIssueOnBoardVariables {
@@ -111,7 +112,11 @@ export function useMoveIssueOnBoardMutation(organizationId: string, projectKey: 
       // This mutation is still counted. A refetch while other moves are queued would show the
       // order of the server without them.
       if (queryClient.isMutating({ mutationKey }) <= 1) {
-        return queryClient.invalidateQueries({ queryKey: boardKey });
+        return Promise.all([
+          queryClient.invalidateQueries({ queryKey: boardKey }),
+          queryClient.invalidateQueries({ queryKey: issueKeys.mine(organizationId) }),
+          queryClient.invalidateQueries({ queryKey: sprintKeys.active(organizationId) }),
+        ]);
       }
     },
   });

@@ -110,7 +110,12 @@ function SidebarContent({
       {switcher}
       <nav aria-label={t('sidebar.navLabel')} className="flex flex-col gap-4">
         <SidebarNavItem to={base} labelKey="sidebar.home" Icon={Home} end />
-        <SidebarProjects organization={organization} onNavigate={() => setOpen(false)} />
+        {/* The key closes the open «Новый проект» dialog when the organization changes. */}
+        <SidebarProjects
+          key={organization.id}
+          organization={organization}
+          onNavigate={() => setOpen(false)}
+        />
         <SidebarNavItem
           to={`${base}/settings`}
           labelKey="sidebar.settings"

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { UserPlus } from 'lucide-react';
-import { Fragment, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { membersQuery } from '@/entities/member';
@@ -21,26 +21,12 @@ import { Card, CardContent } from '@/shared/ui/card';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { NoProjects } from './no-projects';
 
-/** The home of an organization: its name and, for a lone manager, a hint to invite colleagues. */
+/**
+ * The home of an organization: a greeting, the sections «Мои задачи» and «Активные спринты», or an
+ * empty state without projects. A lone manager also sees a hint to invite colleagues.
+ */
 export function OrgHomePage() {
-  const { t } = useTranslation('organizations');
   const { organization } = useCurrentOrganization();
-  const { data: user } = useCurrentUser();
-  const [isDialogOpen, setDialogOpen] = useState(false);
-  const detailsQuery = useQuery({
-    ...organizationQuery(organization?.id ?? ''),
-    enabled: Boolean(organization),
-  });
-  const projectListQuery = useQuery({
-    ...projectsQuery(organization?.id ?? ''),
-    enabled: Boolean(organization),
-  });
-  const details = detailsQuery.data;
-  const projects = projectListQuery.data;
-  const { data: members } = useQuery({
-    ...membersQuery(organization?.id ?? ''),
-    enabled: Boolean(organization),
-  });
 
   if (!organization) {
     return (
@@ -52,6 +38,24 @@ export function OrgHomePage() {
       </section>
     );
   }
+
+  // The key drops the state of the page, like the open dialog, when the organization changes.
+  return <OrganizationHome key={organization.id} organization={organization} />;
+}
+
+function OrganizationHome({
+  organization,
+}: {
+  organization: NonNullable<ReturnType<typeof useCurrentOrganization>['organization']>;
+}) {
+  const { t } = useTranslation('organizations');
+  const { data: user } = useCurrentUser();
+  const [isDialogOpen, setDialogOpen] = useState(false);
+  const detailsQuery = useQuery(organizationQuery(organization.id));
+  const projectListQuery = useQuery(projectsQuery(organization.id));
+  const details = detailsQuery.data;
+  const projects = projectListQuery.data;
+  const { data: members } = useQuery(membersQuery(organization.id));
 
   const showInvite = canManage(organization.role) && members?.length === 1;
   const canCreate = details
@@ -90,10 +94,10 @@ export function OrgHomePage() {
       return <NoProjects onCreate={canCreate ? () => setDialogOpen(true) : undefined} />;
     }
     return (
-      <Fragment key={organization.id}>
+      <>
         <MyIssues organization={organization} />
         <ActiveSprints organization={organization} timeZone={details.timezone} />
-      </Fragment>
+      </>
     );
   };
 

@@ -1,5 +1,5 @@
 import type { ActiveSprint, MyIssue, OrganizationRole, ProjectSummary } from '@takt/contracts';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import { onTestFinished } from 'vitest';
@@ -13,6 +13,7 @@ import {
   organizationsAre,
   visitsAccepted,
 } from '@/test/organizations';
+import { incomingInvitationsAre } from '@/test/invitations';
 import { createQueryClient } from '@/app/query-client';
 import { commentsAre } from '@/test/comments';
 import {
@@ -107,6 +108,17 @@ const sprintWith = (doneIssues: number) =>
     {},
     { progress: { issues: 2, doneIssues, points: 0, donePoints: 0, unestimatedIssues: 2 } },
   );
+
+/** Anna opens «TKT-1» from the home, sets Done in the card and returns by the sidebar. */
+async function closeFromHomeAndReturn(user: UserEvent) {
+  await screen.findByText('Задачи: 0 из 2');
+  await user.click(await screen.findByRole('link', { name: 'TKT-1 Форма входа' }));
+  const panel = await screen.findByRole('dialog');
+  const status = await within(panel).findByText('Статус', { selector: 'dt' });
+  await user.click(within(status.nextElementSibling as HTMLElement).getByRole('combobox'));
+  await user.click(await screen.findByRole('option', { name: 'Done' }));
+  await user.click(screen.getByRole('link', { name: 'Главная' }));
+}
 
 describe('OrgHomePage', () => {
   afterEach(() => vi.useRealTimers());
@@ -458,19 +470,59 @@ describe('OrgHomePage', () => {
     const user = userEvent.setup();
     // The client of the app keeps data fresh for a while, so only the home queries read it anew.
     const { router } = renderWithProviders('/o/acme', { queryClient: createQueryClient() });
-    await screen.findByText('Задачи: 0 из 2');
-    await user.click(await screen.findByRole('link', { name: 'TKT-1 Форма входа' }));
-    const panel = await screen.findByRole('dialog');
-    const status = await within(panel).findByText('Статус', { selector: 'dt' });
-    await user.click(within(status.nextElementSibling as HTMLElement).getByRole('combobox'));
-    await user.click(await screen.findByRole('option', { name: 'Done' }));
-
-    await user.click(screen.getByRole('link', { name: 'Главная' }));
+    await closeFromHomeAndReturn(user);
 
     expect(await screen.findByText('Задачи: 1 из 2')).toBeInTheDocument();
     expect(await screen.findByText('Незакрытых задач нет')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'TKT-1 Форма входа' })).not.toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/o/acme');
+  });
+
+  it('updates the home when the change is saved after Anna has come back', async () => {
+    onTestFinished(setViewportWidth(1280));
+    const card = makeIssueDetail({ key: 'TKT-1', title: 'Форма входа', status: 'in_progress' });
+    const tkt = makeProject({ key: 'TKT' });
+    signedIn({ projects: [tkt] });
+    let saved = false;
+    let save!: () => void;
+    const held = new Promise<void>((resolve) => (save = resolve));
+    const reads = { issues: 0, sprints: 0 };
+    server.use(
+      projectDetailIs(tkt),
+      projectVisitsAccepted(),
+      backlogIs([card]),
+      issueDetailIs(card),
+      commentsAre([]),
+      projectMembersAre([]),
+      labelsAre([]),
+      http.get('*/api/organizations/:orgId/my-issues', () => {
+        reads.issues += 1;
+        const issues = saved ? [] : [makeMyIssue({ key: 'TKT-1', title: card.title })];
+        return HttpResponse.json({ issues });
+      }),
+      http.get('*/api/organizations/:orgId/active-sprints', () => {
+        reads.sprints += 1;
+        return HttpResponse.json({ sprints: [sprintWith(saved ? 1 : 0)] });
+      }),
+      http.patch('*/api/organizations/:orgId/projects/:key/issues/:issueRef', async () => {
+        await held;
+        saved = true;
+        return HttpResponse.json({ ...card, status: 'done' });
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithProviders('/o/acme', { queryClient: createQueryClient() });
+    await closeFromHomeAndReturn(user);
+    // The home has read the data as it was before the save.
+    await waitFor(() => expect(reads).toEqual({ issues: 2, sprints: 2 }));
+    expect(screen.getByText('Задачи: 0 из 2')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'TKT-1 Форма входа' })).toBeInTheDocument();
+
+    save();
+
+    expect(await screen.findByText('Задачи: 1 из 2')).toBeInTheDocument();
+    expect(await screen.findByText('Незакрытых задач нет')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'TKT-1 Форма входа' })).not.toBeInTheDocument();
   });
 
   it('reads my issues again when the home is opened again', async () => {
@@ -487,6 +539,37 @@ describe('OrgHomePage', () => {
     await user.click(screen.getByRole('link', { name: 'Главная' }));
 
     await waitFor(async () => expect(await issueRows()).toHaveLength(2));
+  });
+
+  it('closes the «Новый проект» dialog when the organization changes', async () => {
+    const acme = makeOrganizationItem({ name: 'Acme', slug: 'acme' });
+    const beta = makeOrganizationItem({ name: 'Beta', slug: 'beta' });
+    server.use(
+      meAs(makeUser()),
+      organizationsAre([acme, beta]),
+      visitsAccepted(),
+      http.get('*/api/organizations/:orgId', ({ params }) =>
+        HttpResponse.json(makeOrganizationDetail(params.orgId === acme.id ? acme : beta)),
+      ),
+      projectsAre([]),
+      membersAre(2),
+      projectKeysAre(),
+      incomingInvitationsAre([]),
+    );
+    const user = userEvent.setup();
+    // Beta is opened first, so its data is cached when Anna goes back to it.
+    const { router } = renderWithProviders('/o/beta', { queryClient: createQueryClient() });
+    await screen.findByText('Создайте первый проект');
+    await act(() => router.navigate('/o/acme'));
+    await user.click(await screen.findByRole('button', { name: 'Создать проект' }));
+    expect(await screen.findByRole('dialog', { name: 'Новый проект' })).toBeInTheDocument();
+
+    await act(() => router.navigate(-1));
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Beta', hidden: true }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('suggests inviting colleagues when the user is the only member', async () => {

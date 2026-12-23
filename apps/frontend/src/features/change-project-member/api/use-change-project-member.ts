@@ -4,6 +4,7 @@ import {
   type UpdateProjectMemberRequest,
 } from '@takt/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { issueKeys } from '@/entities/issue';
 import { projectKeys } from '@/entities/project';
 import { useCurrentUser } from '@/entities/session';
 import { apiFetch, ApiRequestError } from '@/shared/api/http';
@@ -18,7 +19,8 @@ interface ChangeVariables {
  * Sends `PATCH /api/organizations/:orgId/projects/:key/members/:membershipId`.
  * The table shows the change at once and goes back to the old value when the server refuses.
  * The project is read again when the change touches the current user or the server answers `403`,
- * because the permissions of the user may have changed.
+ * because the permissions of the user may have changed. My issues are read again when the change touches
+ * the current user, because they can lose the issues of the project.
  */
 export function useChangeProjectMember(organizationId: string, projectKey: string) {
   const queryClient = useQueryClient();
@@ -56,6 +58,10 @@ export function useChangeProjectMember(organizationId: string, projectKey: strin
         queryClient.invalidateQueries({ queryKey: membersKey }),
         userId === user?.id || isForbidden
           ? queryClient.invalidateQueries({ queryKey: detailKey })
+          : undefined,
+        // The server can release the issues assigned to a member whose role changes.
+        userId === user?.id
+          ? queryClient.invalidateQueries({ queryKey: issueKeys.mine(organizationId) })
           : undefined,
       ]);
     },

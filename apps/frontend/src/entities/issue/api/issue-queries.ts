@@ -49,8 +49,8 @@ export const boardQuery = (orgId: string, projectKey: string) =>
   });
 
 /**
- * Loads the open issues of the current user in all projects of the organization. It is never fresh:
- * other members change the issues too.
+ * Loads the open issues of the current user in all projects of the organization. The mutations of
+ * this user invalidate it, and it is never fresh, because other members change the issues too.
  */
 export const myIssuesQuery = (orgId: string) =>
   queryOptions({

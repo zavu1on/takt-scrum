@@ -60,8 +60,8 @@ export const sprintHistoryQuery = (orgId: string, projectKey: string) =>
   });
 
 /**
- * Loads the active sprints of all projects of the organization with their progress. It is never
- * fresh: the sprints and their issues change on other screens.
+ * Loads the active sprints of all projects of the organization with their progress. The mutations of
+ * this user invalidate it, and it is never fresh, because other members change the data too.
  */
 export const activeSprintsQuery = (orgId: string) =>
   queryOptions({

@@ -5,7 +5,14 @@ import type { ReactNode } from 'react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { boardQuery, issueKeys } from '@/entities/issue';
-import { issueIsDeleted, makeIssue, makeSprint, makeSprintSection } from '@/test/issues';
+import { watchHomeQueries } from '@/test/home';
+import {
+  deletionFails,
+  issueIsDeleted,
+  makeIssue,
+  makeSprint,
+  makeSprintSection,
+} from '@/test/issues';
 import { server } from '@/test/server';
 import { useDeleteIssueMutation } from './use-delete-issue-mutation';
 
@@ -65,5 +72,26 @@ describe('useDeleteIssueMutation with the board in the cache', () => {
 
     await waitFor(() => expect(boardRequests).toBe(3));
     unsubscribe();
+  });
+});
+
+describe('useDeleteIssueMutation and the home', () => {
+  it.each([
+    ['the issue is deleted', issueIsDeleted()],
+    ['the issue is already gone', deletionFails(404, 'ISSUE_NOT_FOUND')],
+  ])('reads my issues and the active sprints again when %s', async (_when, answer) => {
+    server.use(answer);
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(() => useDeleteIssueMutation('org-1', 'TKT', 'TKT-1'), {
+      wrapper,
+    });
+    const reads = await watchHomeQueries(queryClient);
+
+    await act(() => result.current.mutateAsync().catch(() => undefined));
+
+    await waitFor(() => expect(reads).toEqual({ myIssues: 2, activeSprints: 2 }));
   });
 });

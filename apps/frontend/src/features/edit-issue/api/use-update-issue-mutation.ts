@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { issueCardSchema, issueKeys, type IssueCard } from '@/entities/issue';
 import { issueHistoryKeys } from '@/entities/issue-history';
 import { projectKeys } from '@/entities/project';
+import { sprintKeys } from '@/entities/sprint';
 import { ApiRequestError, apiFetch } from '@/shared/api/http';
 import type { UpdateIssueBody } from '../model/update-issue-body';
 
@@ -136,6 +137,8 @@ export function useUpdateIssueMutation(
         return Promise.all([
           queryClient.invalidateQueries({ queryKey: backlogKey }),
           queryClient.invalidateQueries({ queryKey: boardKey }),
+          queryClient.invalidateQueries({ queryKey: issueKeys.mine(organizationId) }),
+          queryClient.invalidateQueries({ queryKey: sprintKeys.active(organizationId) }),
           error ? queryClient.invalidateQueries({ queryKey: detailKey }) : undefined,
         ]);
       }

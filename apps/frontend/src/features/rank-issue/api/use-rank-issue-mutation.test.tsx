@@ -16,6 +16,7 @@ import {
 } from '@/test/issues';
 import { HttpResponse } from 'msw';
 import { makeHistoryEntry } from '@/test/history';
+import { watchHomeQueries } from '@/test/home';
 import { server } from '@/test/server';
 import { useRankIssueMutation } from './use-rank-issue-mutation';
 
@@ -116,6 +117,18 @@ describe('useRankIssueMutation between sections', () => {
     );
 
     expect(toast.error).toHaveBeenCalledWith('Не удалось изменить порядок');
+  });
+
+  it('reads my issues and the active sprints again after the move', async () => {
+    server.use(issueIsMoved());
+    const { queryClient, issue, sprint, result } = setup();
+    const reads = await watchHomeQueries(queryClient);
+
+    await act(() =>
+      result.current.mutateAsync({ issueId: issue.id, sprintId: sprint.id, afterIssueId: null }),
+    );
+
+    await waitFor(() => expect(reads).toEqual({ myIssues: 2, activeSprints: 2 }));
   });
 
   it('refetches the card of the moved issue after the move', async () => {

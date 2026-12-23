@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { issueKeys, moveIssueToSection } from '@/entities/issue';
 import { issueHistoryKeys } from '@/entities/issue-history';
 import { projectKeys } from '@/entities/project';
+import { sprintKeys } from '@/entities/sprint';
 import { ApiRequestError, apiFetch } from '@/shared/api/http';
 
 interface RankIssueVariables {
@@ -94,7 +95,11 @@ export function useRankIssueMutation(organizationId: string, projectKey: string)
       // This mutation is still counted. A refetch while other moves are queued would show the
       // order of the server without them.
       if (queryClient.isMutating({ mutationKey }) <= 1) {
-        return queryClient.invalidateQueries({ queryKey: backlogKey });
+        return Promise.all([
+          queryClient.invalidateQueries({ queryKey: backlogKey }),
+          queryClient.invalidateQueries({ queryKey: issueKeys.mine(organizationId) }),
+          queryClient.invalidateQueries({ queryKey: sprintKeys.active(organizationId) }),
+        ]);
       }
     },
   });
