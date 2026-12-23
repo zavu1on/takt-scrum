@@ -893,5 +893,59 @@ describe('lock order of the issue use cases', () => {
       expect(errors).toEqual([null, null]);
       await expectCarriedWithoutAssignee(sprintId, ids[0]!);
     });
+
+    /** Two issues of the sprint: `TKT-1` ranks above `TKT-2`, so the completion locks it first. */
+    const blockingPair = async () => {
+      const sprint = await anActiveSprint(project, { storyPoints: 3 }, { storyPoints: 5 });
+      const block = () =>
+        app.get(BlockIssueUseCase).execute({
+          ...project,
+          projectKey: 'TKT',
+          actorUserId,
+          ref: 'TKT-1',
+          reason: 'Waiting',
+          blockingIssueId: sprint.ids[1]!,
+        });
+      return { ...sprint, block };
+    };
+
+    const expectBlockedAndCompleted = async (sprintId: string, ids: string[]) => {
+      expect(await issueRow(ids[0]!)).toMatchObject({
+        isBlocked: true,
+        blockedByIssueId: ids[1],
+      });
+      expect((await sprintRow(sprintId)).status).toBe('completed');
+    };
+
+    it('lets a completion wait for a block of an issue by a lower ranked one', async () => {
+      const { sprintId, ids, block } = await blockingPair();
+      // The block holds only the blocking issue here and has not yet asked for the blocked one.
+      const hold = holdUntilBlocking(prisma, app.get(IssueRepository), 'findBlockingIssueForShare');
+
+      const blocking = block();
+      await hold.reached;
+      const errors = await settle(blocking, complete(project, sprintId, 'backlog'));
+      hold.restore();
+
+      expect(hold.blockedOther).toBe(true);
+      expectNoDeadlock(errors);
+      expect(errors).toEqual([null, null]);
+      await expectBlockedAndCompleted(sprintId, ids);
+    });
+
+    it('lets a block of an issue by another one wait for a completion', async () => {
+      const { sprintId, ids, block } = await blockingPair();
+      const hold = holdUntilBlocking(prisma, app.get(IssueRepository), 'listSprintIssues');
+
+      const completion = complete(project, sprintId, 'backlog');
+      await hold.reached;
+      const errors = await settle(completion, block());
+      hold.restore();
+
+      expect(hold.blockedOther).toBe(true);
+      expectNoDeadlock(errors);
+      expect(errors).toEqual([null, null]);
+      await expectBlockedAndCompleted(sprintId, ids);
+    });
   });
 });

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { IssueRefByNumber } from '../../domain/issue-ref.js';
 import { IssueBlockedEvent, IssueEventTypes } from '../../domain/issue-event.js';
 import {
@@ -61,6 +61,36 @@ describe('BlockIssueUseCase', () => {
       actorId: 'user-anna',
       occurredAt: now,
     });
+  });
+
+  it('locks the backlog before the blocking issue row and the issue row', async () => {
+    await issues.add(anIssue({ number: 1 }));
+    await issues.add(anIssue({ number: 2, rank: 'i00001' }));
+    const calls: string[] = [];
+    for (const method of [
+      'lockBacklog',
+      'findBlockingIssueForShare',
+      'findByRefForUpdate',
+    ] as const) {
+      const original = (issues[method] as (...args: unknown[]) => Promise<never>).bind(issues);
+      vi.spyOn(issues, method).mockImplementation((...args: unknown[]) => {
+        calls.push(method);
+        return original(...args);
+      });
+    }
+
+    await block('Ждём', 'issue-2');
+
+    expect(calls).toEqual(['lockBacklog', 'findBlockingIssueForShare', 'findByRefForUpdate']);
+  });
+
+  it('does not lock the backlog when there is no blocking issue', async () => {
+    await issues.add(anIssue({ number: 1 }));
+    const lock = vi.spyOn(issues, 'lockBacklog');
+
+    await block('Ждём');
+
+    expect(lock).not.toHaveBeenCalled();
   });
 
   it('keeps a snapshot of the blocking issue in the event', async () => {
