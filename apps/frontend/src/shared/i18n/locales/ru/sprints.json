@@ -53,9 +53,6 @@
   "complete": {
     "button": "Завершить спринт",
     "title": "Завершить «{{name}}»",
-    "summary": "Коммит: {{committed}} SP · Выполнено: {{completed}} SP · {{percent}}",
-    "percent": "{{value}}%",
-    "noPercent": "—",
     "submit": "Завершить спринт",
     "cancel": "Отмена",
     "openCount": "Незакрытые задачи: {{number}}",
@@ -126,5 +123,22 @@
     "overdue_few": "Срок вышел {{count}} дн. назад",
     "overdue_many": "Срок вышел {{count}} дн. назад",
     "overdue_other": "Срок вышел {{count}} дн. назад"
+  },
+  "history": {
+    "title": "История спринтов",
+    "empty": {
+      "title": "Завершённых спринтов пока нет",
+      "description": "Спринт появится здесь после завершения"
+    },
+    "error": {
+      "title": "Не удалось загрузить историю спринтов",
+      "retry": "Повторить"
+    },
+    "link": "История спринтов"
+  },
+  "completionLine": {
+    "summary": "Коммит: {{committed}} SP · Выполнено: {{completed}} SP · {{percent}}",
+    "percent": "{{value}}%",
+    "noPercent": "—"
   }
 }

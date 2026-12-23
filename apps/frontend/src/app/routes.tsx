@@ -18,6 +18,7 @@ import { ProjectBacklogPage } from '@/pages/project-backlog';
 import { ProjectBoardPage } from '@/pages/project-board';
 import { ProjectSettingsPage } from '@/pages/project-settings';
 import { ProjectSprintPage } from '@/pages/project-sprint';
+import { ProjectSprintHistoryPage } from '@/pages/project-sprint-history';
 import { ProjectsPage } from '@/pages/projects';
 import { ResetPage } from '@/pages/reset';
 import { SettingsAccountPage } from '@/pages/settings-account';
@@ -88,6 +89,7 @@ export function createRoutes(queryClient: QueryClient): RouteObject[] {
                     { path: 'issues/:issueKey', Component: ProjectBacklogPage },
                     { path: 'board', Component: ProjectBoardPage },
                     { path: 'board/issues/:issueKey', Component: ProjectBoardPage },
+                    { path: 'sprints', Component: ProjectSprintHistoryPage },
                     { path: 'sprints/active', Component: ProjectActiveSprintPage },
                     { path: 'sprints/:sprintNumber', Component: ProjectSprintPage },
                     { path: 'settings', Component: ProjectSettingsPage },

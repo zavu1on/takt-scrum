@@ -27,7 +27,7 @@ import {
 } from '@/test/projects';
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
-import { makeSprintOverview, sprintOverviewIs } from '@/test/sprints';
+import { makeSprintOverview, sprintHistoryIs, sprintOverviewIs } from '@/test/sprints';
 import { makeUser, meAs } from '@/test/users';
 import { setViewportWidth } from '@/test/viewport';
 
@@ -174,6 +174,17 @@ describe('ProjectLayout', () => {
       'aria-current',
       'page',
     );
+  });
+
+  it('keeps the «Спринт» tab current on the sprint history, still leading to the active one', async () => {
+    signedIn();
+    server.use(sprintHistoryIs([]));
+    renderWithProviders('/o/acme/p/TKT/sprints');
+
+    const tab = await screen.findByRole('link', { name: 'Спринт' });
+    expect(tab).toHaveAttribute('aria-current', 'page');
+    expect(tab).toHaveAttribute('href', '/o/acme/p/TKT/sprints/active');
+    expect(screen.getByRole('link', { name: 'Бэклог' })).not.toHaveAttribute('aria-current');
   });
 
   it.each(['NOPE', 'BET'])('shows «Проект не найден» for %s', async (key) => {

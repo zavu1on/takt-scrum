@@ -3,6 +3,7 @@ import type {
   CreateSprintRequest,
   Sprint,
   SprintDefaultsResponse,
+  SprintHistoryItem,
   SprintOverviewResponse,
   SprintScopeChange,
   StartSprintRequest,
@@ -148,4 +149,36 @@ export const sprintOverviewFails = (status = 500, code?: string) =>
       { statusCode: status, error: 'Error', message: code ?? 'Failed', code },
       { status },
     ),
+  );
+
+/** A completed sprint of the history: «Спринт 1» with 8 SP committed and 5 SP completed. */
+export function makeSprintHistoryItem(
+  sprint: Partial<Sprint> = {},
+  completedPoints: number | null = 5,
+): SprintHistoryItem {
+  const number = sprint.number ?? 1;
+  return {
+    sprint: {
+      id: `6d2e3f63-7b1b-4b4c-8e72-${String(700 + number).padStart(12, '0')}`,
+      number,
+      name: `Спринт ${number}`,
+      status: 'completed',
+      goal: 'Запустить онбординг',
+      committedPoints: 8,
+      startDate: '2027-01-04',
+      endDate: '2027-01-17',
+      ...sprint,
+    },
+    completedPoints,
+  };
+}
+
+/** Answers `GET .../sprints` with the history, from the last completed sprint to the first. */
+export const sprintHistoryIs = (sprints: SprintHistoryItem[]) =>
+  http.get(SPRINTS_PATH, () => HttpResponse.json({ sprints }));
+
+/** Answers `GET .../sprints` with an API error. */
+export const sprintHistoryFails = (status = 500) =>
+  http.get(SPRINTS_PATH, () =>
+    HttpResponse.json({ statusCode: status, error: 'Error', message: 'Failed' }, { status }),
   );

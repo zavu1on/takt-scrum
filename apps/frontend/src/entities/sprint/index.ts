@@ -1,4 +1,9 @@
-export { sprintDefaultsQuery, sprintKeys, sprintOverviewQuery } from './api/sprint-queries';
+export {
+  sprintDefaultsQuery,
+  sprintHistoryQuery,
+  sprintKeys,
+  sprintOverviewQuery,
+} from './api/sprint-queries';
 export { formatSprintDates } from './model/format-sprint-dates';
 export { displayVelocity, isSprintOverloaded } from './model/velocity';
 export { compareSprintScope, sprintScopeSummary, type SprintScope } from './model/sprint-scope';
@@ -15,6 +20,8 @@ export { SprintScopeLine } from './ui/sprint-scope-line';
 export { sprintReadiness, type SprintReadinessItem } from './model/sprint-readiness';
 export { NoActiveSprint } from './ui/no-active-sprint';
 export { SprintPageLink } from './ui/sprint-page-link';
+export { SprintHistoryLink } from './ui/sprint-history-link';
+export { SprintCompletionLine } from './ui/sprint-completion-line';
 export {
   completionPercent,
   sprintCompletionSummary,

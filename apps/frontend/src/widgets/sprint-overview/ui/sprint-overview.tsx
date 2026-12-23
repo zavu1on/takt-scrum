@@ -2,6 +2,7 @@ import type { SprintOverviewResponse } from '@takt/contracts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { SprintHistoryLink } from '@/entities/sprint';
 import { CompleteSprintButton } from '@/features/complete-sprint';
 import { Button } from '@/shared/ui/button';
 import { ReadinessChecklist } from './readiness-checklist';
@@ -34,7 +35,10 @@ export function SprintOverview({
   const [completing, setCompleting] = useState(false);
   return (
     <div className="flex flex-col gap-6">
-      <SprintOverviewHeader sprint={sprint} timeZone={timeZone} />
+      <div className="flex flex-col gap-2">
+        <SprintHistoryLink className="self-end" />
+        <SprintOverviewHeader sprint={sprint} timeZone={timeZone} />
+      </div>
       {sprint.status === 'completed' && (
         <p className="font-medium">
           {t('overview.result', {

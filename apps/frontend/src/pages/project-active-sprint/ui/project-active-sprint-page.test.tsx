@@ -18,7 +18,7 @@ import {
 } from '@/test/projects';
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
-import { makeSprintOverview, sprintOverviewIs } from '@/test/sprints';
+import { makeSprintOverview, sprintHistoryIs, sprintOverviewIs } from '@/test/sprints';
 import { makeUser, meAs } from '@/test/users';
 
 const acme = makeOrganizationItem({ name: 'Acme', slug: 'acme' });
@@ -78,6 +78,17 @@ describe('ProjectActiveSprintPage', () => {
       '/o/acme/p/TKT/backlog',
     );
     expect(router.state.location.pathname).toBe('/o/acme/p/TKT/sprints/active');
+  });
+
+  it('leads to the history from the «Спринт» tab when there is no active sprint', async () => {
+    signedIn();
+    server.use(boardSprintIs(null), sprintHistoryIs([]));
+    const { router } = renderWithProviders('/o/acme/p/TKT/backlog');
+    await userEvent.click(await screen.findByRole('link', { name: 'Спринт' }));
+
+    await userEvent.click(await screen.findByRole('link', { name: 'История спринтов' }));
+
+    expect(router.state.location.pathname).toBe('/o/acme/p/TKT/sprints');
   });
 
   it('shows a skeleton while the board loads for the first time', async () => {

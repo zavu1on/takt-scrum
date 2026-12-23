@@ -3,7 +3,7 @@ import { Loader2 } from 'lucide-react';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { completionPercent, formatSprintDates } from '@/entities/sprint';
+import { formatSprintDates, SprintCompletionLine } from '@/entities/sprint';
 import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/shared/ui/dialog';
@@ -78,7 +78,6 @@ function CompleteSprintContent({
   const [destination, setDestination] = useState<Destination>('backlog');
   const { data, failed, gone, retry } = useCompletionData(organizationId, projectKey, sprint.id);
   const invalidate = useInvalidateAfterCompletion(organizationId, projectKey);
-  const percent = data && completionPercent(data.summary.completed, data.summary.committed);
 
   function nextSprintLabel({ planned, newSprint }: NonNullable<typeof data>) {
     const target = planned ?? newSprint;
@@ -152,16 +151,10 @@ function CompleteSprintContent({
         </div>
       ) : data ? (
         <>
-          <p className="font-medium">
-            {t('complete.summary', {
-              committed: data.summary.committed,
-              completed: data.summary.completed,
-              percent:
-                percent === null
-                  ? t('complete.noPercent')
-                  : t('complete.percent', { value: percent }),
-            })}
-          </p>
+          <SprintCompletionLine
+            committed={data.summary.committed}
+            completed={data.summary.completed}
+          />
           {data.summary.openIssues.length > 0 ? (
             <OpenIssueList issues={data.summary.openIssues} />
           ) : (

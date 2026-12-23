@@ -1,4 +1,8 @@
-import { sprintDefaultsResponseSchema, sprintOverviewResponseSchema } from '@takt/contracts';
+import {
+  sprintDefaultsResponseSchema,
+  sprintHistoryResponseSchema,
+  sprintOverviewResponseSchema,
+} from '@takt/contracts';
 import { queryOptions } from '@tanstack/react-query';
 import { apiFetch } from '@/shared/api/http';
 
@@ -8,6 +12,8 @@ export const sprintKeys = {
     [...sprintKeys.all(orgId), 'defaults', projectKey] as const,
   overview: (orgId: string, projectKey: string, sprintNumber: string) =>
     [...sprintKeys.all(orgId), 'overview', projectKey, sprintNumber] as const,
+  history: (orgId: string, projectKey: string) =>
+    [...sprintKeys.all(orgId), 'history', projectKey] as const,
 };
 
 /** Loads the number and the dates that the dialog of a new sprint starts with. */
@@ -34,5 +40,19 @@ export const sprintOverviewQuery = (orgId: string, projectKey: string, sprintNum
         `/organizations/${orgId}/projects/${encodeURIComponent(projectKey)}/sprints/${encodeURIComponent(sprintNumber)}`,
         { schema: sprintOverviewResponseSchema },
       ),
+    staleTime: 0,
+  });
+
+/**
+ * Loads the completed sprints of the project. It is never fresh: another member may have completed
+ * a sprint.
+ */
+export const sprintHistoryQuery = (orgId: string, projectKey: string) =>
+  queryOptions({
+    queryKey: sprintKeys.history(orgId, projectKey),
+    queryFn: () =>
+      apiFetch(`/organizations/${orgId}/projects/${encodeURIComponent(projectKey)}/sprints`, {
+        schema: sprintHistoryResponseSchema,
+      }),
     staleTime: 0,
   });

@@ -51,9 +51,6 @@
   "complete": {
     "button": "Complete sprint",
     "title": "Complete “{{name}}”",
-    "summary": "Committed: {{committed}} SP · Completed: {{completed}} SP · {{percent}}",
-    "percent": "{{value}}%",
-    "noPercent": "—",
     "submit": "Complete sprint",
     "cancel": "Cancel",
     "openCount": "Open issues: {{number}}",
@@ -120,5 +117,22 @@
     "lastDay": "Last day",
     "overdue_one": "Overdue by {{count}} day",
     "overdue_other": "Overdue by {{count}} days"
+  },
+  "history": {
+    "title": "Sprint history",
+    "empty": {
+      "title": "No completed sprints yet",
+      "description": "A sprint appears here after it is completed"
+    },
+    "error": {
+      "title": "Could not load the sprint history",
+      "retry": "Retry"
+    },
+    "link": "Sprint history"
+  },
+  "completionLine": {
+    "summary": "Committed: {{committed}} SP · Completed: {{completed}} SP · {{percent}}",
+    "percent": "{{value}}%",
+    "noPercent": "—"
   }
 }

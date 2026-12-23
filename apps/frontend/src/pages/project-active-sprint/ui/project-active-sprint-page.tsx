@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Navigate, useParams } from 'react-router';
 import { boardQuery } from '@/entities/issue';
 import { useCurrentOrganization } from '@/entities/organization';
-import { NoActiveSprint } from '@/entities/sprint';
+import { NoActiveSprint, SprintHistoryLink } from '@/entities/sprint';
 import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 import { Skeleton } from '@/shared/ui/skeleton';
@@ -39,7 +39,12 @@ export function ProjectActiveSprintPage() {
           </AlertDescription>
         </Alert>
       ) : settled && board.data ? (
-        <NoActiveSprint />
+        <div className="flex flex-col items-start gap-3">
+          <SprintHistoryLink className="self-end" />
+          <div className="self-stretch">
+            <NoActiveSprint />
+          </div>
+        </div>
       ) : (
         <div aria-busy="true">
           <Skeleton className="h-32" />

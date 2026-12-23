@@ -25,6 +25,7 @@ import {
   makeScopeChange,
   makeSprintOverview,
   sprintDefaultsAre,
+  sprintHistoryIs,
   sprintIsCompleted,
   sprintOverviewFails,
   sprintOverviewIs,
@@ -130,6 +131,18 @@ describe('ProjectSprintPage', () => {
     await userEvent.click(await screen.findByRole('link', { name: 'Открыть доску' }));
     expect(router.state.location.pathname).toBe('/o/acme/p/TKT/board');
   });
+
+  it.each(['planned', 'active', 'completed'] as const)(
+    'leads to the history from the page of a %s sprint',
+    async (status) => {
+      const overview = makeSprintOverview();
+      signedIn({ ...overview, sprint: { ...overview.sprint, status } }, VIEWER);
+      server.use(sprintHistoryIs([]));
+      const { router } = open();
+      await userEvent.click(await screen.findByRole('link', { name: 'История спринтов' }));
+      expect(router.state.location.pathname).toBe('/o/acme/p/TKT/sprints');
+    },
+  );
 
   it('shows a skeleton while the sprint loads', async () => {
     signedIn();

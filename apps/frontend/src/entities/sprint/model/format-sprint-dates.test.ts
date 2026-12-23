@@ -24,4 +24,16 @@ describe('formatSprintDates', () => {
       else process.env.TZ = original;
     }
   });
+
+  it('adds the year to a range inside one year when asked', () => {
+    expect(formatSprintDates('2027-01-04', '2027-01-17', 'ru', { withYear: true })).toBe(
+      '4–17 янв. 2027 г.',
+    );
+  });
+
+  it('writes both years for a range over the turn of the year', () => {
+    expect(formatSprintDates('2026-12-28', '2027-01-10', 'ru', { withYear: true })).toBe(
+      '28 дек. 2026 г. – 10 янв. 2027 г.',
+    );
+  });
 });
