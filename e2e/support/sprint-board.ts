@@ -55,6 +55,20 @@ export async function startSprint(
   expect(response.status(), 'sprint was not started').toBe(200);
 }
 
+/** Completes an active sprint and moves its open issues to the backlog. */
+export async function completeSprint(
+  account: Account,
+  organization: OrganizationSummary,
+  project: ProjectSummary,
+  sprintId: string,
+) {
+  const response = await account.api.post(
+    `${projectUrl(organization, project)}/sprints/${sprintId}/complete`,
+    { headers: { Origin: APP_ORIGIN }, data: { openIssuesTo: 'backlog' } },
+  );
+  expect(response.status(), 'sprint was not completed').toBe(200);
+}
+
 /** The card of an issue inside a column or the whole page. */
 export const cardIn = (where: Locator, key: string) =>
   where.getByRole('button', { name: new RegExp(key) });
