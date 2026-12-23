@@ -32,6 +32,8 @@ import { LabelRepository } from './application/ports/label.repository.js';
 import { IssueNumberSequence } from './application/ports/issue-number-sequence.js';
 import { IssueRepository } from './application/ports/issue.repository.js';
 import { IssueSearchQuery } from './application/ports/issue-search.query.js';
+import { MyIssuesQuery } from './application/ports/my-issues.query.js';
+import { VisibleProjects } from './application/ports/visible-projects.js';
 import { SearchIssuesUseCase } from './application/use-cases/search-issues.use-case.js';
 import { PrismaIssueSearchQuery } from './infrastructure/prisma-issue-search.query.js';
 import { IssueSearchController } from './presentation/issue-search.controller.js';
@@ -53,6 +55,7 @@ import { UpdateIssueUseCase } from './application/use-cases/update-issue.use-cas
 import { GetIssueUseCase } from './application/use-cases/get-issue.use-case.js';
 import { ReleaseAssigneesUseCase } from './application/use-cases/release-assignees.use-case.js';
 import { MoveIssueInBacklogUseCase } from './application/use-cases/move-issue-in-backlog.use-case.js';
+import { ListMyIssuesUseCase } from './application/use-cases/list-my-issues.use-case.js';
 import { ContextIssueParticipants } from './infrastructure/context-issue-participants.js';
 import { SystemClock } from './infrastructure/system-clock.js';
 import { PrismaIssueActivityLog } from './infrastructure/prisma-issue-activity.log.js';
@@ -67,16 +70,12 @@ import { PrismaIssueDetailQuery } from './infrastructure/prisma-issue-detail.que
 import { PrismaLabelRepository } from './infrastructure/prisma-label.repository.js';
 import { PrismaIssueNumberSequence } from './infrastructure/prisma-issue-number-sequence.js';
 import { PrismaIssueRepository } from './infrastructure/prisma-issue.repository.js';
+import { PrismaMyIssuesQuery } from './infrastructure/prisma-my-issues.query.js';
+import { ProjectsVisibleProjects } from './infrastructure/projects-visible-projects.js';
 import { LabelsController } from './presentation/labels.controller.js';
 import { IssueHistoryController } from './presentation/issue-history.controller.js';
 import { IssueCommentsController } from './presentation/issue-comments.controller.js';
 import { IssuesController } from './presentation/issues.controller.js';
-
-import { MyIssuesQuery } from './application/ports/my-issues.query.js';
-import { VisibleProjects } from './application/ports/visible-projects.js';
-import { ListMyIssuesUseCase } from './application/use-cases/list-my-issues.use-case.js';
-import { PrismaMyIssuesQuery } from './infrastructure/prisma-my-issues.query.js';
-import { ProjectsVisibleProjects } from './infrastructure/projects-visible-projects.js';
 import { MyIssuesController } from './presentation/my-issues.controller.js';
 
 /** Issues bounded context. `UnitOfWork` comes from the global `PrismaModule`. */
