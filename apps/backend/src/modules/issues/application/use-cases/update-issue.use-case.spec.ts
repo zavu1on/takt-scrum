@@ -1,5 +1,5 @@
 import { IssueRefByNumber } from '../../domain/issue-ref.js';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { IssuePriorities, IssueStatuses, IssueTypes } from '../../domain/issue-enums.js';
 import {
   AssigneeNotEligibleError,
@@ -475,6 +475,87 @@ describe('UpdateIssueUseCase', () => {
       await update({ storyPoints: 5 });
 
       expect(scope.estimateChanges).toEqual([]);
+    });
+  });
+
+  describe('return from done in a completed sprint', () => {
+    const addSprint = (status: string) =>
+      sprints.add('project-1', {
+        id: 'sprint-1',
+        number: 1,
+        name: 'Sprint 1',
+        status,
+        goal: null,
+        committedPoints: null,
+        startDate: '2026-12-01',
+        endDate: '2026-12-14',
+      });
+
+    const seed = async (sprintStatus: string) => {
+      addSprint(sprintStatus);
+      await issues.add(anIssue({ number: 4, rank: 'b' }));
+      await issues.add(
+        anIssue({ number: 1, rank: 'c', status: IssueStatuses.Done, sprintId: 'sprint-1' }),
+      );
+    };
+
+    /** Keys in rank order with the sprint of each issue. */
+    const placements = () =>
+      issues.inProject('project-1').map((issue) => [issue.number, issue.sprintId]);
+
+    it('puts the issue at the top of the backlog', async () => {
+      await seed('completed');
+
+      await update({ status: IssueStatuses.InProgress });
+
+      expect(placements()).toEqual([
+        [1, null],
+        [4, null],
+      ]);
+    });
+
+    it('locks the backlog before the epic row and the issue row', async () => {
+      await seed('completed');
+      await issues.add(anIssue({ number: 9, type: IssueTypes.Epic }));
+      const calls: string[] = [];
+      for (const method of ['lockBacklog', 'findEpicForShare', 'findByRefForUpdate'] as const) {
+        const original = (issues[method] as (...args: unknown[]) => Promise<never>).bind(issues);
+        vi.spyOn(issues, method).mockImplementation((...args: unknown[]) => {
+          calls.push(method);
+          return original(...args);
+        });
+      }
+
+      await update({ status: IssueStatuses.Todo, epicId: 'issue-9' });
+
+      expect(calls.slice(0, 3)).toEqual(['lockBacklog', 'findEpicForShare', 'findByRefForUpdate']);
+    });
+
+    it.each([
+      ['the priority changes', { priority: IssuePriorities.High }],
+      ['the status stays done', { status: IssueStatuses.Done }],
+    ])('keeps the issue in the sprint when %s', async (_name, changes) => {
+      await seed('completed');
+      const lock = vi.spyOn(issues, 'lockBacklog');
+
+      await update(changes);
+
+      expect(placements()).toEqual([
+        [4, null],
+        [1, 'sprint-1'],
+      ]);
+      expect(lock).not.toHaveBeenCalled();
+    });
+
+    it('keeps the issue in an active sprint', async () => {
+      await seed('active');
+
+      await update({ status: IssueStatuses.Review });
+
+      expect(placements()).toEqual([
+        [4, null],
+        [1, 'sprint-1'],
+      ]);
     });
   });
 });

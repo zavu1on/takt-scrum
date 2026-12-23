@@ -1431,6 +1431,79 @@ describe('issues (integration)', () => {
     };
     const task = { type: 'task', title: 'Настроить CI', storyPoints: 3 };
 
+    describe('an issue of a completed sprint that leaves done', () => {
+      const projectUrl = (w: World) => `/api/organizations/${w.org.id}/projects/TKT`;
+
+      /** `TKT-1` with 5 points was done in the completed "Спринт 1"; `TKT-2` is in the backlog. */
+      const completedWorld = async () => {
+        const w = await patchWorld();
+        const [issueId] = await seed(w, { ...task, storyPoints: 5 }, task);
+        const sprintId = await startSprintWith(w, 'Спринт 1', 1);
+        await w.patch(w.anna.cookie, 'TKT-1', { status: 'done' }).expect(200);
+        await kit
+          .send('post', `${projectUrl(w)}/sprints/${sprintId}/complete`, w.anna.cookie)
+          .send({ openIssuesTo: 'backlog' })
+          .expect(200);
+        const backlog = async () =>
+          backlogResponseSchema.parse(
+            (await kit.send('get', `${projectUrl(w)}/backlog`, w.anna.cookie).expect(200)).body,
+          );
+        const backlogKeys = async () =>
+          (await backlog()).sections
+            .find((section) => section.kind === 'backlog')!
+            .issues.map((issue) => issue.key);
+        return { ...w, issueId: issueId!, sprintId, backlog, backlogKeys };
+      };
+
+      it('goes to the top of the backlog and leaves the sprint', async () => {
+        const w = await completedWorld();
+        expect(await w.backlogKeys()).toEqual(['TKT-2']);
+
+        const res = await w.patch(w.vera.cookie, 'TKT-1', { status: 'in_progress' }).expect(200);
+
+        expect(parseCard(res.body).sprint).toBeNull();
+        expect(await w.backlogKeys()).toEqual(['TKT-1', 'TKT-2']);
+      });
+
+      it('keeps the result of the sprint and writes one history entry', async () => {
+        const w = await completedWorld();
+        const before = await historyRows(w.issueId);
+
+        await w.patch(w.vera.cookie, 'TKT-1', { status: 'todo' }).expect(200);
+
+        const sprint = await kit.prisma.sprint.findUniqueOrThrow({ where: { id: w.sprintId } });
+        expect(sprint.completedPoints).toBe(5);
+        const link = await kit.prisma.sprintIssue.findUniqueOrThrow({
+          where: { sprintId_issueId: { sprintId: w.sprintId, issueId: w.issueId } },
+        });
+        expect(link.outcome).toBe('done');
+        expect((await w.backlog()).velocity).toBe(5);
+        const added = (await historyRows(w.issueId)).slice(before.length);
+        expect(added).toHaveLength(1);
+        expect(added[0]!.payload).toMatchObject({ field: 'status' });
+      });
+
+      it('stays in the sprint when only the priority changes', async () => {
+        const w = await completedWorld();
+
+        const res = await w.patch(w.vera.cookie, 'TKT-1', { priority: 'high' }).expect(200);
+
+        expect(parseCard(res.body).sprint).toMatchObject({ id: w.sprintId });
+        expect(await w.backlogKeys()).toEqual(['TKT-2']);
+      });
+
+      it('stays in an active sprint', async () => {
+        const w = await patchWorld();
+        await seed(w, task);
+        const sprintId = await startSprintWith(w, 'Спринт 1', 1);
+        await w.patch(w.anna.cookie, 'TKT-1', { status: 'done' }).expect(200);
+
+        const res = await w.patch(w.vera.cookie, 'TKT-1', { status: 'review' }).expect(200);
+
+        expect(parseCard(res.body).sprint).toMatchObject({ id: sprintId });
+      });
+    });
+
     it('changes the priority and keeps the other fields', async () => {
       const w = await patchWorld();
       await seed(w, task);

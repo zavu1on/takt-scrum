@@ -1,5 +1,6 @@
 import type { SprintGoal } from './sprint-goal.js';
 import { SprintCommitment } from './sprint-commitment.js';
+import { SprintCompletion, type CompletionIssue } from './sprint-completion.js';
 import type { SprintName } from './sprint-name.js';
 import type { SprintPeriod } from './sprint-period.js';
 import { SprintStatuses } from './sprint-statuses.js';
@@ -23,6 +24,13 @@ export interface SprintState {
   committedPoints: number | null;
   /** Points of the done issues at the completion; null until the sprint is completed. */
   completedPoints: number | null;
+  completedAt: Date | null;
+}
+
+export interface CompleteSprintInput {
+  /** The issues that are in the sprint now, in rank order. */
+  issues: readonly CompletionIssue[];
+  at: Date;
 }
 
 export interface StartSprintInput {
@@ -55,6 +63,7 @@ export class Sprint {
       startedAt: null,
       committedPoints: null,
       completedPoints: null,
+      completedAt: null,
     });
   }
 
@@ -87,6 +96,22 @@ export class Sprint {
     this.state.startedAt = input.at;
     this.state.committedPoints = commitment.points;
     return commitment;
+  }
+
+  /**
+   * Completes the sprint and takes its result. The dates, the goal and the commitment stay.
+   * The state does not change when the rule fails.
+   * @throws SprintNotActiveError when the sprint is not active
+   */
+  complete(input: CompleteSprintInput): SprintCompletion {
+    if (this.state.status !== SprintStatuses.Active) {
+      throw new SprintNotActiveError('Only an active sprint can be completed');
+    }
+    const completion = SprintCompletion.of(input.issues);
+    this.state.status = SprintStatuses.Completed;
+    this.state.completedAt = input.at;
+    this.state.completedPoints = completion.points;
+    return completion;
   }
 
   /**
@@ -131,5 +156,8 @@ export class Sprint {
   }
   get completedPoints(): number | null {
     return this.state.completedPoints;
+  }
+  get completedAt(): Date | null {
+    return this.state.completedAt;
   }
 }

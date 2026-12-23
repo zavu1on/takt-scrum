@@ -34,6 +34,12 @@ export abstract class IssueRepository {
   abstract lastBacklogRank(projectId: string): Promise<BacklogRank | null>;
 
   /**
+   * Deleted issues count, because their ranks stay taken.
+   * @returns the least rank of the project, or `null` when the project has no issues
+   */
+  abstract firstBacklogRank(projectId: string): Promise<BacklogRank | null>;
+
+  /**
    * Takes the lock that puts creations and moves of the project in a queue until the end of the
    * transaction. It does nothing when the project has no issues yet.
    */
@@ -105,12 +111,13 @@ export abstract class IssueRepository {
   /**
    * Locks the rows `FOR UPDATE`, so a change of an estimate that runs alongside the start of the
    * sprint either lands in the snapshot or waits and is written to the scope history.
-   * @returns the issues of the sprint that are not deleted, with their estimates, in rank order
+   * @returns the issues of the sprint that are not deleted, in rank order, with their estimates
+   * and whether their status is done
    */
   abstract listSprintIssues(
     projectId: string,
     sprintId: string,
-  ): Promise<{ issueId: string; storyPoints: number | null }[]>;
+  ): Promise<{ issueId: string; storyPoints: number | null; done: boolean }[]>;
 
   /**
    * Drops the link of the issues that are not deleted and are blocked by this issue. Their flag

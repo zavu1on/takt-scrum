@@ -22,6 +22,7 @@ export const sprintMapper = {
       startedAt: row.startedAt,
       committedPoints: row.committedPoints,
       completedPoints: row.completedPoints,
+      completedAt: row.completedAt,
     });
   },
 
@@ -35,6 +36,15 @@ export const sprintMapper = {
       status: sprint.status,
       startDate: toDbDate(sprint.period.start),
       endDate: toDbDate(sprint.period.end),
+    };
+  },
+
+  /** The columns that a completion changes. */
+  toCompletionColumns(sprint: Sprint) {
+    return {
+      status: sprint.status,
+      completedAt: sprint.completedAt,
+      completedPoints: sprint.completedPoints,
     };
   },
 

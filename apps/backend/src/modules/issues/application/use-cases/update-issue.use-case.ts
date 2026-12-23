@@ -2,8 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { UnitOfWork } from '../../../../prisma/unit-of-work.js';
 import { newId } from '../../../../shared/domain/id.js';
 import { AcceptanceCriteria } from '../../domain/acceptance-criteria.js';
+import { BacklogRank } from '../../domain/backlog-rank.js';
 import { IssueDescription } from '../../domain/issue-description.js';
-import { type IssuePriorities, type IssueStatuses, IssueTypes } from '../../domain/issue-enums.js';
+import { type IssuePriorities, IssueStatuses, IssueTypes } from '../../domain/issue-enums.js';
 import { IssueLabels } from '../../domain/issue-labels.js';
 import { IssueRef } from '../../domain/issue-ref.js';
 import { IssueTitle } from '../../domain/issue-title.js';
@@ -71,7 +72,8 @@ export class UpdateIssueUseCase {
 
   /**
    * The locks go from the referenced row to the referencing one: the project row `FOR SHARE`
-   * (as the removal of a project member takes it), the epic row `FOR SHARE`, then the issue row
+   * (as the removal of a project member takes it), the backlog of the project when the status
+   * changes to a status other than done, the epic row `FOR SHARE`, then the issue row
    * `FOR UPDATE`. `DeleteIssueUseCase` locks in the same direction, so they never wait for each other.
    * @throws IssueNotFoundError when the project has no issue with this reference
    * @throws AssigneeNotEligibleError when the assignee is not a Lead or a Member of the project
@@ -95,6 +97,11 @@ export class UpdateIssueUseCase {
         if (!eligible) {
           throw new AssigneeNotEligibleError('The user cannot be assigned in this project');
         }
+      }
+      // A move out of done may change the place of the issue. The backlog is locked before the
+      // issue rows, in the order of the deletion of an issue.
+      if (changes.status !== undefined && changes.status !== IssueStatuses.Done) {
+        await this.issues.lockBacklog(command.projectId);
       }
       // The epic is locked before the issue, because deleting the epic locks it first.
       const epic =
@@ -124,6 +131,7 @@ export class UpdateIssueUseCase {
       const applied = issue.apply(checked, { hasChildren, now: occurredAt });
       await this.issues.save(issue);
       if (applied.length === 0) return;
+      await this.leaveCompletedSprint(command.projectId, issue, applied);
 
       const snapshots = await this.loadSnapshots(command, applied);
       await this.recordEstimateChange(command, issue, applied, occurredAt);
@@ -140,6 +148,30 @@ export class UpdateIssueUseCase {
         ),
       );
     });
+  }
+
+  /**
+   * An issue that leaves done in a completed sprint goes to the top of the backlog. The result
+   * of the sprint stays as it is. The caller holds the backlog lock.
+   */
+  private async leaveCompletedSprint(
+    projectId: string,
+    issue: Issue,
+    applied: readonly IssueChange[],
+  ): Promise<void> {
+    const leftDone = applied.some(
+      (change) =>
+        change instanceof IssueValueChange &&
+        change.field === IssueFields.Status &&
+        change.from === IssueStatuses.Done,
+    );
+    if (!leftDone || issue.sprintId === null) return;
+    const sprint = await this.sprints.findSprint(projectId, issue.sprintId);
+    if (sprint?.status !== 'completed') return;
+    // A rank below all ranks of the project is at the top of the backlog.
+    const first = await this.issues.firstBacklogRank(projectId);
+    issue.placeIn(null, BacklogRank.before(first, 1)[0]!);
+    await this.issues.updatePlacement(issue);
   }
 
   /** Writes a change of the estimate into the scope history when the issue is in the active sprint. */

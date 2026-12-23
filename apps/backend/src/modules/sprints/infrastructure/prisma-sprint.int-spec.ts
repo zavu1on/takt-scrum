@@ -410,6 +410,106 @@ describe('PrismaSprintRepository and PrismaSprintNumberSequence', () => {
     });
   });
 
+  describe('saveCompletion', () => {
+    const at = new Date('2027-01-11T10:00:00Z');
+
+    const anActiveSprintWith = async (
+      issues: { done: boolean; storyPoints: number | null; removed?: boolean }[],
+    ) => {
+      const project = await aProject();
+      const sprint = await store(project, { number: 1 });
+      const scope = [];
+      for (const [index, issue] of issues.entries()) {
+        const issueId = await anIssueRow(prisma, project, index + 1);
+        scope.push({ ...issue, issueId });
+      }
+      const commitment = sprint.start({
+        goal: SprintGoal.create('Ship it'),
+        period: sprint.period,
+        issues: scope,
+        projectHasActiveSprint: false,
+        at: new Date('2027-01-04T10:00:00Z'),
+      });
+      await unitOfWork.run(() => sprints.saveStart(sprint, commitment));
+      for (const { issueId } of scope.filter((issue) => issue.removed)) {
+        await prisma.sprintIssue.update({
+          where: { sprintId_issueId: { sprintId: sprint.id, issueId } },
+          data: { removedAt: new Date('2027-01-06T10:00:00Z'), outcome: 'removed' },
+        });
+      }
+      return { project, sprint, issueIds: scope.map((issue) => issue.issueId), scope };
+    };
+
+    const completeAndSave = async ({
+      sprint,
+      scope,
+    }: Awaited<ReturnType<typeof anActiveSprintWith>>) => {
+      const completion = sprint.complete({ issues: scope.filter((issue) => !issue.removed), at });
+      await unitOfWork.run(() => sprints.saveCompletion(sprint, completion));
+    };
+
+    const recordsOf = async (sprintId: string) => {
+      const rows = await prisma.sprintIssue.findMany({ where: { sprintId } });
+      return new Map(rows.map((row) => [row.issueId, row]));
+    };
+
+    it('stores the status, the completion time and the completed points', async () => {
+      const active = await anActiveSprintWith([
+        { done: true, storyPoints: 5 },
+        { done: false, storyPoints: 3 },
+      ]);
+
+      await completeAndSave(active);
+
+      const row = await prisma.sprint.findUniqueOrThrow({ where: { id: active.sprint.id } });
+      expect(row.status).toBe('completed');
+      expect(row.completedAt).toEqual(at);
+      expect(row.completedPoints).toBe(5);
+      expect(row.committedPoints).toBe(8);
+      expect(row.goal).toBe('Ship it');
+    });
+
+    it('marks the done issue done and the open one carried over, without a removal time and without a log entry', async () => {
+      const active = await anActiveSprintWith([
+        { done: true, storyPoints: 5 },
+        { done: false, storyPoints: 3 },
+      ]);
+      const [done, open] = active.issueIds;
+
+      await completeAndSave(active);
+
+      const records = await recordsOf(active.sprint.id);
+      expect(records.get(done!)).toMatchObject({ outcome: 'done', removedAt: null });
+      expect(records.get(open!)).toMatchObject({ outcome: 'carried_over', removedAt: null });
+      expect(await prisma.sprintScopeChange.count({ where: { sprintId: active.sprint.id } })).toBe(
+        0,
+      );
+    });
+
+    it('keeps the outcome and the removal time of an issue that was removed before', async () => {
+      const active = await anActiveSprintWith([
+        { done: true, storyPoints: 5 },
+        { done: false, storyPoints: 3, removed: true },
+      ]);
+      const removed = active.issueIds[1]!;
+
+      await completeAndSave(active);
+
+      expect((await recordsOf(active.sprint.id)).get(removed)).toMatchObject({
+        outcome: 'removed',
+        removedAt: new Date('2027-01-06T10:00:00Z'),
+      });
+    });
+
+    it('counts the completed sprint in the recent completed points', async () => {
+      const active = await anActiveSprintWith([{ done: true, storyPoints: 5 }]);
+
+      await completeAndSave(active);
+
+      expect(await sprints.recentCompletedPoints(active.project.projectId, 3)).toEqual([5]);
+    });
+  });
+
   describe('index sprints_one_active_per_project', () => {
     it('refuses a second active sprint of a project written directly', async () => {
       const project = await aProject();

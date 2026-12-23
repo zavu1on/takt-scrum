@@ -4,6 +4,8 @@ import { PrismaService } from '../../../prisma/prisma.service.js';
 import { SprintRepository } from '../application/ports/sprint.repository.js';
 import { CalendarDate } from '../domain/calendar-date.js';
 import type { SprintCommitment } from '../domain/sprint-commitment.js';
+import type { SprintCompletion } from '../domain/sprint-completion.js';
+import { SprintScopeOutcomes } from '../domain/sprint-scope-item.js';
 import { ActiveSprintExistsError } from '../domain/sprints.errors.js';
 import { SprintStatuses } from '../domain/sprint-statuses.js';
 import type { Sprint } from '../domain/sprint.js';
@@ -54,9 +56,11 @@ export class PrismaSprintRepository extends SprintRepository {
     if (!UUID_PATTERN.test(sprintId)) {
       return null;
     }
+    // `NO KEY UPDATE` lets a new scope log entry refer to the sprint: its `KEY SHARE` lock does not
+    // wait. With `FOR UPDATE` an estimate change and a completion would deadlock.
     const locked = await this.prisma.db.$queryRaw<{ id: string }[]>`
       SELECT id FROM sprints
-      WHERE project_id = ${projectId}::uuid AND id = ${sprintId}::uuid FOR UPDATE`;
+      WHERE project_id = ${projectId}::uuid AND id = ${sprintId}::uuid FOR NO KEY UPDATE`;
     if (locked.length === 0) {
       return null;
     }
@@ -93,6 +97,20 @@ export class PrismaSprintRepository extends SprintRepository {
         pointsAtAdd: entry.pointsAtAdd,
       })),
     });
+  }
+
+  async saveCompletion(sprint: Sprint, completion: SprintCompletion): Promise<void> {
+    await this.prisma.db.sprint.update({
+      where: { id: sprint.id },
+      data: sprintMapper.toCompletionColumns(sprint),
+    });
+    const setOutcome = (issueIds: readonly string[], outcome: SprintScopeOutcomes) =>
+      this.prisma.db.sprintIssue.updateMany({
+        where: { sprintId: sprint.id, issueId: { in: [...issueIds] }, removedAt: null },
+        data: { outcome },
+      });
+    await setOutcome(completion.doneIssueIds, SprintScopeOutcomes.Done);
+    await setOutcome(completion.openIssueIds, SprintScopeOutcomes.CarriedOver);
   }
 
   async findInProject(projectId: string, sprintId: string): Promise<Sprint | null> {

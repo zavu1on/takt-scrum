@@ -15,7 +15,25 @@ export class FakeSprintIssues implements SprintIssuesSource {
 
   private readonly refs = new Map<string, SprintIssueRef>();
 
-  constructor(private issues: SprintIssueView[] = []) {}
+  /** The groups that `carryOver` moved. */
+  readonly carriedOver: {
+    projectId: string;
+    issueIds: readonly string[];
+    sprintId: string | null;
+  }[] = [];
+
+  /** An issue without `done` is not done. */
+  constructor(private issues: (Omit<SprintIssueView, 'done'> & { done?: boolean })[] = []) {}
+
+  carryOver(
+    projectId: string,
+    issueIds: readonly string[],
+    sprintId: string | null,
+  ): Promise<void> {
+    this.calls.push('carryOver');
+    this.carriedOver.push({ projectId, issueIds, sprintId });
+    return Promise.resolve();
+  }
 
   /** Test helper: the issues that are in the sprint now. */
   progressOf(sprintId: string, issues: ProgressIssue[]): void {
@@ -43,6 +61,6 @@ export class FakeSprintIssues implements SprintIssuesSource {
 
   listIssues(): Promise<SprintIssueView[]> {
     this.calls.push('listIssues');
-    return Promise.resolve(this.issues);
+    return Promise.resolve(this.issues.map((issue) => ({ ...issue, done: issue.done ?? false })));
   }
 }

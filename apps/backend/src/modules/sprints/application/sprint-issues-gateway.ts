@@ -1,10 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import type { ProgressIssue } from '../domain/sprint-progress.js';
 
-/** An issue of a sprint as the start needs it. */
+/** An issue of a sprint as the start and the completion need it. */
 export interface SprintIssueView {
   issueId: string;
   storyPoints: number | null;
+  /** The issue has the status done. */
+  done: boolean;
 }
 
 /** An issue as the scope log names it. */
@@ -21,6 +23,8 @@ export interface SprintIssuesSource {
   lockBacklog(projectId: string): Promise<void>;
   /** @returns the issues of the sprint that are not deleted, in rank order */
   listIssues(projectId: string, sprintId: string): Promise<SprintIssueView[]>;
+  /** Puts the issues, in their order, at the top of the sprint; `null` is the backlog. */
+  carryOver(projectId: string, issueIds: readonly string[], sprintId: string | null): Promise<void>;
   /** @returns the issues of the sprint that are not deleted; reads without locks */
   progressIssues(projectId: string, sprintId: string): Promise<ProgressIssue[]>;
   /** @returns the issues of the project with the ids, deleted ones too, with their current title */
@@ -45,6 +49,14 @@ export class SprintIssuesGateway implements SprintIssuesSource {
 
   async listIssues(projectId: string, sprintId: string): Promise<SprintIssueView[]> {
     return this.bound().listIssues(projectId, sprintId);
+  }
+
+  async carryOver(
+    projectId: string,
+    issueIds: readonly string[],
+    sprintId: string | null,
+  ): Promise<void> {
+    await this.bound().carryOver(projectId, issueIds, sprintId);
   }
 
   async progressIssues(projectId: string, sprintId: string): Promise<ProgressIssue[]> {

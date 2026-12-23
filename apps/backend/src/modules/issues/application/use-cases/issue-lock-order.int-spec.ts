@@ -1,12 +1,19 @@
 import type { INestApplication } from '@nestjs/common';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestApp } from '../../../../../test/create-test-app.js';
 import { PrismaUnitOfWork } from '../../../../prisma/prisma-unit-of-work.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { newId } from '../../../../shared/domain/id.js';
 import { IssueStatuses, IssueTypes } from '../../domain/issue-enums.js';
+import { SprintRepository } from '../../../sprints/application/ports/sprint.repository.js';
+import { CompleteSprintUseCase } from '../../../sprints/application/use-cases/complete-sprint.use-case.js';
+import { PlanSprintUseCase } from '../../../sprints/application/use-cases/plan-sprint.use-case.js';
 import { StartSprintUseCase } from '../../../sprints/application/use-cases/start-sprint.use-case.js';
-import { ActiveSprintExistsError } from '../../../sprints/domain/sprints.errors.js';
+import {
+  ActiveSprintExistsError,
+  SprintNotActiveError,
+} from '../../../sprints/domain/sprints.errors.js';
+import { IssueNotOnBoardError } from '../../domain/issues.errors.js';
 import { ProjectRepository } from '../../../projects/application/ports/project.repository.js';
 import { RemoveProjectMemberUseCase } from '../../../projects/application/use-cases/remove-project-member.use-case.js';
 import { anIssueRow } from '../../testing/issue-row.js';
@@ -80,6 +87,40 @@ function pauseAfterNextCall<T extends object>(
     await rendezvous.arrive();
     return result;
   });
+}
+
+/**
+ * Holds the transaction that next calls the method, right after the call, until another
+ * transaction waits for one of its locks. So the two really overlap, in a known order.
+ */
+function holdUntilBlocking<T extends object>(
+  prisma: PrismaService,
+  target: T,
+  method: keyof T & string,
+) {
+  const methods = target as Record<string, (...args: unknown[]) => Promise<unknown>>;
+  const original = methods[method]!.bind(target);
+  let arrive!: () => void;
+  const reached = new Promise<void>((resolve) => (arrive = resolve));
+  const hold = { reached, blockedOther: false, restore: () => {} };
+  const spy = vi.spyOn(methods, method).mockImplementationOnce(async (...args) => {
+    const result = await original(...args);
+    const [{ pid }] = (await prisma.db.$queryRaw`SELECT pg_backend_pid() AS pid`) as [
+      { pid: number },
+    ];
+    arrive();
+    // Stops before the transaction timeout of Prisma, which is 5 seconds.
+    for (let attempt = 0; attempt < 150 && !hold.blockedOther; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      // Read outside the transaction, which would keep one snapshot of the activity view.
+      const waiting = await prisma.$queryRaw<unknown[]>`
+        SELECT 1 FROM pg_stat_activity WHERE ${pid}::int = ANY(pg_blocking_pids(pid))`;
+      hold.blockedOther = waiting.length > 0;
+    }
+    return result;
+  });
+  hold.restore = () => spy.mockRestore();
+  return hold;
 }
 
 const settle = async (...runs: Promise<unknown>[]) => {
@@ -159,6 +200,36 @@ describe('lock order of the issue use cases', () => {
     });
     await real.add(issue);
     return issue;
+  };
+
+  const aMember = async (
+    project: { organizationId: string; projectId: string },
+    projectRole: 'lead' | 'member',
+  ) => {
+    const memberId = newId();
+    await prisma.user.create({
+      data: {
+        id: memberId,
+        name: projectRole,
+        email: `${projectRole}-${memberId}@example.com`,
+        emailVerified: true,
+        timezone: 'UTC',
+      },
+    });
+    const membershipId = newId();
+    await prisma.membership.create({
+      data: {
+        id: membershipId,
+        organizationId: project.organizationId,
+        userId: memberId,
+        role: projectRole === 'lead' ? 'owner' : 'member',
+        joinedAt: new Date('2026-12-01T00:00:00Z'),
+      },
+    });
+    await prisma.projectMember.create({
+      data: { id: newId(), ...project, membershipId, role: projectRole },
+    });
+    return { userId: memberId, membershipId };
   };
 
   const command = (project: { organizationId: string; projectId: string }) => ({
@@ -352,34 +423,8 @@ describe('lock order of the issue use cases', () => {
 
   it('does not deadlock when an issue moves on the board while its assignee is removed from the project', async () => {
     const project = await aProject();
-    const aMember = async (projectRole: 'lead' | 'member') => {
-      const memberId = newId();
-      await prisma.user.create({
-        data: {
-          id: memberId,
-          name: projectRole,
-          email: `${projectRole}-${memberId}@example.com`,
-          emailVerified: true,
-          timezone: 'UTC',
-        },
-      });
-      const membershipId = newId();
-      await prisma.membership.create({
-        data: {
-          id: membershipId,
-          organizationId: project.organizationId,
-          userId: memberId,
-          role: projectRole === 'lead' ? 'owner' : 'member',
-          joinedAt: new Date('2026-12-01T00:00:00Z'),
-        },
-      });
-      await prisma.projectMember.create({
-        data: { id: newId(), ...project, membershipId, role: projectRole },
-      });
-      return { userId: memberId, membershipId };
-    };
-    const lead = await aMember('lead');
-    const assignee = await aMember('member');
+    const lead = await aMember(project, 'lead');
+    const assignee = await aMember(project, 'member');
     const sprintId = newId();
     await prisma.sprint.create({
       data: {
@@ -604,6 +649,249 @@ describe('lock order of the issue use cases', () => {
         where: { sprintId_issueId: { sprintId, issueId: leaving } },
       });
       expect(link.outcome).toBe('removed');
+    });
+  });
+
+  describe('completing a sprint', () => {
+    type Project = Awaited<ReturnType<typeof aProject>>;
+
+    /** A started sprint with `TKT-n` for each entry, which gives the estimate and the status. */
+    const anActiveSprint = async (
+      project: Project,
+      ...issues: { storyPoints: number; status?: IssueStatuses; assigneeId?: string }[]
+    ) => {
+      const sprint = await app.get(PlanSprintUseCase).execute({
+        ...project,
+        name: 'Sprint 1',
+        startDate: '2027-01-04',
+        endDate: '2027-01-17',
+      });
+      const ids: string[] = [];
+      for (const [index, { storyPoints }] of issues.entries()) {
+        ids.push(
+          await anIssueRow(prisma, project, index + 1, { sprintId: sprint.id, storyPoints }),
+        );
+      }
+      await app.get(StartSprintUseCase).execute({
+        ...project,
+        sprintId: sprint.id,
+        goal: 'Ship it',
+        startDate: '2027-01-04',
+        endDate: '2027-01-17',
+      });
+      for (const [index, { status, assigneeId }] of issues.entries()) {
+        await prisma.issue.update({
+          where: { id: ids[index]! },
+          data: {
+            status: status ?? IssueStatuses.Todo,
+            completedAt: status === IssueStatuses.Done ? new Date() : null,
+            assigneeId: assigneeId ?? null,
+          },
+        });
+      }
+      return { sprintId: sprint.id, ids };
+    };
+
+    const complete = (
+      project: Project,
+      sprintId: string,
+      openIssuesTo: 'backlog' | 'next_sprint',
+    ) =>
+      app.get(CompleteSprintUseCase).execute({
+        ...project,
+        membershipId: actorMembershipId,
+        sprintLengthDays: 14,
+        sprintId,
+        ...(openIssuesTo === 'backlog'
+          ? { openIssuesTo }
+          : { openIssuesTo, newSprintName: 'Sprint 2' }),
+      });
+
+    let actorMembershipId: string;
+    let actorUserId: string;
+    let project: Project;
+
+    beforeEach(async () => {
+      project = await aProject();
+      // The dates of a new sprint are read in the time zone of the organization of the member.
+      ({ membershipId: actorMembershipId, userId: actorUserId } = await aMember(project, 'lead'));
+    });
+
+    const sprintRow = (id: string) => prisma.sprint.findUniqueOrThrow({ where: { id } });
+    const issueRow = (id: string) => prisma.issue.findUniqueOrThrow({ where: { id } });
+    const outcomeOf = async (sprintId: string, issueId: string) =>
+      (
+        await prisma.sprintIssue.findUniqueOrThrow({
+          where: { sprintId_issueId: { sprintId, issueId } },
+        })
+      ).outcome;
+
+    it('lets one of two completions of a sprint win and creates one new sprint', async () => {
+      const { sprintId } = await anActiveSprint(project, { storyPoints: 3 });
+      const hold = holdUntilBlocking(prisma, app.get(SprintRepository), 'findInProjectForUpdate');
+
+      const first = complete(project, sprintId, 'next_sprint');
+      await hold.reached;
+      const errors = await settle(first, complete(project, sprintId, 'next_sprint'));
+      hold.restore();
+
+      expect(hold.blockedOther).toBe(true);
+      expect(errors[0]).toBeNull();
+      expect(errors[1]).toBeInstanceOf(SprintNotActiveError);
+      expect(await prisma.sprint.count({ where: { ...project, status: 'planned' } })).toBe(1);
+      expect(await prisma.sprint.count({ where: project })).toBe(2);
+    });
+
+    const moveToDone = () =>
+      app.get(MoveIssueOnBoardUseCase).execute({
+        ...project,
+        projectKey: 'TKT',
+        actorUserId,
+        ref: 'TKT-1',
+        status: IssueStatuses.Done,
+      });
+
+    it('counts a card that moves to done before the completion reads it', async () => {
+      const { sprintId, ids } = await anActiveSprint(project, {
+        storyPoints: 3,
+        status: IssueStatuses.Review,
+      });
+      const hold = holdUntilBlocking(prisma, app.get(IssueRepository), 'findByRefForUpdate');
+
+      const move = moveToDone();
+      await hold.reached;
+      const errors = await settle(move, complete(project, sprintId, 'backlog'));
+      hold.restore();
+
+      expect(hold.blockedOther).toBe(true);
+      expect(errors).toEqual([null, null]);
+      expect((await sprintRow(sprintId)).completedPoints).toBe(3);
+      expect(await outcomeOf(sprintId, ids[0]!)).toBe('done');
+      expect((await issueRow(ids[0]!)).sprintId).toBe(sprintId);
+    });
+
+    it('refuses a move to done that waits for the completion', async () => {
+      const { sprintId, ids } = await anActiveSprint(project, {
+        storyPoints: 3,
+        status: IssueStatuses.Review,
+      });
+      const hold = holdUntilBlocking(prisma, app.get(IssueRepository), 'listSprintIssues');
+
+      const completion = complete(project, sprintId, 'backlog');
+      await hold.reached;
+      const errors = await settle(completion, moveToDone());
+      hold.restore();
+
+      expect(hold.blockedOther).toBe(true);
+      expect(errors[0]).toBeNull();
+      expect(errors[1]).toBeInstanceOf(IssueNotOnBoardError);
+      expect((await sprintRow(sprintId)).completedPoints).toBe(0);
+      expect(await outcomeOf(sprintId, ids[0]!)).toBe('carried_over');
+      expect(await issueRow(ids[0]!)).toMatchObject({ sprintId: null, status: 'review' });
+    });
+
+    const raiseEstimate = () =>
+      app.get(UpdateIssueUseCase).execute({
+        ...project,
+        projectKey: 'TKT',
+        actorUserId,
+        ref: 'TKT-1',
+        changes: { storyPoints: 8 },
+      });
+
+    const estimateLog = async (sprintId: string) =>
+      (await prisma.sprintScopeChange.findMany({ where: { sprintId } })).map(
+        ({ kind, pointsBefore, pointsAfter }) => ({ kind, pointsBefore, pointsAfter }),
+      );
+
+    it('counts and logs an estimate change that the completion waits for', async () => {
+      const { sprintId } = await anActiveSprint(project, {
+        storyPoints: 5,
+        status: IssueStatuses.Done,
+      });
+      const hold = holdUntilBlocking(prisma, app.get(IssueRepository), 'findByRefForUpdate');
+
+      const change = raiseEstimate();
+      await hold.reached;
+      const errors = await settle(change, complete(project, sprintId, 'backlog'));
+      hold.restore();
+
+      expect(hold.blockedOther).toBe(true);
+      expect(errors).toEqual([null, null]);
+      expect((await sprintRow(sprintId)).completedPoints).toBe(8);
+      expect(await estimateLog(sprintId)).toEqual([
+        { kind: 'estimate_changed', pointsBefore: 5, pointsAfter: 8 },
+      ]);
+    });
+
+    it('neither counts nor logs an estimate change that waits for the completion', async () => {
+      const { sprintId, ids } = await anActiveSprint(project, {
+        storyPoints: 5,
+        status: IssueStatuses.Done,
+      });
+      const hold = holdUntilBlocking(prisma, app.get(IssueRepository), 'listSprintIssues');
+
+      const completion = complete(project, sprintId, 'backlog');
+      await hold.reached;
+      const errors = await settle(completion, raiseEstimate());
+      hold.restore();
+
+      expect(hold.blockedOther).toBe(true);
+      expect(errors).toEqual([null, null]);
+      expect((await sprintRow(sprintId)).completedPoints).toBe(5);
+      expect(await estimateLog(sprintId)).toEqual([]);
+      expect((await issueRow(ids[0]!)).storyPoints).toBe(8);
+    });
+
+    const assignedSprint = async () => {
+      const boris = await aMember(project, 'member');
+      const sprint = await anActiveSprint(project, { storyPoints: 3, assigneeId: boris.userId });
+      const remove = () =>
+        app.get(RemoveProjectMemberUseCase).execute({
+          organizationId: project.organizationId,
+          actorMembershipId,
+          actorUserId,
+          key: 'TKT',
+          membershipId: boris.membershipId,
+        });
+      return { ...sprint, remove };
+    };
+
+    const expectCarriedWithoutAssignee = async (sprintId: string, issueId: string) => {
+      const next = await prisma.sprint.findFirstOrThrow({
+        where: { ...project, status: 'planned' },
+      });
+      expect(next.id).not.toBe(sprintId);
+      expect(await issueRow(issueId)).toMatchObject({ sprintId: next.id, assigneeId: null });
+    };
+
+    it('lets a removal of a member wait for a completion that creates a sprint', async () => {
+      const { sprintId, ids, remove } = await assignedSprint();
+      // The completion holds the issue rows here and has not yet created the new sprint.
+      const hold = holdUntilBlocking(prisma, app.get(IssueRepository), 'listSprintIssues');
+
+      const completion = complete(project, sprintId, 'next_sprint');
+      await hold.reached;
+      const errors = await settle(completion, remove());
+      hold.restore();
+
+      expect(hold.blockedOther).toBe(true);
+      expect(errors).toEqual([null, null]);
+      await expectCarriedWithoutAssignee(sprintId, ids[0]!);
+    });
+
+    it('lets a completion wait for a removal of a member', async () => {
+      const { sprintId, ids, remove } = await assignedSprint();
+      const hold = holdUntilBlocking(prisma, app.get(ProjectRepository), 'findByKeyForUpdate');
+
+      const removal = remove();
+      await hold.reached;
+      const errors = await settle(removal, complete(project, sprintId, 'next_sprint'));
+      hold.restore();
+
+      expect(hold.blockedOther).toBe(true);
+      expect(errors).toEqual([null, null]);
+      await expectCarriedWithoutAssignee(sprintId, ids[0]!);
     });
   });
 });

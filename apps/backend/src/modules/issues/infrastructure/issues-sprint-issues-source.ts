@@ -3,6 +3,7 @@ import type {
   SprintIssuesSource,
   SprintIssueView,
 } from '../../sprints/application/sprint-issues-gateway.js';
+import { CarryOverIssuesUseCase } from '../application/use-cases/carry-over-issues.use-case.js';
 import { IssueRepository } from '../application/ports/issue.repository.js';
 import {
   type SprintIssueRefView,
@@ -10,13 +11,22 @@ import {
   SprintIssuesQuery,
 } from '../application/ports/sprint-issues.query.js';
 
-/** Gives the sprints context the backlog lock and the issues of its sprints. */
+/** Gives the sprints context the backlog lock and the issues of its sprints, and moves them. */
 @Injectable()
 export class IssuesSprintIssuesSource implements SprintIssuesSource {
   constructor(
     private readonly issues: IssueRepository,
     private readonly query: SprintIssuesQuery,
+    private readonly carryOverIssues: CarryOverIssuesUseCase,
   ) {}
+
+  carryOver(
+    projectId: string,
+    issueIds: readonly string[],
+    sprintId: string | null,
+  ): Promise<void> {
+    return this.carryOverIssues.execute({ projectId, issueIds, sprintId });
+  }
 
   lockBacklog(projectId: string): Promise<void> {
     return this.issues.lockBacklog(projectId);

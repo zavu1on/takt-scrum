@@ -2,6 +2,9 @@ import { Module } from '@nestjs/common';
 import { OrganizationsModule } from '../organizations/organizations.module.js';
 import { ProjectsModule } from '../projects/projects.module.js';
 import { Clock } from './application/ports/clock.js';
+import { ProjectLock } from './application/ports/project-lock.js';
+import { CompleteSprintUseCase } from './application/use-cases/complete-sprint.use-case.js';
+import { ProjectsProjectLock } from './infrastructure/projects-project-lock.js';
 import { OrganizationTimeZone } from './application/ports/organization-time-zone.js';
 import { SprintNumberSequence } from './application/ports/sprint-number-sequence.js';
 import { SprintIssuesGateway } from './application/sprint-issues-gateway.js';
@@ -36,9 +39,11 @@ import { SprintsController } from './presentation/sprints.controller.js';
     { provide: SprintNumberSequence, useClass: PrismaSprintNumberSequence },
     { provide: OrganizationTimeZone, useClass: OrganizationsTimeZone },
     { provide: Clock, useClass: SystemClock },
+    { provide: ProjectLock, useClass: ProjectsProjectLock },
     { provide: SprintUserDirectory, useClass: AuthSprintUserDirectory },
     PlanSprintUseCase,
     StartSprintUseCase,
+    CompleteSprintUseCase,
     GetSprintDefaultsUseCase,
     ListOpenSprintsUseCase,
     GetSprintUseCase,

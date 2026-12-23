@@ -21,6 +21,6 @@ describe('SprintIssuesGateway', () => {
     const issues = await gateway.listIssues('project-1', 'sprint-1');
 
     expect(source.lockCalls).toBe(1);
-    expect(issues).toEqual([{ issueId: 'issue-1', storyPoints: 5 }]);
+    expect(issues).toEqual([{ issueId: 'issue-1', storyPoints: 5, done: false }]);
   });
 });

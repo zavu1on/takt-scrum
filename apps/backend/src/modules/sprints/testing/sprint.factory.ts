@@ -18,6 +18,7 @@ export interface ASprintOptions {
   startedAt?: Date | null;
   committedPoints?: number | null;
   completedPoints?: number | null;
+  completedAt?: Date | null;
 }
 
 /** Builds a stored sprint. Only the fields that matter to a test are set. */
@@ -39,5 +40,6 @@ export function aSprint(options: ASprintOptions = {}): Sprint {
     startedAt: options.startedAt ?? null,
     committedPoints: options.committedPoints ?? null,
     completedPoints: options.completedPoints ?? null,
+    completedAt: options.completedAt ?? null,
   });
 }

@@ -107,6 +107,98 @@ describe('Sprint', () => {
     });
   });
 
+  describe('complete', () => {
+    const at = new Date('2027-01-11T09:30:00.000Z');
+    const anActiveSprint = () =>
+      aSprint({ status: SprintStatuses.Active, goal: 'Ship the board', committedPoints: 8 });
+    const anIssue = (issueId: string, storyPoints: number | null, done: boolean) => ({
+      issueId,
+      storyPoints,
+      done,
+    });
+
+    it('becomes completed at the given time and keeps its dates, goal and commitment', () => {
+      const sprint = anActiveSprint();
+      sprint.complete({ issues: [anIssue('a', 8, true)], at });
+      expect(sprint.status).toBe(SprintStatuses.Completed);
+      expect(sprint.completedAt).toEqual(at);
+      expect(sprint.period.start.toString()).toBe('2027-01-04');
+      expect(sprint.period.end.toString()).toBe('2027-01-17');
+      expect(sprint.goal?.value).toBe('Ship the board');
+      expect(sprint.committedPoints).toBe(8);
+    });
+
+    it('counts the points of the done issues only', () => {
+      const sprint = anActiveSprint();
+      const completion = sprint.complete({
+        issues: [anIssue('a', 5, true), anIssue('b', 3, false)],
+        at,
+      });
+      expect(completion.points).toBe(5);
+      expect(sprint.completedPoints).toBe(5);
+    });
+
+    it('lists the done and the open issues in their given order', () => {
+      const completion = anActiveSprint().complete({
+        issues: [
+          anIssue('c', 1, false),
+          anIssue('a', 5, true),
+          anIssue('b', 3, false),
+          anIssue('d', 2, true),
+        ],
+        at,
+      });
+      expect(completion.doneIssueIds).toEqual(['a', 'd']);
+      expect(completion.openIssueIds).toEqual(['c', 'b']);
+    });
+
+    it('counts an issue that was added after the start, above the commitment', () => {
+      const sprint = aSprint({ status: SprintStatuses.Active, committedPoints: 5 });
+      sprint.complete({ issues: [anIssue('a', 5, true), anIssue('b', 3, true)], at });
+      expect(sprint.completedPoints).toBe(8);
+      expect(sprint.committedPoints).toBe(5);
+    });
+
+    it('counts a done issue without an estimate as 0 points', () => {
+      const sprint = anActiveSprint();
+      sprint.complete({ issues: [anIssue('a', 5, true), anIssue('b', null, true)], at });
+      expect(sprint.completedPoints).toBe(5);
+    });
+
+    it('completes a sprint without issues with 0 points', () => {
+      const sprint = anActiveSprint();
+      const completion = sprint.complete({ issues: [], at });
+      expect(sprint.status).toBe(SprintStatuses.Completed);
+      expect(sprint.completedPoints).toBe(0);
+      expect(completion.doneIssueIds).toEqual([]);
+      expect(completion.openIssueIds).toEqual([]);
+    });
+
+    it('does not complete a planned sprint', () => {
+      const sprint = aSprint({ status: SprintStatuses.Planned });
+      expect(() => sprint.complete({ issues: [anIssue('a', 5, true)], at })).toThrow(
+        SprintNotActiveError,
+      );
+      expect(sprint.status).toBe(SprintStatuses.Planned);
+      expect(sprint.completedPoints).toBeNull();
+      expect(sprint.completedAt).toBeNull();
+    });
+
+    it('does not complete a completed sprint again', () => {
+      const completedAt = new Date('2027-01-10T12:00:00.000Z');
+      const sprint = aSprint({
+        status: SprintStatuses.Completed,
+        completedPoints: 5,
+        completedAt,
+      });
+      expect(() => sprint.complete({ issues: [anIssue('a', 8, true)], at })).toThrow(
+        SprintNotActiveError,
+      );
+      expect(sprint.completedPoints).toBe(5);
+      expect(sprint.completedAt).toEqual(completedAt);
+    });
+  });
+
   describe('scope', () => {
     it('accepts scope changes while the sprint is active', () => {
       expect(() => aSprint({ status: SprintStatuses.Active }).assertScopeOpen()).not.toThrow();

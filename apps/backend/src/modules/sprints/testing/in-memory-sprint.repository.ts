@@ -1,6 +1,7 @@
 import { SprintRepository } from '../application/ports/sprint.repository.js';
 import type { CalendarDate } from '../domain/calendar-date.js';
 import type { SprintCommitment, CommitmentEntry } from '../domain/sprint-commitment.js';
+import type { SprintCompletion } from '../domain/sprint-completion.js';
 import type { Sprint } from '../domain/sprint.js';
 import { SprintStatuses } from '../domain/sprint-statuses.js';
 
@@ -9,6 +10,8 @@ export class InMemorySprintRepository extends SprintRepository {
   private readonly sprints: Sprint[] = [];
   private readonly scopes = new Map<string, readonly CommitmentEntry[]>();
   private readonly completions = new Map<string, { points: number | null; completedAt: Date }>();
+
+  private readonly savedCompletions = new Map<string, SprintCompletion>();
 
   /** Test helper: records when a stored sprint was completed and with how many points. */
   recordCompletion(sprintId: string, points: number | null, completedAt: Date): void {
@@ -68,6 +71,17 @@ export class InMemorySprintRepository extends SprintRepository {
   /** Test helper: the scope records that `saveStart` stored for a sprint. */
   scopeOf(sprintId: string): readonly CommitmentEntry[] {
     return this.scopes.get(sprintId) ?? [];
+  }
+
+  saveCompletion(sprint: Sprint, completion: SprintCompletion): Promise<void> {
+    this.savedCompletions.set(sprint.id, completion);
+    this.recordCompletion(sprint.id, sprint.completedPoints, sprint.completedAt!);
+    return Promise.resolve();
+  }
+
+  /** Test helper: the result that `saveCompletion` stored for a sprint, or null. */
+  completionOf(sprintId: string): SprintCompletion | null {
+    return this.savedCompletions.get(sprintId) ?? null;
   }
 
   findInProject(projectId: string, sprintId: string): Promise<Sprint | null> {

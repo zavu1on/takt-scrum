@@ -9,7 +9,7 @@ import {
 import { BacklogRank } from '../domain/backlog-rank.js';
 import type { EpicRef, Issue } from '../domain/issue.js';
 import type { IssueRef } from '../domain/issue-ref.js';
-import type { IssueTypes } from '../domain/issue-enums.js';
+import { IssueStatuses, type IssueTypes } from '../domain/issue-enums.js';
 import { type IssueColumns, issueMapper } from './issue.mapper.js';
 
 const WITH_LABELS = { labels: { select: { labelId: true } } } as const;
@@ -38,6 +38,15 @@ export class PrismaIssueRepository extends IssueRepository {
     return rows.length === 0 ? null : BacklogRank.of(rows[0]!.backlog_rank);
   }
 
+  async firstBacklogRank(projectId: string): Promise<BacklogRank | null> {
+    const rows = await this.prisma.db.$queryRaw<{ backlog_rank: string }[]>`
+      SELECT backlog_rank FROM issues
+      WHERE project_id = ${projectId}::uuid
+      ORDER BY backlog_rank COLLATE "C"
+      LIMIT 1`;
+    return rows.length === 0 ? null : BacklogRank.of(rows[0]!.backlog_rank);
+  }
+
   async lockBacklog(projectId: string): Promise<void> {
     await this.prisma.db.$queryRaw`
       SELECT 1 FROM issue_counters WHERE project_id = ${projectId}::uuid FOR UPDATE`;
@@ -54,13 +63,20 @@ export class PrismaIssueRepository extends IssueRepository {
   async listSprintIssues(
     projectId: string,
     sprintId: string,
-  ): Promise<{ issueId: string; storyPoints: number | null }[]> {
-    const rows = await this.prisma.db.$queryRaw<{ id: string; story_points: number | null }[]>`
-      SELECT id, story_points FROM issues
+  ): Promise<{ issueId: string; storyPoints: number | null; done: boolean }[]> {
+    // The status is read under the row lock, so it is the status at the end of the transaction.
+    const rows = await this.prisma.db.$queryRaw<
+      { id: string; story_points: number | null; status: string }[]
+    >`
+      SELECT id, story_points, status::text AS status FROM issues
       WHERE project_id = ${projectId}::uuid AND sprint_id = ${sprintId}::uuid AND deleted_at IS NULL
       ORDER BY backlog_rank COLLATE "C"
       FOR UPDATE`;
-    return rows.map((row) => ({ issueId: row.id, storyPoints: row.story_points }));
+    return rows.map((row) => ({
+      issueId: row.id,
+      storyPoints: row.story_points,
+      done: row.status === IssueStatuses.Done,
+    }));
   }
 
   async findByRefForUpdate(projectId: string, ref: IssueRef): Promise<Issue | null> {

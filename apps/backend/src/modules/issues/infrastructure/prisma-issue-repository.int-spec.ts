@@ -12,6 +12,7 @@ import type { Issue } from '../domain/issue.js';
 import { StoryPoints } from '../domain/story-points.js';
 import { BlockReason } from '../domain/block-reason.js';
 import { IssueBlocker } from '../domain/issue-blocker.js';
+import { CarryOverIssuesUseCase } from '../application/use-cases/carry-over-issues.use-case.js';
 import { anIssue } from '../testing/issue.factory.js';
 import { PrismaIssueRepository } from './prisma-issue.repository.js';
 
@@ -409,7 +410,7 @@ describe('PrismaIssueRepository', () => {
     });
 
     describe('listSprintIssues', () => {
-      it('lists the issues of the sprint in rank order with their estimates', async () => {
+      it('lists the issues of the sprint in rank order with their estimates and done flags', async () => {
         const project = await aProject('TKT');
         const sprintId = await aSprint(project);
         const third = await store(project, { number: 3, storyPoints: 8 });
@@ -417,13 +418,17 @@ describe('PrismaIssueRepository', () => {
         const second = await store(project, { number: 2 });
         await store(project, { number: 4 });
         for (const issue of [first, second, third]) await putInSprint(issue.id, sprintId);
+        await prisma.issue.update({
+          where: { id: second.id },
+          data: { status: 'done', completedAt: new Date() },
+        });
 
         const listed = await issues.listSprintIssues(project.projectId, sprintId);
 
         expect(listed).toEqual([
-          { issueId: first.id, storyPoints: 5 },
-          { issueId: second.id, storyPoints: null },
-          { issueId: third.id, storyPoints: 8 },
+          { issueId: first.id, storyPoints: 5, done: false },
+          { issueId: second.id, storyPoints: null, done: true },
+          { issueId: third.id, storyPoints: 8, done: false },
         ]);
       });
 
@@ -438,7 +443,7 @@ describe('PrismaIssueRepository', () => {
 
         const listed = await issues.listSprintIssues(project.projectId, sprintId);
 
-        expect(listed).toEqual([{ issueId: kept.id, storyPoints: 3 }]);
+        expect(listed).toEqual([{ issueId: kept.id, storyPoints: 3, done: false }]);
       });
 
       it('skips issues of another sprint and of another project', async () => {
@@ -455,7 +460,7 @@ describe('PrismaIssueRepository', () => {
         await putInSprint(inWeb.id, webSprintId);
 
         expect(await issues.listSprintIssues(project.projectId, sprintId)).toEqual([
-          { issueId: mine.id, storyPoints: null },
+          { issueId: mine.id, storyPoints: null, done: false },
         ]);
         expect(await issues.listSprintIssues(project.projectId, webSprintId)).toEqual([]);
       });
@@ -468,6 +473,48 @@ describe('PrismaIssueRepository', () => {
       const stored = await store(tkt, { number: 1 });
 
       await expect(putInSprint(stored.id, webSprintId)).rejects.toMatchObject({ code: 'P2003' });
+    });
+  });
+
+  describe('top of the backlog', () => {
+    it('reads the least rank of the project by character code, also of a deleted issue', async () => {
+      const project = await aProject('TKT');
+      const other = await aProject('WEB', project.organizationId);
+      await store(project, { number: 1, rank: 'a0' });
+      const deleted = await store(project, { number: 2, rank: '9z' });
+      await store(other, { number: 1, rank: '1' });
+      await prisma.issue.update({ where: { id: deleted.id }, data: { deletedAt: new Date() } });
+
+      const first = await issues.firstBacklogRank(project.projectId);
+
+      expect(first?.toString()).toBe('9z');
+    });
+
+    it('reads no least rank when the project has no issues', async () => {
+      const project = await aProject('TKT');
+
+      expect(await issues.firstBacklogRank(project.projectId)).toBeNull();
+    });
+
+    it('keeps the ranks of the project unique after the issues are carried over', async () => {
+      const project = await aProject('TKT');
+      const deleted = await store(project, { number: 1, rank: 'a' });
+      await prisma.issue.update({ where: { id: deleted.id }, data: { deletedAt: new Date() } });
+      const kept = await store(project, { number: 2, rank: 'b' });
+      const second = await store(project, { number: 3, rank: 'c' });
+      const third = await store(project, { number: 4, rank: 'd' });
+      const carryOver = new CarryOverIssuesUseCase(issues, unitOfWork);
+
+      await carryOver.execute({
+        projectId: project.projectId,
+        issueIds: [second.id, third.id],
+        sprintId: null,
+      });
+
+      const rows = await prisma.issue.findMany({ where: { projectId: project.projectId } });
+      const ordered = rows.toSorted((a, b) => (a.backlogRank < b.backlogRank ? -1 : 1));
+      expect(ordered.map((row) => row.id)).toEqual([second.id, third.id, deleted.id, kept.id]);
+      expect(new Set(rows.map((row) => row.backlogRank)).size).toBe(4);
     });
   });
 

@@ -1,11 +1,13 @@
 import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import {
+  type CompleteSprintRequest,
   type CreateSprintRequest,
   type Sprint,
   type SprintDefaultsResponse,
   type SprintOverviewResponse,
   type StartSprintRequest,
+  completeSprintRequestSchema,
   createSprintRequestSchema,
   sprintDefaultsResponseSchema,
   sprintOverviewResponseSchema,
@@ -21,6 +23,7 @@ import {
   ProjectRoute,
   RequireProjectPermission,
 } from '../../projects/presentation/project-access.decorators.js';
+import { CompleteSprintUseCase } from '../application/use-cases/complete-sprint.use-case.js';
 import { GetSprintDefaultsUseCase } from '../application/use-cases/get-sprint-defaults.use-case.js';
 import { GetSprintOverviewUseCase } from '../application/use-cases/get-sprint-overview.use-case.js';
 import { StartSprintUseCase } from '../application/use-cases/start-sprint.use-case.js';
@@ -37,6 +40,7 @@ export class SprintsController {
     private readonly getDefaults: GetSprintDefaultsUseCase,
     private readonly startSprint: StartSprintUseCase,
     private readonly getOverview: GetSprintOverviewUseCase,
+    private readonly completeSprint: CompleteSprintUseCase,
   ) {}
 
   @Get('defaults')
@@ -102,6 +106,27 @@ export class SprintsController {
       goal: body.goal,
       startDate: body.startDate,
       endDate: body.endDate,
+    });
+    return toSprintBody(sprint);
+  }
+
+  @Post(':sprintId/complete')
+  @HttpCode(200)
+  @RequireProjectPermission(ProjectPermissions.ManageSprints)
+  @ApiOkResponse({ standardSchema: sprintSchema })
+  async complete(
+    @CurrentMembership() actor: ActiveMembership,
+    @CurrentProjectAccess() { project }: ResolvedProjectAccess,
+    @Param('sprintId') sprintId: string,
+    @Body({ schema: completeSprintRequestSchema }) body: CompleteSprintRequest,
+  ): Promise<Sprint> {
+    const sprint = await this.completeSprint.execute({
+      ...body,
+      organizationId: project.organizationId,
+      membershipId: actor.membershipId,
+      projectId: project.id,
+      sprintLengthDays: project.sprintLength.days,
+      sprintId,
     });
     return toSprintBody(sprint);
   }

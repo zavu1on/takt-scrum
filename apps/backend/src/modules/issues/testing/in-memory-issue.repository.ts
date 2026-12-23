@@ -1,3 +1,4 @@
+import { IssueStatuses } from '../domain/issue-enums.js';
 import {
   IssueRepository,
   type ClearedBlockingLink,
@@ -23,6 +24,10 @@ export class InMemoryIssueRepository extends IssueRepository {
     const ranks = this.allInProject(projectId).map((issue) => issue.rank);
     ranks.sort((a, b) => a.compareTo(b));
     return Promise.resolve(ranks.at(-1) ?? null);
+  }
+
+  firstBacklogRank(projectId: string): Promise<BacklogRank | null> {
+    return Promise.resolve(this.allInProject(projectId)[0]?.rank ?? null);
   }
 
   lockBacklog(): Promise<void> {
@@ -91,11 +96,15 @@ export class InMemoryIssueRepository extends IssueRepository {
   listSprintIssues(
     projectId: string,
     sprintId: string,
-  ): Promise<{ issueId: string; storyPoints: number | null }[]> {
+  ): Promise<{ issueId: string; storyPoints: number | null; done: boolean }[]> {
     return Promise.resolve(
       this.inProject(projectId)
         .filter((issue) => issue.sprintId === sprintId)
-        .map((issue) => ({ issueId: issue.id, storyPoints: issue.storyPoints?.value ?? null })),
+        .map((issue) => ({
+          issueId: issue.id,
+          storyPoints: issue.storyPoints?.value ?? null,
+          done: issue.status === IssueStatuses.Done,
+        })),
     );
   }
 

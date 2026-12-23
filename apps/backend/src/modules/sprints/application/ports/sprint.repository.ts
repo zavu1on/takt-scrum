@@ -1,5 +1,6 @@
 import type { CalendarDate } from '../../domain/calendar-date.js';
 import type { SprintCommitment } from '../../domain/sprint-commitment.js';
+import type { SprintCompletion } from '../../domain/sprint-completion.js';
 import type { Sprint } from '../../domain/sprint.js';
 
 /** Stores sprints. */
@@ -36,6 +37,13 @@ export abstract class SprintRepository {
    * @throws ActiveSprintExistsError when another sprint of the project is active in the database
    */
   abstract saveStart(sprint: Sprint, commitment: SprintCommitment): Promise<void>;
+
+  /**
+   * Stores the status, completion time and completed points of a sprint that has been completed,
+   * and the outcome of the scope records that are not removed. The removal time stays empty,
+   * because the issues did not leave the scope. The scope log is not written.
+   */
+  abstract saveCompletion(sprint: Sprint, completion: SprintCompletion): Promise<void>;
 
   /**
    * @returns completed points of the latest completed sprints of the project, newest first, at most `limit`;
