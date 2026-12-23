@@ -102,6 +102,36 @@ describe('sprintOverviewResponseSchema', () => {
     expect(sprintOverviewResponseSchema.safeParse(response).success).toBe(false);
   });
 
+  it('rejects a scope change with a non-UUID id', () => {
+    const response = withChanges([{ ...added, id: 'abc' }]);
+    expect(sprintOverviewResponseSchema.safeParse(response).success).toBe(false);
+  });
+
+  it.each(['pointsBefore', 'pointsAfter'])(
+    'rejects a %s of a scope change outside the estimate scale',
+    (field) => {
+      const response = withChanges([{ ...added, [field]: 4 }]);
+      expect(sprintOverviewResponseSchema.safeParse(response).success).toBe(false);
+    },
+  );
+
+  it.each(['id', 'kind', 'issue', 'pointsBefore', 'pointsAfter', 'actor', 'occurredAt'])(
+    'rejects a scope change without %s',
+    (field) => {
+      const change: Record<string, unknown> = { ...added };
+      delete change[field];
+      const response = withChanges([change]);
+      expect(sprintOverviewResponseSchema.safeParse(response).success).toBe(false);
+    },
+  );
+
+  it.each(['key', 'title', 'deleted'])('rejects a scope change without issue.%s', (field) => {
+    const issue: Record<string, unknown> = { ...added.issue };
+    delete issue[field];
+    const response = withChanges([{ ...added, issue }]);
+    expect(sprintOverviewResponseSchema.safeParse(response).success).toBe(false);
+  });
+
   it.each(['pointsBefore', 'pointsAfter'])('rejects a negative %s of a scope change', (field) => {
     const response = withChanges([{ ...added, [field]: -1 }]);
     expect(sprintOverviewResponseSchema.safeParse(response).success).toBe(false);
