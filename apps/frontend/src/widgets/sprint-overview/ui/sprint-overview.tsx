@@ -2,12 +2,11 @@ import type { SprintOverviewResponse } from '@takt/contracts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { SprintHistoryLink } from '@/entities/sprint';
+import { SprintHistoryLink, SprintProgressBars } from '@/entities/sprint';
 import { CompleteSprintButton } from '@/features/complete-sprint';
 import { Button } from '@/shared/ui/button';
 import { ReadinessChecklist } from './readiness-checklist';
 import { SprintOverviewHeader } from './sprint-overview-header';
-import { SprintProgressBars } from './sprint-progress-bars';
 import { SprintScopeChanges } from './sprint-scope-changes';
 
 interface SprintOverviewProps {

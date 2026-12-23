@@ -3,6 +3,7 @@ import {
   boardResponseSchema,
   issueDetailSchema,
   issueSearchResponseSchema,
+  myIssuesResponseSchema,
 } from '@takt/contracts';
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 import type { z } from 'zod';
@@ -18,6 +19,7 @@ export const issueKeys = {
   board: (orgId: string, key: string) => [...issueKeys.all(orgId), 'board', key] as const,
   detail: (orgId: string, projectKey: string, issueKey: string) =>
     [...issueKeys.all(orgId), 'detail', projectKey, issueKey] as const,
+  mine: (orgId: string) => [...issueKeys.all(orgId), 'mine'] as const,
   search: (orgId: string, text: string) => [...issueKeys.all(orgId), 'search', text] as const,
 };
 
@@ -43,6 +45,18 @@ export const boardQuery = (orgId: string, projectKey: string) =>
       apiFetch(`/organizations/${orgId}/projects/${encodeURIComponent(projectKey)}/board`, {
         schema: boardResponseSchema,
       }),
+    staleTime: 0,
+  });
+
+/**
+ * Loads the open issues of the current user in all projects of the organization. It is never fresh:
+ * other members change the issues too.
+ */
+export const myIssuesQuery = (orgId: string) =>
+  queryOptions({
+    queryKey: issueKeys.mine(orgId),
+    queryFn: () =>
+      apiFetch(`/organizations/${orgId}/my-issues`, { schema: myIssuesResponseSchema }),
     staleTime: 0,
   });
 

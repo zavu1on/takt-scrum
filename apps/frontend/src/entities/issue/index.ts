@@ -5,6 +5,7 @@ export {
   issueDetailQuery,
   issueKeys,
   issueSearchQuery,
+  myIssuesQuery,
 } from './api/issue-queries';
 export type { IssueCard } from './model/issue-card';
 export { sectionTotals } from './model/section-totals';

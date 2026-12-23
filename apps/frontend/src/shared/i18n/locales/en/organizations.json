@@ -11,7 +11,27 @@
   },
   "home": {
     "inviteHint": "You are the only member so far. Invite your colleagues to work together.",
-    "inviteAction": "Invite colleagues"
+    "inviteAction": "Invite colleagues",
+    "greeting": "Hello, {{name}}!",
+    "empty": {
+      "title": "Create your first project",
+      "create": "Create project",
+      "noneTitle": "No projects yet",
+      "noneDescription": "An owner or an admin of the organization can create a project"
+    },
+    "myIssues": {
+      "title": "My issues",
+      "empty": "No open issues",
+      "showAll": "Show all ({{number}})",
+      "error": "Could not load the issues"
+    },
+    "sprints": {
+      "title": "Active sprints",
+      "empty": "No active sprints",
+      "error": "Could not load the sprints"
+    },
+    "retry": "Retry",
+    "error": "Could not load the home page"
   },
   "sidebar": {
     "navLabel": "Organization",

@@ -11,6 +11,7 @@ import type {
   IssueSummary,
   Label,
   MoveIssueRequest,
+  MyIssue,
   SprintBacklogSection,
   Sprint,
 } from '@takt/contracts';
@@ -410,4 +411,22 @@ export const issueMoveOnBoardFails = (status = 500, code?: string) =>
       { statusCode: status, error: 'Error', message: code ?? 'Failed', code },
       { status },
     ),
+  );
+
+/** An open issue as `GET /api/organizations/:orgId/my-issues` returns it, of the project `TKT`. */
+export function makeMyIssue(overrides: Partial<MyIssue> = {}): MyIssue {
+  const { ready: _ready, ...issue } = makeIssue({ status: 'todo' });
+  return { ...issue, projectKey: 'TKT', activeSprint: null, ...overrides };
+}
+
+const MY_ISSUES_PATH = '*/api/organizations/:orgId/my-issues';
+
+/** Answers `GET /api/organizations/:orgId/my-issues` with the issues, in the given order. */
+export const myIssuesAre = (issues: MyIssue[]) =>
+  http.get(MY_ISSUES_PATH, () => HttpResponse.json({ issues }));
+
+/** Answers `GET /api/organizations/:orgId/my-issues` with an API error. */
+export const myIssuesFail = (status = 500) =>
+  http.get(MY_ISSUES_PATH, () =>
+    HttpResponse.json({ statusCode: status, error: 'Error', message: 'Failed' }, { status }),
   );

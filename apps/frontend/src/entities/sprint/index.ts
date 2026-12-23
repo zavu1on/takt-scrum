@@ -1,4 +1,5 @@
 export {
+  activeSprintsQuery,
   sprintDefaultsQuery,
   sprintHistoryQuery,
   sprintKeys,
@@ -16,6 +17,7 @@ export {
 } from './model/start-blocker';
 export { sprintDaysLeft, type SprintDaysLeft } from './model/sprint-days-left';
 export { SprintDaysLeftText } from './ui/sprint-days-left-text';
+export { SprintProgressBars } from './ui/sprint-progress-bars';
 export { SprintScopeLine } from './ui/sprint-scope-line';
 export { sprintReadiness, type SprintReadinessItem } from './model/sprint-readiness';
 export { NoActiveSprint } from './ui/no-active-sprint';

@@ -1,4 +1,5 @@
 import {
+  activeSprintsResponseSchema,
   sprintDefaultsResponseSchema,
   sprintHistoryResponseSchema,
   sprintOverviewResponseSchema,
@@ -12,6 +13,7 @@ export const sprintKeys = {
     [...sprintKeys.all(orgId), 'defaults', projectKey] as const,
   overview: (orgId: string, projectKey: string, sprintNumber: string) =>
     [...sprintKeys.all(orgId), 'overview', projectKey, sprintNumber] as const,
+  active: (orgId: string) => [...sprintKeys.all(orgId), 'active'] as const,
   history: (orgId: string, projectKey: string) =>
     [...sprintKeys.all(orgId), 'history', projectKey] as const,
 };
@@ -54,5 +56,17 @@ export const sprintHistoryQuery = (orgId: string, projectKey: string) =>
       apiFetch(`/organizations/${orgId}/projects/${encodeURIComponent(projectKey)}/sprints`, {
         schema: sprintHistoryResponseSchema,
       }),
+    staleTime: 0,
+  });
+
+/**
+ * Loads the active sprints of all projects of the organization with their progress. It is never
+ * fresh: the sprints and their issues change on other screens.
+ */
+export const activeSprintsQuery = (orgId: string) =>
+  queryOptions({
+    queryKey: sprintKeys.active(orgId),
+    queryFn: () =>
+      apiFetch(`/organizations/${orgId}/active-sprints`, { schema: activeSprintsResponseSchema }),
     staleTime: 0,
   });

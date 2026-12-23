@@ -1,4 +1,5 @@
 import type {
+  ActiveSprint,
   CompleteSprintRequest,
   CreateSprintRequest,
   Sprint,
@@ -180,5 +181,31 @@ export const sprintHistoryIs = (sprints: SprintHistoryItem[]) =>
 /** Answers `GET .../sprints` with an API error. */
 export const sprintHistoryFails = (status = 500) =>
   http.get(SPRINTS_PATH, () =>
+    HttpResponse.json({ statusCode: status, error: 'Error', message: 'Failed' }, { status }),
+  );
+
+/** A card of `GET .../active-sprints`: «Спринт 1» of 4–17 January 2027 of the project `TKT`. */
+export function makeActiveSprint(
+  project: Partial<ActiveSprint['project']> = {},
+  overrides: Partial<Omit<ActiveSprint, 'project'>> = {},
+): ActiveSprint {
+  const { sprint, progress } = makeSprintOverview();
+  return {
+    project: { key: 'TKT', name: 'Takt', ...project },
+    sprint,
+    progress: progress!,
+    ...overrides,
+  };
+}
+
+const ACTIVE_SPRINTS_PATH = '*/api/organizations/:orgId/active-sprints';
+
+/** Answers `GET /api/organizations/:orgId/active-sprints` with the sprints, in the given order. */
+export const activeSprintsAre = (sprints: ActiveSprint[]) =>
+  http.get(ACTIVE_SPRINTS_PATH, () => HttpResponse.json({ sprints }));
+
+/** Answers `GET /api/organizations/:orgId/active-sprints` with an API error. */
+export const activeSprintsFail = (status = 500) =>
+  http.get(ACTIVE_SPRINTS_PATH, () =>
     HttpResponse.json({ statusCode: status, error: 'Error', message: 'Failed' }, { status }),
   );
