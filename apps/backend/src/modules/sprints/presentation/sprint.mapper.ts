@@ -1,6 +1,8 @@
 import {
   type Sprint as SprintBody,
+  type SprintHistoryResponse,
   type SprintOverviewResponse,
+  sprintHistoryResponseSchema,
   sprintOverviewResponseSchema,
 } from '@takt/contracts';
 import type { SprintOverview } from '../application/use-cases/get-sprint-overview.use-case.js';
@@ -18,6 +20,15 @@ export function toSprintBody(sprint: Sprint): SprintBody {
     startDate: sprint.period.start.toString(),
     endDate: sprint.period.end.toString(),
   };
+}
+
+export function toSprintHistoryBody(sprints: Sprint[]): SprintHistoryResponse {
+  return sprintHistoryResponseSchema.parse({
+    sprints: sprints.map((sprint) => ({
+      sprint: toSprintBody(sprint),
+      completedPoints: sprint.completedPoints,
+    })),
+  });
 }
 
 /** Builds the body of the sprint page; the project key makes the issue keys. */

@@ -16,6 +16,12 @@ export abstract class SprintRepository {
    */
   abstract listOpen(projectId: string): Promise<Sprint[]>;
 
+  /**
+   * @returns the completed sprints of the project, the latest completed one first; sprints with the
+   * same completion time go by number, the higher one first
+   */
+  abstract listCompleted(projectId: string): Promise<Sprint[]>;
+
   /** @returns the sprint when it belongs to the project, or null for an unknown id, a malformed id or another project */
   abstract findInProject(projectId: string, sprintId: string): Promise<Sprint | null>;
 

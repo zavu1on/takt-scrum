@@ -5,11 +5,13 @@ import {
   type CreateSprintRequest,
   type Sprint,
   type SprintDefaultsResponse,
+  type SprintHistoryResponse,
   type SprintOverviewResponse,
   type StartSprintRequest,
   completeSprintRequestSchema,
   createSprintRequestSchema,
   sprintDefaultsResponseSchema,
+  sprintHistoryResponseSchema,
   sprintOverviewResponseSchema,
   sprintSchema,
   startSprintRequestSchema,
@@ -26,10 +28,16 @@ import {
 import { CompleteSprintUseCase } from '../application/use-cases/complete-sprint.use-case.js';
 import { GetSprintDefaultsUseCase } from '../application/use-cases/get-sprint-defaults.use-case.js';
 import { GetSprintOverviewUseCase } from '../application/use-cases/get-sprint-overview.use-case.js';
+import { ListCompletedSprintsUseCase } from '../application/use-cases/list-completed-sprints.use-case.js';
 import { StartSprintUseCase } from '../application/use-cases/start-sprint.use-case.js';
 import { PlanSprintUseCase } from '../application/use-cases/plan-sprint.use-case.js';
 import { parseSprintNumberParam } from './sprint-number-param.js';
-import { toSprintBody, toSprintDefaultsBody, toSprintOverviewBody } from './sprint.mapper.js';
+import {
+  toSprintBody,
+  toSprintDefaultsBody,
+  toSprintHistoryBody,
+  toSprintOverviewBody,
+} from './sprint.mapper.js';
 
 @ApiTags('sprints')
 @Controller('organizations/:orgId/projects/:projectKey/sprints')
@@ -41,7 +49,17 @@ export class SprintsController {
     private readonly startSprint: StartSprintUseCase,
     private readonly getOverview: GetSprintOverviewUseCase,
     private readonly completeSprint: CompleteSprintUseCase,
+    private readonly listCompleted: ListCompletedSprintsUseCase,
   ) {}
+
+  @Get()
+  @ApiOkResponse({ standardSchema: sprintHistoryResponseSchema })
+  async history(
+    @CurrentProjectAccess() { project }: ResolvedProjectAccess,
+  ): Promise<SprintHistoryResponse> {
+    const sprints = await this.listCompleted.execute({ projectId: project.id });
+    return toSprintHistoryBody(sprints);
+  }
 
   @Get('defaults')
   @RequireProjectPermission(ProjectPermissions.ManageSprints)

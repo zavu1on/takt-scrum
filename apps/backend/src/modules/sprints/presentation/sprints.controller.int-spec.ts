@@ -3,6 +3,7 @@ import {
   apiErrorSchema,
   backlogResponseSchema,
   sprintDefaultsResponseSchema,
+  sprintHistoryResponseSchema,
   sprintOverviewResponseSchema,
   sprintSchema,
 } from '@takt/contracts';
@@ -1246,6 +1247,157 @@ describe('sprints (integration)', () => {
         .expect(201);
 
       const res = await read(w, 1, w.anna.cookie, 'BET').expect(404);
+
+      expect(errorOf(res.body).code).toBe('PROJECT_NOT_FOUND');
+    });
+  });
+
+  describe('GET /sprints', () => {
+    type World = Awaited<ReturnType<typeof world>>;
+
+    /** Writes a sprint directly, because the API cannot set its completion time. */
+    const stored = async (
+      w: World,
+      number: number,
+      status: 'planned' | 'active' | 'completed',
+      completedAt: string | null = null,
+      { key = 'TKT', orgId = w.org.id } = {},
+    ) => {
+      const project = await kit.prisma.project.findFirstOrThrow({
+        where: { organizationId: orgId, key },
+      });
+      const id = newId();
+      await kit.prisma.sprint.create({
+        data: {
+          id,
+          organizationId: orgId,
+          projectId: project.id,
+          number,
+          name: `Спринт ${number}`,
+          status,
+          goal: status === 'planned' ? null : 'Запустить онбординг',
+          startDate: new Date('2027-01-04'),
+          endDate: new Date('2027-01-17'),
+          committedPoints: status === 'planned' ? null : 8,
+          completedPoints: status === 'completed' ? 5 : null,
+          completedAt: completedAt === null ? null : new Date(completedAt),
+        },
+      });
+      return id;
+    };
+
+    const history = (w: World, cookie = w.anna.cookie, key = 'TKT') =>
+      kit.send('get', w.base(key), cookie);
+
+    const numbersOf = async (w: World) => {
+      const res = await history(w).expect(200);
+      return sprintHistoryResponseSchema.parse(res.body).sprints.map((item) => item.sprint.number);
+    };
+
+    it('returns a completed sprint with its goal, dates, commitment and completed points', async () => {
+      const w = await world();
+      const id = await stored(w, 1, 'completed', '2027-01-17T12:00:00Z');
+
+      const res = await history(w).expect(200);
+
+      expect(sprintHistoryResponseSchema.parse(res.body)).toEqual({
+        sprints: [
+          {
+            sprint: {
+              id,
+              number: 1,
+              name: 'Спринт 1',
+              status: 'completed',
+              goal: 'Запустить онбординг',
+              committedPoints: 8,
+              startDate: '2027-01-04',
+              endDate: '2027-01-17',
+            },
+            completedPoints: 5,
+          },
+        ],
+      });
+    });
+
+    it('leaves out the active and the planned sprints', async () => {
+      const w = await world();
+      await stored(w, 1, 'completed', '2027-01-17T12:00:00Z');
+      await stored(w, 2, 'active');
+      await stored(w, 3, 'planned');
+
+      expect(await numbersOf(w)).toEqual([1]);
+    });
+
+    it('answers 200 with an empty list when the project has only a planned sprint', async () => {
+      const w = await world();
+      await planned(w);
+
+      const res = await history(w).expect(200);
+
+      expect(res.body).toEqual({ sprints: [] });
+    });
+
+    it('orders by completion time, not by sprint number', async () => {
+      const w = await world();
+      await stored(w, 2, 'completed', '2027-02-01T12:00:00Z');
+      await stored(w, 1, 'completed', '2027-03-01T12:00:00Z');
+
+      expect(await numbersOf(w)).toEqual([1, 2]);
+    });
+
+    it('puts the higher number first when two sprints were completed at the same time', async () => {
+      const w = await world();
+      await stored(w, 1, 'completed', '2027-02-01T12:00:00Z');
+      await stored(w, 2, 'completed', '2027-02-01T12:00:00Z');
+
+      expect(await numbersOf(w)).toEqual([2, 1]);
+    });
+
+    it('lets an organization Member outside the project read the history', async () => {
+      const w = await world();
+      const id = await stored(w, 1, 'completed', '2027-01-17T12:00:00Z');
+
+      const res = await history(w, w.gleb.cookie).expect(200);
+
+      const { sprints } = sprintHistoryResponseSchema.parse(res.body);
+      expect(sprints.map((item) => item.sprint.id)).toEqual([id]);
+    });
+
+    it('returns only the sprints of the project in the address', async () => {
+      const w = await world();
+      await kit
+        .send('post', `/api/organizations/${w.org.id}/projects`, w.anna.cookie)
+        .send({ name: 'WEB', key: 'WEB' })
+        .expect(201);
+      const own = await stored(w, 1, 'completed', '2027-01-17T12:00:00Z');
+      await stored(w, 1, 'completed', '2027-01-18T12:00:00Z', { key: 'WEB' });
+
+      const res = await history(w).expect(200);
+
+      const { sprints } = sprintHistoryResponseSchema.parse(res.body);
+      expect(sprints.map((item) => item.sprint.id)).toEqual([own]);
+    });
+
+    it('answers 404 ORGANIZATION_NOT_FOUND to a user outside the organization', async () => {
+      const w = await world();
+      await stored(w, 1, 'completed', '2027-01-17T12:00:00Z');
+      const stranger = await kit.signUp({ name: 'Ольга' });
+
+      const res = await history(w, stranger.cookie).expect(404);
+
+      expect(errorOf(res.body).code).toBe('ORGANIZATION_NOT_FOUND');
+    });
+
+    it('answers 404 PROJECT_NOT_FOUND for the project of another organization of the same Owner', async () => {
+      const w = await world();
+      const beta = await kit.createOrganization(w.anna.cookie, 'Beta');
+      await kit
+        .send('post', `/api/organizations/${beta.id}/projects`, w.anna.cookie)
+        .send({ name: 'Bet', key: 'BET' })
+        .expect(201);
+      await stored(w, 1, 'completed', '2027-01-17T12:00:00Z', { key: 'BET', orgId: beta.id });
+
+      const res = await history(w, w.anna.cookie, 'BET').expect(404);
 
       expect(errorOf(res.body).code).toBe('PROJECT_NOT_FOUND');
     });

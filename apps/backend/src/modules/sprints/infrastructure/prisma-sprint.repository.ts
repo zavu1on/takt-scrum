@@ -13,6 +13,15 @@ import { sprintMapper } from './sprint.mapper.js';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/**
+ * Order of completed sprints, the latest first. The history and the velocity share it, so the
+ * velocity counts the top rows of the history.
+ */
+const COMPLETED_NEWEST_FIRST: Prisma.SprintOrderByWithRelationInput[] = [
+  { completedAt: { sort: 'desc', nulls: 'last' } },
+  { number: 'desc' },
+];
+
 @Injectable()
 export class PrismaSprintRepository extends SprintRepository {
   constructor(private readonly prisma: PrismaService) {
@@ -43,6 +52,14 @@ export class PrismaSprintRepository extends SprintRepository {
       ...open.filter((sprint) => sprint.status === SprintStatuses.Active),
       ...open.filter((sprint) => sprint.status !== SprintStatuses.Active),
     ];
+  }
+
+  async listCompleted(projectId: string): Promise<Sprint[]> {
+    const rows = await this.prisma.db.sprint.findMany({
+      where: { projectId, status: SprintStatuses.Completed },
+      orderBy: COMPLETED_NEWEST_FIRST,
+    });
+    return rows.map((row) => sprintMapper.toDomain(row));
   }
 
   async findByNumber(projectId: string, number: number): Promise<Sprint | null> {
@@ -125,7 +142,7 @@ export class PrismaSprintRepository extends SprintRepository {
   async recentCompletedPoints(projectId: string, limit: number): Promise<(number | null)[]> {
     const rows = await this.prisma.db.sprint.findMany({
       where: { projectId, status: SprintStatuses.Completed },
-      orderBy: [{ completedAt: { sort: 'desc', nulls: 'last' } }, { number: 'desc' }],
+      orderBy: COMPLETED_NEWEST_FIRST,
       take: limit,
       select: { completedPoints: true },
     });

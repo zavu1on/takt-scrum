@@ -191,6 +191,86 @@ describe('PrismaSprintRepository and PrismaSprintNumberSequence', () => {
     expect(await sprints.recentCompletedPoints(project.projectId, 3)).toEqual([]);
   });
 
+  describe('listCompleted', () => {
+    const numbersOf = async (projectId: string) =>
+      (await sprints.listCompleted(projectId)).map((sprint) => sprint.number);
+
+    it('reads a completed sprint with its goal, dates, commitment and completed points', async () => {
+      const project = await aProject();
+      const sprint = await store(project, {
+        number: 1,
+        startDate: '2027-01-04',
+        endDate: '2027-01-17',
+      });
+      await prisma.sprint.update({
+        where: { id: sprint.id },
+        data: {
+          status: 'completed',
+          goal: 'Запустить онбординг',
+          committedPoints: 8,
+          completedPoints: 5,
+          completedAt: new Date('2027-01-17T12:00:00Z'),
+        },
+      });
+
+      const [listed, ...rest] = await sprints.listCompleted(project.projectId);
+
+      expect(rest).toEqual([]);
+      expect(listed?.id).toBe(sprint.id);
+      expect(listed?.name.value).toBe('Спринт 1');
+      expect(listed?.status).toBe('completed');
+      expect(listed?.goal?.value).toBe('Запустить онбординг');
+      expect(listed?.period.start.toString()).toBe('2027-01-04');
+      expect(listed?.period.end.toString()).toBe('2027-01-17');
+      expect(listed?.committedPoints).toBe(8);
+      expect(listed?.completedPoints).toBe(5);
+    });
+
+    it('leaves out the active and the planned sprints', async () => {
+      const project = await aProject();
+      await complete(project, 1, 5, '2027-01-17T12:00:00Z');
+      const active = await store(project, { number: 2 });
+      await prisma.sprint.update({ where: { id: active.id }, data: { status: 'active' } });
+      await store(project, { number: 3 });
+
+      expect(await numbersOf(project.projectId)).toEqual([1]);
+    });
+
+    it('is empty when the project has only a planned sprint', async () => {
+      const project = await aProject();
+      await store(project, { number: 1 });
+
+      expect(await sprints.listCompleted(project.projectId)).toEqual([]);
+    });
+
+    it('orders by completion time, not by sprint number', async () => {
+      const project = await aProject();
+      await complete(project, 2, 7, '2027-02-01T12:00:00Z');
+      await complete(project, 1, 5, '2027-03-01T12:00:00Z');
+
+      expect(await numbersOf(project.projectId)).toEqual([1, 2]);
+    });
+
+    it('puts the higher number first when two sprints were completed at the same time', async () => {
+      const project = await aProject();
+      await complete(project, 1, 5, '2027-02-01T12:00:00Z');
+      await complete(project, 2, 7, '2027-02-01T12:00:00Z');
+
+      expect(await numbersOf(project.projectId)).toEqual([2, 1]);
+    });
+
+    it('leaves out completed sprints of another project', async () => {
+      const project = await aProject();
+      const other = await aProject();
+      const own = await complete(project, 1, 5, '2027-01-17T12:00:00Z');
+      await complete(other, 1, 40, '2027-01-18T12:00:00Z');
+
+      const listed = await sprints.listCompleted(project.projectId);
+
+      expect(listed.map((sprint) => sprint.id)).toEqual([own.id]);
+    });
+  });
+
   it('finds a sprint of the project by id', async () => {
     const project = await aProject();
     const sprint = await store(project, { number: 1 });

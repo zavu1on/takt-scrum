@@ -17,6 +17,7 @@ import { GetProjectVelocityUseCase } from './application/use-cases/get-project-v
 import { GetSprintDefaultsUseCase } from './application/use-cases/get-sprint-defaults.use-case.js';
 import { GetSprintUseCase } from './application/use-cases/get-sprint.use-case.js';
 import { GetSprintOverviewUseCase } from './application/use-cases/get-sprint-overview.use-case.js';
+import { ListCompletedSprintsUseCase } from './application/use-cases/list-completed-sprints.use-case.js';
 import { ListOpenSprintsUseCase } from './application/use-cases/list-open-sprints.use-case.js';
 import { PlanSprintUseCase } from './application/use-cases/plan-sprint.use-case.js';
 import { RecordSprintEstimateChangeUseCase } from './application/use-cases/record-sprint-estimate-change.use-case.js';
@@ -45,6 +46,7 @@ import { SprintsController } from './presentation/sprints.controller.js';
     StartSprintUseCase,
     CompleteSprintUseCase,
     GetSprintDefaultsUseCase,
+    ListCompletedSprintsUseCase,
     ListOpenSprintsUseCase,
     GetSprintUseCase,
     GetProjectVelocityUseCase,

@@ -156,6 +156,11 @@ const ROUTES: {
     adminOnly: false,
   },
   {
+    method: 'get',
+    path: '/api/organizations/:orgId/projects/:projectKey/sprints',
+    adminOnly: false,
+  },
+  {
     method: 'post',
     path: '/api/organizations/:orgId/projects/:projectKey/sprints',
     adminOnly: false,

@@ -47,6 +47,10 @@ export class InMemorySprintRepository extends SprintRepository {
     return Promise.resolve([...active, ...planned]);
   }
 
+  listCompleted(projectId: string): Promise<Sprint[]> {
+    return Promise.resolve(this.completedNewestFirst(projectId));
+  }
+
   findByNumber(projectId: string, number: number): Promise<Sprint | null> {
     return Promise.resolve(
       this.inProject(projectId).find((sprint) => sprint.number === number) ?? null,
@@ -91,23 +95,29 @@ export class InMemorySprintRepository extends SprintRepository {
   }
 
   recentCompletedPoints(projectId: string, limit: number): Promise<(number | null)[]> {
-    const completed = this.inProject(projectId)
-      .filter((sprint) => sprint.status === SprintStatuses.Completed)
-      .map((sprint) => ({ sprint, completion: this.completions.get(sprint.id) }));
-    completed.sort((a, b) => {
-      const byDate =
-        (b.completion?.completedAt.getTime() ?? -Infinity) -
-        (a.completion?.completedAt.getTime() ?? -Infinity);
-      return byDate !== 0 && !Number.isNaN(byDate) ? byDate : b.sprint.number - a.sprint.number;
-    });
     return Promise.resolve(
-      completed.slice(0, limit).map((entry) => entry.completion?.points ?? null),
+      this.completedNewestFirst(projectId)
+        .slice(0, limit)
+        .map((sprint) => this.completions.get(sprint.id)?.points ?? null),
     );
   }
 
   /** @returns the highest number in the project, or 0 */
   highestNumber(projectId: string): number {
     return Math.max(0, ...this.inProject(projectId).map((sprint) => sprint.number));
+  }
+
+  /** The order of both reads of completed sprints: by completion time, the latest first, then by number. */
+  private completedNewestFirst(projectId: string): Sprint[] {
+    const completedAt = (sprint: Sprint) =>
+      (this.completions.get(sprint.id)?.completedAt ?? sprint.completedAt)?.getTime() ?? -Infinity;
+    return this.inProject(projectId)
+      .filter((sprint) => sprint.status === SprintStatuses.Completed)
+      .sort((a, b) => {
+        const byDate = completedAt(b) - completedAt(a);
+        // Two missing times give NaN, so the number decides then.
+        return byDate !== 0 && !Number.isNaN(byDate) ? byDate : b.number - a.number;
+      });
   }
 
   private inProject(projectId: string): Sprint[] {
