@@ -40,9 +40,7 @@ export function ProjectSprintHistoryPage() {
       <h2 id={titleId} className="font-display text-xl leading-tight font-bold">
         {t('history.title')}
       </h2>
-      {history.data ? (
-        <SprintHistory items={history.data.sprints} labelledBy={titleId} />
-      ) : history.isError ? (
+      {history.isError && (
         <Alert variant="destructive">
           <AlertTitle>{t('history.error.title')}</AlertTitle>
           <AlertDescription>
@@ -51,9 +49,13 @@ export function ProjectSprintHistoryPage() {
             </Button>
           </AlertDescription>
         </Alert>
-      ) : (
-        <SprintHistorySkeleton />
       )}
+      {history.data
+        ? // After a failed refetch an empty list may be out of date, so only the error is shown.
+          !(history.isError && history.data.sprints.length === 0) && (
+            <SprintHistory items={history.data.sprints} labelledBy={titleId} />
+          )
+        : !history.isError && <SprintHistorySkeleton />}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import {
@@ -41,6 +41,13 @@ const open = () => renderWithProviders('/o/acme/p/TKT/sprints');
 async function rows() {
   const list = await screen.findByRole('list', { name: 'История спринтов' });
   return within(list).getAllByRole('listitem');
+}
+
+/** Opens the page of a sprint and comes back, so the history is fetched again. */
+async function leaveAndReturn(router: ReturnType<typeof open>['router']) {
+  await act(() => router.navigate('/o/acme/p/TKT/sprints/1'));
+  await screen.findByRole('link', { name: 'История спринтов' });
+  await act(() => router.navigate('/o/acme/p/TKT/sprints'));
 }
 
 describe('ProjectSprintHistoryPage', () => {
@@ -96,6 +103,42 @@ describe('ProjectSprintHistoryPage', () => {
     server.use(sprintHistoryFails(500));
     open();
     expect(await screen.findByText('Не удалось загрузить историю спринтов')).toBeInTheDocument();
+    server.use(sprintHistoryIs([makeSprintHistoryItem()]));
+    await userEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await rows()).toHaveLength(1);
+    expect(screen.queryByText('Не удалось загрузить историю спринтов')).not.toBeInTheDocument();
+  });
+
+  it('keeps the list and offers a retry when a refetch fails', async () => {
+    signedIn();
+    server.use(sprintOverviewIs(makeSprintOverview()));
+    const { router } = open();
+    await rows();
+
+    server.use(sprintHistoryFails(500));
+    await leaveAndReturn(router);
+    expect(await screen.findByText('Не удалось загрузить историю спринтов')).toBeInTheDocument();
+    expect(await rows()).toHaveLength(1);
+
+    server.use(
+      sprintHistoryIs([makeSprintHistoryItem({ number: 2 }), makeSprintHistoryItem({ number: 1 })]),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    await waitFor(async () => expect(await rows()).toHaveLength(2));
+    expect(screen.queryByText('Не удалось загрузить историю спринтов')).not.toBeInTheDocument();
+  });
+
+  it('shows the error instead of the empty state when a refetch fails', async () => {
+    signedIn([]);
+    server.use(sprintOverviewIs(makeSprintOverview()));
+    const { router } = open();
+    await screen.findByText('Завершённых спринтов пока нет');
+
+    server.use(sprintHistoryFails(500));
+    await leaveAndReturn(router);
+    expect(await screen.findByText('Не удалось загрузить историю спринтов')).toBeInTheDocument();
+    expect(screen.queryByText('Завершённых спринтов пока нет')).not.toBeInTheDocument();
+
     server.use(sprintHistoryIs([makeSprintHistoryItem()]));
     await userEvent.click(screen.getByRole('button', { name: 'Повторить' }));
     expect(await rows()).toHaveLength(1);

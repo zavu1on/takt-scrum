@@ -1,3 +1,4 @@
+import type { Sprint } from '@takt/contracts';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createQueryClient } from '@/app/query-client';
@@ -33,6 +34,30 @@ const acme = makeOrganizationItem({ name: 'Acme', slug: 'acme' });
 const tkt = makeProject({ key: 'TKT', name: 'Takt' });
 const first = makeSprintHistoryItem({ number: 1 });
 
+/** A signed in lead on the project `TKT` with `sprint` as the active sprint. */
+function signedIn(sprint: Sprint) {
+  server.use(
+    meAs(makeUser()),
+    organizationsAre([acme]),
+    visitsAccepted(),
+    organizationDetailIs(makeOrganizationDetail(acme)),
+    projectsAre([tkt]),
+    projectDetailIs(tkt, LEAD_ACCESS),
+    projectVisitsAccepted(),
+    projectMembersAre([]),
+    labelsAre([]),
+    backlogIs([]),
+    boardSprintIs(sprint),
+    sprintDefaultsAre({ number: 3, startDate: '2027-02-01', endDate: '2027-02-14' }),
+    sprintOverviewIs({ ...makeSprintOverview(), sprint }),
+    sprintHistoryIs([first]),
+  );
+}
+
+/** Opens the history with the client of the app, which keeps data fresh for a while. */
+const openHistory = () =>
+  renderWithProviders('/o/acme/p/TKT/sprints', { queryClient: createQueryClient() });
+
 async function historyRows() {
   const list = await screen.findByRole('list', { name: 'История спринтов' });
   return within(list).getAllByRole('listitem');
@@ -41,21 +66,8 @@ async function historyRows() {
 describe('Sprint history after a completion', () => {
   it('shows the completed sprint in a history that was opened before', async () => {
     const sprint = makeSprint({ name: 'Спринт 2', number: 2, status: 'active' });
+    signedIn(sprint);
     server.use(
-      meAs(makeUser()),
-      organizationsAre([acme]),
-      visitsAccepted(),
-      organizationDetailIs(makeOrganizationDetail(acme)),
-      projectsAre([tkt]),
-      projectDetailIs(tkt, LEAD_ACCESS),
-      projectVisitsAccepted(),
-      projectMembersAre([]),
-      labelsAre([]),
-      backlogIs([]),
-      boardSprintIs(sprint),
-      sprintDefaultsAre({ number: 3, startDate: '2027-02-01', endDate: '2027-02-14' }),
-      sprintOverviewIs({ ...makeSprintOverview(), sprint }),
-      sprintHistoryIs([first]),
       sprintIsCompleted(sprint, () => {
         const completed = { ...sprint, status: 'completed' as const };
         server.use(
@@ -65,10 +77,7 @@ describe('Sprint history after a completion', () => {
         );
       }),
     );
-    // The client of the app keeps data fresh for a while, unlike the default client of the tests.
-    const { router } = renderWithProviders('/o/acme/p/TKT/sprints', {
-      queryClient: createQueryClient(),
-    });
+    const { router } = openHistory();
     expect(await historyRows()).toHaveLength(1);
 
     await act(() => router.navigate('/o/acme/p/TKT/sprints/2'));
@@ -84,5 +93,20 @@ describe('Sprint history after a completion', () => {
     const [top, bottom] = await historyRows();
     expect(top).toHaveTextContent('Спринт 2');
     expect(bottom).toHaveTextContent('Спринт 1');
+  });
+
+  it('shows a sprint that another member completed when the history is opened again', async () => {
+    signedIn(makeSprint({ name: 'Спринт 2', number: 2, status: 'active' }));
+    const { router } = openHistory();
+    expect(await historyRows()).toHaveLength(1);
+
+    await act(() => router.navigate('/o/acme/p/TKT/sprints/2'));
+    await screen.findByRole('link', { name: 'История спринтов' });
+    // Nothing in this app completed the sprint, so nothing invalidates the cache.
+    server.use(sprintHistoryIs([makeSprintHistoryItem({ number: 2 }), first]));
+    await userEvent.click(screen.getByRole('link', { name: 'История спринтов' }));
+
+    await waitFor(async () => expect(await historyRows()).toHaveLength(2));
+    expect((await historyRows())[0]).toHaveTextContent('Спринт 2');
   });
 });
