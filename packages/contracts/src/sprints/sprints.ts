@@ -73,8 +73,15 @@ export const SPRINT_ERROR_CODES = [
   'SPRINT_ENDS_BEFORE_START',
   'SPRINT_NOT_FOUND',
   'SPRINT_NOT_PLANNED',
+  'SPRINT_NOT_ACTIVE',
   'ACTIVE_SPRINT_EXISTS',
   'SPRINT_HAS_NO_ISSUES',
 ] as const;
 export const sprintErrorCodeSchema = z.enum(SPRINT_ERROR_CODES);
 export type SprintErrorCode = z.infer<typeof sprintErrorCodeSchema>;
+
+export const completeSprintRequestSchema = z.discriminatedUnion('openIssuesTo', [
+  z.strictObject({ openIssuesTo: z.literal('backlog') }),
+  z.strictObject({ openIssuesTo: z.literal('next_sprint'), newSprintName: sprintNameSchema }),
+]);
+export type CompleteSprintRequest = z.infer<typeof completeSprintRequestSchema>;

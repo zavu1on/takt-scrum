@@ -2,7 +2,7 @@
 
 ## 1. [contracts] Контракт завершения спринта
 
-- [ ] 1.1 [contracts] Добавить `completeSprintRequestSchema` и код `SPRINT_NOT_ACTIVE` в `SPRINT_ERROR_CODES` по design D1 и собрать пакет; тесты принимают `{ openIssuesTo: 'backlog' }` и `{ openIssuesTo: 'next_sprint', newSprintName: 'Спринт 2' }`, обрезают пробелы названия и отклоняют пустое тело, неизвестное место, `next_sprint` без названия, название из трёх пробелов и из 65 символов и лишнее поле (covers sprint-completion: Запрос без места переноса, Пустое название нового спринта). `verify: pnpm --filter @takt/contracts test sprints && pnpm --filter @takt/contracts build`
+- [x] 1.1 [contracts] Добавить `completeSprintRequestSchema` и код `SPRINT_NOT_ACTIVE` в `SPRINT_ERROR_CODES` по design D1 и собрать пакет; тесты принимают `{ openIssuesTo: 'backlog' }` и `{ openIssuesTo: 'next_sprint', newSprintName: 'Спринт 2' }`, обрезают пробелы названия и отклоняют пустое тело, неизвестное место, `next_sprint` без названия, название из трёх пробелов и из 65 символов и лишнее поле (covers sprint-completion: Запрос без места переноса, Пустое название нового спринта). `verify: pnpm --filter @takt/contracts test sprints && pnpm --filter @takt/contracts build`
 
 ## 2. [backend] Итог спринта и перенос незакрытых задач
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  completeSprintRequestSchema,
   createSprintRequestSchema,
   sprintDefaultsResponseSchema,
   sprintGoalSchema,
@@ -227,7 +228,47 @@ describe('SPRINT_ERROR_CODES', () => {
     'SPRINT_NOT_PLANNED',
     'ACTIVE_SPRINT_EXISTS',
     'SPRINT_HAS_NO_ISSUES',
+    'SPRINT_NOT_ACTIVE',
   ])('contains %s', (code) => {
     expect(SPRINT_ERROR_CODES).toContain(code);
+  });
+});
+
+describe('completeSprintRequestSchema', () => {
+  it('accepts moving open issues to the backlog', () => {
+    const body = { openIssuesTo: 'backlog' };
+    expect(completeSprintRequestSchema.safeParse(body).data).toEqual(body);
+  });
+
+  it('accepts moving open issues to the next sprint with a name for a new one', () => {
+    const body = { openIssuesTo: 'next_sprint', newSprintName: 'Спринт 2' };
+    expect(completeSprintRequestSchema.safeParse(body).data).toEqual(body);
+  });
+
+  it('trims spaces around the new sprint name', () => {
+    const body = { openIssuesTo: 'next_sprint', newSprintName: '  Спринт 2  ' };
+    expect(completeSprintRequestSchema.safeParse(body).data).toEqual({
+      openIssuesTo: 'next_sprint',
+      newSprintName: 'Спринт 2',
+    });
+  });
+
+  it('rejects a new sprint name of three spaces', () => {
+    const body = { openIssuesTo: 'next_sprint', newSprintName: '   ' };
+    expect(completeSprintRequestSchema.safeParse(body).success).toBe(false);
+  });
+
+  it('rejects a new sprint name of 65 characters', () => {
+    const body = { openIssuesTo: 'next_sprint', newSprintName: 'a'.repeat(65) };
+    expect(completeSprintRequestSchema.safeParse(body).success).toBe(false);
+  });
+
+  it.each([
+    ['an empty body', {}],
+    ['an unknown place', { openIssuesTo: 'trash' }],
+    ['the next sprint without a name', { openIssuesTo: 'next_sprint' }],
+    ['an extra field', { openIssuesTo: 'backlog', newSprintName: 'Спринт 2' }],
+  ])('rejects %s', (_case, body) => {
+    expect(completeSprintRequestSchema.safeParse(body).success).toBe(false);
   });
 });
