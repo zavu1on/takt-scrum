@@ -1,6 +1,6 @@
 import { completeSprintRequestSchema, sprintSchema } from '@takt/contracts';
 import type { CompleteSprintRequest, Sprint } from '@takt/contracts';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
 import { issueKeys } from '@/entities/issue';
 import { sprintKeys } from '@/entities/sprint';
 import { ApiRequestError, apiFetch } from '@/shared/api/http';
@@ -25,6 +25,13 @@ export function useInvalidateAfterCompletion(organizationId: string, projectKey:
   };
 }
 
+const completionKey = (sprintId: string) => ['complete-sprint', sprintId];
+
+/** Tells that a completion of the sprint is running, for those who do not own the mutation. */
+export function useIsCompletingSprint(sprintId: string): boolean {
+  return useIsMutating({ mutationKey: completionKey(sprintId) }) > 0;
+}
+
 /**
  * Sends `POST /api/organizations/:orgId/projects/:key/sprints/:sprintId/complete`. After the
  * completion the sprints, the board, the backlog and the issue cards of the project are refetched,
@@ -37,6 +44,7 @@ export function useCompleteSprintMutation(
 ) {
   const invalidate = useInvalidateAfterCompletion(organizationId, projectKey);
   return useMutation<Sprint, Error, CompleteSprintRequest>({
+    mutationKey: completionKey(sprintId),
     mutationFn: (request) =>
       apiFetch(
         `/organizations/${organizationId}/projects/${encodeURIComponent(projectKey)}/sprints/${sprintId}/complete`,

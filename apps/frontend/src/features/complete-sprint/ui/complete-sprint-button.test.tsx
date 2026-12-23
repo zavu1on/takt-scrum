@@ -84,6 +84,53 @@ async function openReady(user: ReturnType<typeof userEvent.setup>) {
   return dialog;
 }
 
+type User = ReturnType<typeof userEvent.setup>;
+
+const closeButton = () => screen.queryByRole('button', { name: 'Close' });
+const clickOutside = (user: User) =>
+  user.click(document.querySelector<HTMLElement>('[data-slot="dialog-overlay"]')!);
+const cancel = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: 'Отмена' });
+
+/** Holds the answer to the completion until `release` is called. */
+function completionIsHeld(status: 200 | 500) {
+  const gate = { release: () => {} };
+  const released = new Promise<void>((resolve) => {
+    gate.release = resolve;
+  });
+  server.use(
+    http.post('*/api/organizations/:orgId/projects/:key/sprints/:sprintId/complete', async () => {
+      await released;
+      return status === 200
+        ? HttpResponse.json({ ...sprint, status: 'completed' })
+        : HttpResponse.json({ statusCode: 500, error: 'Error', message: 'Failed' }, { status });
+    }),
+  );
+  return () => gate.release();
+}
+
+/** Each way of the user to close the dialog, with what it looks like while the request runs. */
+const CLOSING_WAYS: [
+  string,
+  (user: User, dialog: HTMLElement) => Promise<void>,
+  (user: User, dialog: HTMLElement) => Promise<void>,
+][] = [
+  [
+    '«Отмена»',
+    (user, dialog) => user.click(cancel(dialog)),
+    async (user, dialog) => {
+      expect(cancel(dialog)).toBeDisabled();
+      await user.click(cancel(dialog));
+    },
+  ],
+  ['Esc', (user) => user.keyboard('{Escape}'), (user) => user.keyboard('{Escape}')],
+  [
+    'the close button',
+    (user) => user.click(closeButton()!),
+    async () => expect(closeButton()).not.toBeInTheDocument(),
+  ],
+  ['a click outside', clickOutside, clickOutside],
+];
+
 describe('CompleteSprintButton', () => {
   it('loads fresh data over an old cache and keeps the submit disabled until then', async () => {
     let release = false;
@@ -286,6 +333,25 @@ describe('CompleteSprintButton', () => {
     expect(requests).toEqual([{ openIssuesTo: 'backlog' }]);
   });
 
+  it('asks for the backlog when the last open issue is done while the dialog is open', async () => {
+    serverHas();
+    const requests: unknown[] = [];
+    server.use(
+      sprintDefaultsAre(DEFAULTS),
+      sprintIsCompleted(sprint, (request) => requests.push(request)),
+    );
+    const { user, client, onCompleted } = setup();
+    const dialog = await openReady(user);
+    await user.click(within(dialog).getByRole('radio', { name: /В новый спринт/ }));
+    server.use(http.get(BOARD, () => HttpResponse.json(boardWith([done]))));
+    await client.invalidateQueries({ queryKey: issueKeys.board(ORG_ID, 'TKT') });
+    await within(dialog).findByText('Незакрытых задач нет');
+    await user.click(submit(dialog));
+
+    await waitFor(() => expect(onCompleted).toHaveBeenCalledTimes(1));
+    expect(requests).toEqual([{ openIssuesTo: 'backlog' }]);
+  });
+
   it('reads the board and the backlog again and invalidates the cards and the sprints', async () => {
     const reads: string[] = [];
     let completed = false;
@@ -340,6 +406,44 @@ describe('CompleteSprintButton', () => {
     expect(submit(dialog)).toBeEnabled();
     expect(onCompleted).not.toHaveBeenCalled();
   });
+
+  it.each(CLOSING_WAYS)(
+    'cannot be closed by %s while the completion runs, and closes after it',
+    async (_, __, tryWhilePending) => {
+      serverHas(boardWith([done]));
+      const release = completionIsHeld(200);
+      const { user, onCompleted } = setup();
+      const dialog = await openReady(user);
+      await user.click(submit(dialog));
+      await waitFor(() => expect(submit(dialog)).toBeDisabled());
+      await tryWhilePending(user, dialog);
+
+      expect(dialog).toBeInTheDocument();
+      expect(onCompleted).not.toHaveBeenCalled();
+      release();
+      await waitFor(() => expect(onCompleted).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    },
+  );
+
+  it.each(CLOSING_WAYS)(
+    'keeps the error of a completion that %s tried to leave, then closes by it',
+    async (_, close, tryWhilePending) => {
+      serverHas(boardWith([done]));
+      const release = completionIsHeld(500);
+      const { user, onCompleted } = setup();
+      const dialog = await openReady(user);
+      await user.click(submit(dialog));
+      await waitFor(() => expect(submit(dialog)).toBeDisabled());
+      await tryWhilePending(user, dialog);
+      release();
+
+      expect(await within(dialog).findByText('Не удалось завершить спринт')).toBeInTheDocument();
+      await close(user, dialog);
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(onCompleted).not.toHaveBeenCalled();
+    },
+  );
 
   it('says that the sprint is already completed and calls onCompleted after 409', async () => {
     serverHas(boardWith([done]));

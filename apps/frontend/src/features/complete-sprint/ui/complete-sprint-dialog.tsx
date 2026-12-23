@@ -1,4 +1,4 @@
-import type { Sprint } from '@takt/contracts';
+import type { CompleteSprintRequest, Sprint } from '@takt/contracts';
 import { Loader2 } from 'lucide-react';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -12,6 +12,7 @@ import {
   isAlreadyCompleted,
   useCompleteSprintMutation,
   useInvalidateAfterCompletion,
+  useIsCompletingSprint,
 } from '../api/use-complete-sprint-mutation';
 import { useCompletionData } from '../api/use-completion-data';
 import { DestinationChoice, type Destination } from './destination-choice';
@@ -33,10 +34,14 @@ export function CompleteSprintDialog({
   ...contentProps
 }: CompleteSprintDialogProps) {
   const { t } = useTranslation('sprints');
+  const completing = useIsCompletingSprint(contentProps.sprint.id);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    // The completion cannot be undone, so the user cannot leave the dialog while it runs. This
+    // guards Esc and a click outside. The content closes the dialog itself and passes by.
+    <Dialog open={open} onOpenChange={(next) => !completing && onOpenChange(next)}>
       <DialogContent
         aria-describedby={undefined}
+        showCloseButton={!completing}
         className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-120"
       >
         <DialogHeader>
@@ -105,13 +110,27 @@ function CompleteSprintContent({
     if (completedByOther) onGone();
   }, [completedByOther]);
 
+  // The server takes the name only when it has no planned sprint. With a planned sprint the
+  // request still needs a valid one, so it gets the name of that sprint.
+  function completionRequest({
+    summary,
+    planned,
+    newSprint,
+  }: NonNullable<typeof data>): CompleteSprintRequest {
+    // Without open issues there is no choice on the screen, so an earlier one does not count.
+    if (summary.openIssues.length === 0 || destination === 'backlog') {
+      return { openIssuesTo: 'backlog' };
+    }
+    const newSprintName = planned?.name ?? t('defaultName', { number: newSprint!.number });
+    return { openIssuesTo: 'next_sprint', newSprintName };
+  }
+
   async function onSubmit() {
+    if (!data) return;
+    // Built outside the `try`: the `catch` is only for the errors of the request.
+    const request = completionRequest(data);
     try {
-      await complete.mutateAsync(
-        destination === 'backlog'
-          ? { openIssuesTo: 'backlog' }
-          : { openIssuesTo: 'next_sprint', newSprintName: newSprintName() },
-      );
+      await complete.mutateAsync(request);
     } catch (error) {
       // Any other error stays in the dialog, under the choice.
       if (isAlreadyCompleted(error)) leaveCompletedSprint();
@@ -121,12 +140,6 @@ function CompleteSprintContent({
     onCompleted();
   }
 
-  // The server takes the name only when it has no planned sprint. With a planned sprint the
-  // request still needs a valid one, so it gets the name of that sprint.
-  function newSprintName() {
-    if (data?.planned) return data.planned.name;
-    return t('defaultName', { number: data!.newSprint!.number });
-  }
   return (
     // The dialog is a grid: without `min-w-0` a long word would widen it past the screen.
     <div className="flex min-w-0 flex-col gap-4">
@@ -171,7 +184,7 @@ function CompleteSprintContent({
       )}
       {complete.isError && <Alert variant="destructive">{t('complete.failed')}</Alert>}
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" onClick={onClose}>
+        <Button type="button" variant="outline" disabled={complete.isPending} onClick={onClose}>
           {t('complete.cancel')}
         </Button>
         <Button
