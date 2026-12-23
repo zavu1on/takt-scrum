@@ -2,8 +2,8 @@
 
 ## 1. [contracts] Контракты главной организации
 
-- [ ] 1.1 [contracts] Добавить `myIssuesResponseSchema` по design D2 и реэкспортировать модуль; тесты принимают задачу активного спринта, заблокированную задачу без активного спринта и пустой список и отклоняют задачу без `projectKey`, без поля `activeSprint` и ответ без `issues` (covers organization-home: Задачи двух проектов, Заблокированная задача, Назначенных задач нет). `verify: pnpm --filter @takt/contracts test my-issues && pnpm --filter @takt/contracts build`
-- [ ] 1.2 [contracts] Добавить `activeSprintsResponseSchema` по design D2, реэкспортировать модуль и собрать пакет; тесты принимают спринты двух проектов с прогрессом и пустой список и отклоняют спринт без проекта и спринт с пустым прогрессом (covers organization-home: Активные спринты двух проектов, Только активные спринты). `verify: pnpm --filter @takt/contracts test active-sprints && pnpm --filter @takt/contracts build`
+- [x] 1.1 [contracts] Добавить `myIssuesResponseSchema` по design D2 и реэкспортировать модуль; тесты принимают задачу активного спринта, заблокированную задачу без активного спринта и пустой список и отклоняют задачу без `projectKey`, без поля `activeSprint` и ответ без `issues` (covers organization-home: Задачи двух проектов, Заблокированная задача, Назначенных задач нет). `verify: pnpm --filter @takt/contracts test my-issues && pnpm --filter @takt/contracts build`
+- [x] 1.2 [contracts] Добавить `activeSprintsResponseSchema` по design D2, реэкспортировать модуль и собрать пакет; тесты принимают спринты двух проектов с прогрессом и пустой список и отклоняют спринт без проекта и спринт с пустым прогрессом (covers organization-home: Активные спринты двух проектов, Только активные спринты). `verify: pnpm --filter @takt/contracts test active-sprints && pnpm --filter @takt/contracts build`
 
 ## 2. [backend] Активные спринты организации
 
