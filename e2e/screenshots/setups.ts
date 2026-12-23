@@ -336,6 +336,99 @@ async function seedSprints(page: Page): Promise<SprintProject> {
   return { org };
 }
 
+/** The dates of the M3 screens: the browser clock shows the 7th day of "Спринт 1". */
+const M3_NOW = '2027-01-10T09:00:00Z';
+const M3_DATES = { startDate: '2027-01-04', endDate: '2027-01-17' };
+
+interface M3Project {
+  org: Created;
+  path: (route: string) => string;
+}
+
+/**
+ * Project TKT with "Спринт 1" (planned or started) and a planned "Спринт 2".
+ * A started sprint has cards in every column and three entries in the scope journal.
+ * Every request carries the same fixed time, so dates do not depend on the day of the run.
+ */
+async function seedM3Project(page: Page, state: 'planned' | 'active'): Promise<M3Project> {
+  const org = await ownOrganization(page);
+  await createProject(page, org, 'Takt', 'TKT');
+  const base = `/organizations/${org.id}/projects/TKT`;
+  const headers = { Origin: APP_ORIGIN, 'X-Takt-Now': M3_NOW };
+  const api = `${BACKEND_URL}/api${base}`;
+  const me = (await (await page.request.get(`${BACKEND_URL}/api/me`)).json()) as { id: string };
+  const specs = [
+    { type: 'story', title: 'Форма входа', storyPoints: 5 },
+    { type: 'bug', title: 'Падает экспорт', storyPoints: 2 },
+    { type: 'task', title: 'Настроить CI', storyPoints: 3 },
+    { type: 'story', title: 'Участники проекта', storyPoints: 8 },
+    { type: 'task', title: 'Обновить README', storyPoints: 1 },
+    { type: 'story', title: 'Уведомления по почте', storyPoints: 5 },
+  ];
+  const ids: string[] = [];
+  for (const spec of specs) {
+    const response = await post(page.request, `${base}/issues`, spec);
+    expect(response.status(), `issue "${spec.title}" was not created`).toBe(201);
+    ids.push(((await response.json()) as { id: string }).id);
+  }
+  const sprint = async (name: string, startDate: string, endDate: string) => {
+    const response = await post(page.request, `${base}/sprints`, { name, startDate, endDate });
+    expect(response.status(), `sprint "${name}" was not created`).toBe(201);
+    return ((await response.json()) as { id: string }).id;
+  };
+  const move = async (issueId: string, sprintId: string | null, afterIssueId: string | null) => {
+    const response = await page.request.put(`${api}/issues/${issueId}/backlog-position`, {
+      headers,
+      data: { sprintId, afterIssueId },
+    });
+    await expectOk(response, 'move');
+  };
+  const patch = async (number: number, data: unknown) => {
+    const response = await page.request.patch(`${api}/issues/TKT-${number}`, { headers, data });
+    await expectOk(response, `change of TKT-${number}`);
+  };
+  const sprint1 = await sprint('Спринт 1', M3_DATES.startDate, M3_DATES.endDate);
+  const sprint2 = await sprint('Спринт 2', '2027-01-18', '2027-01-31');
+  await move(ids[0]!, sprint1, null);
+  await move(ids[1]!, sprint1, ids[0]!);
+  await move(ids[2]!, sprint1, ids[1]!);
+  await move(ids[3]!, sprint1, ids[2]!);
+  await move(ids[5]!, sprint2, null);
+  await patch(1, { assigneeId: me.id });
+  await patch(3, { assigneeId: me.id });
+  if (state === 'active') {
+    const started = await page.request.post(`${api}/sprints/${sprint1}/start`, {
+      headers,
+      data: { goal: 'Запустить онбординг', ...M3_DATES },
+    });
+    await expectOk(started, 'start sprint');
+    await patch(2, { status: 'in_progress' });
+    await patch(3, { status: 'review' });
+    await patch(4, { status: 'done' });
+    await move(ids[4]!, sprint1, ids[3]!);
+    await patch(2, { storyPoints: 3 });
+    await move(ids[2]!, null, null);
+    await move(ids[2]!, sprint1, ids[1]!);
+  }
+  await page.clock.setFixedTime(new Date(M3_NOW));
+  return { org, path: (route) => route.replace(':orgSlug', org.slug) };
+}
+
+/** Completes "Спринт 1" through the API; open issues go to the planned "Спринт 2". */
+async function completeFirstSprint(page: Page, org: Created) {
+  const base = `/organizations/${org.id}/projects/TKT`;
+  const backlog = await page.request.get(`${BACKEND_URL}/api${base}/board`);
+  const { sprint } = (await backlog.json()) as { sprint: { id: string } };
+  const response = await page.request.post(
+    `${BACKEND_URL}/api${base}/sprints/${sprint.id}/complete`,
+    {
+      headers: { Origin: APP_ORIGIN, 'X-Takt-Now': M3_NOW },
+      data: { openIssuesTo: 'next_sprint', newSprintName: 'Спринт 3' },
+    },
+  );
+  await expectOk(response, 'complete sprint');
+}
+
 /** Setups by name, referenced from the `setup` field of a route in the routes file. */
 export const screenshotSetups: Record<string, ScreenshotSetup> = {
   /** Signed-in user with a pending invitation from another organization. */
@@ -587,5 +680,85 @@ export const screenshotSetups: Record<string, ScreenshotSetup> = {
       path.replace(':orgSlug', org.slug),
       page.getByText('Запустить онбординг'),
     );
+  },
+
+  /** Board of the active sprint in the middle of its dates; the path uses `:orgSlug`. */
+  'm3-board': async (page, path) => {
+    const { path: resolve } = await seedM3Project(page, 'active');
+    return openLoaded(page, resolve(path), page.getByText('Запустить онбординг'));
+  },
+
+  /** Board filtered to the issues of the signed-in user; the path uses `:orgSlug`. */
+  'm3-board-filtered': async (page, path) => {
+    const { path: resolve } = await seedM3Project(page, 'active');
+    await page.goto(resolve(path));
+    await page.getByRole('button', { name: 'Только мои' }).click();
+    await expect(page).toHaveURL(/assignee=/);
+    await expect(page.getByRole('button', { name: /TKT-2/ })).toHaveCount(0);
+    const url = new URL(page.url());
+    return `${url.pathname}${url.search}#shot`;
+  },
+
+  /** Board of a project without an active sprint; the path uses `:orgSlug`. */
+  'm3-board-empty': async (page, path) => {
+    const { path: resolve } = await seedM3Project(page, 'planned');
+    return openLoaded(page, resolve(path), page.getByText('Нет активного спринта'));
+  },
+
+  /** Issue panel over the board; the path uses `:orgSlug`. */
+  'm3-board-card': async (page, path) => {
+    const { path: resolve } = await seedM3Project(page, 'active');
+    const resolved = resolve(path);
+    await page.goto(resolved);
+    await expect(page.getByRole('dialog').getByText('Форма входа').first()).toBeVisible();
+    return `${resolved}#shot`;
+  },
+
+  /** Page of the planned "Спринт 1" with the readiness checklist; the path uses `:orgSlug`. */
+  'm3-sprint-planned': async (page, path) => {
+    const { path: resolve } = await seedM3Project(page, 'planned');
+    return openLoaded(page, resolve(path), page.getByText('Готовность спринта'));
+  },
+
+  /** Page of the active sprint with progress and scope changes; the path uses `:orgSlug`. */
+  'm3-sprint-active': async (page, path) => {
+    const { path: resolve } = await seedM3Project(page, 'active');
+    await page.goto(resolve(path));
+    await expect(page.getByText('Изменения скоупа')).toBeVisible();
+    // `sprints/active` redirects to the number of the sprint. Return the final address,
+    // otherwise the capture reloads the redirect and shoots the skeleton.
+    return `${new URL(page.url()).pathname}#shot`;
+  },
+
+  /** Page of the completed "Спринт 1"; the path uses `:orgSlug`. */
+  'm3-sprint-completed': async (page, path) => {
+    const { org, path: resolve } = await seedM3Project(page, 'active');
+    await completeFirstSprint(page, org);
+    return openLoaded(page, resolve(path), page.getByText('Завершён', { exact: true }));
+  },
+
+  /** Planned "Спринт 2" after a completion, so the checklist has the velocity item. */
+  'm3-sprint-velocity': async (page, path) => {
+    const { org, path: resolve } = await seedM3Project(page, 'active');
+    await completeFirstSprint(page, org);
+    return openLoaded(page, resolve(path), page.getByText('Сумма SP в пределах velocity'));
+  },
+
+  /** Completion dialog opened from the board; the path uses `:orgSlug`. */
+  'm3-complete-dialog': async (page, path) => {
+    const { path: resolve } = await seedM3Project(page, 'active');
+    const resolved = resolve(path);
+    await page.goto(resolved);
+    await page.getByRole('button', { name: 'Завершить спринт' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('radio').first()).toBeVisible();
+    // The capture spec waits for the main landmark, which a modal dialog hides from the
+    // accessibility tree. Removing the attribute does not change the picture.
+    await page.evaluate(() => {
+      for (let node = document.querySelector('main'); node; node = node.parentElement) {
+        node.removeAttribute('aria-hidden');
+      }
+    });
+    return `${resolved}#shot`;
   },
 };
