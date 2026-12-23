@@ -38,7 +38,7 @@ import {
 } from '@/test/projects';
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
-import { makeUser, meAs } from '@/test/users';
+import { makeUser, meAs, meHeld } from '@/test/users';
 
 const acme = makeOrganizationItem({ name: 'Acme', slug: 'acme' });
 const tkt = makeProject({ key: 'TKT', name: 'Takt' });
@@ -89,6 +89,49 @@ describe('ProjectBacklogPage', () => {
       renderWithProviders('/o/acme/p/TKT/backlog?type=bug');
       expect(await screen.findByRole('button', { name: 'Тип · 1' })).toBeInTheDocument();
       expect(listedKeys()).toEqual(['TKT-1']);
+    });
+
+    it('puts both types into the address while the session request is held', async () => {
+      signedIn([BUG, STORY, makeIssue({ key: 'TKT-3', type: 'task', title: 'Экспорт' })]);
+      const user = userEvent.setup();
+      const { router } = renderWithProviders('/o/acme/p/TKT/backlog');
+      await user.click(await screen.findByRole('button', { name: 'Тип' }));
+      const bug = await screen.findByRole('option', { name: /Bug/ });
+      const story = screen.getByRole('option', { name: /Story/ });
+      const session = meHeld(makeUser());
+      server.use(session.handler);
+
+      await user.click(bug);
+      await user.click(story);
+
+      expect(new URLSearchParams(router.state.location.search).getAll('type')).toEqual([
+        'bug',
+        'story',
+      ]);
+      expect(bug).toHaveAttribute('data-checked', 'true');
+      expect(story).toHaveAttribute('data-checked', 'true');
+      expect(listedKeys()).toEqual(['TKT-1', 'TKT-2']);
+    });
+
+    it('keeps the filter in the address of a card opened right after a choice', async () => {
+      signedIn();
+      server.use(issueDetailIs(makeIssueDetail({ ...BUG })), commentsAre([]));
+      const user = userEvent.setup();
+      const { router } = renderWithProviders('/o/acme/p/TKT/backlog');
+      await user.click(await screen.findByRole('button', { name: 'Тип' }));
+      const bug = await screen.findByRole('option', { name: /Bug/ });
+      const session = meHeld(makeUser());
+      server.use(session.handler);
+
+      await user.click(bug);
+      await user.keyboard('{Escape}');
+      await user.click(screen.getByText('Падает вход'));
+      session.release();
+
+      await waitFor(() =>
+        expect(router.state.location.pathname).toBe('/o/acme/p/TKT/issues/TKT-1'),
+      );
+      expect(router.state.location.search).toBe('?type=bug');
     });
 
     it('keeps the filter and the address after the card is opened and closed by Esc', async () => {

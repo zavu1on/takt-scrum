@@ -25,3 +25,14 @@ export const meAsGuest = () =>
       { status: 401 },
     ),
   );
+
+/** Keeps every session request open until `release` is called, so a route loader stays pending. */
+export function meHeld(user: CurrentUserResponse) {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  const handler = http.get('*/api/me', async () => {
+    await released;
+    return HttpResponse.json(user);
+  });
+  return { handler, release };
+}

@@ -1,5 +1,4 @@
-import { useCallback, useMemo } from 'react';
-import { useSearchParams } from 'react-router';
+import { useMemo } from 'react';
 import {
   isIssueFilterActive,
   knownValues,
@@ -8,6 +7,7 @@ import {
   type IssueFilter,
 } from '../model';
 import type { IssueFilterBarOptions } from '../ui/multi-filter';
+import { useAddressFilter } from './use-address-filter';
 import { useIssueFilterOptions } from './use-issue-filter-options';
 
 interface ResolvedBoardFilter {
@@ -28,12 +28,7 @@ export function useResolvedBoardFilter(
   projectKey: string,
 ): ResolvedBoardFilter {
   const { options, ids } = useIssueFilterOptions(organizationId, projectKey);
-  const [params, setParams] = useSearchParams();
-  const filter = useMemo(() => knownValues(readIssueFilter(params), ids), [params, ids]);
-  const setFilter = useCallback(
-    (next: IssueFilter) =>
-      setParams((current) => writeIssueFilter(current, next), { replace: true }),
-    [setParams],
-  );
+  const [urlFilter, setFilter] = useAddressFilter(readIssueFilter, writeIssueFilter);
+  const filter = useMemo(() => knownValues(urlFilter, ids), [urlFilter, ids]);
   return { filter, setFilter, options, isActive: isIssueFilterActive(filter) };
 }

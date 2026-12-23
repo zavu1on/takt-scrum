@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { BoardResponse, ProjectAccess } from '@takt/contracts';
 import { delay, http, HttpResponse } from 'msw';
@@ -45,7 +45,7 @@ import {
 } from '@/test/projects';
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
-import { makeUser, meAs } from '@/test/users';
+import { makeUser, meAs, meHeld } from '@/test/users';
 
 const acme = makeOrganizationItem({ name: 'Acme', slug: 'acme' });
 const tkt = makeProject({ key: 'TKT', name: 'Takt' });
@@ -332,6 +332,88 @@ describe('ProjectBoardPage with a filter', () => {
       'true',
     );
     await waitFor(() => expect(onlyMine()).toHaveAttribute('aria-pressed', 'false'));
+  });
+
+  it('puts both assignees into the address while the session request is held', async () => {
+    serve([...issues(), makeBoardIssue({ key: 'TKT-4', title: 'Экспорт', assignee: null })]);
+    const user = userEvent.setup();
+    const { router } = renderWithProviders('/o/acme/p/TKT/board');
+    const avatars = await screen.findByRole('toolbar', { name: 'Исполнитель' });
+    const chooseVera = await within(avatars).findByRole('button', { name: 'Вера' });
+    const chooseNone = within(avatars).getByRole('button', { name: 'Без исполнителя' });
+    await boardCard();
+    const session = meHeld(makeUser());
+    server.use(session.handler);
+
+    await user.click(chooseVera);
+    await user.click(chooseNone);
+
+    expect(new URLSearchParams(router.state.location.search).getAll('assignee')).toEqual([
+      vera.userId,
+      'none',
+    ]);
+    expect(chooseVera).toHaveAttribute('aria-pressed', 'true');
+    expect(chooseNone).toHaveAttribute('aria-pressed', 'true');
+    expect(within(todo()).getByText('Отчёт')).toBeInTheDocument();
+    expect(within(todo()).getByText('Экспорт')).toBeInTheDocument();
+    expect(within(todo()).queryByText('Падает вход')).not.toBeInTheDocument();
+  });
+
+  it('keeps the filter in the address of a card opened right after a choice', async () => {
+    serve();
+    const user = userEvent.setup();
+    const { router } = renderWithProviders('/o/acme/p/TKT/board');
+    const avatars = await screen.findByRole('toolbar', { name: 'Исполнитель' });
+    const chooseAnna = await within(avatars).findByRole('button', { name: 'Анна' });
+    await boardCard();
+    const session = meHeld(makeUser());
+    server.use(session.handler);
+
+    await user.click(chooseAnna);
+    await user.click(await boardCard());
+    session.release();
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/o/acme/p/TKT/board/issues/TKT-2'),
+    );
+    expect(router.state.location.search).toBe(`?assignee=${anna.userId}`);
+  });
+
+  it('leaves an empty filter after a reset right after a choice', async () => {
+    serve();
+    const user = userEvent.setup();
+    const { router } = renderWithProviders('/o/acme/p/TKT/board');
+    const avatars = await screen.findByRole('toolbar', { name: 'Исполнитель' });
+    const chooseVera = await within(avatars).findByRole('button', { name: 'Вера' });
+    await boardCard();
+    const session = meHeld(makeUser());
+    server.use(session.handler);
+
+    await user.click(chooseVera);
+    expect(router.state.location.search).toBe(`?assignee=${vera.userId}`);
+    await user.click(screen.getByRole('button', { name: 'Сбросить фильтры' }));
+
+    expect(router.state.location.search).toBe('');
+    expect(chooseVera).toHaveAttribute('aria-pressed', 'false');
+    expect(await boardCard()).toBeInTheDocument();
+  });
+
+  it('shows the filter of an address that was opened from outside after a choice', async () => {
+    serve();
+    const user = userEvent.setup();
+    const { router } = renderWithProviders('/o/acme/p/TKT/board');
+    const avatars = await screen.findByRole('toolbar', { name: 'Исполнитель' });
+    const chooseVera = await within(avatars).findByRole('button', { name: 'Вера' });
+    await user.click(chooseVera);
+    await waitFor(() => expect(router.state.location.search).toContain(vera.userId));
+
+    await act(() => router.navigate(`/o/acme/p/TKT/board?assignee=${anna.userId}`));
+
+    expect(chooseVera).toHaveAttribute('aria-pressed', 'false');
+    expect(within(avatars).getByRole('button', { name: 'Анна' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 
   it('hides a card that the panel has given to another member', async () => {
