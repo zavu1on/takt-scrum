@@ -1,4 +1,5 @@
 import type {
+  CompleteSprintRequest,
   CreateSprintRequest,
   Sprint,
   SprintDefaultsResponse,
@@ -67,6 +68,27 @@ export const sprintIsStarted = (
 /** Answers `POST .../sprints/:sprintId/start` with an API error and an optional error code. */
 export const sprintStartFails = (status = 500, code?: string) =>
   http.post(START_PATH, () =>
+    HttpResponse.json(
+      { statusCode: status, error: 'Error', message: code ?? 'Failed', code },
+      { status },
+    ),
+  );
+
+const COMPLETE_PATH = '*/api/organizations/:orgId/projects/:key/sprints/:sprintId/complete';
+
+/** Answers `POST .../sprints/:sprintId/complete` with `200` and the completed sprint, and reports the request. */
+export const sprintIsCompleted = (
+  sprint: Sprint,
+  onComplete?: (request: CompleteSprintRequest, sprintId: string) => void,
+) =>
+  http.post(COMPLETE_PATH, async ({ request, params }) => {
+    onComplete?.((await request.json()) as CompleteSprintRequest, String(params.sprintId));
+    return HttpResponse.json({ ...sprint, status: 'completed' } satisfies Sprint);
+  });
+
+/** Answers `POST .../sprints/:sprintId/complete` with an API error and an optional error code. */
+export const sprintCompletionFails = (status = 500, code?: string) =>
+  http.post(COMPLETE_PATH, () =>
     HttpResponse.json(
       { statusCode: status, error: 'Error', message: code ?? 'Failed', code },
       { status },

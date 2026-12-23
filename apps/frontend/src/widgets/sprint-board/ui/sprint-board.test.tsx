@@ -34,6 +34,7 @@ function LiveBoard({ canMove = true, timeZone = 'Europe/Moscow' }) {
       board={data}
       timeZone={timeZone}
       canMove={canMove}
+      canManageSprints={false}
       onOpenIssue={() => undefined}
     />
   );

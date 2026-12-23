@@ -48,6 +48,27 @@
     },
     "failed": "Could not start the sprint"
   },
+  "complete": {
+    "button": "Complete sprint",
+    "title": "Complete “{{name}}”",
+    "summary": "Committed: {{committed}} SP · Completed: {{completed}} SP · {{percent}}",
+    "percent": "{{value}}%",
+    "noPercent": "—",
+    "submit": "Complete sprint",
+    "cancel": "Cancel",
+    "openCount": "Open issues: {{number}}",
+    "points": "{{points}} SP",
+    "noEstimate": "No estimate",
+    "moveTo": "Where to move the open issues",
+    "toBacklog": "To the backlog",
+    "toPlanned": "To the next sprint “{{name}}”, {{dates}}",
+    "toNew": "To a new sprint “{{name}}”, {{dates}}",
+    "noOpen": "No open issues",
+    "loadFailed": "Could not load the summary",
+    "retry": "Retry",
+    "failed": "Could not complete the sprint",
+    "alreadyCompleted": "The sprint is already completed"
+  },
   "overview": {
     "status": {
       "planned": "Planned",

@@ -50,6 +50,27 @@
     },
     "failed": "Не удалось начать спринт"
   },
+  "complete": {
+    "button": "Завершить спринт",
+    "title": "Завершить «{{name}}»",
+    "summary": "Коммит: {{committed}} SP · Выполнено: {{completed}} SP · {{percent}}",
+    "percent": "{{value}}%",
+    "noPercent": "—",
+    "submit": "Завершить спринт",
+    "cancel": "Отмена",
+    "openCount": "Незакрытые задачи: {{number}}",
+    "points": "{{points}} SP",
+    "noEstimate": "Нет оценки",
+    "moveTo": "Куда перенести незакрытые задачи",
+    "toBacklog": "В бэклог",
+    "toPlanned": "В следующий спринт «{{name}}», {{dates}}",
+    "toNew": "В новый спринт «{{name}}», {{dates}}",
+    "noOpen": "Незакрытых задач нет",
+    "loadFailed": "Не удалось загрузить сводку",
+    "retry": "Повторить",
+    "failed": "Не удалось завершить спринт",
+    "alreadyCompleted": "Спринт уже завершён"
+  },
   "overview": {
     "status": {
       "planned": "Запланирован",

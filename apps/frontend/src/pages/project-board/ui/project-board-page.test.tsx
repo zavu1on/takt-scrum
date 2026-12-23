@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import type { BoardResponse, ProjectAccess } from '@takt/contracts';
 import { delay, http, HttpResponse } from 'msw';
 import { createQueryClient } from '@/app/query-client';
+import { issueKeys } from '@/entities/issue';
 import { commentsAre } from '@/test/comments';
 import {
   backlogIs,
@@ -19,7 +20,13 @@ import {
   makeSprint,
   makeSprintSection,
 } from '@/test/issues';
-import { sprintIsStarted } from '@/test/sprints';
+import {
+  makeSprintOverview,
+  sprintDefaultsAre,
+  sprintIsCompleted,
+  sprintIsStarted,
+  sprintOverviewIs,
+} from '@/test/sprints';
 import {
   makeOrganizationDetail,
   makeOrganizationItem,
@@ -492,5 +499,212 @@ describe('ProjectBoardPage with the cache of the app', () => {
 
     const column = await screen.findByRole('region', { name: /^In Progress/ });
     expect(await within(column).findByRole('button', { name: /Форма входа/ })).toBeInTheDocument();
+  });
+});
+
+describe('ProjectBoardPage: completion of the sprint', () => {
+  const SCRUM_MASTER: ProjectAccess = {
+    role: 'member',
+    scrumRole: 'scrum_master',
+    permissions: ['view', 'comment', 'edit_issues', 'move_issues', 'manage_sprints'],
+  };
+  const DEVELOPER: ProjectAccess = {
+    role: 'member',
+    scrumRole: 'developer',
+    permissions: ['view', 'comment', 'edit_issues', 'move_issues'],
+  };
+  const sprint = makeSprint({
+    number: 1,
+    name: 'Спринт 1',
+    status: 'active',
+    committedPoints: 8,
+  });
+  const issues = [
+    makeBoardIssue({ key: 'TKT-1', title: 'Форма входа', status: 'done', storyPoints: 5 }),
+    makeBoardIssue({ key: 'TKT-2', title: 'Вторая', status: 'in_progress', storyPoints: 3 }),
+  ];
+
+  function activeSprint(access?: ProjectAccess) {
+    signedIn(issues, access);
+    server.use(
+      http.get('*/api/organizations/:orgId/projects/:key/board', () =>
+        HttpResponse.json({ sprint, issues }),
+      ),
+    );
+  }
+
+  const completeButton = () => screen.queryByRole('button', { name: 'Завершить спринт' });
+
+  it.each([
+    ['a Lead', LEAD_ACCESS],
+    ['a Scrum Master', SCRUM_MASTER],
+  ])('shows «Завершить спринт» to %s', async (_, access) => {
+    activeSprint(access);
+    renderWithProviders('/o/acme/p/TKT/board');
+    expect(await screen.findByRole('button', { name: 'Завершить спринт' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['a Developer', DEVELOPER],
+    ['a Viewer', VIEWER],
+  ])('hides «Завершить спринт» from %s', async (_, access) => {
+    activeSprint(access);
+    const { queryClient } = renderWithProviders('/o/acme/p/TKT/board');
+    await screen.findByRole('heading', { level: 2, name: 'Спринт 1' });
+    // The permissions come with the project, so wait for it before looking for the button.
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(completeButton()).not.toBeInTheDocument();
+  });
+
+  it('lists an issue that the filter of the board hides', async () => {
+    activeSprint();
+    server.use(sprintDefaultsAre({ number: 2, startDate: '2027-01-18', endDate: '2027-01-31' }));
+    renderWithProviders('/o/acme/p/TKT/board?type=bug');
+    const open = await screen.findByRole('button', { name: 'Завершить спринт' });
+    expect(screen.queryByText('Вторая')).not.toBeInTheDocument();
+    await userEvent.click(open);
+
+    const dialog = await screen.findByRole('dialog', { name: 'Завершить «Спринт 1»' });
+    expect(await within(dialog).findByText('Вторая')).toBeInTheDocument();
+  });
+
+  it('opens the page of the completed sprint', async () => {
+    activeSprint();
+    let completed = false;
+    server.use(
+      // Before the overview: its path `sprints/:sprintNumber` also matches `sprints/defaults`.
+      sprintDefaultsAre({ number: 2, startDate: '2027-01-18', endDate: '2027-01-31' }),
+      http.get('*/api/organizations/:orgId/projects/:key/board', () =>
+        HttpResponse.json(completed ? { sprint: null, issues: [] } : { sprint, issues }),
+      ),
+      sprintIsCompleted(sprint, () => {
+        completed = true;
+      }),
+      sprintOverviewIs(
+        makeSprintOverview({
+          sprint: { ...sprint, status: 'completed' },
+          completedPoints: 5,
+          progress: null,
+        }),
+      ),
+    );
+    const { router } = renderWithProviders('/o/acme/p/TKT/board');
+    await userEvent.click(await screen.findByRole('button', { name: 'Завершить спринт' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Завершить «Спринт 1»' });
+    await within(dialog).findByText(/^Коммит:/);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Завершить спринт' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/o/acme/p/TKT/sprints/1'));
+    expect(await screen.findByText('Завершён')).toBeInTheDocument();
+    expect(screen.getByText('Коммит: 8 SP · Выполнено: 5 SP')).toBeInTheDocument();
+  });
+});
+
+describe('ProjectBoardPage: the board loses the sprint while the dialog is open', () => {
+  const sprint = makeSprint({ number: 1, name: 'Спринт 1', status: 'active', committedPoints: 8 });
+  const issues = [makeBoardIssue({ key: 'TKT-1', status: 'done', storyPoints: 5 })];
+  const another = makeSprint({ number: 2, name: 'Спринт 2', status: 'active' });
+  const toast = () => screen.queryByText('Спринт уже завершён');
+  const boardKey = issueKeys.board(acme.id, 'TKT');
+
+  /** A board that the test can change on the server while the page shows the old one. */
+  async function openBoard() {
+    const server_ = { board: { sprint, issues } as BoardResponse };
+    signedIn(issues);
+    server.use(
+      http.get('*/api/organizations/:orgId/projects/:key/board', () =>
+        HttpResponse.json(server_.board),
+      ),
+      sprintOverviewIs(
+        makeSprintOverview({
+          sprint: { ...sprint, status: 'completed' },
+          completedPoints: 5,
+          progress: null,
+        }),
+      ),
+    );
+    const view = renderWithProviders('/o/acme/p/TKT/board');
+    const button = await screen.findByRole('button', { name: 'Завершить спринт' });
+    return { ...view, button, onServer: server_ };
+  }
+
+  async function openReadyDialog(button: HTMLElement) {
+    await userEvent.click(button);
+    const dialog = await screen.findByRole('dialog', { name: 'Завершить «Спринт 1»' });
+    await within(dialog).findByText(/^Коммит:/);
+    return dialog;
+  }
+
+  it.each([
+    ['no sprint', null],
+    ['another active sprint', another],
+  ])('leaves for the sprint page when the opening reads %s', async (_, active) => {
+    const { button, onServer, router } = await openBoard();
+    onServer.board = { sprint: active, issues: [] };
+    await userEvent.click(button);
+
+    expect(await screen.findByText('Спринт уже завершён')).toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/o/acme/p/TKT/sprints/1'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['no sprint', null],
+    ['another active sprint', another],
+  ])('leaves for the sprint page when a refetch brings %s', async (_, active) => {
+    const { button, onServer, router, queryClient } = await openBoard();
+    await openReadyDialog(button);
+    onServer.board = { sprint: active, issues: [] };
+    void queryClient.invalidateQueries({ queryKey: boardKey });
+
+    expect(await screen.findByText('Спринт уже завершён')).toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/o/acme/p/TKT/sprints/1'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  async function loseSprint({ onServer, queryClient }: Awaited<ReturnType<typeof openBoard>>) {
+    onServer.board = { sprint: null, issues: [] };
+    await queryClient.invalidateQueries({ queryKey: boardKey });
+    await screen.findByRole('link', { name: 'Спланировать' });
+  }
+
+  it('stays on the board without a toast when no dialog is open', async () => {
+    const view = await openBoard();
+    await loseSprint(view);
+
+    expect(toast()).not.toBeInTheDocument();
+    expect(view.router.state.location.pathname).toBe('/o/acme/p/TKT/board');
+  });
+
+  it.each(['Esc', '«Отмена»'])('shows no toast after %s', async (way) => {
+    const view = await openBoard();
+    const dialog = await openReadyDialog(view.button);
+    if (way === 'Esc') await userEvent.keyboard('{Escape}');
+    else await userEvent.click(within(dialog).getByRole('button', { name: 'Отмена' }));
+    await loseSprint(view);
+
+    expect(toast()).not.toBeInTheDocument();
+    expect(view.router.state.location.pathname).toBe('/o/acme/p/TKT/board');
+  });
+
+  it('shows no toast when the board is read while this user completes the sprint', async () => {
+    const view = await openBoard();
+    let release = false;
+    server.use(
+      http.post('*/api/organizations/:orgId/projects/:key/sprints/:id/complete', async () => {
+        view.onServer.board = { sprint: null, issues: [] };
+        await vi.waitUntil(() => release);
+        return HttpResponse.json({ ...sprint, status: 'completed' });
+      }),
+    );
+    const dialog = await openReadyDialog(view.button);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Завершить спринт' }));
+    await view.queryClient.invalidateQueries({ queryKey: boardKey });
+    release = true;
+
+    await waitFor(() =>
+      expect(view.router.state.location.pathname).toBe('/o/acme/p/TKT/sprints/1'),
+    );
+    expect(toast()).not.toBeInTheDocument();
   });
 });

@@ -1,9 +1,9 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ProjectAccess, SprintOverviewResponse } from '@takt/contracts';
 import { delay, http, HttpResponse } from 'msw';
 import { onTestFinished } from 'vitest';
-import { backlogIs, labelsAre } from '@/test/issues';
+import { backlogIs, labelsAre, makeBoardIssue } from '@/test/issues';
 import {
   makeOrganizationDetail,
   makeOrganizationItem,
@@ -24,6 +24,8 @@ import { server } from '@/test/server';
 import {
   makeScopeChange,
   makeSprintOverview,
+  sprintDefaultsAre,
+  sprintIsCompleted,
   sprintOverviewFails,
   sprintOverviewIs,
 } from '@/test/sprints';
@@ -412,5 +414,132 @@ describe('ProjectSprintPage', () => {
     open();
     await title();
     expect(screen.getByText('Коммит: 8 SP · Выполнено: 0 SP')).toBeInTheDocument();
+  });
+});
+
+describe('ProjectSprintPage: completion of the sprint', () => {
+  const SCRUM_MASTER: ProjectAccess = {
+    role: 'member',
+    scrumRole: 'scrum_master',
+    permissions: ['view', 'comment', 'edit_issues', 'move_issues', 'manage_sprints'],
+  };
+  const DEVELOPER: ProjectAccess = {
+    role: 'member',
+    scrumRole: 'developer',
+    permissions: ['view', 'comment', 'edit_issues', 'move_issues'],
+  };
+  const completeButton = () => screen.queryByRole('button', { name: 'Завершить спринт' });
+
+  it.each([
+    ['a Lead', LEAD_ACCESS],
+    ['a Scrum Master', SCRUM_MASTER],
+  ])('shows «Завершить спринт» to %s', async (_, access) => {
+    signedIn(makeSprintOverview(), access);
+    open();
+    expect(await screen.findByRole('button', { name: 'Завершить спринт' })).toBeInTheDocument();
+  });
+
+  async function loaded(view: ReturnType<typeof open>) {
+    await screen.findByRole('heading', { level: 2 });
+    // The permissions come with the project, so wait for it before looking for the button.
+    await waitFor(() => expect(view.queryClient.isFetching()).toBe(0));
+  }
+
+  it.each([
+    ['a Developer', DEVELOPER],
+    ['a Viewer', VIEWER],
+  ])('hides «Завершить спринт» from %s', async (_, access) => {
+    signedIn(makeSprintOverview(), access);
+    await loaded(open());
+    expect(completeButton()).not.toBeInTheDocument();
+  });
+
+  it.each(['planned', 'completed'] as const)(
+    'has no «Завершить спринт» on a %s sprint',
+    async (status) => {
+      const overview = makeSprintOverview();
+      signedIn({ ...overview, sprint: { ...overview.sprint, status } });
+      await loaded(open());
+      expect(completeButton()).not.toBeInTheDocument();
+    },
+  );
+
+  it('shows the completed sprint on the same page after the completion', async () => {
+    const overview = makeSprintOverview();
+    const sprint = { ...overview.sprint, committedPoints: 8 };
+    const issues = [makeBoardIssue({ key: 'TKT-2', status: 'in_progress', storyPoints: 3 })];
+    let completed = false;
+    signedIn();
+    server.use(
+      // Before the overview: its path `sprints/:sprintNumber` also matches `sprints/defaults`.
+      sprintDefaultsAre({ number: 2, startDate: '2027-01-18', endDate: '2027-01-31' }),
+      http.get('*/api/organizations/:orgId/projects/:key/sprints/:sprintNumber', () =>
+        HttpResponse.json(
+          completed
+            ? {
+                ...overview,
+                sprint: { ...sprint, status: 'completed' },
+                completedPoints: 0,
+                progress: null,
+              }
+            : { ...overview, sprint },
+        ),
+      ),
+      http.get('*/api/organizations/:orgId/projects/:key/board', () =>
+        HttpResponse.json({ sprint, issues }),
+      ),
+      backlogIs([]),
+      sprintIsCompleted(sprint, () => {
+        completed = true;
+      }),
+    );
+    const { router } = open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Завершить спринт' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Завершить «Спринт 1»' });
+    await userEvent.click(await within(dialog).findByRole('radio', { name: /В новый спринт/ }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Завершить спринт' }));
+
+    expect(await screen.findByText('Завершён')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    expect(completeButton()).not.toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/o/acme/p/TKT/sprints/1');
+  });
+});
+
+describe('ProjectSprintPage: someone else completes the sprint while the dialog is open', () => {
+  it('says that the sprint is already completed after a refetch', async () => {
+    const overview = makeSprintOverview();
+    const server_ = { completed: false };
+    signedIn();
+    server.use(
+      sprintDefaultsAre({ number: 2, startDate: '2027-01-18', endDate: '2027-01-31' }),
+      http.get('*/api/organizations/:orgId/projects/:key/sprints/:sprintNumber', () =>
+        HttpResponse.json(
+          server_.completed
+            ? { ...overview, sprint: { ...overview.sprint, status: 'completed' }, progress: null }
+            : overview,
+        ),
+      ),
+      http.get('*/api/organizations/:orgId/projects/:key/board', () =>
+        HttpResponse.json(
+          server_.completed
+            ? { sprint: null, issues: [] }
+            : { sprint: overview.sprint, issues: [] },
+        ),
+      ),
+      backlogIs([]),
+    );
+    const { queryClient } = open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Завершить спринт' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Завершить «Спринт 1»' });
+    await within(dialog).findByText(/^Коммит:/);
+    server_.completed = true;
+    // What a focus of the window does: every query on the screen is read again.
+    void queryClient.invalidateQueries();
+
+    expect(await screen.findByText('Спринт уже завершён')).toBeInTheDocument();
+    expect(await screen.findByText('Завершён')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

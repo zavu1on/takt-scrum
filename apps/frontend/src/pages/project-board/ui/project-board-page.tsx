@@ -71,6 +71,7 @@ export function ProjectBoardPage() {
           board={board.data}
           timeZone={detail.data.timezone}
           canMove={hasProjectPermission(project, 'move_issues')}
+          canManageSprints={hasProjectPermission(project, 'manage_sprints')}
           onOpenIssue={(key) => void navigate(toIssue(key))}
           focusIssueKey={state?.focusIssueKey}
         />

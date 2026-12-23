@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { organizationQuery, useCurrentOrganization } from '@/entities/organization';
+import { hasProjectPermission, projectQuery } from '@/entities/project';
 import { sprintOverviewQuery } from '@/entities/sprint';
 import { ApiRequestError } from '@/shared/api/http';
 import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
@@ -58,6 +59,7 @@ export function ProjectSprintPage() {
   const organizationId = organization?.id ?? '';
   const enabled = Boolean(organization);
   const detail = useQuery({ ...organizationQuery(organizationId), enabled });
+  const { data: project } = useQuery({ ...projectQuery(organizationId, projectKey), enabled });
   const isSprintNumber = SPRINT_NUMBER_PATTERN.test(sprintNumber);
   const overview = useQuery({
     ...sprintOverviewQuery(organizationId, projectKey, sprintNumber),
@@ -90,7 +92,13 @@ export function ProjectSprintPage() {
           </AlertDescription>
         </Alert>
       ) : overview.data && detail.data ? (
-        <SprintOverview overview={overview.data} timeZone={detail.data.timezone} />
+        <SprintOverview
+          organizationId={organizationId}
+          projectKey={projectKey}
+          canManage={hasProjectPermission(project, 'manage_sprints')}
+          overview={overview.data}
+          timeZone={detail.data.timezone}
+        />
       ) : (
         <SprintSkeleton />
       )}

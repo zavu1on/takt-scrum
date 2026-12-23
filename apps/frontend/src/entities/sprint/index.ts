@@ -15,3 +15,8 @@ export { SprintScopeLine } from './ui/sprint-scope-line';
 export { sprintReadiness, type SprintReadinessItem } from './model/sprint-readiness';
 export { NoActiveSprint } from './ui/no-active-sprint';
 export { SprintPageLink } from './ui/sprint-page-link';
+export {
+  completionPercent,
+  sprintCompletionSummary,
+  type SprintCompletionSummary,
+} from './model/sprint-completion';

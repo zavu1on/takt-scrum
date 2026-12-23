@@ -1,5 +1,5 @@
-import type { BoardResponse } from '@takt/contracts';
-import { useEffect, useRef } from 'react';
+import type { BoardResponse, Sprint } from '@takt/contracts';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BOARD_COLUMNS, boardColumnOf } from '@/entities/issue';
 import { useCurrentUser } from '@/entities/session';
@@ -25,6 +25,8 @@ interface SprintBoardProps {
   timeZone: string;
   /** Tells whether the user has the `move_issues` permission. */
   canMove: boolean;
+  /** Tells whether the user has the `manage_sprints` permission. */
+  canManageSprints: boolean;
   /** Called with the key of the card that was clicked or confirmed by `Enter`. */
   onOpenIssue: (issueKey: string) => void;
   /** The key of the card that takes the focus, when the panel of an issue has just closed. */
@@ -38,6 +40,7 @@ export function SprintBoard({
   board,
   timeZone,
   canMove,
+  canManageSprints,
   onOpenIssue,
   focusIssueKey,
 }: SprintBoardProps) {
@@ -47,6 +50,9 @@ export function SprintBoard({
     organizationId,
     projectKey,
   );
+  // The sprint of the open completion dialog. The header holds that dialog, so it stays with this
+  // sprint even when the board loses it: the dialog has to report that someone has completed it.
+  const [completing, setCompleting] = useState<Sprint | null>(null);
   const columnsRef = useRef<HTMLDivElement>(null);
   const hasSprint = board.sprint !== null;
 
@@ -59,11 +65,19 @@ export function SprintBoard({
       ?.focus();
   }, [focusIssueKey, hasSprint]);
 
-  if (!board.sprint) return <NoActiveSprint />;
+  const sprint = completing ?? board.sprint;
+  if (!sprint) return <NoActiveSprint />;
   const visible = board.issues.filter((issue) => matchesBoardFilter(issue, filter));
   return (
     <div className="flex flex-col gap-4">
-      <SprintBoardHeader sprint={board.sprint} timeZone={timeZone} />
+      <SprintBoardHeader
+        organizationId={organizationId}
+        projectKey={projectKey}
+        sprint={sprint}
+        canManage={canManageSprints}
+        onCompletionOpenChange={(open) => setCompleting(open ? sprint : null)}
+        timeZone={timeZone}
+      />
       <BoardFilterBar
         filter={filter}
         onChange={setFilter}
