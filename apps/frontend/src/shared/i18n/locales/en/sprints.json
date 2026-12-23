@@ -78,8 +78,8 @@
     },
     "readiness": {
       "title": "Sprint readiness",
-      "done": "Done",
-      "notDone": "Not done",
+      "done": "Done:",
+      "notDone": "Not done:",
       "hasIssues": "The sprint has issues",
       "allEstimated": "All issues are estimated",
       "withinVelocity": "SP total is within velocity",

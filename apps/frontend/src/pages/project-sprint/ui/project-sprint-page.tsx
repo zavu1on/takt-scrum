@@ -10,6 +10,9 @@ import { Button } from '@/shared/ui/button';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { SprintOverview } from '@/widgets/sprint-overview';
 
+// The same rule as the API has. Any other segment may match another route there, like `defaults`.
+const SPRINT_NUMBER_PATTERN = /^[1-9]\d{0,8}$/;
+
 function PageContainer({ children }: { children: ReactNode }) {
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6 md:px-6">{children}</div>
@@ -55,12 +58,14 @@ export function ProjectSprintPage() {
   const organizationId = organization?.id ?? '';
   const enabled = Boolean(organization);
   const detail = useQuery({ ...organizationQuery(organizationId), enabled });
+  const isSprintNumber = SPRINT_NUMBER_PATTERN.test(sprintNumber);
   const overview = useQuery({
     ...sprintOverviewQuery(organizationId, projectKey, sprintNumber),
-    enabled,
+    enabled: enabled && isSprintNumber,
   });
   if (!organization) return null;
-  if (overview.error instanceof ApiRequestError && overview.error.status === 404) {
+  const unknown = overview.error instanceof ApiRequestError && overview.error.status === 404;
+  if (!isSprintNumber || unknown) {
     return (
       <PageContainer>
         <SprintNotFound />

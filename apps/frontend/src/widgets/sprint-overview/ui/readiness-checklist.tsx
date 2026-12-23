@@ -26,7 +26,7 @@ function ReadinessRow({ item }: { item: SprintReadinessItem }) {
       <div className="flex min-w-0 flex-col">
         <span>
           <span className="sr-only">
-            {item.passed ? t('overview.readiness.done') : t('overview.readiness.notDone')}:{' '}
+            {item.passed ? t('overview.readiness.done') : t('overview.readiness.notDone')}{' '}
           </span>
           {t(`overview.readiness.${item.id}`)}
         </span>

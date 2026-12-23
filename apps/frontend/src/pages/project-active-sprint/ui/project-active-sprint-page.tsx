@@ -23,9 +23,13 @@ export function ProjectActiveSprintPage() {
   const sprint = board.data?.sprint;
   if (sprint) return <Navigate to={`../sprints/${sprint.number}`} replace />;
   if (!organization) return null;
+  // The cached answer may be old: the sprint could have started after it was loaded. So the page
+  // says «no sprint» or shows an error only after a request made since it was opened. Unlike
+  // `isFetching`, this flag does not bring the skeleton back on a background refetch.
+  const settled = board.isFetchedAfterMount;
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-6 md:px-6">
-      {board.isError && !board.data ? (
+      {settled && board.isError ? (
         <Alert variant="destructive">
           <AlertTitle>{t('overview.error.title')}</AlertTitle>
           <AlertDescription>
@@ -34,7 +38,7 @@ export function ProjectActiveSprintPage() {
             </Button>
           </AlertDescription>
         </Alert>
-      ) : board.data ? (
+      ) : settled && board.data ? (
         <NoActiveSprint />
       ) : (
         <div aria-busy="true">

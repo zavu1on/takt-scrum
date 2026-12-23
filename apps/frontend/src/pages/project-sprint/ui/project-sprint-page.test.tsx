@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ProjectAccess, SprintOverviewResponse } from '@takt/contracts';
 import { delay, http, HttpResponse } from 'msw';
+import { onTestFinished } from 'vitest';
 import { backlogIs, labelsAre } from '@/test/issues';
 import {
   makeOrganizationDetail,
@@ -164,6 +165,31 @@ describe('ProjectSprintPage', () => {
     await userEvent.click(screen.getByRole('link', { name: 'К бэклогу' }));
     expect(router.state.location.pathname).toBe('/o/acme/p/TKT/backlog');
   });
+
+  // `defaults` is another route of the API, so the segment must never reach the server.
+  it.each(['defaults', '0', '1.5', 'abc'])(
+    'says «Спринт не найден» for «%s» and requests no sprint',
+    async (segment) => {
+      signedIn();
+      const sprintRequests: string[] = [];
+      const record = ({ request }: { request: Request }) => {
+        if (request.url.includes('/sprints/')) sprintRequests.push(request.url);
+      };
+      server.events.on('request:start', record);
+      onTestFinished(() => server.events.removeListener('request:start', record));
+
+      renderWithProviders(`/o/acme/p/TKT/sprints/${segment}`);
+
+      expect(
+        await screen.findByRole('heading', { level: 2, name: 'Спринт не найден' }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'К бэклогу' })).toHaveAttribute(
+        'href',
+        '/o/acme/p/TKT/backlog',
+      );
+      expect(sprintRequests).toEqual([]);
+    },
+  );
 
   it.each([
     [11, 'Коммит: 8 SP · Сейчас: 11 SP (+3)'],

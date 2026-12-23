@@ -80,8 +80,8 @@
     },
     "readiness": {
       "title": "Готовность спринта",
-      "done": "Выполнено",
-      "notDone": "Не выполнено",
+      "done": "Выполнено:",
+      "notDone": "Не выполнено:",
       "hasIssues": "В спринте есть задачи",
       "allEstimated": "Все задачи оценены",
       "withinVelocity": "Сумма SP в пределах velocity",
