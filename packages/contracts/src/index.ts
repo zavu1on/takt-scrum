@@ -14,3 +14,4 @@ export * from './issues/search.js';
 export * from './issues/board.js';
 export * from './sprints/sprints.js';
 export * from './sprints/sprint-overview.js';
+export * from './sprints/sprint-history.js';

@@ -2,7 +2,7 @@
 
 ## 1. [contracts] Контракт истории спринтов
 
-- [ ] 1.1 [contracts] Добавить `sprintHistoryResponseSchema` со спринтами и их выполненными SP по design D1, реэкспортировать модуль и собрать пакет; тесты принимают завершённый спринт с 5 SP, спринт с пустыми выполненными SP и пустой список и отклоняют отрицательные и дробные SP, строку без `completedPoints` и ответ без `sprints` (covers sprint-history: Завершённые спринты со сводкой, Завершённых спринтов нет). `verify: pnpm --filter @takt/contracts test sprint-history && pnpm --filter @takt/contracts build`
+- [x] 1.1 [contracts] Добавить `sprintHistoryResponseSchema` со спринтами и их выполненными SP по design D1, реэкспортировать модуль и собрать пакет; тесты принимают завершённый спринт с 5 SP, спринт с пустыми выполненными SP и пустой список и отклоняют отрицательные и дробные SP, строку без `completedPoints` и ответ без `sprints` (covers sprint-history: Завершённые спринты со сводкой, Завершённых спринтов нет). `verify: pnpm --filter @takt/contracts test sprint-history && pnpm --filter @takt/contracts build`
 
 ## 2. [backend] Чтение истории спринтов
 
