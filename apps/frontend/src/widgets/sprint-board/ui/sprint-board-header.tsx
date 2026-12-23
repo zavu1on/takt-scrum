@@ -49,7 +49,7 @@ export function SprintBoardHeader({
           )}
         </div>
       </div>
-      {sprint.goal && <p className="text-muted-foreground">{sprint.goal}</p>}
+      {sprint.goal && <p className="wrap-anywhere text-muted-foreground">{sprint.goal}</p>}
     </header>
   );
 }

@@ -95,7 +95,7 @@ export function ActiveSprintSection({
           <SprintPageLink sprint={sprint} className="max-md:ml-7" />
         </div>
         {sprint.goal && (
-          <p className="pl-7 text-sm text-muted-foreground">
+          <p className="pl-7 text-sm wrap-anywhere text-muted-foreground">
             {t('sprints:section.goal', { goal: sprint.goal })}
           </p>
         )}
