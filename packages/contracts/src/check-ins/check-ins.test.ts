@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   checkInDraftResponseSchema,
+  checkInErrorCodeSchema,
+  checkInIssuesUnavailableDetailsSchema,
+  checkInSchema,
   createCheckInRequestSchema,
   myCheckInResponseSchema,
   todayCheckInsResponseSchema,
@@ -13,20 +16,35 @@ const request = {
   confidence: 4,
 };
 
+const issueIds = (count: number) =>
+  Array.from(
+    { length: count },
+    (_, index) => `0190a1b2-0000-7000-8000-0000000001${String(index).padStart(2, '0')}`,
+  );
+
 describe('createCheckInRequestSchema', () => {
   it('accepts a check-in with blockers', () => {
-    expect(createCheckInRequestSchema.safeParse(request).data).toEqual(request);
+    expect(createCheckInRequestSchema.safeParse(request).data).toEqual({
+      ...request,
+      linkedIssueIds: [],
+    });
   });
 
   it('accepts a check-in without blockers', () => {
     const body = { ...request, blockersText: null };
-    expect(createCheckInRequestSchema.safeParse(body).data).toEqual(body);
+    expect(createCheckInRequestSchema.safeParse(body).data).toEqual({
+      ...body,
+      linkedIssueIds: [],
+    });
   });
 
   it('accepts texts of 2000 characters', () => {
     const text = 'a'.repeat(2000);
     const body = { ...request, doneText: text, planText: text, blockersText: text };
-    expect(createCheckInRequestSchema.safeParse(body).data).toEqual(body);
+    expect(createCheckInRequestSchema.safeParse(body).data).toEqual({
+      ...body,
+      linkedIssueIds: [],
+    });
   });
 
   it('trims the texts', () => {
@@ -36,6 +54,7 @@ describe('createCheckInRequestSchema', () => {
       doneText: 'done',
       planText: 'plan',
       blockersText: 'wait',
+      linkedIssueIds: [],
     });
   });
 
@@ -65,7 +84,10 @@ describe('createCheckInRequestSchema', () => {
 
   it.each([1, 2, 3, 4, 5])('accepts the confidence %s', (confidence) => {
     const body = { ...request, confidence };
-    expect(createCheckInRequestSchema.safeParse(body).data).toEqual(body);
+    expect(createCheckInRequestSchema.safeParse(body).data).toEqual({
+      ...body,
+      linkedIssueIds: [],
+    });
   });
 
   it.each([0, 6, 3.5, null])('rejects the confidence %s', (confidence) => {
@@ -76,6 +98,50 @@ describe('createCheckInRequestSchema', () => {
     const body = { ...request, date: '2027-01-11' };
     expect(createCheckInRequestSchema.safeParse(body).success).toBe(false);
   });
+
+  it('accepts 10 linked issues in their order', () => {
+    const body = { ...request, linkedIssueIds: issueIds(10).toReversed() };
+    expect(createCheckInRequestSchema.safeParse(body).data).toEqual(body);
+  });
+
+  it('gives an empty list of linked issues to a request without the field', () => {
+    expect(createCheckInRequestSchema.safeParse(request).data?.linkedIssueIds).toEqual([]);
+  });
+
+  it('rejects 11 linked issues', () => {
+    const body = { ...request, linkedIssueIds: issueIds(11) };
+    expect(createCheckInRequestSchema.safeParse(body).success).toBe(false);
+  });
+
+  it.each([
+    ['as it is', issueIds(1)[0]],
+    ['in another letter case', issueIds(1)[0]?.toUpperCase()],
+  ])('rejects an issue named twice %s', (_, repeated) => {
+    const body = { ...request, linkedIssueIds: [...issueIds(1), repeated] };
+    expect(createCheckInRequestSchema.safeParse(body).success).toBe(false);
+  });
+
+  it.each([null, 'a'.repeat(501)])('rejects blockers %o when an issue is named', (blockersText) => {
+    const body = { ...request, blockersText, linkedIssueIds: issueIds(1) };
+    const result = createCheckInRequestSchema.safeParse(body);
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([['blockersText']]);
+  });
+
+  it('rejects blockers of spaces only when an issue is named', () => {
+    const body = { ...request, blockersText: '   ', linkedIssueIds: issueIds(1) };
+    expect(createCheckInRequestSchema.safeParse(body).success).toBe(false);
+  });
+
+  it('rejects a missing blockers text when an issue is named', () => {
+    const { blockersText: _, ...rest } = request;
+    const body = { ...rest, linkedIssueIds: issueIds(1) };
+    expect(createCheckInRequestSchema.safeParse(body).success).toBe(false);
+  });
+
+  it('accepts a reason of 500 characters when an issue is named', () => {
+    const body = { ...request, blockersText: 'a'.repeat(500), linkedIssueIds: issueIds(1) };
+    expect(createCheckInRequestSchema.safeParse(body).data).toEqual(body);
+  });
 });
 
 const checkIn = {
@@ -83,6 +149,7 @@ const checkIn = {
   sprintId: '0190a1b2-0000-7000-8000-000000000002',
   date: '2027-01-11',
   ...request,
+  linkedIssues: [],
 };
 
 describe('myCheckInResponseSchema', () => {
@@ -172,5 +239,44 @@ describe('todayCheckInsResponseSchema', () => {
 
   it('rejects a response without sprints', () => {
     expect(todayCheckInsResponseSchema.safeParse({}).success).toBe(false);
+  });
+});
+
+describe('checkInSchema', () => {
+  const linkedIssues = [
+    { id: '0190a1b2-0000-7000-8000-000000000102', key: 'TKT-2', title: 'Восстановление пароля' },
+    { id: '0190a1b2-0000-7000-8000-000000000101', key: 'TKT-1', title: 'Вход по паролю' },
+  ];
+
+  it.each([{ linked: linkedIssues }, { linked: [] }])(
+    'accepts a check-in with the linked issues $linked in their order',
+    ({ linked }) => {
+      const sent = { ...checkIn, linkedIssues: linked };
+      expect(checkInSchema.safeParse(sent).data).toEqual(sent);
+    },
+  );
+
+  it('rejects a check-in without linkedIssues', () => {
+    const { linkedIssues: _, ...sent } = { ...checkIn, linkedIssues };
+    expect(checkInSchema.safeParse(sent).success).toBe(false);
+  });
+});
+
+describe('checkInErrorCodeSchema', () => {
+  it('accepts the code of unavailable issues', () => {
+    expect(checkInErrorCodeSchema.safeParse('CHECK_IN_ISSUES_UNAVAILABLE').success).toBe(true);
+  });
+});
+
+describe('checkInIssuesUnavailableDetailsSchema', () => {
+  it('accepts the ids of all unavailable issues', () => {
+    const details = {
+      issueIds: ['0190a1b2-0000-7000-8000-000000000102', '0190a1b2-0000-7000-8000-000000000103'],
+    };
+    expect(checkInIssuesUnavailableDetailsSchema.safeParse(details).data).toEqual(details);
+  });
+
+  it.each([{}, { issueIds: [] }, { issueIds: ['TKT-2'] }])('rejects the details %o', (details) => {
+    expect(checkInIssuesUnavailableDetailsSchema.safeParse(details).success).toBe(false);
   });
 });

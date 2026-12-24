@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { issueSummarySchema } from '../issues/issues.js';
+import { blockReasonSchema, issueSummarySchema } from '../issues/issues.js';
 import { sprintDateSchema } from '../sprints/sprints.js';
 
 export const CHECK_IN_TEXT_MAX = 2000;
@@ -10,12 +10,26 @@ export const CHECK_IN_CONFIDENCE_LEVELS = [1, 2, 3, 4, 5] as const;
 export const checkInConfidenceSchema = z.literal(CHECK_IN_CONFIDENCE_LEVELS);
 export type CheckInConfidence = z.infer<typeof checkInConfidenceSchema>;
 
-export const createCheckInRequestSchema = z.strictObject({
-  doneText: checkInTextSchema,
-  planText: checkInTextSchema,
-  blockersText: checkInTextSchema.nullable(),
-  confidence: checkInConfidenceSchema,
-});
+export const CHECK_IN_LINKED_ISSUES_MAX = 10;
+
+/** With linked issues, the blockers text becomes their block reason, so it must fit one. */
+export const createCheckInRequestSchema = z
+  .strictObject({
+    doneText: checkInTextSchema,
+    planText: checkInTextSchema,
+    blockersText: checkInTextSchema.nullable(),
+    confidence: checkInConfidenceSchema,
+    linkedIssueIds: z
+      .array(z.uuid().toLowerCase())
+      .max(CHECK_IN_LINKED_ISSUES_MAX)
+      .refine((ids) => new Set(ids).size === ids.length, 'Linked issues must be unique')
+      .default([]),
+  })
+  .refine(
+    (body) =>
+      body.linkedIssueIds.length === 0 || blockReasonSchema.safeParse(body.blockersText).success,
+    { path: ['blockersText'], message: 'Linked issues need a blockers text that fits a reason' },
+  );
 export type CreateCheckInRequest = z.infer<typeof createCheckInRequestSchema>;
 
 /** A stored check-in; `date` is the day in the organization time zone. */
@@ -27,6 +41,8 @@ export const checkInSchema = z.object({
   planText: z.string(),
   blockersText: z.string().nullable(),
   confidence: checkInConfidenceSchema,
+  // In the order of choice; deleted issues are left out.
+  linkedIssues: z.array(z.object({ id: z.uuid(), key: z.string(), title: z.string() })),
 });
 export type CheckIn = z.infer<typeof checkInSchema>;
 
@@ -53,6 +69,16 @@ export const todayCheckInsResponseSchema = z.object({
 });
 export type TodayCheckInsResponse = z.infer<typeof todayCheckInsResponseSchema>;
 
-export const CHECK_IN_ERROR_CODES = ['CHECK_IN_ALREADY_SENT', 'CHECK_IN_NOT_WORKING_DAY'] as const;
+export const CHECK_IN_ERROR_CODES = [
+  'CHECK_IN_ALREADY_SENT',
+  'CHECK_IN_NOT_WORKING_DAY',
+  'CHECK_IN_ISSUES_UNAVAILABLE',
+] as const;
 export const checkInErrorCodeSchema = z.enum(CHECK_IN_ERROR_CODES);
 export type CheckInErrorCode = z.infer<typeof checkInErrorCodeSchema>;
+
+/** `details` of `CHECK_IN_ISSUES_UNAVAILABLE`: every issue of the request that cannot be blocked. */
+export const checkInIssuesUnavailableDetailsSchema = z.object({
+  issueIds: z.array(z.uuid()).min(1),
+});
+export type CheckInIssuesUnavailableDetails = z.infer<typeof checkInIssuesUnavailableDetailsSchema>;
