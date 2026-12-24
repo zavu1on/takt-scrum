@@ -429,6 +429,145 @@ async function completeFirstSprint(page: Page, org: Created) {
   await expectOk(response, 'complete sprint');
 }
 
+/** Completes the started "Спринт 2" too, so the history has two rows. */
+async function completeSecondSprint(page: Page, org: Created) {
+  const base = `${BACKEND_URL}/api/organizations/${org.id}/projects/TKT`;
+  const headers = { Origin: APP_ORIGIN, 'X-Takt-Now': M3_NOW };
+  const backlog = await page.request.get(`${base}/backlog`);
+  const { sections } = (await backlog.json()) as {
+    sections: Array<{ sprint?: { id: string; name: string } }>;
+  };
+  const second = sections.find((section) => section.sprint?.name === 'Спринт 2')!.sprint!;
+  await expectOk(
+    await page.request.post(`${base}/sprints/${second.id}/start`, {
+      headers,
+      data: {
+        goal: 'Довести уведомления до релиза',
+        startDate: '2027-01-18',
+        endDate: '2027-01-31',
+      },
+    }),
+    'start the second sprint',
+  );
+  await expectOk(
+    await page.request.patch(`${base}/issues/TKT-6`, { headers, data: { status: 'done' } }),
+    'status of TKT-6',
+  );
+  await expectOk(
+    await page.request.post(`${base}/sprints/${second.id}/complete`, {
+      headers,
+      data: { openIssuesTo: 'backlog' },
+    }),
+    'complete the second sprint',
+  );
+}
+
+/** Two projects with active sprints and open issues of the signed-in user. */
+async function seedHome(page: Page): Promise<Created> {
+  const { org } = await seedM3Project(page, 'active');
+  const headers = { Origin: APP_ORIGIN, 'X-Takt-Now': M3_NOW };
+  await createProject(page, org, 'Мобильное приложение', 'MOB');
+  const base = `${BACKEND_URL}/api/organizations/${org.id}/projects/MOB`;
+  const me = (await (await page.request.get(`${BACKEND_URL}/api/me`)).json()) as { id: string };
+  const ids: string[] = [];
+  for (const spec of [
+    { type: 'story', title: 'Экран входа в приложении', storyPoints: 5 },
+    { type: 'bug', title: 'Приложение падает при повороте экрана', storyPoints: 3 },
+  ]) {
+    const response = await post(page.request, `/organizations/${org.id}/projects/MOB/issues`, spec);
+    expect(response.status(), `issue "${spec.title}" was not created`).toBe(201);
+    ids.push(((await response.json()) as { id: string }).id);
+  }
+  const dates = { startDate: '2027-01-04', endDate: '2027-01-15' };
+  const created = await post(page.request, `/organizations/${org.id}/projects/MOB/sprints`, {
+    name: 'Спринт 1',
+    ...dates,
+  });
+  expect(created.status(), 'sprint of MOB was not created').toBe(201);
+  const sprintId = ((await created.json()) as { id: string }).id;
+  for (const [index, issueId] of ids.entries()) {
+    await expectOk(
+      await page.request.put(`${base}/issues/${issueId}/backlog-position`, {
+        headers,
+        data: { sprintId, afterIssueId: index === 0 ? null : ids[index - 1] },
+      }),
+      'move',
+    );
+  }
+  await expectOk(
+    await page.request.post(`${base}/sprints/${sprintId}/start`, {
+      headers,
+      data: { goal: 'Выпустить первую сборку', ...dates },
+    }),
+    'start the sprint of MOB',
+  );
+  await expectOk(
+    await page.request.patch(`${base}/issues/MOB-1`, {
+      headers,
+      data: { status: 'done' },
+    }),
+    'status of MOB-1',
+  );
+  await expectOk(
+    await page.request.patch(`${base}/issues/MOB-2`, {
+      headers,
+      data: { assigneeId: me.id, priority: 'urgent' },
+    }),
+    'assignee of MOB-2',
+  );
+  return org;
+}
+
+/**
+ * Вера causes one notification of every kind for the signed-in user, and Глеб invites the user
+ * to another organization.
+ */
+async function seedNotifications(page: Page): Promise<Created> {
+  const project = await seedM2Project(page);
+  const { org, veraApi } = project;
+  const me = (await (await page.request.get(`${BACKEND_URL}/api/me`)).json()) as {
+    id: string;
+    email: string;
+  };
+  const issues = `/organizations/${org.id}/projects/TKT/issues`;
+  const patch = async (api: APIRequestContext, key: string, data: unknown) =>
+    expectOk(
+      await api.patch(`${BACKEND_URL}/api${issues}/${key}`, {
+        headers: { Origin: APP_ORIGIN },
+        data,
+      }),
+      `change of ${key}`,
+    );
+  const comment = async (key: string, body: Doc) =>
+    expectOk(await post(veraApi, `${issues}/${key}/comments`, { body }), `comment on ${key}`);
+
+  await patch(page.request, 'TKT-4', { assigneeId: me.id });
+  await patch(veraApi, 'TKT-4', { status: 'in_progress' });
+  await comment('TKT-4', doc(paragraph(text('Проверил сборку, осталось подключить кэш.'))));
+  await comment(
+    'TKT-2',
+    doc(
+      paragraph(
+        { type: 'mention', attrs: { id: me.id, label: 'Анна Смирнова' } },
+        text(', посмотри критерии приёмки.'),
+      ),
+    ),
+  );
+  await patch(veraApi, 'TKT-3', { assigneeId: me.id });
+  await veraApi.dispose();
+
+  const owner = await otherUser('Глеб Фролов');
+  await verify(owner.api, owner.email);
+  const beta = await createOrg(owner.api, 'Beta');
+  const invited = await post(owner.api, `/organizations/${beta.id}/invitations`, {
+    emails: [me.email],
+    role: 'member',
+  });
+  expect(invited.status(), 'invitation was not sent').toBe(201);
+  await owner.api.dispose();
+  return org;
+}
+
 /** Setups by name, referenced from the `setup` field of a route in the routes file. */
 export const screenshotSetups: Record<string, ScreenshotSetup> = {
   /** Signed-in user with a pending invitation from another organization. */
@@ -759,6 +898,62 @@ export const screenshotSetups: Record<string, ScreenshotSetup> = {
         node.removeAttribute('aria-hidden');
       }
     });
+    return `${resolved}#shot`;
+  },
+
+  /** History with two completed sprints; the path uses `:orgSlug`. */
+  'm3-history': async (page, path) => {
+    const { org, path: resolve } = await seedM3Project(page, 'active');
+    await completeFirstSprint(page, org);
+    await completeSecondSprint(page, org);
+    return openLoaded(page, resolve(path), page.getByRole('link', { name: 'Спринт 2' }));
+  },
+
+  /** History of a project without completed sprints; the path uses `:orgSlug`. */
+  'm3-history-empty': async (page, path) => {
+    const { path: resolve } = await seedM3Project(page, 'planned');
+    return openLoaded(page, resolve(path), page.getByText('Завершённых спринтов пока нет'));
+  },
+
+  /** `sprints/active` without an active sprint, with the history link; the path uses `:orgSlug`. */
+  'm3-no-active-sprint': async (page, path) => {
+    const { path: resolve } = await seedM3Project(page, 'planned');
+    return openLoaded(page, resolve(path), page.getByRole('link', { name: 'История спринтов' }));
+  },
+
+  /** Organization home with issues and two active sprints; the path uses `:orgSlug`. */
+  'm3-home': async (page, path) => {
+    const org = await seedHome(page);
+    return openLoaded(
+      page,
+      path.replace(':orgSlug', org.slug),
+      page.getByRole('link', { name: /MOB.*Спринт 1/ }),
+    );
+  },
+
+  /** Home of an organization without projects; the path uses `:orgSlug`. */
+  'm3-home-empty': async (page, path) => {
+    const org = await ownOrganization(page);
+    return openLoaded(
+      page,
+      path.replace(':orgSlug', org.slug),
+      page.getByText('Создайте первый проект'),
+    );
+  },
+
+  /** Home with the notification center open; the path uses `:orgSlug`. */
+  'm3-notifications': async (page, path) => {
+    const org = await seedNotifications(page);
+    const resolved = path.replace(':orgSlug', org.slug);
+    await page.goto(resolved);
+    await expect(page.getByRole('main').getByRole('link', { name: /TKT-4/ })).toBeVisible();
+    await page
+      .getByRole('banner')
+      .getByRole('button', { name: /^Уведомления/ })
+      .click();
+    await expect(page.getByRole('dialog').getByText('назначает вам задачу')).toBeVisible();
+    await expect(page.getByRole('dialog').getByText('приглашает вас в Beta')).toBeVisible();
+    // A hash change keeps the document, so the center stays open for the capture.
     return `${resolved}#shot`;
   },
 };
