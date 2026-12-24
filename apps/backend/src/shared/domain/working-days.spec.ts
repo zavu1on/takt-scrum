@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { InvalidWorkingDaysError } from './organizations.errors.js';
+import { InvalidWorkingDaysError } from './calendar.errors.js';
 import { WorkingDays } from './working-days.js';
 
 describe('WorkingDays', () => {

@@ -19,12 +19,12 @@ import {
   RoleNotAssignableError,
   InvalidLogoImageError,
   InvalidSlugError,
-  InvalidWorkingDaysError,
   LogoNotFoundError,
   LogoTooLargeError,
   OrganizationNotFoundError,
   SlugTakenError,
 } from '../domain/organizations.errors.js';
+import { InvalidWorkingDaysError } from '../../../shared/domain/calendar.errors.js';
 
 type OrganizationErrorMapping = DomainErrorMapping & {
   code?: OrganizationErrorCode | InvitationErrorCode;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CalendarDate } from './calendar-date.js';
-import { InvalidCalendarDateError } from './sprints.errors.js';
+import { InvalidCalendarDateError } from './calendar.errors.js';
 
 describe('CalendarDate', () => {
   it('parses an existing day', () => {
@@ -51,5 +51,11 @@ describe('CalendarDate', () => {
 
   it('compares days by value', () => {
     expect(CalendarDate.parse('2027-01-04').equals(CalendarDate.parse('2027-01-04'))).toBe(true);
+  });
+
+  it('numbers the weekdays from 1 for Monday to 7 for Sunday', () => {
+    expect(CalendarDate.parse('2027-01-04').isoWeekday).toBe(1);
+    expect(CalendarDate.parse('2027-01-09').isoWeekday).toBe(6);
+    expect(CalendarDate.parse('2027-01-10').isoWeekday).toBe(7);
   });
 });

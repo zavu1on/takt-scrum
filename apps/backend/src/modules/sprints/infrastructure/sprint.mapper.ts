@@ -1,5 +1,5 @@
 import type { Sprint as SprintRow } from '../../../generated/prisma/client.js';
-import { CalendarDate } from '../domain/calendar-date.js';
+import { CalendarDate } from '../../../shared/domain/calendar-date.js';
 import { SprintGoal } from '../domain/sprint-goal.js';
 import { SprintName } from '../domain/sprint-name.js';
 import { SprintPeriod } from '../domain/sprint-period.js';

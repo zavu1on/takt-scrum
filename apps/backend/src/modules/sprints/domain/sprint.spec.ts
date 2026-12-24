@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { aSprint } from '../testing/sprint.factory.js';
-import { CalendarDate } from './calendar-date.js';
+import { CalendarDate } from '../../../shared/domain/calendar-date.js';
 import { SprintGoal } from './sprint-goal.js';
 import { SprintName } from './sprint-name.js';
 import { SprintPeriod } from './sprint-period.js';

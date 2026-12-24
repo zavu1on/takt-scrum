@@ -1,0 +1,37 @@
+import type { CheckIn as CheckInRow } from '../../../generated/prisma/client.js';
+import { CalendarDate } from '../../../shared/domain/calendar-date.js';
+import { CheckInText } from '../domain/check-in-text.js';
+import { CheckIn } from '../domain/check-in.js';
+import { Confidence } from '../domain/confidence.js';
+
+export const checkInMapper = {
+  toColumns(checkIn: CheckIn): CheckInRow {
+    return {
+      id: checkIn.id,
+      organizationId: checkIn.organizationId,
+      sprintId: checkIn.sprintId,
+      userId: checkIn.userId,
+      date: new Date(checkIn.date.toString()),
+      doneText: checkIn.doneText.value,
+      planText: checkIn.planText.value,
+      blockersText: checkIn.blockersText?.value ?? null,
+      confidence: checkIn.confidence.level,
+      createdAt: checkIn.createdAt,
+    };
+  },
+
+  toDomain(row: CheckInRow): CheckIn {
+    return CheckIn.restore({
+      id: row.id,
+      organizationId: row.organizationId,
+      sprintId: row.sprintId,
+      userId: row.userId,
+      date: CalendarDate.parse(row.date.toISOString().slice(0, 10)),
+      doneText: CheckInText.restore(row.doneText),
+      planText: CheckInText.restore(row.planText),
+      blockersText: row.blockersText === null ? null : CheckInText.restore(row.blockersText),
+      confidence: Confidence.of(row.confidence),
+      createdAt: row.createdAt,
+    });
+  },
+};

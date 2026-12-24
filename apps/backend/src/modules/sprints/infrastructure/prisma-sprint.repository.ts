@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma/client.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { SprintRepository } from '../application/ports/sprint.repository.js';
-import { CalendarDate } from '../domain/calendar-date.js';
+import { CalendarDate } from '../../../shared/domain/calendar-date.js';
 import type { SprintCommitment } from '../domain/sprint-commitment.js';
 import type { SprintCompletion } from '../domain/sprint-completion.js';
 import { SprintScopeOutcomes } from '../domain/sprint-scope-item.js';

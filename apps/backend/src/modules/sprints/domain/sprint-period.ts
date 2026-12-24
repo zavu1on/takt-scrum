@@ -1,4 +1,4 @@
-import type { CalendarDate } from './calendar-date.js';
+import type { CalendarDate } from '../../../shared/domain/calendar-date.js';
 import { SprintEndsBeforeStartError } from './sprints.errors.js';
 
 /** First and last day of a sprint. Both days belong to the sprint. */

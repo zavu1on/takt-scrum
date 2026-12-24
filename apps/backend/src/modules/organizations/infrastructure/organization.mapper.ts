@@ -8,7 +8,7 @@ import { MembershipStatuses, OrganizationRoles } from '../domain/organization-ro
 import { OrganizationSettings } from '../domain/organization-settings.js';
 import { Organization } from '../domain/organization.js';
 import { Slug } from '../domain/slug.js';
-import { WorkingDays } from '../domain/working-days.js';
+import { WorkingDays } from '../../../shared/domain/working-days.js';
 
 export type OrganizationWithMemberships = OrganizationRow & { memberships: MembershipRow[] };
 

@@ -58,6 +58,9 @@ import { GetIssueUseCase } from './application/use-cases/get-issue.use-case.js';
 import { ReleaseAssigneesUseCase } from './application/use-cases/release-assignees.use-case.js';
 import { MoveIssueInBacklogUseCase } from './application/use-cases/move-issue-in-backlog.use-case.js';
 import { ListMyIssuesUseCase } from './application/use-cases/list-my-issues.use-case.js';
+import { StatusChangesQuery } from './application/ports/status-changes.query.js';
+import { ListIssuesMovedByUserUseCase } from './application/use-cases/list-issues-moved-by-user.use-case.js';
+import { PrismaStatusChangesQuery } from './infrastructure/prisma-status-changes.query.js';
 import { ContextIssueParticipants } from './infrastructure/context-issue-participants.js';
 import { SystemClock } from './infrastructure/system-clock.js';
 import { PrismaIssueActivityLog } from './infrastructure/prisma-issue-activity.log.js';
@@ -117,6 +120,8 @@ import { MyIssuesController } from './presentation/my-issues.controller.js';
     { provide: MyIssuesQuery, useClass: PrismaMyIssuesQuery },
     { provide: VisibleProjects, useClass: ProjectsVisibleProjects },
     ListMyIssuesUseCase,
+    { provide: StatusChangesQuery, useClass: PrismaStatusChangesQuery },
+    ListIssuesMovedByUserUseCase,
     CommentCards,
     AddCommentUseCase,
     ListCommentsUseCase,
@@ -140,7 +145,7 @@ import { MyIssuesController } from './presentation/my-issues.controller.js';
     CarryOverIssuesUseCase,
     IssuesSprintIssuesSource,
   ],
-  exports: [IssueActionHandlers, FindIssueRefsUseCase],
+  exports: [IssueActionHandlers, FindIssueRefsUseCase, ListIssuesMovedByUserUseCase],
 })
 export class IssuesModule implements OnModuleInit {
   constructor(

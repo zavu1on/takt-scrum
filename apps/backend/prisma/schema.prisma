@@ -29,6 +29,7 @@ model User {
   comments            Comment[]
   activityEvents      ActivityEvent[]
   scopeChanges        SprintScopeChange[]
+  checkIns            CheckIn[]
   notifications       Notification[]      @relation("NotificationRecipient")
   causedNotifications Notification[]      @relation("NotificationActor")
 
@@ -368,6 +369,7 @@ model ActivityEvent {
   actor   User     @relation(fields: [actorId], references: [id], onDelete: NoAction)
 
   @@index([issueId, createdAt, id])
+  @@index([projectId, actorId, createdAt])
   @@map("activity_events")
 }
 
@@ -444,10 +446,11 @@ model Sprint {
   createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz()
 
-  project Project             @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
-  issues  Issue[]
-  scope   SprintIssue[]
-  changes SprintScopeChange[]
+  project  Project             @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+  issues   Issue[]
+  scope    SprintIssue[]
+  changes  SprintScopeChange[]
+  checkIns CheckIn[]
 
   @@unique([projectId, number])
   @@unique([projectId, id])
@@ -540,4 +543,25 @@ model Notification {
   @@index([entityType, entityId])
   @@index([commentId])
   @@map("notifications")
+}
+
+/// The daily report of one user in one sprint. It refers to the user, not to the membership.
+model CheckIn {
+  id             String   @id @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  sprintId       String   @map("sprint_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  /// The day in the organization time zone.
+  date           DateTime @db.Date
+  doneText       String   @map("done_text")
+  planText       String   @map("plan_text")
+  blockersText   String?  @map("blockers_text")
+  confidence     Int      @db.SmallInt
+  createdAt      DateTime @map("created_at") @db.Timestamptz()
+
+  sprint Sprint @relation(fields: [sprintId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: NoAction)
+
+  @@unique([sprintId, userId, date])
+  @@map("check_ins")
 }

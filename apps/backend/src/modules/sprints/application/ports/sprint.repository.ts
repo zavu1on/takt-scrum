@@ -1,4 +1,4 @@
-import type { CalendarDate } from '../../domain/calendar-date.js';
+import type { CalendarDate } from '../../../../shared/domain/calendar-date.js';
 import type { SprintCommitment } from '../../domain/sprint-commitment.js';
 import type { SprintCompletion } from '../../domain/sprint-completion.js';
 import type { Sprint } from '../../domain/sprint.js';

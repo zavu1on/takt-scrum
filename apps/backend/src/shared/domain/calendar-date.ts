@@ -1,4 +1,4 @@
-import { InvalidCalendarDateError } from './sprints.errors.js';
+import { InvalidCalendarDateError } from './calendar.errors.js';
 
 const DAY_MS = 86_400_000;
 // Years above 2999 would print with a sign and 6 digits (+010000-01-01) after addDays.
@@ -35,6 +35,12 @@ export class CalendarDate {
   static todayIn(timeZone: string, now: Date): CalendarDate {
     // The en-CA locale formats a date as YYYY-MM-DD.
     return CalendarDate.parse(new Intl.DateTimeFormat('en-CA', { timeZone }).format(now));
+  }
+
+  /** 1 is Monday and 7 is Sunday. */
+  get isoWeekday(): number {
+    // `getUTCDay` returns 0 for Sunday.
+    return new Date(this.utcMidnight).getUTCDay() || 7;
   }
 
   addDays(days: number): CalendarDate {

@@ -1,11 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Membership } from '../../domain/membership.js';
 import { MembershipStatuses, OrganizationRoles } from '../../domain/organization-roles.js';
-import {
-  ForbiddenRoleError,
-  InvalidWorkingDaysError,
-  SlugTakenError,
-} from '../../domain/organizations.errors.js';
+import { ForbiddenRoleError, SlugTakenError } from '../../domain/organizations.errors.js';
+import { InvalidWorkingDaysError } from '../../../../shared/domain/calendar.errors.js';
 import { ImmediateUnitOfWork } from '../../testing/immediate-unit-of-work.js';
 import { InMemoryOrganizationRepository } from '../../testing/in-memory-organization.repository.js';
 import { anOrganization } from '../../testing/organization.factory.js';

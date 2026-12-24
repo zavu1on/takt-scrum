@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { CalendarDate } from '../../domain/calendar-date.js';
+import { CalendarDate } from '../../../../shared/domain/calendar-date.js';
 import { SprintPeriod } from '../../domain/sprint-period.js';
 import { Clock } from '../ports/clock.js';
 import { OrganizationTimeZone } from '../ports/organization-time-zone.js';

@@ -1,4 +1,4 @@
-import { InvalidWorkingDaysError } from './organizations.errors.js';
+import { InvalidWorkingDaysError } from './calendar.errors.js';
 
 /** Non-empty set of ISO weekdays (1 is Monday, 7 is Sunday), stored as a bit mask. */
 export class WorkingDays {

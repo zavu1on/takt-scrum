@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CalendarDate } from './calendar-date.js';
+import { CalendarDate } from '../../../shared/domain/calendar-date.js';
 import { SprintEndsBeforeStartError } from './sprints.errors.js';
 import { SprintPeriod } from './sprint-period.js';
 

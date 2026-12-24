@@ -5,8 +5,8 @@ import {
   ForbiddenRoleError,
   InvalidOrganizationNameError,
   InvalidSlugError,
-  InvalidWorkingDaysError,
 } from './organizations.errors.js';
+import { InvalidWorkingDaysError } from '../../../shared/domain/calendar.errors.js';
 import { anOrganization } from '../testing/organization.factory.js';
 
 const NOW = new Date('2026-12-12T10:00:00Z');

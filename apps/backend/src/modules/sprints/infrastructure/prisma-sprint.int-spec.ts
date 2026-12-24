@@ -4,7 +4,7 @@ import { createTestApp } from '../../../../test/create-test-app.js';
 import { PrismaUnitOfWork } from '../../../prisma/prisma-unit-of-work.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { newId } from '../../../shared/domain/id.js';
-import { CalendarDate } from '../domain/calendar-date.js';
+import { CalendarDate } from '../../../shared/domain/calendar-date.js';
 import { SprintGoal } from '../domain/sprint-goal.js';
 import { SprintPeriod } from '../domain/sprint-period.js';
 import { ActiveSprintExistsError } from '../domain/sprints.errors.js';
