@@ -2,6 +2,13 @@ import type { BacklogRank } from '../../domain/backlog-rank.js';
 import type { EpicRef, Issue } from '../../domain/issue.js';
 import type { IssueRef } from '../../domain/issue-ref.js';
 
+/** The number and the current title of an issue. */
+export interface IssueNumberAndTitle {
+  id: string;
+  number: number;
+  title: string;
+}
+
 /** What the history keeps of an epic: the number builds its key. */
 export interface EpicSummary {
   id: string;
@@ -86,8 +93,21 @@ export abstract class IssueRepository {
     issueId: string,
   ): Promise<EpicSummary | null>;
 
+  /**
+   * Takes a shared lock on the row of an issue that is not deleted, so that the issue cannot be
+   * deleted or reassigned until the end of the transaction. It waits for a running deletion.
+   * @returns the assignee of the issue, or `null` when there is no such issue
+   */
+  abstract findAssigneeForShare(
+    projectId: string,
+    issueId: string,
+  ): Promise<{ assigneeId: string | null } | null>;
+
   /** @returns id, number and title of those of the given issues that belong to the project */
   abstract findEpicSummaries(projectId: string, ids: readonly string[]): Promise<EpicSummary[]>;
+
+  /** @returns the issues of the organization among `ids` that are not deleted, in no order */
+  abstract findRefs(organizationId: string, ids: readonly string[]): Promise<IssueNumberAndTitle[]>;
 
   /** @returns the id of the issue of the project with this reference, or `null` when there is none */
   abstract findIdByRef(projectId: string, ref: IssueRef): Promise<string | null>;

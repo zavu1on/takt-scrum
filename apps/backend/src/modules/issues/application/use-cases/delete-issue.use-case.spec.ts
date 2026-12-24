@@ -9,6 +9,7 @@ import {
 } from '../../domain/issue-event.js';
 import { IssueNotFoundError } from '../../domain/issues.errors.js';
 import { FakeBacklogSprints } from '../../testing/fake-backlog-sprints.js';
+import { IssueActionHandlers, type IssueAction } from '../issue-action-handlers.js';
 import { FakeSprintScope } from '../../testing/fake-sprint-scope.js';
 import { FixedClock } from '../../testing/fixed-clock.js';
 import { ImmediateUnitOfWork } from '../../testing/immediate-unit-of-work.js';
@@ -24,12 +25,19 @@ describe('DeleteIssueUseCase', () => {
   let scope: FakeSprintScope;
   const now = new Date('2026-12-15T10:00:00Z');
   let deleteIssue: DeleteIssueUseCase;
+  let reported: IssueAction[];
 
   beforeEach(() => {
     issues = new InMemoryIssueRepository();
     activity = new InMemoryIssueActivityLog();
     sprints = new FakeBacklogSprints();
     scope = new FakeSprintScope();
+    reported = [];
+    const actions = new IssueActionHandlers();
+    actions.register((action) => {
+      reported.push(action);
+      return Promise.resolve();
+    });
     deleteIssue = new DeleteIssueUseCase(
       issues,
       sprints,
@@ -37,6 +45,7 @@ describe('DeleteIssueUseCase', () => {
       new ImmediateUnitOfWork(),
       activity,
       new FixedClock(now),
+      actions,
     );
   });
 
@@ -59,6 +68,23 @@ describe('DeleteIssueUseCase', () => {
     const [event] = activity.all();
     expect(event).toBeInstanceOf(IssueDeletedEvent);
     expect(event).toMatchObject({ issueId: 'issue-1', actorId: 'user-vera', occurredAt: now });
+  });
+
+  it('reports the deletion of the issue', async () => {
+    await issues.add(anIssue({ number: 1 }));
+
+    await remove();
+
+    expect(reported).toEqual([
+      {
+        kind: 'issueDeleted',
+        organizationId: 'org-1',
+        projectId: 'project-1',
+        issueId: 'issue-1',
+        actorUserId: 'user-vera',
+        occurredAt: now,
+      },
+    ]);
   });
 
   it('does not find an issue that is already deleted', async () => {

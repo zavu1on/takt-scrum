@@ -22,13 +22,15 @@ model User {
   updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
   deletedAt     DateTime? @map("deleted_at") @db.Timestamptz()
 
-  sessions       Session[]
-  accounts       Account[]
-  reportedIssues Issue[]         @relation("IssueReporter")
-  assignedIssues Issue[]         @relation("IssueAssignee")
-  comments       Comment[]
-  activityEvents ActivityEvent[]
-  scopeChanges   SprintScopeChange[]
+  sessions            Session[]
+  accounts            Account[]
+  reportedIssues      Issue[]             @relation("IssueReporter")
+  assignedIssues      Issue[]             @relation("IssueAssignee")
+  comments            Comment[]
+  activityEvents      ActivityEvent[]
+  scopeChanges        SprintScopeChange[]
+  notifications       Notification[]      @relation("NotificationRecipient")
+  causedNotifications Notification[]      @relation("NotificationActor")
 
   @@map("users")
 }
@@ -207,6 +209,7 @@ model Project {
   labels         Label[]
   sprints        Sprint[]
   sprintCounters SprintCounter[]
+  notifications  Notification[]
 
   @@unique([organizationId, key])
   @@unique([organizationId, id])
@@ -305,14 +308,14 @@ model Issue {
   createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz()
 
-  project        Project         @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
-  reporter       User            @relation("IssueReporter", fields: [reporterId], references: [id], onDelete: NoAction)
-  assignee       User?           @relation("IssueAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
-  epic           Issue?          @relation("IssueEpic", fields: [organizationId, parentId], references: [organizationId, id], onDelete: NoAction)
-  children       Issue[]         @relation("IssueEpic")
-  blockedBy      Issue?          @relation("IssueBlocker", fields: [organizationId, blockedByIssueId], references: [organizationId, id], onDelete: NoAction)
-  blocking       Issue[]         @relation("IssueBlocker")
-  sprint         Sprint?         @relation(fields: [projectId, sprintId], references: [projectId, id], onDelete: NoAction)
+  project        Project             @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+  reporter       User                @relation("IssueReporter", fields: [reporterId], references: [id], onDelete: NoAction)
+  assignee       User?               @relation("IssueAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  epic           Issue?              @relation("IssueEpic", fields: [organizationId, parentId], references: [organizationId, id], onDelete: NoAction)
+  children       Issue[]             @relation("IssueEpic")
+  blockedBy      Issue?              @relation("IssueBlocker", fields: [organizationId, blockedByIssueId], references: [organizationId, id], onDelete: NoAction)
+  blocking       Issue[]             @relation("IssueBlocker")
+  sprint         Sprint?             @relation(fields: [projectId, sprintId], references: [projectId, id], onDelete: NoAction)
   labels         IssueLabel[]
   comments       Comment[]
   activityEvents ActivityEvent[]
@@ -441,7 +444,7 @@ model Sprint {
   createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz()
 
-  project Project       @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+  project Project             @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
   issues  Issue[]
   scope   SprintIssue[]
   changes SprintScopeChange[]
@@ -508,4 +511,33 @@ model SprintCounter {
   project Project @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
 
   @@map("sprint_counters")
+}
+
+/// A message to one user about an action of another one. Written and read only by the
+/// notifications context. The entity and the comment have no foreign keys: the entity is
+/// polymorphic, and issues and comments are deleted softly.
+model Notification {
+  id             String    @id @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  projectId      String    @map("project_id") @db.Uuid
+  /// The user who receives the notification.
+  userId         String    @map("user_id") @db.Uuid
+  actorId        String    @map("actor_id") @db.Uuid
+  /// `issue_assigned`, `comment_mention`, `issue_commented` or `issue_status_changed`.
+  type           String
+  entityType     String    @map("entity_type")
+  entityId       String    @map("entity_id") @db.Uuid
+  commentId      String?   @map("comment_id") @db.Uuid
+  payload        Json
+  readAt         DateTime? @map("read_at") @db.Timestamptz()
+  createdAt      DateTime  @map("created_at") @db.Timestamptz()
+
+  project Project @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+  user    User    @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: NoAction)
+  actor   User    @relation("NotificationActor", fields: [actorId], references: [id], onDelete: NoAction)
+
+  @@index([userId, organizationId, id])
+  @@index([entityType, entityId])
+  @@index([commentId])
+  @@map("notifications")
 }

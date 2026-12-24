@@ -13,6 +13,7 @@ import { IssueTypes } from '../../domain/issue-enums.js';
 import { IssueRef } from '../../domain/issue-ref.js';
 import { IssueNotFoundError } from '../../domain/issues.errors.js';
 import { BacklogSprints } from '../ports/backlog-sprints.js';
+import { IssueActionHandlers } from '../issue-action-handlers.js';
 import { Clock } from '../ports/clock.js';
 import { IssueActivityLog } from '../ports/issue-activity-log.js';
 import { IssueRepository } from '../ports/issue.repository.js';
@@ -41,6 +42,7 @@ export class DeleteIssueUseCase {
     private readonly unitOfWork: UnitOfWork,
     private readonly activity: IssueActivityLog,
     private readonly clock: Clock,
+    private readonly actions: IssueActionHandlers,
   ) {}
 
   /**
@@ -99,6 +101,14 @@ export class DeleteIssueUseCase {
       }
       events.push(IssueDeletedEvent.of(base(issue.id)));
       await this.activity.append(events);
+      await this.actions.notify({
+        kind: 'issueDeleted',
+        organizationId: issue.organizationId,
+        projectId: issue.projectId,
+        issueId: issue.id,
+        actorUserId: command.actorUserId,
+        occurredAt,
+      });
     });
   }
 }

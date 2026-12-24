@@ -11,6 +11,7 @@ import { ImmediateUnitOfWork } from '../../testing/immediate-unit-of-work.js';
 import { InMemoryIssueActivityLog } from '../../testing/in-memory-issue-activity.log.js';
 import { InMemoryIssueRepository } from '../../testing/in-memory-issue.repository.js';
 import { anIssue } from '../../testing/issue.factory.js';
+import { IssueActionHandlers, type IssueAction } from '../issue-action-handlers.js';
 import {
   type MoveIssueOnBoardCommand,
   MoveIssueOnBoardUseCase,
@@ -33,12 +34,19 @@ describe('MoveIssueOnBoardUseCase', () => {
   let sprints: FakeBacklogSprints;
   let activity: InMemoryIssueActivityLog;
   let moveOnBoard: MoveIssueOnBoardUseCase;
+  let reported: IssueAction[];
 
   beforeEach(() => {
     issues = new InMemoryIssueRepository();
     sprints = new FakeBacklogSprints();
     sprints.add('project-1', sprint('s1', 1, 'active'), sprint('s2', 2, 'planned'));
     activity = new InMemoryIssueActivityLog();
+    reported = [];
+    const actions = new IssueActionHandlers();
+    actions.register((action) => {
+      reported.push(action);
+      return Promise.resolve();
+    });
     moveOnBoard = new MoveIssueOnBoardUseCase(
       new FakeProjectLock(),
       issues,
@@ -46,6 +54,7 @@ describe('MoveIssueOnBoardUseCase', () => {
       new ImmediateUnitOfWork(),
       activity,
       new FixedClock(now),
+      actions,
     );
   });
 
@@ -144,5 +153,42 @@ describe('MoveIssueOnBoardUseCase', () => {
     await issues.add(anIssue({ sprintId: 's1', deletedAt: new Date('2027-01-05T00:00:00Z') }));
 
     await expect(move(IssueStatuses.Done)).rejects.toBeInstanceOf(IssueNotFoundError);
+  });
+
+  it('reports the status change with the assignee of the issue', async () => {
+    await issues.add(
+      anIssue({
+        id: 'issue-1',
+        status: IssueStatuses.InProgress,
+        sprintId: 's1',
+        assigneeId: 'user-vera',
+      }),
+    );
+
+    await move(IssueStatuses.Done);
+
+    expect(reported).toEqual([
+      {
+        kind: 'issueChanged',
+        organizationId: 'org-1',
+        projectId: 'project-1',
+        issueId: 'issue-1',
+        actorUserId: 'user-boris',
+        occurredAt: now,
+        assigneeId: 'user-vera',
+        assigned: false,
+        statusChange: { from: 'in_progress', to: 'done' },
+      },
+    ]);
+  });
+
+  it('reports nothing when the issue is moved into its own column', async () => {
+    await issues.add(
+      anIssue({ status: IssueStatuses.Review, sprintId: 's1', assigneeId: 'user-vera' }),
+    );
+
+    await move(IssueStatuses.Review);
+
+    expect(reported).toEqual([]);
   });
 });

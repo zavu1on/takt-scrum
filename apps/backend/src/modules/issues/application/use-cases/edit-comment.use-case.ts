@@ -4,6 +4,7 @@ import { CommentBody } from '../../domain/comment-body.js';
 import type { Comment } from '../../domain/comment.js';
 import { IssueRef } from '../../domain/issue-ref.js';
 import { CommentNotFoundError, IssueNotFoundError } from '../../domain/issues.errors.js';
+import { IssueActionHandlers } from '../issue-action-handlers.js';
 import { Clock } from '../ports/clock.js';
 import { CommentRepository } from '../ports/comment.repository.js';
 import { IssueParticipants } from '../ports/issue-participants.js';
@@ -31,10 +32,12 @@ export class EditCommentUseCase {
     private readonly participants: IssueParticipants,
     private readonly unitOfWork: UnitOfWork,
     private readonly clock: Clock,
+    private readonly actions: IssueActionHandlers,
   ) {}
 
   /**
-   * The comment row is locked, so a parallel deletion cannot be undone by the edit.
+   * The comment row is locked, so a parallel deletion cannot be undone by the edit. Then the
+   * project and the issue are locked `FOR SHARE` in the order of a new comment.
    * @throws IssueNotFoundError when the address is not a UUID or a key of this project, or the project has no such issue
    * @throws CommentNotFoundError when the issue has no such comment, or it is deleted
    * @throws CommentNotAuthorError when `actorId` is not the author
@@ -53,8 +56,25 @@ export class EditCommentUseCase {
         command.projectId,
         body.mentionedUserIds(),
       );
-      comment.edit(command.actorId, body, mentions, this.clock.now());
+      const issue = await this.issues.findAssigneeForShare(command.projectId, issueId);
+      if (issue === null) throw new IssueNotFoundError('The issue is not found in the project');
+      const mentionedBefore = new Set(comment.mentions);
+      const occurredAt = this.clock.now();
+      comment.edit(command.actorId, body, mentions, occurredAt);
       await this.comments.save(comment);
+      const newlyMentioned = mentions.filter((userId) => !mentionedBefore.has(userId));
+      if (newlyMentioned.length > 0) {
+        await this.actions.notify({
+          kind: 'mentionsAdded',
+          organizationId: command.organizationId,
+          projectId: command.projectId,
+          issueId,
+          actorUserId: command.actorId,
+          occurredAt,
+          commentId: comment.id,
+          mentionedUserIds: newlyMentioned,
+        });
+      }
       return comment;
     });
   }

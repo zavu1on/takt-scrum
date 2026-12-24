@@ -11,6 +11,7 @@ import { AppConfigModule } from './config/app-config.module.js';
 import { AppConfig } from './config/app-config.service.js';
 import { HealthModule } from './health/health.module.js';
 import { IssuesModule } from './modules/issues/issues.module.js';
+import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { OrganizationsModule } from './modules/organizations/organizations.module.js';
 import { ProjectsModule } from './modules/projects/projects.module.js';
 import { SprintsModule } from './modules/sprints/sprints.module.js';
@@ -52,6 +53,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     ProjectsModule,
     IssuesModule,
     SprintsModule,
+    NotificationsModule,
     HealthModule,
   ],
   providers: [

@@ -4,6 +4,7 @@ import {
   activeSprintsResponseSchema,
   apiErrorSchema,
   myIssuesResponseSchema,
+  notificationsResponseSchema,
 } from '@takt/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { uniqueEmail } from '../../../../test/auth-helpers.js';
@@ -196,6 +197,13 @@ const ROUTES: {
     path: '/api/organizations/:orgId/projects/:projectKey/issues/:issueRef/board-status',
     adminOnly: false,
   },
+  { method: 'get', path: '/api/organizations/:orgId/notifications', adminOnly: false },
+  {
+    method: 'put',
+    path: '/api/organizations/:orgId/notifications/:notificationId/read',
+    adminOnly: false,
+  },
+  { method: 'post', path: '/api/organizations/:orgId/notifications/read-all', adminOnly: false },
 ];
 const withId = (path: string, orgId: string) =>
   path
@@ -205,6 +213,7 @@ const withId = (path: string, orgId: string) =>
     .replace(':issueId', randomUUID())
     .replace(':issueRef', randomUUID())
     .replace(':commentId', randomUUID())
+    .replace(':notificationId', randomUUID())
     .replace(':sprintId', randomUUID())
     .replace(':sprintNumber', '1')
     .replace(':projectKey', 'TKT');
@@ -274,6 +283,10 @@ describe('tenant isolation (integration)', () => {
       orderBy: { projectId: 'asc' },
     }),
     invitations: await kit.prisma.invitation.findMany({
+      where: { organizationId },
+      orderBy: { id: 'asc' },
+    }),
+    notifications: await kit.prisma.notification.findMany({
       where: { organizationId },
       orderBy: { id: 'asc' },
     }),
@@ -541,6 +554,39 @@ describe('tenant isolation (integration)', () => {
 
       const { issues } = myIssuesResponseSchema.parse(res.body);
       expect(issues.map((issue) => issue.key)).toEqual(['TKT-1']);
+    });
+
+    it('gives a member of both organizations only the notifications of the organization in the address', async () => {
+      const { anna, gleb, acme, beta } = await issueWorld();
+      // Gleb joins "Beta" too and gets one notification in each organization.
+      await kit.addMember(beta.id, gleb.email, 'member');
+      const glebUser = await kit.prisma.user.findFirstOrThrow({ where: { email: gleb.email } });
+      await kit
+        .send('post', `/api/organizations/${acme.id}/projects/TKT/issues`, anna.cookie)
+        .send({ type: 'task', title: 'Своя' })
+        .expect(201);
+      for (const [org, key] of [
+        [acme, 'TKT'],
+        [beta, 'BET'],
+      ] as const) {
+        const base = `/api/organizations/${org.id}/projects/${key}`;
+        await kit
+          .send('post', `${base}/members`, anna.cookie)
+          .send({ membershipId: await kit.membershipIdOf(org.id, gleb.email), role: 'member' })
+          .expect(201);
+        await kit
+          .send('patch', `${base}/issues/${key}-1`, anna.cookie)
+          .send({ assigneeId: glebUser.id })
+          .expect(200);
+      }
+
+      const res = await kit
+        .send('get', `/api/organizations/${acme.id}/notifications`, gleb.cookie)
+        .expect(200);
+
+      const { notifications, unreadCount } = notificationsResponseSchema.parse(res.body);
+      expect(notifications.map((item) => item.issue.key)).toEqual(['TKT-1']);
+      expect(unreadCount).toBe(1);
     });
 
     it('answers 404 ORGANIZATION_NOT_FOUND to reading the board and moving BET-1 without membership in "Beta" and keeps it', async () => {

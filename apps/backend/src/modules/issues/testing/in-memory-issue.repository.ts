@@ -3,6 +3,7 @@ import {
   IssueRepository,
   type ClearedBlockingLink,
   type EpicSummary,
+  type IssueNumberAndTitle,
   type ReleasedAssignment,
 } from '../application/ports/issue.repository.js';
 import type { BacklogRank } from '../domain/backlog-rank.js';
@@ -65,6 +66,15 @@ export class InMemoryIssueRepository extends IssueRepository {
     return Promise.resolve(issue ?? null);
   }
 
+  findRefs(organizationId: string, ids: readonly string[]): Promise<IssueNumberAndTitle[]> {
+    const issues = this.live().filter(
+      (i) => i.organizationId === organizationId && ids.includes(i.id),
+    );
+    return Promise.resolve(
+      issues.map((i) => ({ id: i.id, number: i.number, title: i.title.value })),
+    );
+  }
+
   async findIdByRef(projectId: string, ref: IssueRef): Promise<string | null> {
     return (await this.findByRefForUpdate(projectId, ref))?.id ?? null;
   }
@@ -72,6 +82,14 @@ export class InMemoryIssueRepository extends IssueRepository {
   findEpicForShare(projectId: string, epicId: string): Promise<EpicRef | null> {
     const issue = this.live().find((i) => i.projectId === projectId && i.id === epicId);
     return Promise.resolve(issue ? { id: issue.id, type: issue.type } : null);
+  }
+
+  findAssigneeForShare(
+    projectId: string,
+    issueId: string,
+  ): Promise<{ assigneeId: string | null } | null> {
+    const issue = this.live().find((i) => i.projectId === projectId && i.id === issueId);
+    return Promise.resolve(issue ? { assigneeId: issue.assigneeId } : null);
   }
 
   findBlockingIssueForShare(projectId: string, issueId: string): Promise<EpicSummary | null> {

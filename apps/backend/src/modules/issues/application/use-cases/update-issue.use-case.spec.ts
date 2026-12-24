@@ -28,6 +28,7 @@ import { ImmediateUnitOfWork } from '../../testing/immediate-unit-of-work.js';
 import { InMemoryIssueRepository } from '../../testing/in-memory-issue.repository.js';
 import { InMemoryLabelRepository } from '../../testing/in-memory-label.repository.js';
 import { anIssue } from '../../testing/issue.factory.js';
+import { IssueActionHandlers, type IssueAction } from '../issue-action-handlers.js';
 import { UpdateIssueUseCase, type UpdateIssueCommand } from './update-issue.use-case.js';
 
 describe('UpdateIssueUseCase', () => {
@@ -39,6 +40,7 @@ describe('UpdateIssueUseCase', () => {
   let scope: FakeSprintScope;
   const now = new Date('2026-12-15T10:00:00Z');
   let updateIssue: UpdateIssueUseCase;
+  let reported: IssueAction[];
 
   beforeEach(() => {
     issues = new InMemoryIssueRepository();
@@ -47,6 +49,12 @@ describe('UpdateIssueUseCase', () => {
     activity = new InMemoryIssueActivityLog();
     sprints = new FakeBacklogSprints();
     scope = new FakeSprintScope();
+    reported = [];
+    const actions = new IssueActionHandlers();
+    actions.register((action) => {
+      reported.push(action);
+      return Promise.resolve();
+    });
     updateIssue = new UpdateIssueUseCase(
       issues,
       labels,
@@ -56,6 +64,7 @@ describe('UpdateIssueUseCase', () => {
       new ImmediateUnitOfWork(),
       activity,
       new FixedClock(now),
+      actions,
     );
   });
 
@@ -556,6 +565,83 @@ describe('UpdateIssueUseCase', () => {
         [4, null],
         [1, 'sprint-1'],
       ]);
+    });
+  });
+
+  describe('the reported action', () => {
+    const changed = (fields: object) => ({
+      kind: 'issueChanged',
+      organizationId: 'org-1',
+      projectId: 'project-1',
+      issueId: 'issue-1',
+      actorUserId: 'user-anna',
+      occurredAt: now,
+      ...fields,
+    });
+
+    it('reports a new assignee', async () => {
+      policy.allow('vera');
+      await issues.add(anIssue({ assigneeId: 'boris' }));
+
+      await update({ assigneeId: 'vera' });
+
+      expect(reported).toEqual([
+        changed({ assigneeId: 'vera', assigned: true, statusChange: null }),
+      ]);
+    });
+
+    it('reports a status change with the current assignee', async () => {
+      await issues.add(anIssue({ status: IssueStatuses.Todo, assigneeId: 'vera' }));
+
+      await update({ status: IssueStatuses.Review });
+
+      expect(reported).toEqual([
+        changed({
+          assigneeId: 'vera',
+          assigned: false,
+          statusChange: { from: 'todo', to: 'review' },
+        }),
+      ]);
+    });
+
+    it('reports an assignment and a status change of one request as one action', async () => {
+      policy.allow('vera');
+      await issues.add(anIssue({ status: IssueStatuses.Todo, assigneeId: 'boris' }));
+
+      await update({ assigneeId: 'vera', status: IssueStatuses.InProgress });
+
+      expect(reported).toEqual([
+        changed({
+          assigneeId: 'vera',
+          assigned: true,
+          statusChange: { from: 'todo', to: 'in_progress' },
+        }),
+      ]);
+    });
+
+    it('reports nothing when the status and the assignee stay as they are', async () => {
+      policy.allow('vera');
+      await issues.add(anIssue({ status: IssueStatuses.Todo, assigneeId: 'vera' }));
+
+      await update({ status: IssueStatuses.Todo, assigneeId: 'vera' });
+
+      expect(reported).toEqual([]);
+    });
+
+    it('reports nothing when only the assignee is cleared', async () => {
+      await issues.add(anIssue({ assigneeId: 'vera' }));
+
+      await update({ assigneeId: null });
+
+      expect(reported).toEqual([]);
+    });
+
+    it('reports nothing when only another field changes', async () => {
+      await issues.add(anIssue({ assigneeId: 'vera' }));
+
+      await update({ priority: IssuePriorities.High });
+
+      expect(reported).toEqual([]);
     });
   });
 });

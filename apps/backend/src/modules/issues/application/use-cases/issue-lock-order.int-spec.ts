@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestApp } from '../../../../../test/create-test-app.js';
+import { IssueNotFoundError, IssueNotOnBoardError } from '../../domain/issues.errors.js';
 import { PrismaUnitOfWork } from '../../../../prisma/prisma-unit-of-work.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
 import { newId } from '../../../../shared/domain/id.js';
@@ -13,8 +14,9 @@ import {
   ActiveSprintExistsError,
   SprintNotActiveError,
 } from '../../../sprints/domain/sprints.errors.js';
-import { IssueNotOnBoardError } from '../../domain/issues.errors.js';
+import { IssueActionHandlers } from '../issue-action-handlers.js';
 import { ProjectRepository } from '../../../projects/application/ports/project.repository.js';
+import { MarkAllNotificationsReadUseCase } from '../../../notifications/application/use-cases/mark-all-notifications-read.use-case.js';
 import { RemoveProjectMemberUseCase } from '../../../projects/application/use-cases/remove-project-member.use-case.js';
 import { anIssueRow } from '../../testing/issue-row.js';
 import { PrismaIssueActivityLog } from '../../infrastructure/prisma-issue-activity.log.js';
@@ -26,6 +28,7 @@ import { FixedClock } from '../../testing/fixed-clock.js';
 import { anIssue, type AnIssueOptions } from '../../testing/issue.factory.js';
 import { FakeBacklogSprints } from '../../testing/fake-backlog-sprints.js';
 import { IssueRepository } from '../ports/issue.repository.js';
+import { AddCommentUseCase } from './add-comment.use-case.js';
 import { BlockIssueUseCase } from './block-issue.use-case.js';
 import { DeleteIssueUseCase } from './delete-issue.use-case.js';
 import { MoveIssueInBacklogUseCase } from './move-issue-in-backlog.use-case.js';
@@ -121,6 +124,18 @@ function holdUntilBlocking<T extends object>(
   });
   hold.restore = () => spy.mockRestore();
   return hold;
+}
+
+/** Resolves when another backend waits for a lock of one of `pids`. @returns its pid */
+async function waiterOn(prisma: PrismaService, ...pids: number[]): Promise<number> {
+  for (let attempt = 0; attempt < 150; attempt += 1) {
+    const rows = await prisma.$queryRaw<{ pid: number }[]>`
+      SELECT pid FROM pg_stat_activity
+      WHERE pg_blocking_pids(pid) && ${pids}::int[] AND NOT pid = ANY(${pids}::int[])`;
+    if (rows.length > 0) return rows[0]!.pid;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error('No transaction waits for the lock');
 }
 
 const settle = async (...runs: Promise<unknown>[]) => {
@@ -258,6 +273,7 @@ describe('lock order of the issue use cases', () => {
       unitOfWork,
       activity,
       clock,
+      new IssueActionHandlers(),
     );
 
     const errors = await settle(
@@ -292,6 +308,7 @@ describe('lock order of the issue use cases', () => {
       unitOfWork,
       activity,
       clock,
+      new IssueActionHandlers(),
     );
     const remove = new DeleteIssueUseCase(
       pausedAfterFirstLock(real, rendezvous),
@@ -300,6 +317,7 @@ describe('lock order of the issue use cases', () => {
       unitOfWork,
       activity,
       clock,
+      new IssueActionHandlers(),
     );
 
     const errors = await settle(
@@ -334,6 +352,7 @@ describe('lock order of the issue use cases', () => {
       unitOfWork,
       activity,
       clock,
+      new IssueActionHandlers(),
     );
     const removeSecond = new DeleteIssueUseCase(
       pausedAfterFirstLock(real, rendezvous),
@@ -342,6 +361,7 @@ describe('lock order of the issue use cases', () => {
       unitOfWork,
       activity,
       clock,
+      new IssueActionHandlers(),
     );
 
     const errors = await settle(
@@ -465,6 +485,90 @@ describe('lock order of the issue use cases', () => {
     const row = await prisma.issue.findUniqueOrThrow({ where: { id: issueId } });
     expect(row.status).toBe('in_progress');
     expect(row.assigneeId).toBeNull();
+  });
+
+  it('refuses a comment that waited for the deletion of its issue and notifies nobody', async () => {
+    const project = await aProject();
+    const assignee = await aMember(project, 'member');
+    const issueId = await anIssueRow(prisma, project, 1);
+    await prisma.issue.update({ where: { id: issueId }, data: { assigneeId: assignee.userId } });
+    const hold = holdUntilBlocking(prisma, app.get(IssueRepository), 'findByRefForUpdate');
+
+    const removal = app.get(DeleteIssueUseCase).execute({ ...command(project), ref: 'TKT-1' });
+    await hold.reached;
+    const comment = app.get(AddCommentUseCase).execute({
+      organizationId: project.organizationId,
+      projectId: project.projectId,
+      projectKey: 'TKT',
+      ref: 'TKT-1',
+      authorId: userId,
+      body: {
+        type: 'doc',
+        content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hi' }] }],
+      },
+    });
+    const errors = await settle(removal, comment);
+    hold.restore();
+
+    expect(hold.blockedOther).toBe(true);
+    expect(errors[0]).toBeNull();
+    expect(errors[1]).toBeInstanceOf(IssueNotFoundError);
+    expect(await prisma.comment.count({ where: { issueId } })).toBe(0);
+    expect(await prisma.notification.count({ where: { entityId: issueId } })).toBe(0);
+  });
+
+  it('does not deadlock when an issue is deleted while its notifications are all marked as read', async () => {
+    const project = await aProject();
+    const reader = await aMember(project, 'member');
+    const issueId = await anIssueRow(prisma, project, 1);
+    const [first, second, third] = [newId(), newId(), newId()];
+    // Stored newest first, so a deletion without its own order would lock them against the ids.
+    for (const id of [third, second, first]) {
+      await prisma.notification.create({
+        data: {
+          id,
+          ...project,
+          userId: reader.userId,
+          actorId: userId,
+          type: 'issue_assigned',
+          entityType: 'issue',
+          entityId: issueId,
+          payload: {},
+          createdAt: clock.now(),
+        },
+      });
+    }
+    const stored = await prisma.$queryRaw<{ id: string }[]>`
+      SELECT id FROM notifications WHERE entity_id = ${issueId}::uuid ORDER BY ctid`;
+    expect(stored.map((row) => row.id)).toEqual([third, second, first]);
+
+    // A third transaction holds the middle row, so both changes stop halfway through their locks.
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let held!: (pid: number) => void;
+    const holding = new Promise<number>((resolve) => (held = resolve));
+    const blocker = prisma.$transaction(async (tx) => {
+      const [row] = await tx.$queryRaw<{ pid: number }[]>`
+        SELECT pg_backend_pid() AS pid FROM notifications WHERE id = ${second}::uuid FOR UPDATE`;
+      held(row!.pid);
+      await released;
+    });
+    const blockerPid = await holding;
+
+    const readAll = app.get(MarkAllNotificationsReadUseCase).execute({
+      organizationId: project.organizationId,
+      membershipId: reader.membershipId,
+      userId: reader.userId,
+      through: third,
+    });
+    const readAllPid = await waiterOn(prisma, blockerPid);
+    const removal = app.get(DeleteIssueUseCase).execute({ ...command(project), ref: 'TKT-1' });
+    await waiterOn(prisma, blockerPid, readAllPid);
+    release();
+    const errors = await settle(readAll, removal, blocker);
+
+    expect(errors).toEqual([null, null, null]);
+    expect(await prisma.notification.count({ where: { entityId: issueId } })).toBe(0);
   });
 
   describe('starting a sprint', () => {

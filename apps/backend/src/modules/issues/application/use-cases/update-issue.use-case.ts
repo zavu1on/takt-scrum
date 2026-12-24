@@ -23,6 +23,7 @@ import {
   LabelNotFoundError,
 } from '../../domain/issues.errors.js';
 import { StoryPoints } from '../../domain/story-points.js';
+import { IssueActionHandlers } from '../issue-action-handlers.js';
 import { BacklogSprints } from '../ports/backlog-sprints.js';
 import { Clock } from '../ports/clock.js';
 import { IssueActivityLog } from '../ports/issue-activity-log.js';
@@ -68,6 +69,7 @@ export class UpdateIssueUseCase {
     private readonly unitOfWork: UnitOfWork,
     private readonly activity: IssueActivityLog,
     private readonly clock: Clock,
+    private readonly actions: IssueActionHandlers,
   ) {}
 
   /**
@@ -147,6 +149,39 @@ export class UpdateIssueUseCase {
           }),
         ),
       );
+      await this.reportAction(command, issue, applied, occurredAt);
+    });
+  }
+
+  /** Tells the other contexts about a new assignee or status. Other changes are not reported. */
+  private async reportAction(
+    command: UpdateIssueCommand,
+    issue: Issue,
+    applied: readonly IssueChange[],
+    occurredAt: Date,
+  ): Promise<void> {
+    const changeOf = (field: IssueFields) =>
+      applied.find(
+        (change): change is IssueValueChange =>
+          change instanceof IssueValueChange && change.field === field,
+      );
+    const status = changeOf(IssueFields.Status);
+    const assignee = changeOf(IssueFields.Assignee);
+    const assigned = assignee !== undefined && assignee.to !== null;
+    if (!assigned && status === undefined) return;
+    await this.actions.notify({
+      kind: 'issueChanged',
+      organizationId: issue.organizationId,
+      projectId: issue.projectId,
+      issueId: issue.id,
+      actorUserId: command.actorUserId,
+      occurredAt,
+      assigneeId: issue.assigneeId,
+      assigned,
+      statusChange:
+        status === undefined
+          ? null
+          : { from: status.from as IssueStatuses, to: status.to as IssueStatuses },
     });
   }
 

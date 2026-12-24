@@ -12,6 +12,7 @@ import { ImmediateUnitOfWork } from '../../testing/immediate-unit-of-work.js';
 import { InMemoryCommentRepository } from '../../testing/in-memory-comment.repository.js';
 import { InMemoryIssueRepository } from '../../testing/in-memory-issue.repository.js';
 import { anIssue } from '../../testing/issue.factory.js';
+import { IssueActionHandlers, type IssueAction } from '../issue-action-handlers.js';
 import { EditCommentUseCase } from './edit-comment.use-case.js';
 
 const mention = (id: string, label: string) => ({ type: 'mention', attrs: { id, label } });
@@ -24,6 +25,7 @@ describe('EditCommentUseCase', () => {
   let comments: InMemoryCommentRepository;
   let participants: FakeIssueParticipants;
   let edit: EditCommentUseCase;
+  let reported: IssueAction[];
 
   beforeEach(async () => {
     comments = new InMemoryCommentRepository();
@@ -44,12 +46,19 @@ describe('EditCommentUseCase', () => {
     const issues = new InMemoryIssueRepository();
     await issues.add(anIssue({ id: 'issue-1', number: 1 }));
     await issues.add(anIssue({ id: 'issue-2', number: 2, rank: 'i00002' }));
+    reported = [];
+    const actions = new IssueActionHandlers();
+    actions.register((action) => {
+      reported.push(action);
+      return Promise.resolve();
+    });
     edit = new EditCommentUseCase(
       issues,
       comments,
       participants,
       new ImmediateUnitOfWork(),
       new FixedClock(new Date('2026-12-15T09:30:00Z')),
+      actions,
     );
   });
 
@@ -93,5 +102,28 @@ describe('EditCommentUseCase', () => {
 
   it('rejects an empty text', async () => {
     await expect(run(doc({ type: 'text', text: ' ' }))).rejects.toThrow(CommentBodyEmptyError);
+  });
+
+  it('reports only the members whom the comment did not mention before', async () => {
+    await run(doc(mention('vera', 'Вера'), mention('dina', 'Дина')));
+
+    expect(reported).toEqual([
+      {
+        kind: 'mentionsAdded',
+        organizationId: 'org-1',
+        projectId: 'project-1',
+        issueId: 'issue-1',
+        actorUserId: 'anna',
+        occurredAt: new Date('2026-12-15T09:30:00Z'),
+        commentId: 'c-1',
+        mentionedUserIds: ['dina'],
+      },
+    ]);
+  });
+
+  it('reports nothing when the text changes and the mentions stay', async () => {
+    await run(doc({ type: 'text', text: 'Ещё раз ' }, mention('vera', 'Вера')));
+
+    expect(reported).toEqual([]);
   });
 });

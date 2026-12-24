@@ -5,6 +5,7 @@ import { CommentBody } from '../../domain/comment-body.js';
 import { Comment } from '../../domain/comment.js';
 import { IssueRef } from '../../domain/issue-ref.js';
 import { IssueNotFoundError } from '../../domain/issues.errors.js';
+import { IssueActionHandlers } from '../issue-action-handlers.js';
 import { Clock } from '../ports/clock.js';
 import { CommentRepository } from '../ports/comment.repository.js';
 import { IssueParticipants } from '../ports/issue-participants.js';
@@ -31,11 +32,15 @@ export class AddCommentUseCase {
     private readonly participants: IssueParticipants,
     private readonly unitOfWork: UnitOfWork,
     private readonly clock: Clock,
+    private readonly actions: IssueActionHandlers,
   ) {}
 
   /**
    * Mention nodes of users who are not members of the project stay in the text, but only members
    * reach `mentions`.
+   *
+   * Locks the project row `FOR SHARE` (with the check of the mentions) and then the issue row
+   * `FOR SHARE`, so a comment waits for a running deletion of the issue and then fails.
    * @throws IssueNotFoundError when the address is not a UUID or a key of this project, or the project has no such issue
    * @throws CommentBodyEmptyError, CommentBodyTooLargeError when the document is not valid
    */
@@ -50,6 +55,8 @@ export class AddCommentUseCase {
         command.projectId,
         body.mentionedUserIds(),
       );
+      const issue = await this.issues.findAssigneeForShare(command.projectId, issueId);
+      if (issue === null) throw new IssueNotFoundError('The issue is not found in the project');
       const comment = Comment.create({
         id: newId(),
         organizationId: command.organizationId,
@@ -60,6 +67,17 @@ export class AddCommentUseCase {
         now: this.clock.now(),
       });
       await this.comments.save(comment);
+      await this.actions.notify({
+        kind: 'commentAdded',
+        organizationId: command.organizationId,
+        projectId: command.projectId,
+        issueId,
+        actorUserId: command.authorId,
+        occurredAt: comment.createdAt,
+        commentId: comment.id,
+        assigneeId: issue.assigneeId,
+        mentionedUserIds: mentions,
+      });
       return comment;
     });
   }

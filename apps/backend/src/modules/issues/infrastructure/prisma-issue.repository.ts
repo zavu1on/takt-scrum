@@ -4,6 +4,7 @@ import {
   IssueRepository,
   type ClearedBlockingLink,
   type EpicSummary,
+  type IssueNumberAndTitle,
   type ReleasedAssignment,
 } from '../application/ports/issue.repository.js';
 import { BacklogRank } from '../domain/backlog-rank.js';
@@ -104,6 +105,17 @@ export class PrismaIssueRepository extends IssueRepository {
     return rows.length === 0 ? null : { id: rows[0]!.id, type: rows[0]!.type as IssueTypes };
   }
 
+  async findAssigneeForShare(
+    projectId: string,
+    issueId: string,
+  ): Promise<{ assigneeId: string | null } | null> {
+    const rows = await this.prisma.db.$queryRaw<{ assignee_id: string | null }[]>`
+      SELECT assignee_id FROM issues
+      WHERE project_id = ${projectId}::uuid AND id = ${issueId}::uuid AND deleted_at IS NULL
+      FOR SHARE`;
+    return rows.length === 0 ? null : { assigneeId: rows[0]!.assignee_id };
+  }
+
   async findBlockingIssueForShare(projectId: string, issueId: string): Promise<EpicSummary | null> {
     const rows = await this.prisma.db.$queryRaw<EpicSummary[]>`
       SELECT id, number, title FROM issues
@@ -119,6 +131,13 @@ export class PrismaIssueRepository extends IssueRepository {
       select: { id: true, number: true, title: true },
     });
     return rows;
+  }
+
+  async findRefs(organizationId: string, ids: readonly string[]): Promise<IssueNumberAndTitle[]> {
+    return this.prisma.db.issue.findMany({
+      where: { organizationId, id: { in: [...ids] }, deletedAt: null },
+      select: { id: true, number: true, title: true },
+    });
   }
 
   async findIdByRef(projectId: string, ref: IssueRef): Promise<string | null> {

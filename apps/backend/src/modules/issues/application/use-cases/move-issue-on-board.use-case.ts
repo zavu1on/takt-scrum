@@ -1,10 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { UnitOfWork } from '../../../../prisma/unit-of-work.js';
 import { newId } from '../../../../shared/domain/id.js';
-import type { BoardStatus } from '../../domain/issue-enums.js';
+import type { BoardStatus, IssueStatuses } from '../../domain/issue-enums.js';
+import { IssueFields, IssueValueChange } from '../../domain/issue-change.js';
 import { IssueUpdatedEvent } from '../../domain/issue-event.js';
 import { IssueRef } from '../../domain/issue-ref.js';
 import { IssueNotFoundError } from '../../domain/issues.errors.js';
+import { IssueActionHandlers } from '../issue-action-handlers.js';
 import { BacklogSprints } from '../ports/backlog-sprints.js';
 import { Clock } from '../ports/clock.js';
 import { IssueActivityLog } from '../ports/issue-activity-log.js';
@@ -32,6 +34,7 @@ export class MoveIssueOnBoardUseCase {
     private readonly unitOfWork: UnitOfWork,
     private readonly activity: IssueActivityLog,
     private readonly clock: Clock,
+    private readonly actions: IssueActionHandlers,
   ) {}
 
   /**
@@ -77,6 +80,22 @@ export class MoveIssueOnBoardUseCase {
           ),
         ),
       );
+      const status = changes.find(
+        (change): change is IssueValueChange =>
+          change instanceof IssueValueChange && change.field === IssueFields.Status,
+      );
+      if (status === undefined) return;
+      await this.actions.notify({
+        kind: 'issueChanged',
+        organizationId: issue.organizationId,
+        projectId: issue.projectId,
+        issueId: issue.id,
+        actorUserId: command.actorUserId,
+        occurredAt,
+        assigneeId: issue.assigneeId,
+        assigned: false,
+        statusChange: { from: status.from as IssueStatuses, to: status.to as IssueStatuses },
+      });
     });
   }
 }

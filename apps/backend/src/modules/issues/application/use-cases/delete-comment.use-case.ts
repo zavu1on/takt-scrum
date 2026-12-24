@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { UnitOfWork } from '../../../../prisma/unit-of-work.js';
 import { IssueRef } from '../../domain/issue-ref.js';
 import { CommentNotFoundError, IssueNotFoundError } from '../../domain/issues.errors.js';
+import { IssueActionHandlers } from '../issue-action-handlers.js';
 import { Clock } from '../ports/clock.js';
 import { CommentRepository } from '../ports/comment.repository.js';
 import { IssueRepository } from '../ports/issue.repository.js';
@@ -24,6 +25,7 @@ export class DeleteCommentUseCase {
     private readonly comments: CommentRepository,
     private readonly unitOfWork: UnitOfWork,
     private readonly clock: Clock,
+    private readonly actions: IssueActionHandlers,
   ) {}
 
   /**
@@ -38,8 +40,18 @@ export class DeleteCommentUseCase {
       if (issueId === null) throw new IssueNotFoundError('The issue is not found in the project');
       const comment = await this.comments.findForUpdate(issueId, command.commentId);
       if (comment === null) throw new CommentNotFoundError('Comment not found');
-      comment.delete(command.actorId, this.clock.now());
+      const occurredAt = this.clock.now();
+      comment.delete(command.actorId, occurredAt);
       await this.comments.save(comment);
+      await this.actions.notify({
+        kind: 'commentDeleted',
+        organizationId: comment.organizationId,
+        projectId: command.projectId,
+        issueId,
+        commentId: comment.id,
+        actorUserId: command.actorId,
+        occurredAt,
+      });
     });
   }
 }
