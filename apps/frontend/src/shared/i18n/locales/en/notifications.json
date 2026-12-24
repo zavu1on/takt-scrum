@@ -1,0 +1,24 @@
+{
+  "title": "Notifications",
+  "bellCount": "Notifications: {{value}}",
+  "list": "Notification list",
+  "events": {
+    "assigned": "{{name}} assigns you an issue",
+    "mentioned": "{{name}} mentions you in a comment",
+    "commented": "{{name}} comments on your issue",
+    "statusChanged": "{{name}} changes status: {{from}} → {{to}}"
+  },
+  "unread": "Unread",
+  "empty": "No notifications yet",
+  "loadFailed": "Could not load notifications",
+  "retry": "Retry",
+  "markFailed": "Could not mark the notification",
+  "markRead": "Mark as read",
+  "readAll": "Mark all as read",
+  "markAllFailed": "Could not mark the notifications",
+  "invitations": {
+    "title": "Invitations",
+    "invite": "{{name}} invites you to {{organization}}",
+    "anonymous": "You are invited to {{organization}}"
+  }
+}

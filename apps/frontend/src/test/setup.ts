@@ -13,13 +13,19 @@ configure({ asyncUtilTimeout: 4000 });
 // Listen at import time, not in beforeAll: createAuthClient keeps a reference to the global
 // fetch when it is created, and that must be the fetch patched by MSW.
 server.listen({ onUnhandledFrame: 'error' });
-// GitHub sign-in is off and no accounts are linked by default. Tests override these handlers.
+// GitHub sign-in is off, no accounts are linked, and there is nothing to notify about by default.
+// Tests override these handlers.
 beforeEach(async () => {
   // Tests that do not render the app still expect the Russian texts.
   await i18n.changeLanguage('ru');
   server.use(
     http.get('*/api/auth-providers', () => HttpResponse.json({ github: false })),
     http.get('*/api/auth/list-accounts', () => HttpResponse.json([])),
+    // The header bell of every organization page reads both lists.
+    http.get('*/api/organizations/:orgId/notifications', () =>
+      HttpResponse.json({ notifications: [], unreadCount: 0 }),
+    ),
+    http.get('*/api/me/invitations', () => HttpResponse.json([])),
   );
 });
 afterEach(() => {
