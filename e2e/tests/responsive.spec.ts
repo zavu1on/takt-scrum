@@ -236,6 +236,81 @@ for (const width of WIDTHS) {
   });
 }
 
+for (const width of WIDTHS) {
+  test(`header and notification center fit the window at ${width}px`, async ({
+    createAccount,
+    verifyEmail,
+    createOrganization,
+    inviteMembers,
+    createProject,
+    addProjectMember,
+    createIssue,
+    updateIssue,
+  }) => {
+    const anna = await createAccount('Анна');
+    await verifyEmail(anna);
+    const acme = await createOrganization(anna, 'Acme');
+    const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+    const vera = await createAccount('Вера');
+    await verifyEmail(vera);
+    await joinOrganization(vera, acme, (emails) => inviteMembers(anna, acme, emails));
+    const longTitle = `Очень длинное название задачи ${'сверхдлинное'.repeat(12)} без пробелов в конце`;
+    const issue = await createIssue(anna, acme, takt, { type: 'task', title: longTitle });
+    await addProjectMember(anna, acme, takt, {
+      membershipId: await membershipIdOf(anna, acme, vera),
+      role: 'member',
+    });
+    const members = await anna.api.get(
+      `${BACKEND_URL}/api/organizations/${acme.id}/projects/${takt.key}/members`,
+    );
+    const veraMember = ((await members.json()) as Array<{ userId: string; name: string }>).find(
+      (member) => member.name === 'Вера',
+    );
+    expect(veraMember, 'Vera is not a project member').toBeDefined();
+    await updateIssue(anna, acme, takt, issue.key, { assigneeId: veraMember!.userId });
+    const gleb = await createAccount('Глеб');
+    await verifyEmail(gleb);
+    const longName = `Beta${'сверхдлинная'.repeat(5)}`;
+    const beta = await createOrganization(gleb, longName);
+    await inviteMembers(gleb, beta, [vera.user.email]);
+
+    const page = await vera.openPage();
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`/o/${acme.slug}`);
+    const bell = page.getByRole('banner').getByRole('button', { name: 'Уведомления: 2' });
+    await expect(bell).toBeInViewport({ ratio: 1 });
+    await expectNoHorizontalScroll(page);
+
+    await bell.click();
+    const center = page.getByRole('dialog', { name: 'Уведомления' });
+    await expect(center.getByText(longTitle)).toBeVisible();
+    await expect(
+      center.getByRole('link', { name: `Глеб приглашает вас в ${longName}` }),
+    ).toBeVisible();
+    // The center zooms in, so wait until it rests inside the window.
+    await expect
+      .poll(async () => {
+        const box = await center.boundingBox();
+        return box !== null && box.x >= 0 && box.x + box.width <= width;
+      })
+      .toBe(true);
+    // The list scrolls inside the center, so its overflow never reaches the width of the page.
+    const overflow = await center.evaluate((dialog) =>
+      Math.max(
+        ...[dialog, ...dialog.querySelectorAll('*')]
+          .filter(
+            (element) =>
+              element === dialog ||
+              ['auto', 'scroll'].includes(getComputedStyle(element).overflowX),
+          )
+          .map((element) => element.scrollWidth - element.clientWidth),
+      ),
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+    await expectNoHorizontalScroll(page);
+  });
+}
+
 test('new project dialog fits a phone and keeps the Create button visible', async ({
   createAccount,
   verifyEmail,
