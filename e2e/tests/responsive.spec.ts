@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '../fixtures';
 import { waitForInvitation } from '../support/mailpit';
@@ -14,6 +14,21 @@ const USER_PAGES = ['/onboarding', '/me/profile', '/me/appearance', '/me/securit
 async function expectNoHorizontalScroll(page: Page) {
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+/** No horizontal scroll inside an element that scrolls on its own, such as a dialog. */
+async function expectNoInnerHorizontalScroll(container: Locator) {
+  const overflow = await container.evaluate((root) =>
+    Math.max(
+      ...[root, ...root.querySelectorAll('*')]
+        .filter(
+          (element) =>
+            element === root || ['auto', 'scroll'].includes(getComputedStyle(element).overflowX),
+        )
+        .map((element) => element.scrollWidth - element.clientWidth),
+    ),
   );
   expect(overflow).toBeLessThanOrEqual(0);
 }
@@ -295,21 +310,70 @@ for (const width of WIDTHS) {
       })
       .toBe(true);
     // The list scrolls inside the center, so its overflow never reaches the width of the page.
-    const overflow = await center.evaluate((dialog) =>
-      Math.max(
-        ...[dialog, ...dialog.querySelectorAll('*')]
-          .filter(
-            (element) =>
-              element === dialog ||
-              ['auto', 'scroll'].includes(getComputedStyle(element).overflowX),
-          )
-          .map((element) => element.scrollWidth - element.clientWidth),
-      ),
-    );
-    expect(overflow).toBeLessThanOrEqual(0);
+    await expectNoInnerHorizontalScroll(center);
     await expectNoHorizontalScroll(page);
   });
 }
+
+test.describe('on a working day', () => {
+  // Monday, 10:00 in Moscow.
+  test.use({ now: '2027-01-11T07:00:00Z' });
+
+  for (const width of WIDTHS) {
+    test(`check-in button, form and answers fit the window at ${width}px`, async ({
+      createAccount,
+      verifyEmail,
+      createOrganization,
+      createProject,
+      createIssue,
+    }) => {
+      const anna = await createAccount('Анна');
+      await verifyEmail(anna);
+      const acme = await createOrganization(anna, 'Acme');
+      const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+      const issue = await createIssue(anna, acme, takt, { type: 'task', title: 'Первая' });
+      const dates = { startDate: '2027-01-04', endDate: '2027-01-17' };
+      const sprintId = await createSprint(anna, acme, takt, 'Спринт 1', dates);
+      await moveIssue(anna, acme, takt, issue.id, sprintId);
+      await startSprint(anna, acme, takt, sprintId, { goal: 'Запустить', ...dates });
+
+      const page = await anna.openPage();
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`/o/${acme.slug}`);
+      const button = page.getByRole('button', { name: 'Чек-ин: TKT, Спринт 1' });
+      await expect(button).toBeInViewport();
+      await expectNoHorizontalScroll(page);
+
+      await button.click();
+      const dialog = page.getByRole('dialog', { name: 'Чек-ин' });
+      const longWord = 'сверхдлинное'.repeat(30);
+      await dialog.getByRole('textbox', { name: 'Что сделал' }).fill(longWord);
+      await dialog.getByRole('textbox', { name: 'Что планирую' }).fill(longWord);
+      await dialog.getByRole('textbox', { name: 'Блокеры' }).fill(longWord);
+      await dialog.getByRole('radio', { name: '4 из 5' }).check();
+      // The dialog zooms in, so wait until it rests inside the window.
+      await expect
+        .poll(async () => {
+          const box = await dialog.boundingBox();
+          return box !== null && box.x >= 0 && box.x + box.width <= width;
+        })
+        .toBe(true);
+      await expectNoInnerHorizontalScroll(dialog);
+      await expectNoHorizontalScroll(page);
+
+      const submit = dialog.getByRole('button', { name: 'Отправить' });
+      await submit.scrollIntoViewIfNeeded();
+      await expect(submit).toBeInViewport({ ratio: 1 });
+      await submit.click();
+      await expect(dialog).toHaveCount(0);
+
+      await page.goto(`/o/${acme.slug}/p/${takt.key}/sprints/1`);
+      const answers = page.getByRole('region', { name: 'Мой чек-ин' });
+      await expect(answers.getByText(longWord)).toHaveCount(3);
+      await expectNoHorizontalScroll(page);
+    });
+  }
+});
 
 test('new project dialog fits a phone and keeps the Create button visible', async ({
   createAccount,
