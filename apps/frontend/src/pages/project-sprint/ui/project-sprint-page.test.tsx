@@ -1,6 +1,11 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ProjectAccess, SprintOverviewResponse } from '@takt/contracts';
+import type {
+  BoardIssue,
+  CreateCheckInRequest,
+  ProjectAccess,
+  SprintOverviewResponse,
+} from '@takt/contracts';
 import { delay, http, HttpResponse } from 'msw';
 import { onTestFinished } from 'vitest';
 import {
@@ -14,8 +19,11 @@ import {
   myCheckInFails,
   myCheckInIs,
 } from '@/test/check-ins';
+import { createQueryClient } from '@/app/query-client';
 import { checkInKeys } from '@/entities/check-in';
-import { backlogIs, labelsAre, makeBoardIssue } from '@/test/issues';
+import type { IssueCard } from '@/entities/issue';
+import { commentsAre } from '@/test/comments';
+import { backlogIs, labelsAre, makeBoardIssue, makeIssueDetail } from '@/test/issues';
 import {
   makeOrganizationDetail,
   makeOrganizationItem,
@@ -603,6 +611,7 @@ describe('ProjectSprintPage: check-in', () => {
     expect(within(section).getByText('Описать API')).toBeInTheDocument();
     expect(within(section).getByText('Жду доступ к серверу')).toBeInTheDocument();
     expect(within(section).getByText('🙂 4 из 5')).toBeInTheDocument();
+    expect(within(section).queryByRole('link')).not.toBeInTheDocument();
     expect(within(section).queryByRole('button')).not.toBeInTheDocument();
     expect(checkInButton()).not.toBeInTheDocument();
   });
@@ -673,20 +682,31 @@ async function fill(form: ReturnType<typeof within>, fields: Record<string, stri
   await userEvent.click(form.getByRole('radio', { name: '4 из 5' }));
 }
 
-describe('ProjectSprintPage: check-in form', () => {
-  async function openForm(...handlers: Parameters<typeof server.use>) {
-    signedIn();
-    // Within one call the first matching handler wins, so those of the test go first.
-    server.use(...handlers, myCheckInIs());
-    const view = open();
-    await userEvent.click(await screen.findByRole('button', { name: 'Чек-ин' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Чек-ин' });
-    const form = within(dialog);
-    const field = (name: string) => form.findByRole('textbox', { name });
-    await field('Что сделал');
-    return { ...view, dialog, form, field };
-  }
+async function openForm(...handlers: Parameters<typeof server.use>) {
+  signedIn();
+  // Within one call the first matching handler wins, so those of the test go first.
+  server.use(...handlers, myCheckInIs());
+  const view = open();
+  await userEvent.click(await screen.findByRole('button', { name: 'Чек-ин' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Чек-ин' });
+  const form = within(dialog);
+  const field = (name: string) => form.findByRole('textbox', { name });
+  await field('Что сделал');
+  return { ...view, dialog, form, field };
+}
 
+/** The requests that send a check-in from now to the end of the test. */
+function recordSends() {
+  const sends: string[] = [];
+  const record = ({ request }: { request: Request }) => {
+    if (request.method === 'POST' && request.url.endsWith('/check-ins')) sends.push(request.url);
+  };
+  server.events.on('request:start', record);
+  onTestFinished(() => server.events.removeListener('request:start', record));
+  return sends;
+}
+
+describe('ProjectSprintPage: check-in form', () => {
   it('opens with three fields and no confidence chosen', async () => {
     const { dialog, form, field } = await openForm();
     expect(dialog).toHaveAccessibleDescription('Спринт 1');
@@ -698,6 +718,8 @@ describe('ProjectSprintPage: check-in form', () => {
       [1, 2, 3, 4, 5].map((value) => `${value} из 5`),
     );
     options.forEach((option) => expect(option).not.toBeChecked());
+    expect(form.getByRole('combobox', { name: 'Заблокированные задачи' })).toBeInTheDocument();
+    expect(form.queryByRole('button', { name: /^Убрать / })).not.toBeInTheDocument();
     expect(scale).toHaveTextContent('😣1😕2😐3🙂4😄5');
   });
 
@@ -705,8 +727,10 @@ describe('ProjectSprintPage: check-in form', () => {
     const { form } = await openForm();
     const user = userEvent.setup();
     const option = (value: number) => form.getByRole('radio', { name: `${value} из 5` });
-    // Tab from the last text field reaches the scale.
+    // Tab from the last text field reaches the issue picker and then the scale.
     await user.click(form.getByRole('textbox', { name: 'Блокеры' }));
+    await user.tab();
+    expect(form.getByRole('combobox', { name: 'Заблокированные задачи' })).toHaveFocus();
     await user.tab();
     expect(option(1)).toHaveFocus();
     // The key is held, because the radio group selects on focus only while an arrow is down.
@@ -717,17 +741,6 @@ describe('ProjectSprintPage: check-in form', () => {
     }
     expect(option(4)).toBeChecked();
   });
-
-  /** The requests that send a check-in from now to the end of the test. */
-  function recordSends() {
-    const sends: string[] = [];
-    const record = ({ request }: { request: Request }) => {
-      if (request.method === 'POST' && request.url.endsWith('/check-ins')) sends.push(request.url);
-    };
-    server.events.on('request:start', record);
-    onTestFinished(() => server.events.removeListener('request:start', record));
-    return sends;
-  }
 
   it('names every empty required field and sends nothing', async () => {
     const sends = recordSends();
@@ -914,6 +927,7 @@ describe('ProjectSprintPage: check-in form', () => {
       planText: 'Описать API',
       blockersText: null,
       confidence: 4,
+      linkedIssueIds: [],
     });
   });
 
@@ -1063,5 +1077,450 @@ describe('ProjectSprintPage: check-in form', () => {
     await userEvent.click(form.getByRole('button', { name: 'Отмена' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.queryByRole('button', { name: 'Чек-ин' })).not.toBeInTheDocument();
+  });
+});
+
+// The issue picker of the «Блокеры» field.
+/** Keeps `POST .../check-ins` pending. */
+const checkInNeverAnswers = () =>
+  http.post('*/api/organizations/:orgId/projects/:key/sprints/:sprintId/check-ins', async () => {
+    await delay('infinite');
+    return HttpResponse.json({});
+  });
+
+const openPicker = async (form: ReturnType<typeof within>) => {
+  await userEvent.click(form.getByRole('combobox', { name: 'Заблокированные задачи' }));
+  return screen.findByRole('listbox');
+};
+
+/** Answers `GET .../board` with the active sprint of the page holding the given issues. */
+const sprintBoardIs = (issues: BoardIssue[], onRead?: () => void) =>
+  http.get('*/api/organizations/:orgId/projects/:key/board', () => {
+    onRead?.();
+    return HttpResponse.json({ sprint: makeSprintOverview().sprint, issues });
+  });
+
+const blocker = { reason: 'Нужны ключи', blockingIssue: null };
+const tkt1 = makeBoardIssue({ key: 'TKT-1', title: 'Форма входа' });
+const tkt2 = makeBoardIssue({
+  key: 'TKT-2',
+  title: 'Описать API',
+  status: 'in_progress',
+  blocker,
+});
+const tkt3 = makeBoardIssue({ key: 'TKT-3', title: 'Макет', status: 'done' });
+
+const optionNames = (list: HTMLElement) =>
+  within(list)
+    .queryAllByRole('option')
+    .map((option) => option.textContent);
+
+describe('ProjectSprintPage: blocked issues of a check-in', () => {
+  it('offers the open issues of the sprint and marks the blocked ones', async () => {
+    let reads = 0;
+    const { form } = await openForm(sprintBoardIs([tkt1, tkt2, tkt3], () => (reads += 1)));
+    expect(reads).toBe(0);
+    const list = await openPicker(form);
+    await within(list).findByRole('option', { name: /TKT-1/ });
+    expect(optionNames(list)).toEqual(['TKT-1 Форма входа', 'TKT-2 Описать APIЗаблокировано']);
+  });
+
+  const chosen = (form: ReturnType<typeof within>) =>
+    form
+      .queryAllByRole('button', { name: /^Убрать / })
+      .map((button: HTMLElement) => button.getAttribute('aria-label'));
+
+  it('searches by key and title, and lets the user choose and remove issues', async () => {
+    const { form } = await openForm(sprintBoardIs([tkt1, tkt2]));
+    const list = await openPicker(form);
+    const search = screen.getByRole('combobox', { name: 'Найти задачу по ключу или названию' });
+    await within(list).findByRole('option', { name: /TKT-1/ });
+
+    await userEvent.type(search, 'форма');
+    expect(optionNames(list)).toEqual(['TKT-1 Форма входа']);
+    await userEvent.clear(search);
+    await userEvent.type(search, 'tkt-2');
+    expect(optionNames(list)).toEqual(['TKT-2 Описать APIЗаблокировано']);
+    await userEvent.clear(search);
+
+    await userEvent.click(within(list).getByRole('option', { name: /TKT-1/ }));
+    await userEvent.click(within(list).getByRole('option', { name: /TKT-2/ }));
+    expect(within(list).getByRole('option', { name: /TKT-1/ })).toBeChecked();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(chosen(form)).toEqual(['Убрать TKT-1', 'Убрать TKT-2']);
+
+    await userEvent.click(form.getByRole('button', { name: 'Убрать TKT-1' }));
+    expect(chosen(form)).toEqual(['Убрать TKT-2']);
+    expect(form.getByText('TKT-2 Описать API')).toBeInTheDocument();
+    expect(form.getByRole('combobox', { name: 'Заблокированные задачи' })).toHaveFocus();
+  });
+
+  it('lets the user choose and remove an issue with the keyboard', async () => {
+    const { form } = await openForm(sprintBoardIs([tkt1, tkt2]));
+    const trigger = form.getByRole('combobox', { name: 'Заблокированные задачи' });
+    trigger.focus();
+    await userEvent.keyboard('{Enter}');
+    const list = await screen.findByRole('listbox');
+    await within(list).findByRole('option', { name: /TKT-1/ });
+    expect(
+      screen.getByRole('combobox', { name: 'Найти задачу по ключу или названию' }),
+    ).toHaveFocus();
+    await userEvent.keyboard('{ArrowDown}{Enter}{Escape}');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    // `Esc` closes the list only, not the form.
+    expect(screen.getByRole('dialog', { name: 'Чек-ин' })).toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+    expect(chosen(form)).toEqual(['Убрать TKT-2']);
+    await userEvent.tab();
+    expect(form.getByRole('button', { name: 'Убрать TKT-2' })).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    expect(chosen(form)).toEqual([]);
+  });
+
+  it('allows no more than 10 issues', async () => {
+    const issues = Array.from({ length: 11 }, (_, index) =>
+      makeBoardIssue({ key: `TKT-${index + 1}` }),
+    );
+    const { form } = await openForm(sprintBoardIs(issues));
+    await choose(form, ...issues.slice(0, 10).map((issue) => issue.key));
+    const list = await openPicker(form);
+    expect(screen.getByText('Не больше 10 задач')).toBeInTheDocument();
+    const option = (key: string) =>
+      within(list).getByRole('option', { name: new RegExp(`${key} `) });
+    expect(option('TKT-11')).toHaveAttribute('aria-disabled', 'true');
+    expect(option('TKT-1')).toHaveAttribute('aria-disabled', 'false');
+    await userEvent.click(option('TKT-11'));
+    await userEvent.click(option('TKT-1'));
+    // A free place makes the other issues available again.
+    expect(screen.queryByText('Не больше 10 задач')).not.toBeInTheDocument();
+    expect(option('TKT-11')).toHaveAttribute('aria-disabled', 'false');
+    await userEvent.keyboard('{Escape}');
+    expect(chosen(form)).toHaveLength(9);
+  });
+
+  it('says that the issues did not load and still sends the check-in', async () => {
+    const sent: CreateCheckInRequest[] = [];
+    const { form } = await openForm(
+      http.get('*/api/organizations/:orgId/projects/:key/board', () =>
+        HttpResponse.json({ statusCode: 500, error: 'Error', message: 'Failed' }, { status: 500 }),
+      ),
+      ...checkInIsAccepted((request) => sent.push(request)),
+    );
+    await openPicker(form);
+    expect(await screen.findByText('Не удалось загрузить задачи')).toBeInTheDocument();
+    expect(screen.queryByText('Задачи не найдены')).not.toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await fill(form, { 'Что сделал': 'Сделал форму входа', 'Что планирую': 'Описать API' });
+    await submit(form);
+    expect(await screen.findByText('Чек-ин отправлен')).toBeInTheDocument();
+    expect(sent[0]!.linkedIssueIds).toEqual([]);
+  });
+});
+
+const CONFIRMATION = { name: 'Заблокировать задачи?' };
+
+/** Opens the list and chooses the issues with the given keys. */
+async function choose(form: ReturnType<typeof within>, ...keys: string[]) {
+  const list = await openPicker(form);
+  for (const key of keys) {
+    await userEvent.click(await within(list).findByRole('option', { name: new RegExp(`${key} `) }));
+  }
+  await userEvent.keyboard('{Escape}');
+}
+
+describe('ProjectSprintPage: confirmation of the block', () => {
+  const FILLED = { 'Что сделал': 'Сделал форму входа', 'Что планирую': 'Описать API' };
+  const REQUIRED = 'Опишите, что мешает';
+  const TOO_LONG = 'Не длиннее 500 символов, если выбрана задача';
+
+  async function filledWithIssue(blockers: string, ...handlers: Parameters<typeof server.use>) {
+    const sent: CreateCheckInRequest[] = [];
+    const view = await openForm(
+      ...handlers,
+      sprintBoardIs([tkt1, tkt2]),
+      ...checkInIsAccepted((request) => sent.push(request)),
+    );
+    await fill(view.form, FILLED);
+    if (blockers) {
+      await userEvent.click(view.form.getByRole('textbox', { name: 'Блокеры' }));
+      await userEvent.paste(blockers);
+    }
+    await choose(view.form, 'TKT-1');
+    return { ...view, sent };
+  }
+
+  it.each([
+    ['', REQUIRED],
+    ['   ', REQUIRED],
+    ['б'.repeat(501), TOO_LONG],
+    ['б'.repeat(2001), TOO_LONG],
+  ])('rejects the blockers «%.10s» with a chosen issue', async (blockers, message) => {
+    const { form, sent } = await filledWithIssue(blockers);
+    await submit(form);
+    expect(await form.findByText(message)).toBeInTheDocument();
+    expect(form.getByRole('textbox', { name: 'Блокеры' })).toBeInvalid();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(sent).toEqual([]);
+  });
+
+  const confirmation = () => screen.findByRole('alertdialog', CONFIRMATION);
+
+  it('names the reason and the issues, and sends the check-in after the confirmation', async () => {
+    const { form, sent } = await filledWithIssue('Жду доступ к серверу');
+    await choose(form, 'TKT-2');
+    await submit(form);
+    const dialog = await confirmation();
+    expect(dialog).toHaveAccessibleDescription('Жду доступ к серверу');
+    expect(
+      within(dialog)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['TKT-1 Форма входа', 'TKT-2 Описать APIУже заблокирована, причина не изменится']);
+    expect(sent).toEqual([]);
+
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Заблокировать и отправить' }),
+    );
+
+    expect(await screen.findByText('Чек-ин отправлен')).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(sent).toEqual([
+      {
+        doneText: 'Сделал форму входа',
+        planText: 'Описать API',
+        blockersText: 'Жду доступ к серверу',
+        confidence: 4,
+        linkedIssueIds: [tkt1.id, tkt2.id],
+      },
+    ]);
+  });
+
+  it.each([
+    ['«Назад»', () => userEvent.click(screen.getByRole('button', { name: 'Назад' }))],
+    ['`Esc`', () => userEvent.keyboard('{Escape}')],
+  ])('returns to the form with all answers on %s', async (_, leave) => {
+    const { form, sent } = await filledWithIssue('Жду доступ к серверу');
+    await submit(form);
+    await confirmation();
+    await leave();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Чек-ин' })).toBeInTheDocument();
+    await waitFor(() => expect(form.getByRole('button', { name: 'Отправить' })).toHaveFocus());
+    expect(doneField(form)).toHaveValue('Сделал форму входа');
+    expect(form.getByRole('textbox', { name: 'Блокеры' })).toHaveValue('Жду доступ к серверу');
+    expect(form.getByRole('radio', { name: '4 из 5' })).toBeChecked();
+    expect(form.getByRole('button', { name: 'Убрать TKT-1' })).toBeInTheDocument();
+    expect(sent).toEqual([]);
+  });
+
+  it('cannot be closed while the request runs', async () => {
+    const { form, dialog: formDialog } = await filledWithIssue('Жду доступ', checkInNeverAnswers());
+    await submit(form);
+    const dialog = await confirmation();
+    const confirm = within(dialog).getByRole('button', { name: 'Заблокировать и отправить' });
+    await userEvent.click(confirm);
+    await waitFor(() => expect(confirm).toBeDisabled());
+    expect(within(dialog).getByRole('button', { name: 'Назад' })).toBeDisabled();
+    await userEvent.keyboard('{Escape}{Escape}');
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    expect(formDialog).toBeInTheDocument();
+  });
+
+  it('sends a check-in without issues at once', async () => {
+    const sent: CreateCheckInRequest[] = [];
+    const { form } = await openForm(...checkInIsAccepted((request) => sent.push(request)));
+    await fill(form, { ...FILLED, Блокеры: 'Жду доступ' });
+    await submit(form);
+    expect(await screen.findByText('Чек-ин отправлен')).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(sent[0]).toMatchObject({ blockersText: 'Жду доступ', linkedIssueIds: [] });
+  });
+
+  it('drops the message about the reason once no issue is chosen', async () => {
+    const { form } = await filledWithIssue('б'.repeat(501));
+    await submit(form);
+    await form.findByText(TOO_LONG);
+    await userEvent.click(form.getByRole('button', { name: 'Убрать TKT-1' }));
+    await waitFor(() => expect(form.queryByText(TOO_LONG)).not.toBeInTheDocument());
+  });
+});
+
+describe('ProjectSprintPage: issues that can no longer be blocked', () => {
+  const REFUSED =
+    'Эти задачи больше нельзя заблокировать: TKT-2. Проверьте форму и отправьте её ещё раз';
+
+  async function confirmed(form: ReturnType<typeof within>) {
+    await submit(form);
+    const dialog = await screen.findByRole('alertdialog', CONFIRMATION);
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Заблокировать и отправить' }),
+    );
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+  }
+
+  async function filledWithTwo(...handlers: Parameters<typeof server.use>) {
+    const view = await openForm(...handlers);
+    await fill(view.form, {
+      'Что сделал': 'Сделал форму входа',
+      'Что планирую': 'Описать API',
+      Блокеры: 'Жду доступ',
+    });
+    await choose(view.form, 'TKT-1', 'TKT-2');
+    return view;
+  }
+
+  it('drops them from the choice, names them and takes the next send', async () => {
+    const sent: CreateCheckInRequest[] = [];
+    let reads = 0;
+    let moved = false;
+    const { form } = await filledWithTwo(
+      http.get('*/api/organizations/:orgId/projects/:key/board', () => {
+        reads += 1;
+        return HttpResponse.json({
+          sprint: makeSprintOverview().sprint,
+          issues: moved ? [tkt1] : [tkt1, tkt2],
+        });
+      }),
+      http.post(
+        '*/api/organizations/:orgId/projects/:key/sprints/:sprintId/check-ins',
+        () => {
+          moved = true;
+          return HttpResponse.json(
+            {
+              statusCode: 409,
+              error: 'Conflict',
+              message: 'Issues unavailable',
+              code: 'CHECK_IN_ISSUES_UNAVAILABLE',
+              details: { issueIds: [tkt2.id] },
+            },
+            { status: 409 },
+          );
+        },
+        { once: true },
+      ),
+      ...checkInIsAccepted((request) => sent.push(request)),
+    );
+
+    await confirmed(form);
+
+    expect(await form.findByText(REFUSED)).toBeInTheDocument();
+    expect(screen.queryByText('Не удалось отправить чек-ин')).not.toBeInTheDocument();
+    expect(doneField(form)).toHaveValue('Сделал форму входа');
+    expect(form.getByRole('textbox', { name: 'Что планирую' })).toHaveValue('Описать API');
+    expect(form.getByRole('textbox', { name: 'Блокеры' })).toHaveValue('Жду доступ');
+    expect(form.getByRole('radio', { name: '4 из 5' })).toBeChecked();
+    expect(form.getByRole('button', { name: 'Убрать TKT-1' })).toBeInTheDocument();
+    expect(form.queryByRole('button', { name: 'Убрать TKT-2' })).not.toBeInTheDocument();
+    const readsBefore = reads;
+    const list = await openPicker(form);
+    await waitFor(() => expect(optionNames(list)).toEqual(['TKT-1 Форма входа']));
+    expect(reads).toBeGreaterThan(readsBefore);
+    await userEvent.keyboard('{Escape}');
+
+    await confirmed(form);
+
+    expect(await screen.findByText('Чек-ин отправлен')).toBeInTheDocument();
+    expect(sent.map((request) => request.linkedIssueIds)).toEqual([[tkt1.id]]);
+  });
+
+  it('keeps the chosen issue on any other error of the server', async () => {
+    const { form } = await filledWithTwo(sprintBoardIs([tkt1, tkt2]), checkInSendFails(500));
+    await confirmed(form);
+    expect(await form.findByText('Не удалось отправить чек-ин')).toBeInTheDocument();
+    expect(doneField(form)).toHaveValue('Сделал форму входа');
+    expect(form.getByRole('button', { name: 'Убрать TKT-1' })).toBeInTheDocument();
+    expect(form.getByRole('button', { name: 'Убрать TKT-2' })).toBeInTheDocument();
+
+    await userEvent.click(form.getByRole('button', { name: 'Убрать TKT-1' }));
+    await userEvent.click(form.getByRole('button', { name: 'Убрать TKT-2' }));
+    await submit(form);
+    expect(await form.findByText('Не удалось отправить чек-ин')).toBeInTheDocument();
+    expect(form.getByRole('textbox', { name: 'Блокеры' })).toHaveValue('Жду доступ');
+  });
+});
+
+/** Answers the requests of the card `TKT-1` that opens over a page of the project. */
+const cardOfTkt1 = (overrides: () => Partial<IssueCard> = () => ({})) => [
+  http.get('*/api/organizations/:orgId/projects/:key/issues/TKT-1', () =>
+    HttpResponse.json(
+      makeIssueDetail({ id: tkt1.id, key: 'TKT-1', title: 'Форма входа', ...overrides() }),
+    ),
+  ),
+  commentsAre([]),
+  projectMembersAre([]),
+  labelsAre([]),
+  backlogIs([]),
+];
+
+describe('ProjectSprintPage: linked issues after the check-in', () => {
+  it('shows them as links to their cards under the blockers', async () => {
+    signedIn();
+    server.use(
+      myCheckInIs({
+        canCheckIn: false,
+        checkIn: makeCheckIn({
+          linkedIssues: [{ id: tkt1.id, key: 'TKT-1', title: 'Форма входа' }],
+        }),
+      }),
+      ...cardOfTkt1(),
+    );
+    const { router } = open();
+    const section = await screen.findByRole('region', { name: 'Мой чек-ин' });
+    await userEvent.click(within(section).getByRole('link', { name: 'TKT-1 Форма входа' }));
+    expect(router.state.location.pathname).toBe('/o/acme/p/TKT/issues/TKT-1');
+    expect(await screen.findByRole('dialog', { name: /TKT-1/ })).toBeInTheDocument();
+  });
+
+  it('shows the block on the board and in the card without a reload', async () => {
+    let reason: string | null = null;
+    const blocker = () => (reason ? { reason, blockingIssue: null } : null);
+    signedIn();
+    server.use(
+      myCheckInIs(),
+      http.get('*/api/organizations/:orgId/projects/:key/board', () =>
+        HttpResponse.json({
+          sprint: makeSprintOverview().sprint,
+          issues: [{ ...tkt1, blocker: blocker() }],
+        }),
+      ),
+      ...cardOfTkt1(() => ({ blocker: blocker() })),
+      ...checkInIsAccepted((request) => {
+        reason = request.blockersText;
+      }),
+    );
+    // The client of the app keeps the card fresh for a while, as the tests' client does not.
+    const { router } = renderWithProviders('/o/acme/p/TKT/board', {
+      queryClient: createQueryClient(),
+    });
+    const boardCard = async () =>
+      within(await screen.findByRole('region', { name: /^To Do/ })).findByRole('button', {
+        name: /Форма входа/,
+      });
+    await userEvent.click(await boardCard());
+    const before = await screen.findByRole('dialog', { name: /TKT-1/ });
+    await within(before).findByRole('heading', { level: 2, name: 'Форма входа' });
+
+    await act(() => router.navigate('/o/acme/p/TKT/sprints/1'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Чек-ин' }));
+    const form = within(await screen.findByRole('dialog', { name: 'Чек-ин' }));
+    await form.findByRole('textbox', { name: 'Что сделал' });
+    await fill(form, {
+      'Что сделал': 'Сделал форму входа',
+      'Что планирую': 'Описать API',
+      Блокеры: 'Жду доступ к серверу',
+    });
+    await choose(form, 'TKT-1');
+    await submit(form);
+    await userEvent.click(await screen.findByRole('button', { name: 'Заблокировать и отправить' }));
+    await screen.findByText('Чек-ин отправлен');
+
+    await act(() => router.navigate('/o/acme/p/TKT/board'));
+    expect(await boardCard()).toHaveTextContent('Заблокировано');
+    await userEvent.click(await boardCard());
+    const card = await screen.findByRole('dialog', { name: /TKT-1/ });
+    const banner = await within(card).findByRole('region', { name: 'Заблокировано' });
+    expect(banner).toHaveTextContent('Жду доступ к серверу');
   });
 });

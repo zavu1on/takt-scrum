@@ -21,7 +21,9 @@
       "doneRequired": "Write what you did",
       "planRequired": "Write what you plan",
       "confidenceRequired": "Choose your confidence",
-      "tooLong": "No longer than 2000 characters"
+      "tooLong": "No longer than 2000 characters",
+      "blockersRequired": "Describe what blocks you",
+      "reasonTooLong": "No longer than 500 characters when an issue is chosen"
     },
     "draftFailed": "Could not fill in your issues",
     "sent": "Check-in sent",
@@ -32,5 +34,21 @@
     "alreadySent": "Today's check-in is already sent",
     "notWorkingDay": "Today is not a working day",
     "sprintCompleted": "The sprint is already completed"
+  },
+  "issues": {
+    "label": "Blocked issues",
+    "search": "Find an issue by key or title",
+    "blocked": "Blocked",
+    "remove": "Remove {{key}}",
+    "empty": "No issues found",
+    "limit": "No more than {{max}} issues",
+    "failed": "Could not load the issues",
+    "unavailable": "These issues can no longer be blocked: {{keys}}. Check the form and send it again"
+  },
+  "confirm": {
+    "title": "Block the issues?",
+    "alreadyBlocked": "Already blocked, the reason will not change",
+    "back": "Back",
+    "submit": "Block and send"
   }
 }

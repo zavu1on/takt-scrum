@@ -20,6 +20,7 @@ export function makeCheckIn(overrides: Partial<CheckIn> = {}): CheckIn {
     planText: 'Описать API',
     blockersText: 'Жду доступ к серверу',
     confidence: 4,
+    linkedIssues: [],
     ...overrides,
   };
 }

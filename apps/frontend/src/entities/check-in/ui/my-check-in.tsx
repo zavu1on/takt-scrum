@@ -1,27 +1,20 @@
 import type { CheckIn } from '@takt/contracts';
 import { useId, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CONFIDENCE_EMOJI } from '../model/confidence';
+import { CheckInAnswers } from './check-in-answers';
 
 interface MyCheckInProps {
   checkIn: CheckIn;
+  /** The address of the card of an issue with this key. */
+  issueHref: (key: string) => string;
   /** Lets the caller move the focus to the heading, which is not in the tab order. */
   headingRef?: Ref<HTMLHeadingElement>;
 }
 
 /** The answers of the current user to today's check-in. */
-export function MyCheckIn({ checkIn, headingRef }: MyCheckInProps) {
+export function MyCheckIn({ checkIn, issueHref, headingRef }: MyCheckInProps) {
   const { t } = useTranslation('checkIns');
   const headingId = useId();
-  const answers = [
-    { label: t('fields.done'), text: checkIn.doneText },
-    { label: t('fields.plan'), text: checkIn.planText },
-    { label: t('fields.blockers'), text: checkIn.blockersText ?? t('answers.noBlockers') },
-    {
-      label: t('confidence.label'),
-      text: `${CONFIDENCE_EMOJI[checkIn.confidence]} ${t('confidence.value', { value: checkIn.confidence })}`,
-    },
-  ];
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
       <h3
@@ -32,14 +25,7 @@ export function MyCheckIn({ checkIn, headingRef }: MyCheckInProps) {
       >
         {t('answers.title')}
       </h3>
-      <dl className="flex flex-col gap-3">
-        {answers.map(({ label, text }) => (
-          <div key={label} className="flex flex-col gap-1">
-            <dt className="text-sm text-muted-foreground">{label}</dt>
-            <dd className="wrap-anywhere whitespace-pre-wrap">{text}</dd>
-          </div>
-        ))}
-      </dl>
+      <CheckInAnswers checkIn={checkIn} issueHref={issueHref} />
     </section>
   );
 }

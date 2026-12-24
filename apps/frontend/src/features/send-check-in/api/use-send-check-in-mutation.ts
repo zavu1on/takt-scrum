@@ -1,4 +1,8 @@
-import { checkInSchema, createCheckInRequestSchema } from '@takt/contracts';
+import {
+  checkInIssuesUnavailableDetailsSchema,
+  checkInSchema,
+  createCheckInRequestSchema,
+} from '@takt/contracts';
 import type {
   CheckIn,
   CreateCheckInRequest,
@@ -7,6 +11,8 @@ import type {
 } from '@takt/contracts';
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
 import { checkInKeys } from '@/entities/check-in';
+import { issueKeys } from '@/entities/issue';
+import { issueHistoryKeys } from '@/entities/issue-history';
 import { sprintKeys } from '@/entities/sprint';
 import { ApiRequestError, apiFetch } from '@/shared/api/http';
 
@@ -22,6 +28,14 @@ const REFUSALS = {
 export function checkInRefusal(error: unknown) {
   const code = error instanceof ApiRequestError ? error.apiError.code : undefined;
   return code && code in REFUSALS ? REFUSALS[code as keyof typeof REFUSALS] : undefined;
+}
+
+/** The chosen issues that the server can no longer block, or none for any other error. */
+export function unavailableIssueIds(error: unknown): string[] {
+  if (!(error instanceof ApiRequestError)) return [];
+  if (error.apiError.code !== 'CHECK_IN_ISSUES_UNAVAILABLE') return [];
+  const details = checkInIssuesUnavailableDetailsSchema.safeParse(error.apiError.details);
+  return details.success ? details.data.issueIds : [];
 }
 
 const sendKey = (sprintId: string) => ['send-check-in', sprintId];
@@ -52,7 +66,19 @@ export function useSendCheckInMutation(
           schema: checkInSchema,
         },
       ),
-    onSuccess: (checkIn) => {
+    onSuccess: (checkIn, request) => {
+      // Wider than needed: the backlog, board, cards, histories and «Мои задачи» all show the
+      // block, and one key per issue is not needed this way. The request is the source, as the
+      // response leaves out a deleted issue.
+      if (request.linkedIssueIds.length > 0) {
+        for (const queryKey of [
+          issueKeys.all(organizationId),
+          issueHistoryKeys.all(organizationId),
+          sprintKeys.active(organizationId),
+        ]) {
+          void queryClient.invalidateQueries({ queryKey });
+        }
+      }
       queryClient.setQueryData<MyCheckInResponse>(
         checkInKeys.mine(organizationId, projectKey, sprintId),
         { canCheckIn: false, checkIn },
@@ -70,6 +96,12 @@ export function useSendCheckInMutation(
       void queryClient.invalidateQueries({ queryKey: checkInKeys.all(organizationId) });
     },
     onError: (error) => {
+      if (unavailableIssueIds(error).length > 0) {
+        // The list of the picker is read from the board.
+        void queryClient.invalidateQueries({
+          queryKey: issueKeys.board(organizationId, projectKey),
+        });
+      }
       if (!checkInRefusal(error)) return;
       // Not awaited, as above.
       void queryClient.invalidateQueries({ queryKey: checkInKeys.all(organizationId) });

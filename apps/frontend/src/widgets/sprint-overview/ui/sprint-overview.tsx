@@ -106,7 +106,13 @@ export function SprintOverview({
           )}
         </div>
       )}
-      {answers && <MyCheckIn checkIn={answers} headingRef={answersHeading} />}
+      {answers && (
+        <MyCheckIn
+          checkIn={answers}
+          issueHref={(key) => `../issues/${key}`}
+          headingRef={answersHeading}
+        />
+      )}
       {sprint.status === 'planned' ? (
         <ReadinessChecklist overview={overview} />
       ) : (

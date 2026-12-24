@@ -2,7 +2,7 @@ import type { Sprint } from '@takt/contracts';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -16,6 +16,7 @@ import { Skeleton } from '@/shared/ui/skeleton';
 import { Textarea } from '@/shared/ui/textarea';
 import {
   checkInRefusal,
+  unavailableIssueIds,
   useIsSendingCheckIn,
   useSendCheckInMutation,
 } from '../api/use-send-check-in-mutation';
@@ -25,7 +26,9 @@ import {
   type CheckInFormValues,
 } from '../model/check-in-form';
 import { draftText } from '../model/draft-text';
+import { BlockConfirmation } from './block-confirmation';
 import { ConfidenceScale } from './confidence-scale';
+import { LinkedIssuesField } from './linked-issues-field';
 
 interface CheckInDialogContentProps {
   organizationId: string;
@@ -96,7 +99,18 @@ function DraftedCheckInForm({
     });
   }
   const send = useSendCheckInMutation(organizationId, projectKey, sprintId);
-  return initial ? <CheckInForm {...initial} {...formProps} send={send} /> : <FormSkeleton />;
+  return initial ? (
+    <CheckInForm
+      {...initial}
+      {...formProps}
+      organizationId={organizationId}
+      projectKey={projectKey}
+      sprintId={sprintId}
+      send={send}
+    />
+  ) : (
+    <FormSkeleton />
+  );
 }
 
 function FormSkeleton() {
@@ -118,6 +132,9 @@ function FormSkeleton() {
 }
 
 interface CheckInFormProps {
+  organizationId: string;
+  projectKey: string;
+  sprintId: string;
   doneText: string;
   draftFailed: boolean;
   send: ReturnType<typeof useSendCheckInMutation>;
@@ -125,23 +142,52 @@ interface CheckInFormProps {
   onClose: () => void;
 }
 
-function CheckInForm({ doneText, draftFailed, send, onSent, onClose }: CheckInFormProps) {
+function CheckInForm({
+  organizationId,
+  projectKey,
+  sprintId,
+  doneText,
+  draftFailed,
+  send,
+  onSent,
+  onClose,
+}: CheckInFormProps) {
   const { t } = useTranslation('checkIns');
   const {
     register,
     control,
     handleSubmit,
-    formState: { errors },
+    trigger,
+    setValue,
+    formState: { errors, isSubmitted },
   } = useForm<CheckInFormValues>({
     resolver: zodResolver(checkInFormSchema),
-    defaultValues: { doneText, planText: '', blockersText: '', confidence: '' },
+    defaultValues: { doneText, planText: '', blockersText: '', linkedIssues: [], confidence: '' },
   });
-  async function onSubmit(values: CheckInFormValues) {
+  // The checked values that wait for «Заблокировать и отправить».
+  const [confirming, setConfirming] = useState<CheckInFormValues>();
+  const submitButton = useRef<HTMLButtonElement>(null);
+  // The keys of the issues that the last refusal has removed from the choice.
+  const [dropped, setDropped] = useState<string>();
+  /** Removes the issues that the server cannot block, and remembers their keys for the message. */
+  function drop(issues: CheckInFormValues['linkedIssues'], ids: string[]) {
+    const unavailable = issues.filter((issue) => ids.includes(issue.id));
+    if (unavailable.length === 0) return;
+    setDropped(unavailable.map((issue) => issue.key).join(', '));
+    setValue(
+      'linkedIssues',
+      issues.filter((issue) => !ids.includes(issue.id)),
+    );
+  }
+  async function sendCheckIn(values: CheckInFormValues) {
+    setDropped(undefined);
     // Built outside the `try`: the `catch` is only for the errors of the request.
     const request = toCheckInRequest(values);
     try {
       await send.mutateAsync(request);
     } catch (error) {
+      setConfirming(undefined);
+      drop(values.linkedIssues, unavailableIssueIds(error));
       const refusal = checkInRefusal(error);
       // Any other error stays in the form, under the fields.
       if (!refusal) return;
@@ -153,6 +199,10 @@ function CheckInForm({ doneText, draftFailed, send, onSent, onClose }: CheckInFo
     toast.success(t('form.sent'));
     onSent();
     onClose();
+  }
+  function onSubmit(values: CheckInFormValues) {
+    if (values.linkedIssues.length === 0) return sendCheckIn(values);
+    setConfirming(values);
   }
 
   return (
@@ -173,6 +223,25 @@ function CheckInForm({ doneText, draftFailed, send, onSent, onClose }: CheckInFo
                 {...register(name)}
               />
               {error && <FormFieldError id={`${id}-error`} message={error.message} />}
+              {name === 'blockersText' && (
+                <Controller
+                  control={control}
+                  name="linkedIssues"
+                  render={({ field }) => (
+                    <LinkedIssuesField
+                      organizationId={organizationId}
+                      projectKey={projectKey}
+                      sprintId={sprintId}
+                      value={field.value}
+                      onChange={(issues) => {
+                        field.onChange(issues);
+                        // The rules of the text depend on the choice.
+                        if (isSubmitted) void trigger('blockersText');
+                      }}
+                    />
+                  )}
+                />
+              )}
             </Field>
           );
         })}
@@ -190,17 +259,28 @@ function CheckInForm({ doneText, draftFailed, send, onSent, onClose }: CheckInFo
             />
           )}
         />
-        {send.isError && <Alert variant="destructive">{t('form.failed')}</Alert>}
+        {send.isError && (
+          <Alert variant="destructive">
+            {dropped ? t('issues.unavailable', { keys: dropped }) : t('form.failed')}
+          </Alert>
+        )}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" disabled={send.isPending} onClick={onClose}>
             {t('form.cancel')}
           </Button>
-          <Button type="submit" disabled={send.isPending}>
+          <Button ref={submitButton} type="submit" disabled={send.isPending}>
             {send.isPending && <Loader2 className="animate-spin" />}
             {t('form.submit')}
           </Button>
         </div>
       </FieldGroup>
+      <BlockConfirmation
+        block={confirming}
+        sending={send.isPending}
+        onConfirm={() => confirming && void sendCheckIn(confirming)}
+        onCancel={() => setConfirming(undefined)}
+        returnFocus={submitButton}
+      />
     </form>
   );
 }
