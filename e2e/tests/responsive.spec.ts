@@ -33,6 +33,22 @@ async function expectNoInnerHorizontalScroll(container: Locator) {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
+/** The element rests inside the window. Waits, because dialogs and popovers zoom in. */
+async function expectInsideWidth(locator: Locator, width: number) {
+  await expect
+    .poll(async () => {
+      const box = await locator.boundingBox();
+      return box !== null && box.x >= 0 && box.x + box.width <= width;
+    })
+    .toBe(true);
+}
+
+/** The content of the element is not wider than the element, so nothing of it is cut off. */
+async function expectNoClippedContent(locator: Locator) {
+  const overflow = await locator.evaluate((element) => element.scrollWidth - element.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
 for (const width of WIDTHS) {
   test(`guest pages do not scroll horizontally at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
@@ -331,7 +347,9 @@ test.describe('on a working day', () => {
       await verifyEmail(anna);
       const acme = await createOrganization(anna, 'Acme');
       const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
-      const issue = await createIssue(anna, acme, takt, { type: 'task', title: 'Первая' });
+      const longTitle = `Очень длинное название задачи ${'сверхдлинное'.repeat(12)} без пробелов в конце`;
+      const issue = await createIssue(anna, acme, takt, { type: 'task', title: longTitle });
+      const issueName = `${issue.key} ${longTitle}`;
       const dates = { startDate: '2027-01-04', endDate: '2027-01-17' };
       const sprintId = await createSprint(anna, acme, takt, 'Спринт 1', dates);
       await moveIssue(anna, acme, takt, issue.id, sprintId);
@@ -351,13 +369,27 @@ test.describe('on a working day', () => {
       await dialog.getByRole('textbox', { name: 'Что планирую' }).fill(longWord);
       await dialog.getByRole('textbox', { name: 'Блокеры' }).fill(longWord);
       await dialog.getByRole('radio', { name: '4 из 5' }).check();
-      // The dialog zooms in, so wait until it rests inside the window.
-      await expect
-        .poll(async () => {
-          const box = await dialog.boundingBox();
-          return box !== null && box.x >= 0 && box.x + box.width <= width;
-        })
-        .toBe(true);
+      await expectInsideWidth(dialog, width);
+      await expectNoInnerHorizontalScroll(dialog);
+      await expectNoHorizontalScroll(page);
+
+      await dialog.getByRole('combobox', { name: 'Заблокированные задачи' }).click();
+      const list = page.getByRole('listbox', { name: 'Заблокированные задачи' });
+      const option = list.getByRole('option', { name: issueName });
+      // The popover is the only dialog in the accessibility tree while it is open.
+      const popover = page.getByRole('dialog').filter({ has: list });
+      await expectInsideWidth(popover, width);
+      await expect(option).toBeInViewport({ ratio: 1 });
+      await expectNoClippedContent(option);
+      await expectNoInnerHorizontalScroll(popover);
+      await expectNoHorizontalScroll(page);
+      await option.click();
+      await page.keyboard.press('Escape');
+      await expect(list).toHaveCount(0);
+
+      const remove = dialog.getByRole('button', { name: `Убрать ${issue.key}` });
+      await remove.scrollIntoViewIfNeeded();
+      await expect(remove).toBeInViewport({ ratio: 1 });
       await expectNoInnerHorizontalScroll(dialog);
       await expectNoHorizontalScroll(page);
 
@@ -365,11 +397,24 @@ test.describe('on a working day', () => {
       await submit.scrollIntoViewIfNeeded();
       await expect(submit).toBeInViewport({ ratio: 1 });
       await submit.click();
-      await expect(dialog).toHaveCount(0);
+      const confirmation = page.getByRole('alertdialog', { name: 'Заблокировать задачи?' });
+      await expect(confirmation.getByRole('listitem')).toHaveText([issueName]);
+      await expectInsideWidth(confirmation, width);
+      await expectNoInnerHorizontalScroll(confirmation);
+      await expectNoClippedContent(confirmation);
+      await expectNoHorizontalScroll(page);
+      const confirm = confirmation.getByRole('button', { name: 'Заблокировать и отправить' });
+      await confirm.scrollIntoViewIfNeeded();
+      await expect(confirm).toBeInViewport({ ratio: 1 });
+      await confirm.click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
 
       await page.goto(`/o/${acme.slug}/p/${takt.key}/sprints/1`);
       const answers = page.getByRole('region', { name: 'Мой чек-ин' });
       await expect(answers.getByText(longWord)).toHaveCount(3);
+      const link = answers.getByRole('link', { name: issueName });
+      await link.scrollIntoViewIfNeeded();
+      await expectInsideWidth(link, width);
       await expectNoHorizontalScroll(page);
     });
   }

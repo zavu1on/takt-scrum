@@ -7,7 +7,7 @@ import {
   type ProjectSummary,
 } from '../fixtures';
 import { joinOrganization, membershipIdOf } from '../support/organization-members';
-import { createSprint, moveIssue, projectUrl, startSprint } from '../support/sprint-board';
+import { cardIn, createSprint, moveIssue, projectUrl, startSprint } from '../support/sprint-board';
 
 const BACKEND_URL = 'http://localhost:5000';
 const APP_ORIGIN = 'http://localhost:3000';
@@ -377,3 +377,238 @@ test.describe('on Sunday', () => {
     expect(await saved.json()).toEqual({ canCheckIn: false, checkIn: null });
   });
 });
+
+interface Team {
+  anna: Account;
+  boris: Account;
+  acme: OrganizationSummary;
+  takt: ProjectSummary;
+  /** Anna with an API context whose requests happen at `SETUP`. */
+  setup: Account;
+}
+
+/** Acme in Moscow with the project TKT, its Lead Anna and its Member Boris. */
+const teamTest = test.extend<{ team: Team }>({
+  team: async (
+    {
+      playwright,
+      createAccount,
+      verifyEmail,
+      createOrganization,
+      inviteMembers,
+      createProject,
+      addProjectMember,
+    },
+    use,
+  ) => {
+    const anna = await createAccount('Анна');
+    await verifyEmail(anna);
+    const acme = await createOrganization(anna, 'Acme');
+    await setTimezone(anna, acme);
+    const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+    const boris = await createAccount('Борис');
+    await verifyEmail(boris);
+    await joinOrganization(boris, acme, (emails) => inviteMembers(anna, acme, emails));
+    await addProjectMember(anna, acme, takt, {
+      membershipId: await membershipIdOf(anna, acme, boris),
+      role: 'member',
+    });
+    const setup = await atSetupTime(anna, (options) => playwright.request.newContext(options));
+    await use({ anna, boris, acme, takt, setup });
+    await setup.api.dispose();
+  },
+});
+
+/** The list of the open picker «Заблокированные задачи», which is outside the form dialog. */
+const pickerList = (page: Page) => page.getByRole('listbox', { name: 'Заблокированные задачи' });
+const picker = (page: Page) =>
+  checkInDialog(page).getByRole('combobox', { name: 'Заблокированные задачи' });
+const confirmation = (page: Page) =>
+  page.getByRole('alertdialog', { name: 'Заблокировать задачи?' });
+
+/** Chooses the issues in the picker of the open form and closes the picker. */
+async function chooseIssues(page: Page, ...keys: string[]) {
+  await picker(page).click();
+  for (const key of keys) {
+    await pickerList(page)
+      .getByRole('option', { name: new RegExp(`^${key} `) })
+      .click();
+  }
+  await page.keyboard.press('Escape');
+  await expect(pickerList(page)).toHaveCount(0);
+}
+
+const sentCheckIn = (page: Page) =>
+  page.waitForResponse(
+    (response) => response.request().method() === 'POST' && response.url().endsWith('/check-ins'),
+  );
+
+teamTest(
+  'Boris blocks two issues from his check-in and sees the flags on the board and in the cards',
+  async ({ team: { boris, acme, takt, setup }, createIssue }) => {
+    const login = await createIssue(setup, acme, takt, { type: 'task', title: 'Форма входа' });
+    const api = await createIssue(setup, acme, takt, { type: 'task', title: 'Описать API' });
+    const ci = await createIssue(setup, acme, takt, { type: 'task', title: 'Настроить CI' });
+    const keys = await createIssue(setup, acme, takt, { type: 'task', title: 'Получить ключи' });
+    const sprintId = await createSprint(setup, acme, takt, 'Спринт 1', SPRINT_DATES);
+    await moveIssue(setup, acme, takt, login.id, sprintId);
+    await moveIssue(setup, acme, takt, api.id, sprintId, login.id);
+    await moveIssue(setup, acme, takt, ci.id, sprintId, api.id);
+    await startSprint(setup, acme, takt, sprintId, { goal: 'Запустить', ...SPRINT_DATES });
+    await changeStatus(setup, acme, takt, api.key, 'in_progress', SETUP);
+    await changeStatus(setup, acme, takt, ci.key, 'done', SETUP);
+    const blocked = await setup.api.put(`${projectUrl(acme, takt)}/issues/${api.key}/blocker`, {
+      headers: { Origin: APP_ORIGIN },
+      data: { reason: 'Нужны ключи', blockingIssueId: keys.id },
+    });
+    expect(blocked.status(), 'issue was not blocked').toBe(200);
+
+    const page = await boris.openPage();
+    await page.goto(`/o/${acme.slug}/p/TKT/board`);
+    const column = (name: string) => page.getByRole('region', { name: new RegExp(`^${name}`) });
+    const loginCard = cardIn(column('To Do'), login.key);
+    await expect(loginCard).toBeVisible();
+    await expect(loginCard.getByText('Заблокировано')).toHaveCount(0);
+    // From here on the page is never reloaded.
+    await page.getByRole('link', { name: 'Спринт', exact: true }).click();
+    await page.getByRole('button', { name: 'Чек-ин', exact: true }).click();
+    const dialog = checkInDialog(page);
+    await dialog.getByRole('textbox', { name: 'Что планирую' }).fill('Доделать API');
+    await dialog.getByRole('textbox', { name: 'Что сделал' }).fill('Описывал API');
+    await dialog.getByRole('textbox', { name: 'Блокеры' }).fill('Жду доступ к серверу');
+    await dialog.getByRole('radio', { name: '4 из 5' }).check();
+
+    await picker(page).click();
+    await expect(pickerList(page).getByRole('option')).toHaveText([
+      'TKT-1 Форма входа',
+      /^TKT-2 Описать API\s*Заблокировано$/,
+    ]);
+    await page.keyboard.press('Escape');
+    await chooseIssues(page, login.key, api.key);
+
+    await dialog.getByRole('button', { name: 'Отправить' }).click();
+    const confirm = confirmation(page);
+    await expect(confirm.getByText('Жду доступ к серверу')).toBeVisible();
+    await expect(confirm.getByRole('listitem')).toHaveText([
+      'TKT-1 Форма входа',
+      /^TKT-2 Описать API\s*Уже заблокирована, причина не изменится$/,
+    ]);
+    const sent = sentCheckIn(page);
+    await confirm.getByRole('button', { name: 'Заблокировать и отправить' }).click();
+    expect((await sent).status()).toBe(201);
+    await expect(confirm).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByText('Чек-ин отправлен')).toBeVisible();
+    await expect(myCheckIn(page).getByRole('link')).toHaveText([
+      'TKT-1 Форма входа',
+      'TKT-2 Описать API',
+    ]);
+
+    await page.getByRole('link', { name: 'Доска', exact: true }).click();
+    await expect(loginCard.getByText('Заблокировано')).toBeVisible();
+
+    await loginCard.click();
+    const card = page.getByRole('dialog');
+    const banner = card.getByRole('region', { name: 'Заблокировано' });
+    await expect(banner).toContainText('Жду доступ к серверу');
+    await expect(banner.getByRole('link', { name: /^Блокирующая задача/ })).toHaveCount(0);
+    await card.getByRole('tab', { name: 'История' }).click();
+    const loginBlocks = card.getByRole('listitem').filter({ hasText: 'Заблокировано:' });
+    await expect(loginBlocks).toHaveCount(1);
+    await expect(loginBlocks).toContainText('Заблокировано: Жду доступ к серверу');
+    await expect(loginBlocks).toContainText('Борис');
+    await page.keyboard.press('Escape');
+    await expect(card).toHaveCount(0);
+
+    await cardIn(column('In Progress'), api.key).click();
+    await expect(banner).toContainText('Нужны ключи');
+    await expect(banner).not.toContainText('Жду доступ к серверу');
+    await expect(
+      banner.getByRole('link', { name: 'Блокирующая задача: TKT-4 Получить ключи' }),
+    ).toBeVisible();
+    await card.getByRole('tab', { name: 'История' }).click();
+    const apiBlocks = card.getByRole('listitem').filter({ hasText: 'Заблокировано:' });
+    await expect(apiBlocks).toHaveCount(1);
+    await expect(apiBlocks).toContainText('Заблокировано: Нужны ключи');
+    await expect(apiBlocks).toContainText('Анна');
+    await page.keyboard.press('Escape');
+    await expect(card).toHaveCount(0);
+
+    await page.getByRole('link', { name: 'Спринт', exact: true }).click();
+    await myCheckIn(page).getByRole('link', { name: 'TKT-1 Форма входа' }).click();
+    await expect(card.getByRole('heading', { name: 'Форма входа' })).toBeVisible();
+    await expect(page).toHaveURL(/\/issues\/TKT-1$/);
+  },
+);
+
+teamTest(
+  'Boris keeps his answers when Anna takes a chosen issue out of the sprint, and sends again',
+  async ({ team: { anna, boris, acme, takt, setup }, createIssue }) => {
+    const login = await createIssue(setup, acme, takt, { type: 'task', title: 'Форма входа' });
+    const api = await createIssue(setup, acme, takt, { type: 'task', title: 'Описать API' });
+    const sprintId = await createSprint(setup, acme, takt, 'Спринт 1', SPRINT_DATES);
+    await moveIssue(setup, acme, takt, login.id, sprintId);
+    await moveIssue(setup, acme, takt, api.id, sprintId, login.id);
+    await startSprint(setup, acme, takt, sprintId, { goal: 'Запустить', ...SPRINT_DATES });
+
+    const page = await boris.openPage();
+    await page.goto(`/o/${acme.slug}/p/TKT/sprints/1`);
+    await page.getByRole('button', { name: 'Чек-ин', exact: true }).click();
+    const dialog = checkInDialog(page);
+    const done = dialog.getByRole('textbox', { name: 'Что сделал' });
+    const plan = dialog.getByRole('textbox', { name: 'Что планирую' });
+    const blockers = dialog.getByRole('textbox', { name: 'Блокеры' });
+    const confidence = dialog.getByRole('radio', { name: '2 из 5' });
+    await done.fill('Описывал API');
+    await plan.fill('Доделать API');
+    await blockers.fill('Жду доступ к серверу');
+    await confidence.check();
+    await chooseIssues(page, login.key, api.key);
+
+    await moveIssue(anna, acme, takt, api.id, null);
+
+    await dialog.getByRole('button', { name: 'Отправить' }).click();
+    const submit = confirmation(page).getByRole('button', { name: 'Заблокировать и отправить' });
+    const refused = sentCheckIn(page);
+    await submit.click();
+    const refusal = await refused;
+    expect(refusal.status()).toBe(409);
+    expect(await refusal.json()).toMatchObject({ code: 'CHECK_IN_ISSUES_UNAVAILABLE' });
+
+    await expect(confirmation(page)).toHaveCount(0);
+    await expect(dialog.getByRole('alert')).toHaveText(
+      'Эти задачи больше нельзя заблокировать: TKT-2. Проверьте форму и отправьте её ещё раз',
+    );
+    await expect(done).toHaveValue('Описывал API');
+    await expect(plan).toHaveValue('Доделать API');
+    await expect(blockers).toHaveValue('Жду доступ к серверу');
+    await expect(confidence).toBeChecked();
+    await expect(dialog.getByRole('button', { name: /^Убрать / })).toHaveCount(1);
+    await expect(dialog.getByRole('button', { name: 'Убрать TKT-1' })).toBeVisible();
+    await picker(page).click();
+    await expect(pickerList(page).getByRole('option')).toHaveText(['TKT-1 Форма входа']);
+    await page.keyboard.press('Escape');
+
+    const issueUrl = (key: string) => `${projectUrl(acme, takt)}/issues/${key}`;
+    const mineUrl = `${checkInsUrl(acme, takt, sprintId)}/mine`;
+    for (const key of [login.key, api.key]) {
+      const issue = await boris.api.get(issueUrl(key));
+      expect(await issue.json()).toMatchObject({ key, blocker: null });
+    }
+    const nothing = await boris.api.get(mineUrl);
+    expect(await nothing.json()).toEqual({ canCheckIn: true, checkIn: null });
+
+    await dialog.getByRole('button', { name: 'Отправить' }).click();
+    await expect(confirmation(page).getByRole('listitem')).toHaveText(['TKT-1 Форма входа']);
+    const accepted = sentCheckIn(page);
+    await submit.click();
+    expect((await accepted).status()).toBe(201);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByText('Чек-ин отправлен')).toBeVisible();
+    await expect(myCheckIn(page).getByRole('link')).toHaveText(['TKT-1 Форма входа']);
+    const flagged = await boris.api.get(issueUrl(login.key));
+    expect(await flagged.json()).toMatchObject({ blocker: { reason: 'Жду доступ к серверу' } });
+    const free = await boris.api.get(issueUrl(api.key));
+    expect(await free.json()).toMatchObject({ blocker: null });
+  },
+);
