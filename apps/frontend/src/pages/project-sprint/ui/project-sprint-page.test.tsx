@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ProjectAccess, SprintOverviewResponse } from '@takt/contracts';
 import { delay, http, HttpResponse } from 'msw';
@@ -738,7 +738,59 @@ describe('ProjectSprintPage: check-in form', () => {
     expect(form.getByText('Выберите уверенность')).toBeInTheDocument();
     expect(form.getByRole('textbox', { name: 'Что сделал' })).toBeInvalid();
     expect(form.getByRole('textbox', { name: 'Блокеры' })).toBeValid();
+    await waitFor(() => expect(doneField(form)).toHaveFocus());
     expect(sends).toEqual([]);
+  });
+
+  it('focuses the scale when only the confidence is missing', async () => {
+    const { form } = await openForm();
+    await userEvent.type(doneField(form), 'Сделал форму входа');
+    await userEvent.type(form.getByRole('textbox', { name: 'Что планирую' }), 'Описать API');
+    await submit(form);
+    expect(await form.findByText('Выберите уверенность')).toBeInTheDocument();
+    await waitFor(() => expect(form.getByRole('radio', { name: '1 из 5' })).toHaveFocus());
+  });
+
+  it('closes the form when the history jumps to another cached sprint', async () => {
+    const first = makeSprintOverview();
+    const second = makeSprintOverview({
+      sprint: {
+        ...first.sprint,
+        id: '6d2e3f63-7b1b-4b4c-8e72-000000000702',
+        number: 2,
+        name: 'Спринт 2',
+      },
+    });
+    signedIn();
+    server.use(
+      http.get('*/api/organizations/:orgId/projects/:key/sprints/:sprintNumber', ({ params }) =>
+        HttpResponse.json(params.sprintNumber === '2' ? second : first),
+      ),
+      myCheckInIs(),
+    );
+    const sprintTitle = (name: string) => screen.findByRole('heading', { level: 2, name });
+    const openDialog = async () => {
+      await userEvent.click(await screen.findByRole('button', { name: 'Чек-ин' }));
+      const form = within(await screen.findByRole('dialog', { name: 'Чек-ин' }));
+      await form.findByRole('textbox', { name: 'Что сделал' });
+      return form;
+    };
+    const { router } = open(2);
+    await sprintTitle('Спринт 2');
+    await screen.findByRole('button', { name: 'Чек-ин' });
+    await act(() => router.navigate('/o/acme/p/TKT/sprints/1'));
+    await sprintTitle('Спринт 1');
+    await userEvent.type(doneField(await openDialog()), 'Ответ первого спринта');
+
+    await act(() => router.navigate(-1));
+
+    // The open dialog hides the page from the accessibility tree.
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Спринт 2', hidden: true }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const form = await openDialog();
+    expect(doneField(form)).toHaveValue('');
   });
 
   it('rejects a text longer than 2000 characters and sends nothing', async () => {
@@ -799,11 +851,13 @@ describe('ProjectSprintPage: check-in form', () => {
   });
 
   it('says that the issues did not load and leaves the form usable', async () => {
-    const { form } = await openForm(checkInDraftFails(500));
+    const { form } = await openForm(checkInDraftFails(500), ...checkInIsAccepted());
     expect(form.getByText('Не удалось подставить задачи')).toBeInTheDocument();
     expect(doneField(form)).toHaveValue('');
-    await userEvent.type(doneField(form), 'Разобрал почту');
+    await fill(form, { 'Что сделал': 'Разобрал почту', 'Что планирую': 'Описать API' });
     expect(doneField(form)).toHaveValue('Разобрал почту');
+    await submit(form);
+    expect(await screen.findByText('Чек-ин отправлен')).toBeInTheDocument();
   });
 
   it.each([

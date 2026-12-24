@@ -93,6 +93,8 @@ export function ProjectSprintPage() {
         </Alert>
       ) : overview.data && detail.data ? (
         <SprintOverview
+          // A history jump between two cached sprints would otherwise keep the open dialogs.
+          key={overview.data.sprint.id}
           organizationId={organizationId}
           projectKey={projectKey}
           canManage={hasProjectPermission(project, 'manage_sprints')}

@@ -3,7 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import { useState } from 'react';
-import { useController, useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { checkInDraftQuery } from '@/entities/check-in';
@@ -136,7 +136,6 @@ function CheckInForm({ doneText, draftFailed, send, onSent, onClose }: CheckInFo
     resolver: zodResolver(checkInFormSchema),
     defaultValues: { doneText, planText: '', blockersText: '', confidence: '' },
   });
-  const { field: confidence } = useController({ control, name: 'confidence' });
   async function onSubmit(values: CheckInFormValues) {
     // Built outside the `try`: the `catch` is only for the errors of the request.
     const request = toCheckInRequest(values);
@@ -177,12 +176,19 @@ function CheckInForm({ doneText, draftFailed, send, onSent, onClose }: CheckInFo
             </Field>
           );
         })}
-        <ConfidenceScale
-          value={confidence.value}
-          onChange={confidence.onChange}
-          onBlur={confidence.onBlur}
-          error={errors.confidence?.message}
-          ref={confidence.ref}
+        {/* Not `useController`: fields are focused on error in the order of registration. */}
+        <Controller
+          control={control}
+          name="confidence"
+          render={({ field }) => (
+            <ConfidenceScale
+              value={field.value}
+              onChange={field.onChange}
+              onBlur={field.onBlur}
+              error={errors.confidence?.message}
+              ref={field.ref}
+            />
+          )}
         />
         {send.isError && <Alert variant="destructive">{t('form.failed')}</Alert>}
         <div className="flex justify-end gap-2">
