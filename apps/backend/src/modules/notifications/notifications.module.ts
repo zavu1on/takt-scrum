@@ -17,6 +17,7 @@ import { MarkAllNotificationsReadUseCase } from './application/use-cases/mark-al
 import { MarkNotificationReadUseCase } from './application/use-cases/mark-notification-read.use-case.js';
 import { RecordNotificationsUseCase } from './application/use-cases/record-notifications.use-case.js';
 import { RemoveNotificationsUseCase } from './application/use-cases/remove-notifications.use-case.js';
+import { CommentAdded, IssueChanged, MentionsAdded } from './domain/notifiable-action.js';
 import { AuthNotificationUsers } from './infrastructure/auth-notification-users.js';
 import { IssuesIssueRefs } from './infrastructure/issues-issue-refs.js';
 import { PrismaNotificationRepository } from './infrastructure/prisma-notification.repository.js';
@@ -66,8 +67,12 @@ export class NotificationsModule implements OnModuleInit {
         return this.remove.execute({ issueId: action.issueId });
       case 'commentDeleted':
         return this.remove.execute({ commentId: action.commentId });
-      default:
-        return this.record.execute(action);
+      case 'issueChanged':
+        return this.record.execute(IssueChanged.of(action));
+      case 'commentAdded':
+        return this.record.execute(CommentAdded.of(action));
+      case 'mentionsAdded':
+        return this.record.execute(MentionsAdded.of(action));
     }
   }
 }

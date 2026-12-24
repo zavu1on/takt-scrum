@@ -3,14 +3,21 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp } from '../../../../test/create-test-app.js';
 import { organizationTestKit } from '../../../../test/organization-test-helpers.js';
 import { newId } from '../../../shared/domain/id.js';
+import { IssueActionHandlers } from '../../issues/application/issue-action-handlers.js';
 
 describe('creation of notifications (integration)', () => {
   let app: INestApplication;
   let kit: ReturnType<typeof organizationTestKit>;
+  /** Actions on this issue fail after the handler of the notifications has run. */
+  let failingIssueId: string | null = null;
 
   beforeAll(async () => {
     app = await createTestApp();
     kit = organizationTestKit(app);
+    // Handlers run in the order of registration, and the modules registered theirs on start.
+    app.get(IssueActionHandlers).register(async ({ issueId }) => {
+      if (issueId === failingIssueId) throw new Error('A later handler fails');
+    });
   });
 
   afterAll(async () => {
@@ -174,6 +181,20 @@ describe('creation of notifications (integration)', () => {
 
       const issue = await kit.prisma.issue.findUniqueOrThrow({ where: { id: w.issueId } });
       expect(issue.assigneeId).toBeNull();
+      expect(await w.rows()).toEqual([]);
+    });
+
+    it('rolls the notification back when the action fails after it was saved', async () => {
+      const w = await world();
+      const history = () => kit.prisma.activityEvent.count({ where: { issueId: w.issueId } });
+      const historyBefore = await history();
+      failingIssueId = w.issueId;
+
+      await w.change({ assigneeId: w.ids.vera }).expect(500);
+
+      const issue = await kit.prisma.issue.findUniqueOrThrow({ where: { id: w.issueId } });
+      expect(issue.assigneeId).toBeNull();
+      expect(await history()).toBe(historyBefore);
       expect(await w.rows()).toEqual([]);
     });
   });

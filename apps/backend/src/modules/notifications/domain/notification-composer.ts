@@ -5,57 +5,23 @@ import {
   IssueStatusChangedNotification,
   type Notification,
 } from './notification.js';
-
-/** Fields that every action on an issue has. */
-interface ActionOnIssue {
-  organizationId: string;
-  projectId: string;
-  issueId: string;
-  /** The user who did the action. */
-  actorUserId: string;
-  occurredAt: Date;
-}
-
-type IssueChanged = ActionOnIssue & {
-  kind: 'issueChanged';
-  /** The assignee after the change. */
-  assigneeId: string | null;
-  /** True when the action made another user the assignee. */
-  assigned: boolean;
-  statusChange: { from: string; to: string } | null;
-};
-
-type CommentAdded = ActionOnIssue & {
-  kind: 'commentAdded';
-  commentId: string;
-  /** The assignee of the issue at the time of the comment. */
-  assigneeId: string | null;
-  /** The members of the project whom the comment mentions. */
-  mentionedUserIds: readonly string[];
-};
-
-type MentionsAdded = ActionOnIssue & {
-  kind: 'mentionsAdded';
-  commentId: string;
-  /** Only the members whom the comment did not mention before the edit. */
-  mentionedUserIds: readonly string[];
-};
-
-/** One whole action that can lead to notifications. */
-export type NotifiableAction = IssueChanged | CommentAdded | MentionsAdded;
+import {
+  CommentAdded,
+  IssueChanged,
+  MentionsAdded,
+  type ActionOnIssue,
+  type MentioningAction,
+  type NotifiableAction,
+} from './notifiable-action.js';
 
 /** Turns an action into notifications. All rules about who is notified live here. */
 export class NotificationComposer {
   /** @param newId creates the id of each notification */
   compose(action: NotifiableAction, newId: () => string): Notification[] {
-    switch (action.kind) {
-      case 'issueChanged':
-        return this.ofIssueChange(action, newId);
-      case 'commentAdded':
-        return this.ofComment(action, newId);
-      case 'mentionsAdded':
-        return this.ofMentions(action, newId);
-    }
+    if (action instanceof IssueChanged) return this.ofIssueChange(action, newId);
+    if (action instanceof CommentAdded) return this.ofComment(action, newId);
+    if (action instanceof MentionsAdded) return this.ofMentions(action, newId);
+    throw new Error(`Unknown kind of action: ${action.kind}`);
   }
 
   private ofIssueChange(action: IssueChanged, newId: () => string): Notification[] {
@@ -88,7 +54,7 @@ export class NotificationComposer {
     return notifications;
   }
 
-  private ofMentions(action: CommentAdded | MentionsAdded, newId: () => string): Notification[] {
+  private ofMentions(action: MentioningAction, newId: () => string): Notification[] {
     return [...new Set(action.mentionedUserIds)]
       .filter((userId) => userId !== action.actorUserId)
       .map((userId) =>

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { NotificationComposer, type NotifiableAction } from './notification-composer.js';
+import {
+  CommentAdded,
+  IssueChanged,
+  MentionsAdded,
+  type NotifiableAction,
+} from './notifiable-action.js';
+import { NotificationComposer } from './notification-composer.js';
 import { NotificationTypes } from './notification.js';
 
 const occurredAt = new Date('2026-12-24T10:00:00Z');
@@ -12,26 +18,24 @@ const about = {
 };
 
 const anIssueChange = (
-  change: Partial<Extract<NotifiableAction, { kind: 'issueChanged' }>> = {},
-): NotifiableAction => ({
-  kind: 'issueChanged',
-  ...about,
-  assigneeId: 'vera',
-  assigned: false,
-  statusChange: null,
-  ...change,
-});
+  change: Partial<Parameters<typeof IssueChanged.of>[0]> = {},
+): NotifiableAction =>
+  IssueChanged.of({
+    ...about,
+    assigneeId: 'vera',
+    assigned: false,
+    statusChange: null,
+    ...change,
+  });
 
-const aComment = (
-  comment: Partial<Extract<NotifiableAction, { kind: 'commentAdded' }>> = {},
-): NotifiableAction => ({
-  kind: 'commentAdded',
-  ...about,
-  commentId: 'comment-1',
-  assigneeId: null,
-  mentionedUserIds: [],
-  ...comment,
-});
+const aComment = (comment: Partial<Parameters<typeof CommentAdded.of>[0]> = {}): NotifiableAction =>
+  CommentAdded.of({
+    ...about,
+    commentId: 'comment-1',
+    assigneeId: null,
+    mentionedUserIds: [],
+    ...comment,
+  });
 
 /** What a test looks at: who is notified and about what. */
 const compose = (action: NotifiableAction) => {
@@ -157,12 +161,8 @@ describe('Notification', () => {
   });
 
   describe('of a mention added by an edit', () => {
-    const mentionsAdded = (mentionedUserIds: string[]): NotifiableAction => ({
-      kind: 'mentionsAdded',
-      ...about,
-      commentId: 'comment-1',
-      mentionedUserIds,
-    });
+    const mentionsAdded = (mentionedUserIds: string[]): NotifiableAction =>
+      MentionsAdded.of({ ...about, commentId: 'comment-1', mentionedUserIds });
 
     it('notifies each newly mentioned user about the mention', () => {
       expect(compose(mentionsAdded(['dina']))).toMatchObject([

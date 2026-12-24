@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { newId } from '../../../../shared/domain/id.js';
-import { NotificationComposer, type NotifiableAction } from '../../domain/notification-composer.js';
+import type { NotifiableAction } from '../../domain/notifiable-action.js';
+import { NotificationComposer } from '../../domain/notification-composer.js';
 import { NotificationRepository } from '../ports/notification.repository.js';
 
 /** Creates the notifications of one action, inside the transaction of that action. */
