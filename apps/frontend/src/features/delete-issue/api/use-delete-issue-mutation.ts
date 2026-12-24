@@ -4,14 +4,17 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { issueKeys } from '@/entities/issue';
+import { notificationKeys } from '@/entities/notification';
 import { projectKeys } from '@/entities/project';
+import { sprintKeys } from '@/entities/sprint';
 import { ApiRequestError, apiFetch } from '@/shared/api/http';
 
 /**
  * Sends `DELETE .../issues/:issueKey`. The mutation is not optimistic: the dialog waits for the
- * answer. After `204` the card and its row leave the cache, the backlog is read again and a toast says the
- * issue is deleted. A `404` means the issue is already gone, so the card and the backlog are read
- * again and the panel shows «Задача не найдена».
+ * answer. After `204` the card and its row leave the cache, the backlog, the board, the home and
+ * the notifications are read again and a toast says the issue is deleted. A `404` means the issue
+ * is already gone, so the card, the backlog, the home and the notifications are read again and the
+ * panel shows «Задача не найдена».
  */
 export function useDeleteIssueMutation(
   organizationId: string,
@@ -22,6 +25,11 @@ export function useDeleteIssueMutation(
   const queryClient = useQueryClient();
   const detailKey = issueKeys.detail(organizationId, projectKey, issueKey);
   const backlogKey = issueKeys.backlog(organizationId, projectKey);
+  const boardKey = issueKeys.board(organizationId, projectKey);
+  const mineKey = issueKeys.mine(organizationId);
+  const activeSprintsKey = sprintKeys.active(organizationId);
+  // The server deletes the notifications of a deleted issue.
+  const notificationsKey = notificationKeys.list(organizationId);
 
   return useMutation<void, Error, void>({
     mutationFn: () =>
@@ -44,6 +52,10 @@ export function useDeleteIssueMutation(
           },
       );
       void queryClient.invalidateQueries({ queryKey: backlogKey });
+      void queryClient.invalidateQueries({ queryKey: boardKey });
+      void queryClient.invalidateQueries({ queryKey: mineKey });
+      void queryClient.invalidateQueries({ queryKey: activeSprintsKey });
+      void queryClient.invalidateQueries({ queryKey: notificationsKey });
       toast.success(t('delete.deleted', { key: issueKey }));
     },
     onError: (error) => {
@@ -51,6 +63,9 @@ export function useDeleteIssueMutation(
       if (error.status === 404) {
         void queryClient.invalidateQueries({ queryKey: detailKey });
         void queryClient.invalidateQueries({ queryKey: backlogKey });
+        void queryClient.invalidateQueries({ queryKey: mineKey });
+        void queryClient.invalidateQueries({ queryKey: activeSprintsKey });
+        void queryClient.invalidateQueries({ queryKey: notificationsKey });
       }
       // The role could have changed, so the cached permissions of the project are stale.
       if (error.status === 403) {

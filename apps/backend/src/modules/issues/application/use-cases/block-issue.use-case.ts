@@ -35,6 +35,9 @@ export class BlockIssueUseCase {
   /**
    * The blocking issue row is locked `FOR SHARE` before the issue row `FOR UPDATE`: the referenced
    * row comes before the referencing one, as in `UpdateIssueUseCase` and `DeleteIssueUseCase`.
+   * With a blocking issue two issue rows are locked, so the backlog of the project is locked first.
+   * The start and the completion of a sprint lock the issue rows in rank order under the same
+   * lock, and without it they could wait for each other. One issue row alone needs no such lock.
    * @throws InvalidBlockReasonError when the reason is empty or longer than 500 characters
    * @throws IssueNotFoundError when the project has no issue with this reference
    * @throws BlockingIssueNotFoundError when the blocking issue is not in the project or is the issue itself
@@ -43,6 +46,7 @@ export class BlockIssueUseCase {
     const ref = IssueRef.parse(command.ref, command.projectKey);
     const reason = BlockReason.of(command.reason);
     await this.unitOfWork.run(async () => {
+      if (command.blockingIssueId !== null) await this.issues.lockBacklog(command.projectId);
       // The blocking issue is locked before the issue, because deleting it locks it first.
       const blocking =
         command.blockingIssueId === null

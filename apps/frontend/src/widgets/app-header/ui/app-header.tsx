@@ -134,8 +134,9 @@ function HeaderSearch({
 /**
  * Header of the signed-in pages: the logo that leads home, the issue search and the user menu.
  * @param leading Slot before the logo, for the menu button of the page sidebar.
+ * @param actions Slot before the user menu, for header buttons such as the notification bell.
  */
-export function AppHeader({ leading }: { leading?: ReactNode }) {
+export function AppHeader({ leading, actions }: { leading?: ReactNode; actions?: ReactNode }) {
   // Organization pages have a sidebar on the left edge, so the header spans the full width above it.
   const hasSidebar = Boolean(useParams().orgSlug);
   const wide = useMediaQuery('(min-width: 768px)');
@@ -164,7 +165,12 @@ export function AppHeader({ leading }: { leading?: ReactNode }) {
           </div>
         )}
         <HeaderSearch wide={wide} expanded={expanded} onExpandedChange={setExpanded} />
-        {!searchExpanded && <UserMenu />}
+        {!searchExpanded && (
+          <div className="flex items-center gap-2">
+            {actions}
+            <UserMenu />
+          </div>
+        )}
       </div>
     </header>
   );

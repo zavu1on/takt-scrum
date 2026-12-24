@@ -82,8 +82,8 @@ export class IssuesController {
   async backlog(
     @CurrentProjectAccess() { project }: ResolvedProjectAccess,
   ): Promise<BacklogResponse> {
-    const sections = await this.getBacklog.execute({ projectId: project.id });
-    return toBacklogResponse(sections, project.key.value);
+    const backlog = await this.getBacklog.execute({ projectId: project.id });
+    return toBacklogResponse(backlog, project.key.value);
   }
 
   @Get('issues/:issueRef')
@@ -188,6 +188,7 @@ export class IssuesController {
   @RequireProjectPermission(ProjectPermissions.RankBacklog)
   @ApiNoContentResponse()
   async moveInBacklog(
+    @CurrentUser() user: AuthenticatedUser,
     @CurrentProjectAccess() { project }: ResolvedProjectAccess,
     @Param('issueId') issueId: string,
     @Body({ schema: moveIssueRequestSchema }) body: MoveIssueRequest,
@@ -200,7 +201,9 @@ export class IssuesController {
       organizationId: project.organizationId,
       projectId: project.id,
       issueId,
+      sprintId: body.sprintId,
       afterIssueId: body.afterIssueId,
+      actorUserId: user.id,
     });
   }
 

@@ -12,6 +12,7 @@
     "medium": "Средний",
     "low": "Низкий"
   },
+  "priorityLabel": "Приоритет: {{priority}}",
   "fields": {
     "status": "Статус",
     "priority": "Приоритет",
@@ -51,6 +52,7 @@
   "save": {
     "failed": "Не удалось сохранить",
     "epicCannotBeEstimated": "Уберите оценку, чтобы сделать задачу эпиком",
+    "epicCannotBeInSprint": "Перенесите задачу в бэклог, чтобы сделать её эпиком",
     "epicHasChildren": "Нельзя сменить тип эпика, у которого есть задачи"
   },
   "picker": {
@@ -122,7 +124,9 @@
     "criteriaChanged": "Критерии приёмки изменены",
     "blocked": "Заблокировано: {{reason}}",
     "blockedBy": "Блокирующая задача: {{key}} {{title}}",
-    "unblocked": "Блокировка снята"
+    "unblocked": "Блокировка снята",
+    "sprintAdded": "Добавлена в «{{sprint}}»",
+    "sprintRemoved": "Убрана из «{{sprint}}»"
   },
   "blocker": {
     "title": "Заблокировано",

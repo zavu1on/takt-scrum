@@ -3,6 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from '../fixtures';
 import { waitForInvitation } from '../support/mailpit';
 import { joinOrganization, membershipIdOf } from '../support/organization-members';
+import { createSprint, moveIssue, startSprint } from '../support/sprint-board';
+
+const BACKEND_URL = 'http://localhost:5000';
 
 const WIDTHS = [390, 768, 1280];
 const GUEST_PAGES = ['/login', '/signup', '/forgot'];
@@ -34,6 +37,7 @@ for (const width of WIDTHS) {
     createProject,
     addProjectMember,
     createIssue,
+    updateIssue,
   }) => {
     const anna = await createAccount('Анна');
     await verifyEmail(anna);
@@ -133,6 +137,38 @@ for (const width of WIDTHS) {
       await expect(membersTable).toBeVisible();
       await expect(members).toBeHidden();
     }
+
+    // The home shows an assigned issue of an active sprint. This data comes after the checks above,
+    // so they see only the backlog issues that they count.
+    const assignedTitle = `Назначенная задача ${'сверхдлинное'.repeat(12)} без пробелов в конце`;
+    const assigned = await createIssue(anna, acme, takt, { type: 'task', title: assignedTitle });
+    const projectMembersResponse = await anna.api.get(
+      `${BACKEND_URL}/api/organizations/${acme.id}/projects/${takt.key}/members`,
+    );
+    const annaMember = (
+      (await projectMembersResponse.json()) as Array<{ userId: string; name: string }>
+    ).find((member) => member.name === 'Анна');
+    expect(annaMember, 'Anna is not a project member').toBeDefined();
+    await updateIssue(anna, acme, takt, assigned.key, { assigneeId: annaMember!.userId });
+    const dates = { startDate: '2027-01-04', endDate: '2027-01-17' };
+    const sprintId = await createSprint(anna, acme, takt, 'Спринт 1', dates);
+    await moveIssue(anna, acme, takt, assigned.id, sprintId);
+    const longGoal = `Цель ${'сверхдлинная'.repeat(12)} без пробелов в конце`;
+    await startSprint(anna, acme, takt, sprintId, { goal: longGoal, ...dates });
+    await annaPage.goto(`/o/${acme.slug}`);
+    const myIssues = annaPage.getByRole('region', { name: 'Мои задачи' });
+    await expect(myIssues.getByRole('listitem')).toContainText(assignedTitle);
+    const sprints = annaPage.getByRole('region', { name: 'Активные спринты' });
+    await expect(sprints.getByText(longGoal)).toBeVisible();
+    await expectNoHorizontalScroll(annaPage);
+
+    await annaPage.goto(`/o/${acme.slug}/p/${takt.key}/backlog`);
+    await expect(annaPage.getByText(longGoal)).toBeVisible();
+    await expectNoHorizontalScroll(annaPage);
+
+    await annaPage.goto(`/o/${acme.slug}/p/${takt.key}/board`);
+    await expect(annaPage.getByText(longGoal)).toBeVisible();
+    await expectNoHorizontalScroll(annaPage);
   });
 
   test(`signed-in pages do not scroll horizontally at ${width}px`, async ({
@@ -196,6 +232,81 @@ for (const width of WIDTHS) {
         page.getByRole('list', { name: 'Бэклог' }).getByRole('listitem').first(),
       ).toBeVisible();
     }
+    await expectNoHorizontalScroll(page);
+  });
+}
+
+for (const width of WIDTHS) {
+  test(`header and notification center fit the window at ${width}px`, async ({
+    createAccount,
+    verifyEmail,
+    createOrganization,
+    inviteMembers,
+    createProject,
+    addProjectMember,
+    createIssue,
+    updateIssue,
+  }) => {
+    const anna = await createAccount('Анна');
+    await verifyEmail(anna);
+    const acme = await createOrganization(anna, 'Acme');
+    const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+    const vera = await createAccount('Вера');
+    await verifyEmail(vera);
+    await joinOrganization(vera, acme, (emails) => inviteMembers(anna, acme, emails));
+    const longTitle = `Очень длинное название задачи ${'сверхдлинное'.repeat(12)} без пробелов в конце`;
+    const issue = await createIssue(anna, acme, takt, { type: 'task', title: longTitle });
+    await addProjectMember(anna, acme, takt, {
+      membershipId: await membershipIdOf(anna, acme, vera),
+      role: 'member',
+    });
+    const members = await anna.api.get(
+      `${BACKEND_URL}/api/organizations/${acme.id}/projects/${takt.key}/members`,
+    );
+    const veraMember = ((await members.json()) as Array<{ userId: string; name: string }>).find(
+      (member) => member.name === 'Вера',
+    );
+    expect(veraMember, 'Vera is not a project member').toBeDefined();
+    await updateIssue(anna, acme, takt, issue.key, { assigneeId: veraMember!.userId });
+    const gleb = await createAccount('Глеб');
+    await verifyEmail(gleb);
+    const longName = `Beta${'сверхдлинная'.repeat(5)}`;
+    const beta = await createOrganization(gleb, longName);
+    await inviteMembers(gleb, beta, [vera.user.email]);
+
+    const page = await vera.openPage();
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`/o/${acme.slug}`);
+    const bell = page.getByRole('banner').getByRole('button', { name: 'Уведомления: 2' });
+    await expect(bell).toBeInViewport({ ratio: 1 });
+    await expectNoHorizontalScroll(page);
+
+    await bell.click();
+    const center = page.getByRole('dialog', { name: 'Уведомления' });
+    await expect(center.getByText(longTitle)).toBeVisible();
+    await expect(
+      center.getByRole('link', { name: `Глеб приглашает вас в ${longName}` }),
+    ).toBeVisible();
+    // The center zooms in, so wait until it rests inside the window.
+    await expect
+      .poll(async () => {
+        const box = await center.boundingBox();
+        return box !== null && box.x >= 0 && box.x + box.width <= width;
+      })
+      .toBe(true);
+    // The list scrolls inside the center, so its overflow never reaches the width of the page.
+    const overflow = await center.evaluate((dialog) =>
+      Math.max(
+        ...[dialog, ...dialog.querySelectorAll('*')]
+          .filter(
+            (element) =>
+              element === dialog ||
+              ['auto', 'scroll'].includes(getComputedStyle(element).overflowX),
+          )
+          .map((element) => element.scrollWidth - element.clientWidth),
+      ),
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
     await expectNoHorizontalScroll(page);
   });
 }

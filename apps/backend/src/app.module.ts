@@ -6,12 +6,15 @@ import { LoggerModule } from 'nestjs-pino';
 import { OriginGuard } from './auth/origin.guard.js';
 import { SessionGuard } from './auth/session.guard.js';
 import { AuthModule } from './auth/auth.module.js';
+import { ClockModule } from './clock/clock.module.js';
 import { AppConfigModule } from './config/app-config.module.js';
 import { AppConfig } from './config/app-config.service.js';
 import { HealthModule } from './health/health.module.js';
 import { IssuesModule } from './modules/issues/issues.module.js';
+import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { OrganizationsModule } from './modules/organizations/organizations.module.js';
 import { ProjectsModule } from './modules/projects/projects.module.js';
+import { SprintsModule } from './modules/sprints/sprints.module.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
@@ -41,6 +44,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
         throttlers: [{ ttl: config.throttleTtlMs, limit: config.throttleLimit }],
       }),
     }),
+    ClockModule,
     PrismaModule,
     StorageModule,
     AuthModule,
@@ -48,6 +52,8 @@ import { PrismaModule } from './prisma/prisma.module.js';
     OrganizationsModule,
     ProjectsModule,
     IssuesModule,
+    SprintsModule,
+    NotificationsModule,
     HealthModule,
   ],
   providers: [

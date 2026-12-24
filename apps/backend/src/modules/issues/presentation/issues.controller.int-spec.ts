@@ -7,9 +7,10 @@ import {
   type ISSUE_TYPES,
 } from '@takt/contracts';
 import type { z } from 'zod';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createTestApp } from '../../../../test/create-test-app.js';
 import { organizationTestKit } from '../../../../test/organization-test-helpers.js';
+import { newId } from '../../../shared/domain/id.js';
 
 const errorOf = (body: unknown) => apiErrorSchema.parse(body);
 
@@ -25,6 +26,7 @@ interface Card {
   acceptanceCriteria: { text: string; done: boolean }[];
   assignee: { userId: string; name: string } | null;
   epic: { id: string; key: string; title: string } | null;
+  sprint: { id: string; number: number; name: string; status: string } | null;
   labels: { id: string; name: string; color: string }[];
   createdAt: string;
   updatedAt: string;
@@ -92,6 +94,41 @@ describe('issues (integration)', () => {
 
   const issueCount = (projectKey: string, organizationId: string) =>
     kit.prisma.issue.count({ where: { organizationId, project: { key: projectKey } } });
+
+  /** Plans a sprint through the API and writes `sprint_id` of the issues directly: no route moves them yet. */
+  const planSprintWith = async (
+    w: { org: { id: string }; anna: { cookie: string[] } },
+    name: string,
+    ...numbers: number[]
+  ) => {
+    const created = await kit
+      .send('post', `/api/organizations/${w.org.id}/projects/TKT/sprints`, w.anna.cookie)
+      .send({ name, startDate: '2027-01-04', endDate: '2027-01-17' })
+      .expect(201);
+    await kit.prisma.issue.updateMany({
+      where: { organizationId: w.org.id, project: { key: 'TKT' }, number: { in: numbers } },
+      data: { sprintId: created.body.id },
+    });
+    return created.body.id as string;
+  };
+
+  /** Plans a sprint with the issues, as `planSprintWith` does, and starts it through the API. */
+  const startSprintWith = async (
+    w: { org: { id: string }; anna: { cookie: string[] } },
+    name: string,
+    ...numbers: number[]
+  ) => {
+    const sprintId = await planSprintWith(w, name, ...numbers);
+    await kit
+      .send(
+        'post',
+        `/api/organizations/${w.org.id}/projects/TKT/sprints/${sprintId}/start`,
+        w.anna.cookie,
+      )
+      .send({ goal: 'Цель', startDate: '2027-01-04', endDate: '2027-01-17' })
+      .expect(200);
+    return sprintId;
+  };
 
   const userIdOf = async (email: string) =>
     (await kit.prisma.user.findFirstOrThrow({ where: { email } })).id;
@@ -290,6 +327,7 @@ describe('issues (integration)', () => {
       const res = await w.backlog(w.anna.cookie).expect(200);
 
       expect(backlogResponseSchema.parse(res.body)).toEqual({
+        velocity: null,
         sections: [{ kind: 'backlog', issues: [] }],
       });
     });
@@ -323,6 +361,242 @@ describe('issues (integration)', () => {
       const res = await w.backlog(w.vera.cookie).expect(200);
 
       expect(res.body.sections[0].issues).toHaveLength(1);
+    });
+
+    describe('sprint sections', () => {
+      const planSprint = (
+        w: Awaited<ReturnType<typeof world>>,
+        key: string,
+        name: string,
+        startDate: string,
+        endDate: string,
+      ) =>
+        kit
+          .send('post', `/api/organizations/${w.org.id}/projects/${key}/sprints`, w.anna.cookie)
+          .send({ name, startDate, endDate })
+          .expect(201);
+
+      it('shows a planned sprint with its data and no issues before the backlog section', async () => {
+        const w = await world();
+        const created = await planSprint(w, 'TKT', 'Спринт 1', '2027-01-04', '2027-01-17');
+
+        const res = await w.backlog(w.anna.cookie).expect(200);
+
+        const { sections } = backlogResponseSchema.parse(res.body);
+        expect(sections).toEqual([
+          {
+            kind: 'sprint',
+            sprint: {
+              id: created.body.id,
+              number: 1,
+              name: 'Спринт 1',
+              status: 'planned',
+              goal: null,
+              committedPoints: null,
+              startDate: '2027-01-04',
+              endDate: '2027-01-17',
+            },
+            issues: [],
+          },
+          { kind: 'backlog', issues: [] },
+        ]);
+      });
+
+      it('orders the sprints by start date and keeps the issues in the backlog section', async () => {
+        const w = await world();
+        await w.create(w.anna.cookie, { type: 'task', title: 'X' }).expect(201);
+        await planSprint(w, 'TKT', 'Спринт 1', '2027-01-18', '2027-01-31');
+        await planSprint(w, 'TKT', 'Спринт 2', '2027-01-04', '2027-01-17');
+
+        const res = await w.backlog(w.anna.cookie).expect(200);
+
+        const { sections } = backlogResponseSchema.parse(res.body);
+        expect(sections.map((section) => section.kind)).toEqual(['sprint', 'sprint', 'backlog']);
+        expect(
+          sections.map((section) => (section.kind === 'sprint' ? section.sprint.name : null)),
+        ).toEqual(['Спринт 2', 'Спринт 1', null]);
+        expect(sections[2]?.issues.map((issue) => issue.key)).toEqual(['TKT-1']);
+      });
+
+      it('ignores the sprints of another project', async () => {
+        const w = await world();
+        await planSprint(w, 'WEB', 'Спринт 1', '2027-01-04', '2027-01-17');
+
+        const res = await w.backlog(w.anna.cookie).expect(200);
+
+        expect(backlogResponseSchema.parse(res.body)).toEqual({
+          velocity: null,
+          sections: [{ kind: 'backlog', issues: [] }],
+        });
+      });
+
+      /** Moves issues into a sprint by writing the column: there is no route for it yet. */
+      const putInSprint = async (
+        w: Awaited<ReturnType<typeof world>>,
+        sprintId: string,
+        ...numbers: number[]
+      ) => {
+        await kit.prisma.issue.updateMany({
+          where: { organizationId: w.org.id, project: { key: 'TKT' }, number: { in: numbers } },
+          data: { sprintId },
+        });
+      };
+
+      it('lists the issues of a sprint in rank order and only the others in the backlog section', async () => {
+        const w = await world();
+        for (const title of ['A', 'B', 'C']) {
+          await w.create(w.anna.cookie, { type: 'task', title }).expect(201);
+        }
+        const created = await planSprint(w, 'TKT', 'Спринт 1', '2027-01-04', '2027-01-17');
+        await putInSprint(w, created.body.id, 1, 3);
+
+        const res = await w.backlog(w.anna.cookie).expect(200);
+
+        const { sections } = backlogResponseSchema.parse(res.body);
+        expect(sections[0]?.issues.map((issue) => issue.key)).toEqual(['TKT-1', 'TKT-3']);
+        expect(sections[1]?.issues.map((issue) => issue.key)).toEqual(['TKT-2']);
+        expect(sections[0]?.issues[0]).not.toHaveProperty('sprintId');
+      });
+
+      it('leaves a deleted issue out of its sprint section', async () => {
+        const w = await world();
+        await w.create(w.anna.cookie, { type: 'task', title: 'A' }).expect(201);
+        const created = await planSprint(w, 'TKT', 'Спринт 1', '2027-01-04', '2027-01-17');
+        await putInSprint(w, created.body.id, 1);
+        await kit.send('delete', `${w.issuesUrl()}/TKT-1`, w.anna.cookie).expect(204);
+
+        const res = await w.backlog(w.anna.cookie).expect(200);
+
+        expect(backlogResponseSchema.parse(res.body).sections[0]?.issues).toEqual([]);
+      });
+
+      /** Writes a completed sprint directly: there is no API to complete a sprint yet. */
+      const completedSprint = async (
+        w: Awaited<ReturnType<typeof world>>,
+        key: string,
+        completedPoints: number,
+      ) => {
+        const project = await kit.prisma.project.findFirstOrThrow({
+          where: { organizationId: w.org.id, key },
+        });
+        return kit.prisma.sprint.create({
+          data: {
+            id: newId(),
+            organizationId: w.org.id,
+            projectId: project.id,
+            number: 1,
+            name: 'Готовый',
+            status: 'completed',
+            startDate: new Date('2026-12-01'),
+            endDate: new Date('2026-12-14'),
+            completedAt: new Date('2026-12-14T12:00:00Z'),
+            completedPoints,
+          },
+        });
+      };
+
+      it('shows no section for a completed sprint and keeps its issues out of the backlog section', async () => {
+        const w = await world();
+        await w.create(w.anna.cookie, { type: 'task', title: 'A' }).expect(201);
+        await w.create(w.anna.cookie, { type: 'task', title: 'B' }).expect(201);
+        const done = await completedSprint(w, 'TKT', 20);
+        await putInSprint(w, done.id, 1);
+
+        const res = await w.backlog(w.anna.cookie).expect(200);
+
+        const { sections } = backlogResponseSchema.parse(res.body);
+        expect(sections.map((section) => section.kind)).toEqual(['backlog']);
+        expect(sections[0]?.issues.map((issue) => issue.key)).toEqual(['TKT-2']);
+      });
+
+      it('shows the started sprint first with its goal, new dates and commitment, then the planned one', async () => {
+        const w = await world();
+        const first = await planSprint(w, 'TKT', 'Спринт 1', '2027-01-04', '2027-01-17');
+        await planSprint(w, 'TKT', 'Спринт 2', '2027-01-18', '2027-01-31');
+        for (const [title, storyPoints] of [
+          ['A', 3],
+          ['B', 5],
+          ['C', 2],
+        ] as const) {
+          const res = await w.create(w.anna.cookie, { type: 'task', title, storyPoints });
+          if (title !== 'C') {
+            await kit
+              .send(
+                'put',
+                `${w.issuesUrl()}/${issueSummarySchema.parse(res.body).id}/backlog-position`,
+                w.anna.cookie,
+              )
+              .send({ sprintId: first.body.id, afterIssueId: null })
+              .expect(204);
+          }
+        }
+        await kit
+          .send(
+            'post',
+            `/api/organizations/${w.org.id}/projects/TKT/sprints/${first.body.id}/start`,
+            w.anna.cookie,
+          )
+          .send({ goal: 'Запустить вход', startDate: '2027-02-01', endDate: '2027-02-14' })
+          .expect(200);
+
+        const res = await w.backlog(w.anna.cookie).expect(200);
+
+        const { sections } = backlogResponseSchema.parse(res.body);
+        expect(sections.map((section) => section.kind)).toEqual(['sprint', 'sprint', 'backlog']);
+        const [active, planned, backlog] = sections;
+        expect(active).toMatchObject({
+          sprint: {
+            name: 'Спринт 1',
+            status: 'active',
+            goal: 'Запустить вход',
+            committedPoints: 8,
+            startDate: '2027-02-01',
+            endDate: '2027-02-14',
+          },
+        });
+        expect(active?.issues).toHaveLength(2);
+        expect(planned).toMatchObject({ sprint: { name: 'Спринт 2', status: 'planned' } });
+        expect(backlog?.issues.map((issue) => issue.key)).toEqual(['TKT-3']);
+      });
+
+      it('has no velocity without a completed sprint', async () => {
+        const w = await world();
+        await planSprint(w, 'TKT', 'Спринт 1', '2027-01-04', '2027-01-17');
+
+        const res = await w.backlog(w.anna.cookie).expect(200);
+
+        expect(backlogResponseSchema.parse(res.body).velocity).toBeNull();
+      });
+
+      it('has the velocity of one completed sprint', async () => {
+        const w = await world();
+        await completedSprint(w, 'TKT', 20);
+
+        const res = await w.backlog(w.anna.cookie).expect(200);
+
+        expect(backlogResponseSchema.parse(res.body).velocity).toBe(20);
+      });
+
+      it('ignores the completed sprints of another project in the velocity', async () => {
+        const w = await world();
+        await completedSprint(w, 'WEB', 40);
+
+        const res = await w.backlog(w.anna.cookie).expect(200);
+
+        expect(backlogResponseSchema.parse(res.body).velocity).toBeNull();
+      });
+
+      it('shows the sprint sections to an implicit Viewer', async () => {
+        const w = await world();
+        await planSprint(w, 'TKT', 'Спринт 1', '2027-01-04', '2027-01-17');
+
+        const res = await w.backlog(w.vera.cookie).expect(200);
+
+        expect(res.body.sections.map((section: { kind: string }) => section.kind)).toEqual([
+          'sprint',
+          'backlog',
+        ]);
+      });
     });
 
     describe('assignee, epic, labels and readiness', () => {
@@ -751,6 +1025,48 @@ describe('issues (integration)', () => {
       expect(rows[1]).toMatchObject({ actorId: await userIdOf(w.vera.email), payload: {} });
     });
 
+    it('removes an issue of the active sprint from its scope with the estimate and the author', async () => {
+      const w = await world();
+      const [first] = await seed(w, [{ type: 'task', title: 'Первая', storyPoints: 3 }]);
+      const sprintId = await startSprintWith(w, 'Спринт 1', 1);
+      await addVeraToProject(w);
+
+      await remove(w, w.vera.cookie, 'TKT-1').expect(204);
+
+      const link = await kit.prisma.sprintIssue.findUniqueOrThrow({
+        where: { sprintId_issueId: { sprintId, issueId: first! } },
+      });
+      expect(link.removedAt).not.toBeNull();
+      expect(link.outcome).toBe('removed');
+      expect(await kit.prisma.sprintScopeChange.findMany({ where: { sprintId } })).toMatchObject([
+        {
+          issueId: first,
+          kind: 'removed',
+          pointsBefore: 3,
+          pointsAfter: null,
+          actorId: await userIdOf(w.vera.email),
+        },
+      ]);
+      expect((await historyRows(first!)).map((row) => row.type)).toEqual([
+        'issue_created',
+        'issue_deleted',
+      ]);
+    });
+
+    it('leaves the scope of the active sprint as it was after a Viewer is refused', async () => {
+      const w = await world();
+      const [first] = await seed(w, [{ type: 'task', title: 'Первая', storyPoints: 3 }]);
+      const sprintId = await startSprintWith(w, 'Спринт 1', 1);
+
+      await remove(w, w.dina.cookie, 'TKT-1').expect(403);
+
+      const link = await kit.prisma.sprintIssue.findUniqueOrThrow({
+        where: { sprintId_issueId: { sprintId, issueId: first! } },
+      });
+      expect(link).toMatchObject({ removedAt: null, outcome: null });
+      expect(await kit.prisma.sprintScopeChange.count({ where: { sprintId } })).toBe(0);
+    });
+
     it('lets an Owner outside the project delete an issue', async () => {
       const w = await world();
       await seed(w, [{ type: 'task', title: 'Первая' }]);
@@ -1011,6 +1327,21 @@ describe('issues (integration)', () => {
       expect(Number.isNaN(Date.parse(detail.updatedAt))).toBe(false);
     });
 
+    it('returns the sprint of an issue with its id, number, name and status', async () => {
+      const w = await world();
+      await w.create(w.anna.cookie, { type: 'task', title: 'X' }).expect(201);
+      const sprintId = await planSprintWith(w, 'Релиз 1.0', 1);
+
+      const res = await read(w, w.anna.cookie, 'TKT-1').expect(200);
+
+      expect(parseCard(res.body).sprint).toEqual({
+        id: sprintId,
+        number: 1,
+        name: 'Релиз 1.0',
+        status: 'planned',
+      });
+    });
+
     it('returns the same issue by key and by UUID', async () => {
       const w = await world();
       const created = await w.create(w.anna.cookie, { type: 'bug', title: 'Баг' }).expect(201);
@@ -1100,6 +1431,79 @@ describe('issues (integration)', () => {
     };
     const task = { type: 'task', title: 'Настроить CI', storyPoints: 3 };
 
+    describe('an issue of a completed sprint that leaves done', () => {
+      const projectUrl = (w: World) => `/api/organizations/${w.org.id}/projects/TKT`;
+
+      /** `TKT-1` with 5 points was done in the completed "Спринт 1"; `TKT-2` is in the backlog. */
+      const completedWorld = async () => {
+        const w = await patchWorld();
+        const [issueId] = await seed(w, { ...task, storyPoints: 5 }, task);
+        const sprintId = await startSprintWith(w, 'Спринт 1', 1);
+        await w.patch(w.anna.cookie, 'TKT-1', { status: 'done' }).expect(200);
+        await kit
+          .send('post', `${projectUrl(w)}/sprints/${sprintId}/complete`, w.anna.cookie)
+          .send({ openIssuesTo: 'backlog' })
+          .expect(200);
+        const backlog = async () =>
+          backlogResponseSchema.parse(
+            (await kit.send('get', `${projectUrl(w)}/backlog`, w.anna.cookie).expect(200)).body,
+          );
+        const backlogKeys = async () =>
+          (await backlog()).sections
+            .find((section) => section.kind === 'backlog')!
+            .issues.map((issue) => issue.key);
+        return { ...w, issueId: issueId!, sprintId, backlog, backlogKeys };
+      };
+
+      it('goes to the top of the backlog and leaves the sprint', async () => {
+        const w = await completedWorld();
+        expect(await w.backlogKeys()).toEqual(['TKT-2']);
+
+        const res = await w.patch(w.vera.cookie, 'TKT-1', { status: 'in_progress' }).expect(200);
+
+        expect(parseCard(res.body).sprint).toBeNull();
+        expect(await w.backlogKeys()).toEqual(['TKT-1', 'TKT-2']);
+      });
+
+      it('keeps the result of the sprint and writes one history entry', async () => {
+        const w = await completedWorld();
+        const before = await historyRows(w.issueId);
+
+        await w.patch(w.vera.cookie, 'TKT-1', { status: 'todo' }).expect(200);
+
+        const sprint = await kit.prisma.sprint.findUniqueOrThrow({ where: { id: w.sprintId } });
+        expect(sprint.completedPoints).toBe(5);
+        const link = await kit.prisma.sprintIssue.findUniqueOrThrow({
+          where: { sprintId_issueId: { sprintId: w.sprintId, issueId: w.issueId } },
+        });
+        expect(link.outcome).toBe('done');
+        expect((await w.backlog()).velocity).toBe(5);
+        const added = (await historyRows(w.issueId)).slice(before.length);
+        expect(added).toHaveLength(1);
+        expect(added[0]!.payload).toMatchObject({ field: 'status' });
+      });
+
+      it('stays in the sprint when only the priority changes', async () => {
+        const w = await completedWorld();
+
+        const res = await w.patch(w.vera.cookie, 'TKT-1', { priority: 'high' }).expect(200);
+
+        expect(parseCard(res.body).sprint).toMatchObject({ id: w.sprintId });
+        expect(await w.backlogKeys()).toEqual(['TKT-2']);
+      });
+
+      it('stays in an active sprint', async () => {
+        const w = await patchWorld();
+        await seed(w, task);
+        const sprintId = await startSprintWith(w, 'Спринт 1', 1);
+        await w.patch(w.anna.cookie, 'TKT-1', { status: 'done' }).expect(200);
+
+        const res = await w.patch(w.vera.cookie, 'TKT-1', { status: 'review' }).expect(200);
+
+        expect(parseCard(res.body).sprint).toMatchObject({ id: sprintId });
+      });
+    });
+
     it('changes the priority and keeps the other fields', async () => {
       const w = await patchWorld();
       await seed(w, task);
@@ -1113,6 +1517,45 @@ describe('issues (integration)', () => {
         status: 'backlog',
       });
       expect(await w.read()).toEqual(res.body);
+    });
+
+    describe('completion time', () => {
+      const completedAt = async (issueId: string) =>
+        (await kit.prisma.issue.findUniqueOrThrow({ where: { id: issueId } })).completedAt;
+
+      it('sets completed_at when the status changes to done', async () => {
+        const w = await patchWorld();
+        const [issueId] = await seed(w, task);
+        const before = Date.now();
+
+        await w.patch(w.anna.cookie, 'TKT-1', { status: 'done' }).expect(200);
+
+        const at = await completedAt(issueId!);
+        expect(at).not.toBeNull();
+        expect(at!.getTime()).toBeGreaterThanOrEqual(before - 1000);
+        expect(at!.getTime()).toBeLessThanOrEqual(Date.now() + 1000);
+      });
+
+      it('clears completed_at when the status changes from done to todo', async () => {
+        const w = await patchWorld();
+        const [issueId] = await seed(w, task);
+        await w.patch(w.anna.cookie, 'TKT-1', { status: 'done' }).expect(200);
+
+        await w.patch(w.anna.cookie, 'TKT-1', { status: 'todo' }).expect(200);
+
+        expect(await completedAt(issueId!)).toBeNull();
+      });
+
+      it('keeps completed_at when the priority of a done issue changes', async () => {
+        const w = await patchWorld();
+        const [issueId] = await seed(w, task);
+        await w.patch(w.anna.cookie, 'TKT-1', { status: 'done' }).expect(200);
+        const first = await completedAt(issueId!);
+
+        await w.patch(w.anna.cookie, 'TKT-1', { priority: 'high' }).expect(200);
+
+        expect(await completedAt(issueId!)).toEqual(first);
+      });
     });
 
     it.each([
@@ -1419,6 +1862,104 @@ describe('issues (integration)', () => {
 
       expect(errorOf(res.body).code).toBe('EPIC_CANNOT_BE_ESTIMATED');
       expect((await w.read()).type).toBe('task');
+    });
+
+    it('answers 400 EPIC_CANNOT_BE_IN_SPRINT when an issue of a sprint becomes an epic', async () => {
+      const w = await patchWorld();
+      await seed(w, { type: 'task', title: 'Без оценки' });
+      const sprintId = await planSprintWith(w, 'Спринт 1', 1);
+
+      const res = await w.patch(w.anna.cookie, 'TKT-1', { type: 'epic' }).expect(400);
+
+      expect(errorOf(res.body).code).toBe('EPIC_CANNOT_BE_IN_SPRINT');
+      const card = await w.read();
+      expect(card.type).toBe('task');
+      expect(card.sprint?.id).toBe(sprintId);
+    });
+
+    it('answers 400 EPIC_CANNOT_BE_IN_SPRINT when an estimated issue of a sprint becomes an epic and loses its estimate', async () => {
+      const w = await patchWorld();
+      await seed(w, task);
+      await planSprintWith(w, 'Спринт 1', 1);
+
+      const res = await w
+        .patch(w.anna.cookie, 'TKT-1', { type: 'epic', storyPoints: null })
+        .expect(400);
+
+      expect(errorOf(res.body).code).toBe('EPIC_CANNOT_BE_IN_SPRINT');
+      expect((await w.read()).storyPoints).toBe(3);
+    });
+
+    describe('estimate in an active sprint', () => {
+      const started = async () => {
+        const w = await patchWorld();
+        const [id] = await seed(w, task);
+        const sprintId = await startSprintWith(w, 'Спринт 1', 1);
+        return { w, id: id!, sprintId };
+      };
+      const scopeOf = (sprintId: string) =>
+        kit.prisma.sprintScopeChange.findMany({ where: { sprintId } });
+
+      it('logs a raised estimate with both values and the author and keeps points_at_add', async () => {
+        const { w, id, sprintId } = await started();
+
+        await w.patch(w.vera.cookie, 'TKT-1', { storyPoints: 5 }).expect(200);
+
+        expect(await scopeOf(sprintId)).toMatchObject([
+          {
+            issueId: id,
+            kind: 'estimate_changed',
+            pointsBefore: 3,
+            pointsAfter: 5,
+            actorId: await w.userId(w.vera.email),
+          },
+        ]);
+        const link = await kit.prisma.sprintIssue.findUniqueOrThrow({
+          where: { sprintId_issueId: { sprintId, issueId: id } },
+        });
+        expect(link.pointsAtAdd).toBe(3);
+      });
+
+      it('logs a cleared estimate with an empty value after', async () => {
+        const { w, sprintId } = await started();
+
+        await w.patch(w.anna.cookie, 'TKT-1', { storyPoints: null }).expect(200);
+
+        expect(await scopeOf(sprintId)).toMatchObject([
+          { kind: 'estimate_changed', pointsBefore: 3, pointsAfter: null },
+        ]);
+      });
+
+      it('logs nothing for the same estimate or another field', async () => {
+        const { w, sprintId } = await started();
+
+        await w.patch(w.anna.cookie, 'TKT-1', { storyPoints: 3 }).expect(200);
+        await w.patch(w.anna.cookie, 'TKT-1', { priority: 'high' }).expect(200);
+
+        expect(await scopeOf(sprintId)).toEqual([]);
+      });
+
+      it('logs nothing when the same request is refused with EPIC_CANNOT_BE_IN_SPRINT', async () => {
+        const { w, sprintId } = await started();
+
+        const res = await w
+          .patch(w.anna.cookie, 'TKT-1', { type: 'epic', storyPoints: null })
+          .expect(400);
+
+        expect(errorOf(res.body).code).toBe('EPIC_CANNOT_BE_IN_SPRINT');
+        expect(await scopeOf(sprintId)).toEqual([]);
+      });
+
+      it('logs nothing for an issue of the backlog or of a planned sprint', async () => {
+        const w = await patchWorld();
+        await seed(w, task, { ...task, title: 'Вторая' });
+        const planned = await planSprintWith(w, 'Спринт 1', 2);
+
+        await w.patch(w.anna.cookie, 'TKT-1', { storyPoints: 5 }).expect(200);
+        await w.patch(w.anna.cookie, 'TKT-2', { storyPoints: 5 }).expect(200);
+
+        expect(await scopeOf(planned)).toEqual([]);
+      });
     });
 
     it('makes an issue an epic together with clearing its estimate', async () => {
@@ -1761,6 +2302,643 @@ describe('issues (integration)', () => {
 
       expect(errorOf(res.body).code).toBe('ISSUE_CANNOT_FOLLOW_ITSELF');
       expect(await order(w)).toEqual(['TKT-1', 'TKT-2']);
+    });
+
+    describe('between sections', () => {
+      type World = Awaited<ReturnType<typeof world>>;
+      const plan = async (w: World, name = 'Спринт 1', key = 'TKT', cookie = w.anna.cookie) => {
+        const res = await kit
+          .send('post', `/api/organizations/${w.org.id}/projects/${key}/sprints`, cookie)
+          .send({ name, startDate: '2027-01-04', endDate: '2027-01-17' })
+          .expect(201);
+        return res.body.id as string;
+      };
+      const sections = async (w: World, cookie = w.anna.cookie) => {
+        const res = await w.backlog(cookie).expect(200);
+        return backlogResponseSchema.parse(res.body).sections.map((section) => ({
+          name: section.kind === 'sprint' ? section.sprint.name : 'backlog',
+          keys: section.issues.map((issue) => issue.key),
+        }));
+      };
+      const sectionKeys = async (w: World, name: string) =>
+        (await sections(w)).find((section) => section.name === name)?.keys;
+      const sprintOf = async (id: string) =>
+        (await kit.prisma.issue.findUniqueOrThrow({ where: { id } })).sprintId;
+
+      it('moves an issue from the backlog into an empty sprint', async () => {
+        const w = await world();
+        const [, t2] = await seed(w, 3);
+        const sprint = await plan(w);
+
+        await move(w, w.anna.cookie, t2!, { sprintId: sprint, afterIssueId: null }).expect(204);
+
+        expect(await sections(w)).toEqual([
+          { name: 'Спринт 1', keys: ['TKT-2'] },
+          { name: 'backlog', keys: ['TKT-1', 'TKT-3'] },
+        ]);
+      });
+
+      it('moves an issue into a sprint after the anchor', async () => {
+        const w = await world();
+        const [t1, t2, t3] = await seed(w, 3);
+        const sprint = await plan(w);
+        await move(w, w.anna.cookie, t2!, { sprintId: sprint, afterIssueId: null }).expect(204);
+        await move(w, w.anna.cookie, t1!, { sprintId: sprint, afterIssueId: null }).expect(204);
+
+        await move(w, w.anna.cookie, t3!, { sprintId: sprint, afterIssueId: t1 }).expect(204);
+
+        expect(await sectionKeys(w, 'Спринт 1')).toEqual(['TKT-1', 'TKT-3', 'TKT-2']);
+        expect(await sectionKeys(w, 'backlog')).toEqual([]);
+      });
+
+      it('moves an issue from a sprint back to the top of the backlog', async () => {
+        const w = await world();
+        const [t1] = await seed(w, 3);
+        const sprint = await plan(w);
+        await move(w, w.anna.cookie, t1!, { sprintId: sprint, afterIssueId: null }).expect(204);
+
+        await move(w, w.anna.cookie, t1!, { sprintId: null, afterIssueId: null }).expect(204);
+
+        expect(await sections(w)).toEqual([
+          { name: 'Спринт 1', keys: [] },
+          { name: 'backlog', keys: ['TKT-1', 'TKT-2', 'TKT-3'] },
+        ]);
+      });
+
+      it('moves an issue from one sprint to another after the anchor', async () => {
+        const w = await world();
+        const [t1, t2] = await seed(w, 2);
+        const first = await plan(w, 'Спринт 1');
+        const second = await plan(w, 'Спринт 2');
+        await move(w, w.anna.cookie, t1!, { sprintId: first, afterIssueId: null }).expect(204);
+        await move(w, w.anna.cookie, t2!, { sprintId: second, afterIssueId: null }).expect(204);
+
+        await move(w, w.anna.cookie, t1!, { sprintId: second, afterIssueId: t2 }).expect(204);
+
+        expect(await sectionKeys(w, 'Спринт 1')).toEqual([]);
+        expect(await sectionKeys(w, 'Спринт 2')).toEqual(['TKT-2', 'TKT-1']);
+      });
+
+      it('reorders an issue inside a sprint and leaves the backlog', async () => {
+        const w = await world();
+        const [t1, t2, t3, t4] = await seed(w, 4);
+        const sprint = await plan(w);
+        for (const id of [t3!, t2!, t1!]) {
+          await move(w, w.anna.cookie, id, { sprintId: sprint, afterIssueId: null }).expect(204);
+        }
+        expect(await sectionKeys(w, 'Спринт 1')).toEqual(['TKT-1', 'TKT-2', 'TKT-3']);
+
+        await move(w, w.anna.cookie, t3!, { sprintId: sprint, afterIssueId: null }).expect(204);
+
+        expect(await sectionKeys(w, 'Спринт 1')).toEqual(['TKT-3', 'TKT-1', 'TKT-2']);
+        expect(await sectionKeys(w, 'backlog')).toEqual(['TKT-4']);
+        expect(t4).toBeDefined();
+      });
+
+      it('answers 204 and keeps the order when the issue already stands in place', async () => {
+        const w = await world();
+        const [t1, t2] = await seed(w, 2);
+        const sprint = await plan(w);
+        await move(w, w.anna.cookie, t2!, { sprintId: sprint, afterIssueId: null }).expect(204);
+        await move(w, w.anna.cookie, t1!, { sprintId: sprint, afterIssueId: null }).expect(204);
+
+        await move(w, w.anna.cookie, t2!, { sprintId: sprint, afterIssueId: t1 }).expect(204);
+
+        expect(await sectionKeys(w, 'Спринт 1')).toEqual(['TKT-1', 'TKT-2']);
+      });
+
+      it('answers 404 SPRINT_NOT_FOUND for an unknown sprint and keeps the issue in the backlog', async () => {
+        const w = await world();
+        const [t1] = await seed(w, 1);
+
+        const res = await move(w, w.anna.cookie, t1!, {
+          sprintId: '0198a7a0-0000-7000-8000-000000000000',
+          afterIssueId: null,
+        }).expect(404);
+
+        expect(errorOf(res.body).code).toBe('SPRINT_NOT_FOUND');
+        expect(await sprintOf(t1!)).toBeNull();
+      });
+
+      it('answers 404 SPRINT_NOT_FOUND for a sprint of another project', async () => {
+        const w = await world();
+        const [t1] = await seed(w, 1);
+        const webSprint = await plan(w, 'Спринт WEB', 'WEB');
+
+        const res = await move(w, w.anna.cookie, t1!, {
+          sprintId: webSprint,
+          afterIssueId: null,
+        }).expect(404);
+
+        expect(errorOf(res.body).code).toBe('SPRINT_NOT_FOUND');
+        expect(await sprintOf(t1!)).toBeNull();
+      });
+
+      it('answers 404 SPRINT_NOT_FOUND for a sprint of another organization', async () => {
+        const w = await world();
+        const [t1] = await seed(w, 1);
+        const bob = await kit.signUp({ name: 'Боб' });
+        const beta = await kit.createOrganization(bob.cookie, 'Beta');
+        await kit
+          .send('post', `/api/organizations/${beta.id}/projects`, bob.cookie)
+          .send({ name: 'Bet', key: 'BET' })
+          .expect(201);
+        const res0 = await kit
+          .send('post', `/api/organizations/${beta.id}/projects/BET/sprints`, bob.cookie)
+          .send({ name: 'Чужой', startDate: '2027-01-04', endDate: '2027-01-17' })
+          .expect(201);
+
+        const res = await move(w, w.anna.cookie, t1!, {
+          sprintId: res0.body.id,
+          afterIssueId: null,
+        }).expect(404);
+
+        expect(errorOf(res.body).code).toBe('SPRINT_NOT_FOUND');
+        expect(await sprintOf(t1!)).toBeNull();
+      });
+
+      it('answers 409 SPRINT_NOT_PLANNED for a completed sprint and keeps the issue in the backlog', async () => {
+        const w = await world();
+        const [t1] = await seed(w, 1);
+        const project = await kit.prisma.project.findFirstOrThrow({
+          where: { organizationId: w.org.id, key: 'TKT' },
+        });
+        const done = await kit.prisma.sprint.create({
+          data: {
+            id: newId(),
+            organizationId: w.org.id,
+            projectId: project.id,
+            number: 1,
+            name: 'Готовый',
+            status: 'completed',
+            startDate: new Date('2026-12-01'),
+            endDate: new Date('2026-12-14'),
+            completedAt: new Date('2026-12-14T12:00:00Z'),
+            completedPoints: 5,
+          },
+        });
+
+        const res = await move(w, w.anna.cookie, t1!, {
+          sprintId: done.id,
+          afterIssueId: null,
+        }).expect(409);
+
+        expect(errorOf(res.body).code).toBe('SPRINT_NOT_PLANNED');
+        expect(await sprintOf(t1!)).toBeNull();
+      });
+
+      describe('active sprint', () => {
+        const startUrl = (w: World, sprintId: string) =>
+          `/api/organizations/${w.org.id}/projects/TKT/sprints/${sprintId}/start`;
+        /** TKT-1..3 (5 points each) in "Спринт 1", started; "Спринт 2" planned; TKT-4 in the backlog. */
+        const started = async () => {
+          const w = await world();
+          const ids: string[] = [];
+          for (let number = 1; number <= 4; number += 1) {
+            const res = await w
+              .create(w.anna.cookie, { type: 'task', title: `T${number}`, storyPoints: 5 })
+              .expect(201);
+            ids.push(issueSummarySchema.parse(res.body).id);
+          }
+          const first = await plan(w);
+          const second = await plan(w, 'Спринт 2');
+          for (const id of [ids[2]!, ids[1]!, ids[0]!]) {
+            await move(w, w.anna.cookie, id, { sprintId: first, afterIssueId: null }).expect(204);
+          }
+          await kit
+            .send('post', startUrl(w, first), w.anna.cookie)
+            .send({ goal: 'Цель', startDate: '2027-01-04', endDate: '2027-01-17' })
+            .expect(200);
+          return { w, ids, first, second };
+        };
+        const links = (sprintId: string) =>
+          kit.prisma.sprintIssue.findMany({
+            where: { sprintId },
+            orderBy: { issueId: 'asc' },
+          });
+
+        const userIdOf = async (email: string) =>
+          (await kit.prisma.user.findFirstOrThrow({ where: { email } })).id;
+        const changes = (sprintId: string) =>
+          kit.prisma.sprintScopeChange.findMany({
+            where: { sprintId },
+            orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }],
+          });
+        const linkOf = (sprintId: string, issueId: string) =>
+          kit.prisma.sprintIssue.findUnique({ where: { sprintId_issueId: { sprintId, issueId } } });
+        const committedOf = async (sprintId: string) =>
+          (await kit.prisma.sprint.findUniqueOrThrow({ where: { id: sprintId } })).committedPoints;
+
+        it('adds an issue from the backlog to the active sprint and logs the addition', async () => {
+          const { w, ids, first } = await started();
+
+          await move(w, w.anna.cookie, ids[3]!, { sprintId: first, afterIssueId: ids[0]! }).expect(
+            204,
+          );
+
+          expect(await sectionKeys(w, 'Спринт 1')).toEqual(['TKT-1', 'TKT-4', 'TKT-2', 'TKT-3']);
+          expect(await committedOf(first)).toBe(15);
+          expect(await linkOf(first, ids[3]!)).toMatchObject({
+            committed: false,
+            pointsAtAdd: 5,
+            removedAt: null,
+            outcome: null,
+          });
+          const [change] = await changes(first);
+          expect(change).toMatchObject({
+            issueId: ids[3],
+            kind: 'added',
+            pointsBefore: null,
+            pointsAfter: 5,
+            actorId: await userIdOf(w.anna.email),
+          });
+          expect(await changes(first)).toHaveLength(1);
+        });
+
+        it('adds an issue from a planned sprint to the active sprint', async () => {
+          const { w, ids, first, second } = await started();
+          await move(w, w.anna.cookie, ids[3]!, { sprintId: second, afterIssueId: null }).expect(
+            204,
+          );
+          expect(await changes(first)).toEqual([]);
+
+          await move(w, w.anna.cookie, ids[3]!, { sprintId: first, afterIssueId: null }).expect(
+            204,
+          );
+
+          expect(await sprintOf(ids[3]!)).toBe(first);
+          expect(await linkOf(first, ids[3]!)).toMatchObject({ committed: false, pointsAtAdd: 5 });
+          expect(await changes(first)).toHaveLength(1);
+        });
+
+        it('adds an issue without an estimate with empty points', async () => {
+          const { w, first } = await started();
+          const res = await w.create(w.anna.cookie, { type: 'task', title: 'Без оценки' });
+          const id = issueSummarySchema.parse(res.body).id;
+
+          await move(w, w.anna.cookie, id, { sprintId: first, afterIssueId: null }).expect(204);
+
+          expect(await linkOf(first, id)).toMatchObject({ committed: false, pointsAtAdd: null });
+          expect(await changes(first)).toMatchObject([
+            { kind: 'added', pointsBefore: null, pointsAfter: null },
+          ]);
+        });
+
+        it('removes an issue of the commitment into the backlog and keeps the commitment', async () => {
+          const { w, ids, first } = await started();
+
+          await move(w, w.vera.cookie, ids[0]!, { sprintId: null, afterIssueId: null }).expect(403);
+          await move(w, w.gleb.cookie, ids[0]!, { sprintId: null, afterIssueId: null }).expect(204);
+
+          expect(await sprintOf(ids[0]!)).toBeNull();
+          expect(await sectionKeys(w, 'backlog')).toEqual(['TKT-1', 'TKT-4']);
+          expect(await committedOf(first)).toBe(15);
+          const link = await linkOf(first, ids[0]!);
+          expect(link).toMatchObject({ committed: true, pointsAtAdd: 5, outcome: 'removed' });
+          expect(link?.removedAt).not.toBeNull();
+          expect(await changes(first)).toMatchObject([
+            {
+              issueId: ids[0],
+              kind: 'removed',
+              pointsBefore: 5,
+              pointsAfter: null,
+              actorId: await userIdOf(w.gleb.email),
+            },
+          ]);
+        });
+
+        it('removes an issue of the active sprint into a planned sprint', async () => {
+          const { w, ids, first, second } = await started();
+
+          await move(w, w.anna.cookie, ids[1]!, { sprintId: second, afterIssueId: null }).expect(
+            204,
+          );
+
+          expect(await sectionKeys(w, 'Спринт 2')).toEqual(['TKT-2']);
+          expect(await linkOf(first, ids[1]!)).toMatchObject({ outcome: 'removed' });
+          expect(await changes(first)).toMatchObject([{ kind: 'removed', pointsBefore: 5 }]);
+          expect(await changes(second)).toEqual([]);
+          expect(await kit.prisma.sprintIssue.count({ where: { sprintId: second } })).toBe(0);
+        });
+
+        it('reuses the link of a returned issue and logs removal and addition in order', async () => {
+          const { w, ids, first } = await started();
+          const before = await linkOf(first, ids[0]!);
+          await move(w, w.anna.cookie, ids[0]!, { sprintId: null, afterIssueId: null }).expect(204);
+          await kit.prisma.issue.update({ where: { id: ids[0]! }, data: { storyPoints: 8 } });
+
+          await move(w, w.anna.cookie, ids[0]!, { sprintId: first, afterIssueId: null }).expect(
+            204,
+          );
+
+          const link = await linkOf(first, ids[0]!);
+          expect(link).toMatchObject({ committed: true, pointsAtAdd: 5, outcome: null });
+          expect(link?.removedAt).toBeNull();
+          expect(link?.addedAt).toEqual(before?.addedAt);
+          expect(await committedOf(first)).toBe(15);
+          expect(await changes(first)).toMatchObject([
+            { kind: 'removed', pointsBefore: 5, pointsAfter: null },
+            { kind: 'added', pointsBefore: null, pointsAfter: 8 },
+          ]);
+        });
+
+        it('writes nothing for moves between the backlog and a planned sprint', async () => {
+          const { w, ids, first, second } = await started();
+
+          await move(w, w.anna.cookie, ids[3]!, { sprintId: second, afterIssueId: null }).expect(
+            204,
+          );
+          await move(w, w.anna.cookie, ids[3]!, { sprintId: null, afterIssueId: null }).expect(204);
+
+          expect(await changes(first)).toEqual([]);
+          expect(await kit.prisma.sprintIssue.count({ where: { sprintId: first } })).toBe(3);
+        });
+
+        it('answers 409 SPRINT_NOT_PLANNED for a completed sprint and writes nothing', async () => {
+          const { w, ids, first } = await started();
+          const project = await kit.prisma.project.findFirstOrThrow({
+            where: { organizationId: w.org.id, key: 'TKT' },
+          });
+          const done = await kit.prisma.sprint.create({
+            data: {
+              id: newId(),
+              organizationId: w.org.id,
+              projectId: project.id,
+              number: 9,
+              name: 'Готовый',
+              status: 'completed',
+              startDate: new Date('2026-12-01'),
+              endDate: new Date('2026-12-14'),
+              completedAt: new Date('2026-12-14T12:00:00Z'),
+              completedPoints: 5,
+            },
+          });
+
+          const res = await move(w, w.anna.cookie, ids[0]!, {
+            sprintId: done.id,
+            afterIssueId: null,
+          }).expect(409);
+
+          expect(errorOf(res.body).code).toBe('SPRINT_NOT_PLANNED');
+          expect(await sprintOf(ids[0]!)).toBe(first);
+          expect(await changes(first)).toEqual([]);
+          expect(await linkOf(first, ids[0]!)).toMatchObject({ outcome: null });
+        });
+
+        it('lets a Developer add an issue and records the author', async () => {
+          const { w, ids, first } = await started();
+          await kit
+            .send(
+              'patch',
+              `/api/organizations/${w.org.id}/projects/TKT/members/${await kit.membershipIdOf(w.org.id, w.gleb.email)}`,
+              w.anna.cookie,
+            )
+            .send({ scrumRole: 'developer' })
+            .expect(200);
+
+          await move(w, w.gleb.cookie, ids[3]!, { sprintId: first, afterIssueId: null }).expect(
+            204,
+          );
+
+          expect(await changes(first)).toMatchObject([
+            { kind: 'added', actorId: await userIdOf(w.gleb.email) },
+          ]);
+        });
+
+        it.each([
+          ['an implicit Viewer', 'vera'],
+          ['an explicit Viewer', 'dina'],
+        ] as const)('answers 403 for %s and writes nothing', async (_name, who) => {
+          const { w, ids, first } = await started();
+
+          const res = await move(w, w[who].cookie, ids[3]!, {
+            sprintId: first,
+            afterIssueId: null,
+          }).expect(403);
+
+          expect(errorOf(res.body).code).toBe('FORBIDDEN_PROJECT_ROLE');
+          expect(await sprintOf(ids[3]!)).toBeNull();
+          expect(await changes(first)).toEqual([]);
+          expect(await linkOf(first, ids[3]!)).toBeNull();
+        });
+
+        it('answers 404 SPRINT_NOT_FOUND for the active sprint of another organization', async () => {
+          const { w, ids, first } = await started();
+          const bob = await kit.signUp({ name: 'Боб' });
+          const beta = await kit.createOrganization(bob.cookie, 'Beta');
+          await kit
+            .send('post', `/api/organizations/${beta.id}/projects`, bob.cookie)
+            .send({ name: 'Bet', key: 'BET' })
+            .expect(201);
+          const foreign = await kit
+            .send('post', `/api/organizations/${beta.id}/projects/BET/sprints`, bob.cookie)
+            .send({ name: 'Чужой', startDate: '2027-01-04', endDate: '2027-01-17' })
+            .expect(201);
+          await kit.prisma.sprint.update({
+            where: { id: foreign.body.id },
+            data: { status: 'active' },
+          });
+
+          const res = await move(w, w.anna.cookie, ids[3]!, {
+            sprintId: foreign.body.id,
+            afterIssueId: null,
+          }).expect(404);
+
+          expect(errorOf(res.body).code).toBe('SPRINT_NOT_FOUND');
+          expect(await sprintOf(ids[3]!)).toBeNull();
+          expect(await changes(foreign.body.id)).toEqual([]);
+          expect(await changes(first)).toEqual([]);
+        });
+
+        it('answers 204 and reorders inside the active sprint without touching its issue links', async () => {
+          const { w, ids, first } = await started();
+          const before = await links(first);
+
+          await move(w, w.anna.cookie, ids[2]!, { sprintId: first, afterIssueId: null }).expect(
+            204,
+          );
+
+          expect(await sectionKeys(w, 'Спринт 1')).toEqual(['TKT-3', 'TKT-1', 'TKT-2']);
+          expect(await links(first)).toEqual(before);
+          expect(await changes(first)).toEqual([]);
+          expect(
+            (await kit.prisma.sprint.findUniqueOrThrow({ where: { id: first } })).committedPoints,
+          ).toBe(15);
+        });
+      });
+
+      it('answers 404 ANCHOR_ISSUE_NOT_FOUND for an anchor from the backlog', async () => {
+        const w = await world();
+        const [t1, t2, t3] = await seed(w, 3);
+        const sprint = await plan(w);
+        await move(w, w.anna.cookie, t2!, { sprintId: sprint, afterIssueId: null }).expect(204);
+
+        const res = await move(w, w.anna.cookie, t3!, {
+          sprintId: sprint,
+          afterIssueId: t1,
+        }).expect(404);
+
+        expect(errorOf(res.body).code).toBe('ANCHOR_ISSUE_NOT_FOUND');
+        expect(await sectionKeys(w, 'backlog')).toEqual(['TKT-1', 'TKT-3']);
+      });
+
+      it('answers 400 EPIC_CANNOT_BE_IN_SPRINT for an epic and keeps it in the backlog', async () => {
+        const w = await world();
+        const epic = await w.create(w.anna.cookie, { type: 'epic', title: 'E' }).expect(201);
+        const epicId = issueSummarySchema.parse(epic.body).id;
+        const sprint = await plan(w);
+
+        const res = await move(w, w.anna.cookie, epicId, {
+          sprintId: sprint,
+          afterIssueId: null,
+        }).expect(400);
+
+        expect(errorOf(res.body).code).toBe('EPIC_CANNOT_BE_IN_SPRINT');
+        expect(await sprintOf(epicId)).toBeNull();
+      });
+
+      it('answers 400 EPIC_CANNOT_BE_IN_SPRINT when the issue becomes an epic while the move waits', async () => {
+        const w = await world();
+        const [t1] = await seed(w, 1);
+        const sprint = await plan(w);
+        let commitTypeChange!: () => void;
+        const typeChangeCommits = new Promise<void>((resolve) => (commitTypeChange = resolve));
+        let rowLocked!: () => void;
+        const rowIsLocked = new Promise<void>((resolve) => (rowLocked = resolve));
+        // Another transaction holds the row of the issue and turns it into an epic.
+        const typeChange = kit.prisma.$transaction(async (tx) => {
+          await tx.$executeRaw`UPDATE issues SET type = 'epic' WHERE id = ${t1!}::uuid`;
+          rowLocked();
+          await typeChangeCommits;
+        });
+        await rowIsLocked;
+
+        const request = move(w, w.anna.cookie, t1!, { sprintId: sprint, afterIssueId: null }).then(
+          (res) => res,
+        );
+        await vi.waitFor(
+          async () => {
+            const waiting = await kit.prisma.$queryRaw<{ pid: number }[]>`
+              SELECT pid FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+            expect(waiting.length).toBeGreaterThan(0);
+          },
+          { timeout: 5000, interval: 25 },
+        );
+        commitTypeChange();
+        await typeChange;
+        const res = await request;
+
+        expect(res.status).toBe(400);
+        expect(errorOf(res.body).code).toBe('EPIC_CANNOT_BE_IN_SPRINT');
+        expect(await sprintOf(t1!)).toBeNull();
+      });
+
+      it('moves an epic inside the backlog', async () => {
+        const w = await world();
+        await seed(w, 2);
+        const epic = await w.create(w.anna.cookie, { type: 'epic', title: 'E' }).expect(201);
+
+        await move(w, w.anna.cookie, issueSummarySchema.parse(epic.body).id, {
+          sprintId: null,
+          afterIssueId: null,
+        }).expect(204);
+
+        expect(await order(w)).toEqual(['TKT-3', 'TKT-1', 'TKT-2']);
+      });
+
+      it('lets a Member with the scrum role Developer move an issue into a sprint', async () => {
+        const w = await world();
+        const [t1] = await seed(w, 1);
+        const sprint = await plan(w);
+        await kit
+          .send(
+            'patch',
+            `/api/organizations/${w.org.id}/projects/TKT/members/${await kit.membershipIdOf(w.org.id, w.gleb.email)}`,
+            w.anna.cookie,
+          )
+          .send({ scrumRole: 'developer' })
+          .expect(200);
+
+        await move(w, w.gleb.cookie, t1!, { sprintId: sprint, afterIssueId: null }).expect(204);
+
+        expect(await sprintOf(t1!)).toBe(sprint);
+      });
+
+      it('lets an Owner outside the project move an issue into a sprint', async () => {
+        const w = await world();
+        const [t1] = await seed(w, 1);
+        const sprint = await plan(w);
+
+        await move(w, w.boris.cookie, t1!, { sprintId: sprint, afterIssueId: null }).expect(204);
+
+        expect(await sprintOf(t1!)).toBe(sprint);
+      });
+
+      it('answers 403 FORBIDDEN_PROJECT_ROLE for an implicit Viewer and keeps the issue in the backlog', async () => {
+        const w = await world();
+        const [t1] = await seed(w, 1);
+        const sprint = await plan(w);
+
+        const res = await move(w, w.vera.cookie, t1!, {
+          sprintId: sprint,
+          afterIssueId: null,
+        }).expect(403);
+
+        expect(errorOf(res.body).code).toBe('FORBIDDEN_PROJECT_ROLE');
+        expect(await sprintOf(t1!)).toBeNull();
+      });
+
+      it('answers 403 FORBIDDEN_PROJECT_ROLE for an explicit Viewer and keeps the issue in its sprint', async () => {
+        const w = await world();
+        const [t1] = await seed(w, 1);
+        const sprint = await plan(w);
+        await move(w, w.anna.cookie, t1!, { sprintId: sprint, afterIssueId: null }).expect(204);
+
+        const res = await move(w, w.dina.cookie, t1!, {
+          sprintId: null,
+          afterIssueId: null,
+        }).expect(403);
+
+        expect(errorOf(res.body).code).toBe('FORBIDDEN_PROJECT_ROLE');
+        expect(await sprintOf(t1!)).toBe(sprint);
+      });
+
+      it('answers 404 ORGANIZATION_NOT_FOUND for a user outside the organization', async () => {
+        const w = await world();
+        const [t1] = await seed(w, 1);
+        const sprint = await plan(w);
+        const outsider = await kit.signUp({ name: 'Чужой' });
+
+        const res = await move(w, outsider.cookie, t1!, {
+          sprintId: sprint,
+          afterIssueId: null,
+        }).expect(404);
+
+        expect(errorOf(res.body).code).toBe('ORGANIZATION_NOT_FOUND');
+        expect(await sprintOf(t1!)).toBeNull();
+      });
+
+      it('queues two parallel moves into one sprint after the same anchor', async () => {
+        const w = await world();
+        const [t1, t2, t3] = await seed(w, 3);
+        const sprint = await plan(w);
+        await move(w, w.anna.cookie, t1!, { sprintId: sprint, afterIssueId: null }).expect(204);
+
+        const results = await Promise.all([
+          move(w, w.anna.cookie, t2!, { sprintId: sprint, afterIssueId: t1 }),
+          move(w, w.boris.cookie, t3!, { sprintId: sprint, afterIssueId: t1 }),
+        ]);
+
+        expect(results.map((res) => res.status)).toEqual([204, 204]);
+        const keys = (await sectionKeys(w, 'Спринт 1'))!;
+        expect(keys[0]).toBe('TKT-1');
+        expect([...keys].sort()).toEqual(['TKT-1', 'TKT-2', 'TKT-3']);
+        const ranks = (
+          await kit.prisma.issue.findMany({ where: { organizationId: w.org.id } })
+        ).map((row) => row.backlogRank);
+        expect(new Set(ranks).size).toBe(ranks.length);
+      });
     });
 
     it('answers 400 for a body without afterIssueId', async () => {

@@ -28,6 +28,7 @@ export interface IssueDetailView {
   acceptanceCriteria: { text: string; done: boolean }[];
   reporterId: string;
   assigneeId: string | null;
+  sprintId: string | null;
   epic: IssueDetailEpicView | null;
   blocker: IssueBlockerView | null;
   /** Ordered by name without regard to case. */

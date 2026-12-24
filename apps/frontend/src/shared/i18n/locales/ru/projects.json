@@ -65,6 +65,8 @@
     "tabsLabel": "Разделы проекта",
     "tabs": {
       "backlog": "Бэклог",
+      "board": "Доска",
+      "sprint": "Спринт",
       "settings": "Настройки"
     },
     "error": {

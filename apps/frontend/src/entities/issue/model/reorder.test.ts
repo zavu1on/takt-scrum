@@ -1,5 +1,6 @@
-import { makeIssue } from '@/test/issues';
-import { moveIssue, moveTarget } from './reorder';
+import type { BacklogResponse } from '@takt/contracts';
+import { makeIssue, makeSprint, makeSprintSection } from '@/test/issues';
+import { moveIssue, moveIssueToSection, moveTarget } from './reorder';
 
 const keys = (issues: { key: string }[]) => issues.map(({ key }) => key);
 
@@ -74,5 +75,71 @@ describe('moveTarget', () => {
     expect(moveTarget(issues, 0, -1)).toBeNull();
     expect(moveTarget(issues, 3, 4)).toBeNull();
     expect(moveTarget(issues, 4, 0)).toBeNull();
+  });
+});
+
+describe('moveIssueToSection', () => {
+  const sectionKeys = (backlog: BacklogResponse) =>
+    backlog.sections.map((section) => keys(section.issues));
+
+  it('moves a backlog issue into an empty sprint', () => {
+    const [a, b, c] = [makeIssue(), makeIssue(), makeIssue()];
+    const sprint = makeSprint();
+    const backlog: BacklogResponse = {
+      sections: [makeSprintSection(sprint), { kind: 'backlog', issues: [a, b, c] }],
+      velocity: null,
+    };
+    const next = moveIssueToSection(backlog, {
+      issueId: b.id,
+      sprintId: sprint.id,
+      afterIssueId: null,
+    });
+    expect(sectionKeys(next)).toEqual([[b.key], [a.key, c.key]]);
+  });
+
+  it('puts the issue after the anchor of the sprint', () => {
+    const [a, b, c] = [makeIssue(), makeIssue(), makeIssue()];
+    const sprint = makeSprint();
+    const backlog: BacklogResponse = {
+      sections: [makeSprintSection(sprint, [a, b]), { kind: 'backlog', issues: [c] }],
+      velocity: null,
+    };
+    const next = moveIssueToSection(backlog, {
+      issueId: c.id,
+      sprintId: sprint.id,
+      afterIssueId: a.id,
+    });
+    expect(sectionKeys(next)).toEqual([[a.key, c.key, b.key], []]);
+  });
+
+  it('moves a sprint issue to the start of the backlog', () => {
+    const [a, b, c] = [makeIssue(), makeIssue(), makeIssue()];
+    const backlog: BacklogResponse = {
+      sections: [makeSprintSection(makeSprint(), [a]), { kind: 'backlog', issues: [b, c] }],
+      velocity: null,
+    };
+    const next = moveIssueToSection(backlog, { issueId: a.id, sprintId: null, afterIssueId: null });
+    expect(sectionKeys(next)).toEqual([[], [a.key, b.key, c.key]]);
+  });
+
+  it('moves an issue from one sprint to another and keeps the input', () => {
+    const [a, b] = [makeIssue(), makeIssue()];
+    const [first, second] = [makeSprint(), makeSprint()];
+    const backlog: BacklogResponse = {
+      sections: [
+        makeSprintSection(first, [a]),
+        makeSprintSection(second, [b]),
+        { kind: 'backlog', issues: [] },
+      ],
+      velocity: 21,
+    };
+    const next = moveIssueToSection(backlog, {
+      issueId: a.id,
+      sprintId: second.id,
+      afterIssueId: b.id,
+    });
+    expect(sectionKeys(next)).toEqual([[], [b.key, a.key], []]);
+    expect(next.velocity).toBe(21);
+    expect(sectionKeys(backlog)).toEqual([[a.key], [b.key], []]);
   });
 });

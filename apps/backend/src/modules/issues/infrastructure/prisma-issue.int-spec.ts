@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp } from '../../../../test/create-test-app.js';
+import { ServerClock } from '../../../clock/server-clock.js';
 import { PrismaUnitOfWork } from '../../../prisma/prisma-unit-of-work.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { newId } from '../../../shared/domain/id.js';
@@ -12,7 +13,9 @@ import { PrismaIssueNumberSequence } from './prisma-issue-number-sequence.js';
 import { SystemClock } from './system-clock.js';
 import { PrismaIssueActivityLog } from './prisma-issue-activity.log.js';
 import { PrismaIssueRepository } from './prisma-issue.repository.js';
+import { FakeSprintScope } from '../testing/fake-sprint-scope.js';
 import { anIssue } from '../testing/issue.factory.js';
+import { FakeBacklogSprints } from '../testing/fake-backlog-sprints.js';
 
 describe('PrismaIssueNumberSequence and PrismaIssueRepository', () => {
   let app: INestApplication;
@@ -87,7 +90,7 @@ describe('PrismaIssueNumberSequence and PrismaIssueRepository', () => {
       sequence,
       unitOfWork,
       new PrismaIssueActivityLog(prisma),
-      new SystemClock(),
+      new SystemClock(new ServerClock()),
     );
     const created = [];
     for (let index = 1; index <= count; index += 1) {
@@ -150,7 +153,7 @@ describe('PrismaIssueNumberSequence and PrismaIssueRepository', () => {
     const before = await prisma.issue.findUniqueOrThrow({ where: { id: second!.id } });
     second!.moveTo(BacklogRank.between(null, first!.rank));
 
-    await issues.updateRank(second!);
+    await issues.updatePlacement(second!);
 
     const after = await prisma.issue.findUniqueOrThrow({ where: { id: second!.id } });
     expect(after.backlogRank).toBe(second!.rank.toString());
@@ -163,18 +166,29 @@ describe('PrismaIssueNumberSequence and PrismaIssueRepository', () => {
     const [first, second] = await seedIssues(project, 2);
     second!.moveTo(first!.rank);
 
-    await expect(issues.updateRank(second!)).rejects.toMatchObject({ code: 'P2002' });
+    await expect(issues.updatePlacement(second!)).rejects.toMatchObject({ code: 'P2002' });
   });
 
   it('gives different ranks to two parallel moves after the same anchor', async () => {
     const project = await aProject('TKT');
     const [tkt1, tkt2, tkt3, tkt4] = await seedIssues(project, 4);
-    const move = new MoveIssueInBacklogUseCase(issues, unitOfWork);
-    const base = { organizationId: project.organizationId, projectId: project.projectId };
+    const move = new MoveIssueInBacklogUseCase(
+      issues,
+      new FakeBacklogSprints(),
+      new FakeSprintScope(),
+      unitOfWork,
+      new PrismaIssueActivityLog(prisma),
+      new SystemClock(new ServerClock()),
+    );
+    const base = {
+      organizationId: project.organizationId,
+      projectId: project.projectId,
+      actorUserId: userId,
+    };
 
     await Promise.all([
-      move.execute({ ...base, issueId: tkt3!.id, afterIssueId: tkt1!.id }),
-      move.execute({ ...base, issueId: tkt4!.id, afterIssueId: tkt1!.id }),
+      move.execute({ ...base, issueId: tkt3!.id, afterIssueId: tkt1!.id, sprintId: null }),
+      move.execute({ ...base, issueId: tkt4!.id, afterIssueId: tkt1!.id, sprintId: null }),
     ]);
 
     const order = await orderOf(project.projectId);
@@ -191,13 +205,20 @@ describe('PrismaIssueNumberSequence and PrismaIssueRepository', () => {
   it('keeps the order when a move to the top runs together with a creation', async () => {
     const project = await aProject('TKT');
     const [, tkt2] = await seedIssues(project, 2);
-    const move = new MoveIssueInBacklogUseCase(issues, unitOfWork);
+    const move = new MoveIssueInBacklogUseCase(
+      issues,
+      new FakeBacklogSprints(),
+      new FakeSprintScope(),
+      unitOfWork,
+      new PrismaIssueActivityLog(prisma),
+      new SystemClock(new ServerClock()),
+    );
     const create = new CreateIssueUseCase(
       issues,
       sequence,
       unitOfWork,
       new PrismaIssueActivityLog(prisma),
-      new SystemClock(),
+      new SystemClock(new ServerClock()),
     );
 
     await Promise.all([
@@ -206,6 +227,8 @@ describe('PrismaIssueNumberSequence and PrismaIssueRepository', () => {
         projectId: project.projectId,
         issueId: tkt2!.id,
         afterIssueId: null,
+        sprintId: null,
+        actorUserId: userId,
       }),
       create.execute({
         organizationId: project.organizationId,
@@ -250,7 +273,7 @@ describe('PrismaIssueNumberSequence and PrismaIssueRepository', () => {
       sequence,
       unitOfWork,
       new PrismaIssueActivityLog(prisma),
-      new SystemClock(),
+      new SystemClock(new ServerClock()),
     );
     const command = {
       organizationId: project.organizationId,

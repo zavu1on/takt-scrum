@@ -3,6 +3,7 @@ import { ImmediateUnitOfWork } from '../../testing/immediate-unit-of-work.js';
 import { EpicCannotBeEstimatedError } from '../../domain/issues.errors.js';
 import { IssueTypes } from '../../domain/issue-enums.js';
 import { FakeIssueNumberSequence } from '../../testing/fake-issue-number-sequence.js';
+import { FakeBacklogSprints } from '../../testing/fake-backlog-sprints.js';
 import { InMemoryBacklogQuery } from '../../testing/in-memory-backlog.query.js';
 import { InMemoryIssueRepository } from '../../testing/in-memory-issue.repository.js';
 import { IssueCreatedEvent } from '../../domain/issue-event.js';
@@ -28,7 +29,7 @@ describe('CreateIssueUseCase', () => {
       activity,
       new FixedClock(now),
     );
-    getBacklog = new GetBacklogUseCase(new InMemoryBacklogQuery(issues));
+    getBacklog = new GetBacklogUseCase(new InMemoryBacklogQuery(issues), new FakeBacklogSprints());
   });
 
   const create = (
@@ -94,7 +95,7 @@ describe('CreateIssueUseCase', () => {
     await expect(create({ type: IssueTypes.Epic, storyPoints: 5 })).rejects.toThrow(
       EpicCannotBeEstimatedError,
     );
-    expect(await getBacklog.execute({ projectId: 'project-tkt' })).toEqual([
+    expect((await getBacklog.execute({ projectId: 'project-tkt' })).sections).toEqual([
       { kind: 'backlog', issues: [] },
     ]);
   });
@@ -103,7 +104,9 @@ describe('CreateIssueUseCase', () => {
     await create({ title: 'Б' });
     await create({ title: 'А' });
     await create({ title: 'В' });
-    const [section] = await getBacklog.execute({ projectId: 'project-tkt' });
+    const {
+      sections: [section],
+    } = await getBacklog.execute({ projectId: 'project-tkt' });
     expect(section?.issues.map((issue) => issue.title)).toEqual(['Б', 'А', 'В']);
   });
 });

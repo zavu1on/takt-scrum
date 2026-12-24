@@ -108,6 +108,7 @@ describe('PrismaBacklogQuery', () => {
         blocker: null,
         assigneeId: null,
         epicId: null,
+        sprintId: null,
         labelIds: [],
         hasDescription: false,
         acceptanceCriteriaCount: 0,

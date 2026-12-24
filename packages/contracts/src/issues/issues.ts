@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { labelSchema } from './labels.js';
 import { richTextDocSchema } from './rich-text.js';
+import { sprintSchema, sprintStatusSchema } from '../sprints/sprints.js';
 
 export const ISSUE_TYPES = ['epic', 'story', 'task', 'bug'] as const;
 export const issueTypeSchema = z.enum(ISSUE_TYPES);
@@ -102,9 +103,18 @@ export const issueEpicSchema = z.object({
 });
 export type IssueEpic = z.infer<typeof issueEpicSchema>;
 
+/** The sprint an issue belongs to now, as the card shows it. */
+export const issueSprintSchema = z.object({
+  id: z.uuid(),
+  number: z.int().positive(),
+  name: z.string(),
+  status: sprintStatusSchema,
+});
+export type IssueSprint = z.infer<typeof issueSprintSchema>;
+
 /**
  * Full issue card. `reporter` is null when the author deleted the account.
- * `sprint` is always null until sprints exist.
+ * `sprint` is null for an issue in the backlog.
  */
 export const issueDetailSchema = issueSummarySchema.extend({
   description: richTextDocSchema.nullable(),
@@ -113,7 +123,7 @@ export const issueDetailSchema = issueSummarySchema.extend({
   reporter: issueUserSchema.nullable(),
   epic: issueEpicSchema.nullable(),
   labels: z.array(labelSchema),
-  sprint: z.null(),
+  sprint: issueSprintSchema.nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -144,7 +154,7 @@ export const updateIssueRequestSchema = z
   });
 export type UpdateIssueRequest = z.infer<typeof updateIssueRequestSchema>;
 
-export const BACKLOG_SECTION_KINDS = ['backlog'] as const;
+export const BACKLOG_SECTION_KINDS = ['sprint', 'backlog'] as const;
 export const backlogSectionKindSchema = z.enum(BACKLOG_SECTION_KINDS);
 export type BacklogSectionKind = z.infer<typeof backlogSectionKindSchema>;
 
@@ -158,22 +168,43 @@ export const backlogIssueSchema = issueSummarySchema.extend({
 });
 export type BacklogIssue = z.infer<typeof backlogIssueSchema>;
 
-export const backlogSectionSchema = z.object({
-  kind: backlogSectionKindSchema,
+/** A planned sprint with its issues. */
+export const sprintBacklogSectionSchema = z.object({
+  kind: z.literal('sprint'),
+  sprint: sprintSchema,
   issues: z.array(backlogIssueSchema),
 });
+export type SprintBacklogSection = z.infer<typeof sprintBacklogSectionSchema>;
+
+export const productBacklogSectionSchema = z.object({
+  kind: z.literal('backlog'),
+  issues: z.array(backlogIssueSchema),
+});
+export type ProductBacklogSection = z.infer<typeof productBacklogSectionSchema>;
+
+export const backlogSectionSchema = z.discriminatedUnion('kind', [
+  sprintBacklogSectionSchema,
+  productBacklogSectionSchema,
+]);
 export type BacklogSection = z.infer<typeof backlogSectionSchema>;
 
+/**
+ * `velocity` is the average completed points of the last three completed sprints,
+ * not rounded; null before the first completed sprint.
+ */
 export const backlogResponseSchema = z.object({
   sections: z.array(backlogSectionSchema),
+  velocity: z.number().nonnegative().nullable(),
 });
 export type BacklogResponse = z.infer<typeof backlogResponseSchema>;
 
 /**
  * Moves an issue right after the anchor issue. The key is required:
- * `null` puts the issue at the top of the backlog.
+ * `null` puts the issue at the top of the section.
+ * `sprintId: null`, or no field, means the backlog section.
  */
 export const moveIssueRequestSchema = z.strictObject({
+  sprintId: z.uuid().nullable().default(null),
   afterIssueId: z.uuid().nullable(),
 });
 export type MoveIssueRequest = z.infer<typeof moveIssueRequestSchema>;
@@ -192,6 +223,10 @@ export const ISSUE_ERROR_CODES = [
   'COMMENT_NOT_FOUND',
   'COMMENT_NOT_AUTHOR',
   'BLOCKING_ISSUE_NOT_FOUND',
+  'SPRINT_NOT_FOUND',
+  'SPRINT_NOT_PLANNED',
+  'EPIC_CANNOT_BE_IN_SPRINT',
+  'ISSUE_NOT_ON_BOARD',
 ] as const;
 export const issueErrorCodeSchema = z.enum(ISSUE_ERROR_CODES);
 export type IssueErrorCode = z.infer<typeof issueErrorCodeSchema>;

@@ -104,6 +104,7 @@ describe('backlogResponseSchema', () => {
 
   const parseIssue = (override: Record<string, unknown>) =>
     backlogResponseSchema.safeParse({
+      velocity: null,
       sections: [{ kind: 'backlog', issues: [{ ...issue, ...override }] }],
     });
 
@@ -129,6 +130,7 @@ describe('backlogResponseSchema', () => {
   it.each(['assigneeId', 'epicId', 'labelIds', 'ready'])('rejects an issue without %s', (key) => {
     const { [key]: _omitted, ...rest } = issue as Record<string, unknown>;
     const result = backlogResponseSchema.safeParse({
+      velocity: null,
       sections: [{ kind: 'backlog', issues: [rest] }],
     });
     expect(result.success).toBe(false);
@@ -147,25 +149,86 @@ describe('backlogResponseSchema', () => {
   });
 
   it('accepts a backlog section without issues', () => {
-    const result = backlogResponseSchema.safeParse({ sections: [{ kind: 'backlog', issues: [] }] });
+    const result = backlogResponseSchema.safeParse({
+      velocity: null,
+      sections: [{ kind: 'backlog', issues: [] }],
+    });
     expect(result.success).toBe(true);
   });
 
   it('accepts a backlog section with issue TKT-1', () => {
     const result = backlogResponseSchema.safeParse({
+      velocity: null,
       sections: [{ kind: 'backlog', issues: [issue] }],
     });
     expect(result.success && result.data.sections[0]?.issues[0]?.key).toBe('TKT-1');
   });
 
+  const plannedSprint = {
+    id: uuid,
+    number: 1,
+    name: 'Спринт 1',
+    status: 'planned',
+    goal: null,
+    committedPoints: null,
+    startDate: '2027-01-04',
+    endDate: '2027-01-17',
+  };
+
+  it('accepts an active sprint section with its goal and commitment', () => {
+    const activeSprint = {
+      ...plannedSprint,
+      status: 'active',
+      goal: 'Запустить онбординг',
+      committedPoints: 8,
+    };
+    const result = backlogResponseSchema.safeParse({
+      velocity: null,
+      sections: [{ kind: 'sprint', sprint: activeSprint, issues: [] }],
+    });
+    expect(result.success && result.data.sections[0]).toEqual({
+      kind: 'sprint',
+      sprint: activeSprint,
+      issues: [],
+    });
+  });
+
+  it('accepts a sprint section with the sprint data and no issues', () => {
+    const result = backlogResponseSchema.safeParse({
+      velocity: null,
+      sections: [
+        { kind: 'sprint', sprint: plannedSprint, issues: [] },
+        { kind: 'backlog', issues: [] },
+      ],
+    });
+    expect(result.success).toBe(true);
+    expect(result.success && result.data.sections[0]).toEqual({
+      kind: 'sprint',
+      sprint: plannedSprint,
+      issues: [],
+    });
+  });
+
+  it('rejects a sprint section without the sprint', () => {
+    const result = backlogResponseSchema.safeParse({
+      velocity: null,
+      sections: [{ kind: 'sprint', issues: [] }],
+    });
+    expect(result.success).toBe(false);
+  });
+
   it('rejects a section of unknown kind', () => {
-    const result = backlogResponseSchema.safeParse({ sections: [{ kind: 'sprint', issues: [] }] });
+    const result = backlogResponseSchema.safeParse({
+      velocity: null,
+      sections: [{ kind: 'archive', issues: [] }],
+    });
     expect(result.success).toBe(false);
   });
 
   it('rejects an issue without key', () => {
     const { key: _key, ...withoutKey } = issue;
     const result = backlogResponseSchema.safeParse({
+      velocity: null,
       sections: [{ kind: 'backlog', issues: [withoutKey] }],
     });
     expect(result.success).toBe(false);
@@ -173,9 +236,36 @@ describe('backlogResponseSchema', () => {
 
   it('rejects an estimate outside the scale in the response', () => {
     const result = backlogResponseSchema.safeParse({
+      velocity: null,
       sections: [{ kind: 'backlog', issues: [{ ...issue, storyPoints: 4 }] }],
     });
     expect(result.success).toBe(false);
+  });
+});
+
+describe('backlogResponseSchema velocity', () => {
+  const parse = (body: Record<string, unknown>) =>
+    backlogResponseSchema.safeParse({ sections: [{ kind: 'backlog', issues: [] }], ...body });
+
+  it('accepts velocity null', () => {
+    expect(parse({ velocity: null }).success).toBe(true);
+  });
+
+  it('keeps a fractional velocity unrounded', () => {
+    const result = parse({ velocity: 62 / 3 });
+    expect(result.success && result.data.velocity).toBe(20.666666666666668);
+  });
+
+  it('accepts velocity 0', () => {
+    expect(parse({ velocity: 0 }).success).toBe(true);
+  });
+
+  it('rejects a response without velocity', () => {
+    expect(backlogResponseSchema.safeParse({ sections: [] }).success).toBe(false);
+  });
+
+  it('rejects a negative velocity', () => {
+    expect(parse({ velocity: -1 }).success).toBe(false);
   });
 });
 
@@ -233,11 +323,14 @@ describe('issueSummarySchema', () => {
 
 describe('backlogResponseSchema structure', () => {
   it('rejects a non-array sections value', () => {
-    expect(backlogResponseSchema.safeParse({ sections: {} }).success).toBe(false);
+    expect(backlogResponseSchema.safeParse({ velocity: null, sections: {} }).success).toBe(false);
   });
 
   it('rejects a non-array issues value', () => {
-    const result = backlogResponseSchema.safeParse({ sections: [{ kind: 'backlog', issues: {} }] });
+    const result = backlogResponseSchema.safeParse({
+      velocity: null,
+      sections: [{ kind: 'backlog', issues: {} }],
+    });
     expect(result.success).toBe(false);
   });
 });
@@ -281,6 +374,39 @@ describe('moveIssueRequestSchema', () => {
     const body = { afterIssueId: null, position: 1 };
     expect(moveIssueRequestSchema.safeParse(body).success).toBe(false);
   });
+
+  it('accepts a sprint uuid and keeps it', () => {
+    const body = { sprintId: '7d1c2a40-3b5e-4f6a-8c9d-0e1f2a3b4c5d', afterIssueId: null };
+    const result = moveIssueRequestSchema.safeParse(body);
+    expect(result.success && result.data).toEqual(body);
+  });
+
+  it('turns a missing sprintId into null', () => {
+    const result = moveIssueRequestSchema.safeParse({ afterIssueId: null });
+    expect(result.success && result.data).toEqual({ sprintId: null, afterIssueId: null });
+  });
+
+  it('accepts sprintId null', () => {
+    expect(moveIssueRequestSchema.safeParse({ sprintId: null, afterIssueId: null }).success).toBe(
+      true,
+    );
+  });
+
+  it('rejects a non-uuid sprintId', () => {
+    expect(moveIssueRequestSchema.safeParse({ sprintId: 'abc', afterIssueId: null }).success).toBe(
+      false,
+    );
+  });
+});
+
+describe('sprint planning error codes', () => {
+  it.each(['SPRINT_NOT_FOUND', 'SPRINT_NOT_PLANNED', 'EPIC_CANNOT_BE_IN_SPRINT'])(
+    'contains %s',
+    (code) => {
+      expect(ISSUE_ERROR_CODES).toContain(code);
+      expect(issueErrorCodeSchema.safeParse(code).success).toBe(true);
+    },
+  );
 });
 
 const uuid = '3f2b8c1e-5d4a-4e6b-8a7c-1d2e3f4a5b6c';
@@ -472,8 +598,16 @@ describe('issueDetailSchema', () => {
     expect(issueDetailSchema.safeParse(card).success).toBe(false);
   });
 
-  it('rejects an issue that has a sprint', () => {
-    expect(issueDetailSchema.safeParse({ ...newIssue, sprint: { id: uuid } }).success).toBe(false);
+  const releaseSprint = { id: uuid, number: 1, name: 'Релиз 1.0', status: 'planned' };
+
+  it('accepts a card in a sprint and keeps the sprint name', () => {
+    const result = issueDetailSchema.safeParse({ ...newIssue, sprint: releaseSprint });
+    expect(result.success && result.data.sprint).toEqual(releaseSprint);
+  });
+
+  it('rejects a sprint without a name', () => {
+    const { name: _name, ...sprint } = releaseSprint;
+    expect(issueDetailSchema.safeParse({ ...newIssue, sprint }).success).toBe(false);
   });
 
   it('rejects a card without labels', () => {

@@ -94,4 +94,32 @@ describe('BacklogRank', () => {
       expect(ranks[0]!.compareTo(neighbour)).toBeLessThan(0);
     });
   });
+
+  describe('before', () => {
+    /** Checks that the ranks ascend strictly and stay below the upper bound. */
+    const expectAscendingBelow = (ranks: BacklogRank[], upper: BacklogRank) => {
+      for (let i = 1; i < ranks.length; i += 1) {
+        expect(ranks[i]!.compareTo(ranks[i - 1]!)).toBeGreaterThan(0);
+      }
+      expect(ranks.at(-1)!.compareTo(upper)).toBeLessThan(0);
+    };
+
+    it.each([1, 2, 50])('gives %i ascending ranks below the upper rank', (count) => {
+      const upper = BacklogRank.first();
+      const ranks = BacklogRank.before(upper, count);
+      expect(ranks).toHaveLength(count);
+      expectAscendingBelow(ranks, upper);
+    });
+
+    it('keeps the ranks of 50 issues short', () => {
+      const ranks = BacklogRank.before(BacklogRank.first(), 50);
+      expect(Math.max(...ranks.map((rank) => rank.toString().length))).toBeLessThanOrEqual(3);
+    });
+
+    it('gives ascending ranks when no rank is taken yet', () => {
+      const ranks = BacklogRank.before(null, 3);
+      expect(ranks).toHaveLength(3);
+      expectAscendingBelow(ranks, BacklogRank.of('zzzzzz'));
+    });
+  });
 });

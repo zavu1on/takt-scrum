@@ -10,6 +10,7 @@ import { CheckProjectKeyAvailabilityUseCase } from './application/use-cases/chec
 import { ProjectListQuery } from './application/ports/project-list.query.js';
 import { ProjectUserStateRepository } from './application/ports/project-user-state.repository.js';
 import { ListProjectsUseCase } from './application/use-cases/list-projects.use-case.js';
+import { ListVisibleProjectsUseCase } from './application/use-cases/list-visible-projects.use-case.js';
 import { MarkProjectFavoriteUseCase } from './application/use-cases/mark-project-favorite.use-case.js';
 import { RecordProjectOpeningUseCase } from './application/use-cases/record-project-opening.use-case.js';
 import { UnmarkProjectFavoriteUseCase } from './application/use-cases/unmark-project-favorite.use-case.js';
@@ -21,6 +22,7 @@ import { RemoveDepartedMembersUseCase } from './application/use-cases/remove-dep
 import { FilterProjectMembersUseCase } from './application/use-cases/filter-project-members.use-case.js';
 import { CheckProjectAssigneeUseCase } from './application/use-cases/check-project-assignee.use-case.js';
 import { ResolveProjectAccessUseCase } from './application/use-cases/resolve-project-access.use-case.js';
+import { LockProjectUseCase } from './application/use-cases/lock-project.use-case.js';
 import { GetProjectUseCase } from './application/use-cases/get-project.use-case.js';
 import { CreateProjectUseCase } from './application/use-cases/create-project.use-case.js';
 import { OrganizationsMemberDirectory } from './infrastructure/organizations-member-directory.js';
@@ -50,7 +52,9 @@ import { ProjectsController } from './presentation/projects.controller.js';
     ResolveProjectAccessUseCase,
     CheckProjectAssigneeUseCase,
     FilterProjectMembersUseCase,
+    LockProjectUseCase,
     ListProjectsUseCase,
+    ListVisibleProjectsUseCase,
     MarkProjectFavoriteUseCase,
     UnmarkProjectFavoriteUseCase,
     RecordProjectOpeningUseCase,
@@ -64,6 +68,8 @@ import { ProjectsController } from './presentation/projects.controller.js';
     ResolveProjectAccessUseCase,
     CheckProjectAssigneeUseCase,
     FilterProjectMembersUseCase,
+    LockProjectUseCase,
+    ListVisibleProjectsUseCase,
     ProjectMemberExitHandlers,
   ],
 })

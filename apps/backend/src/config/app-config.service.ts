@@ -52,6 +52,9 @@ export class AppConfig {
   get mailFrom() {
     return this.config.get('MAIL_FROM', { infer: true });
   }
+  get e2eClock() {
+    return this.config.get('E2E_CLOCK', { infer: true });
+  }
   get s3Endpoint() {
     return this.config.get('S3_ENDPOINT', { infer: true });
   }

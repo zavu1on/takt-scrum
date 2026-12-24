@@ -3,11 +3,17 @@ import type {
   BacklogIssue,
   BacklogResponse,
   BlockIssueRequest,
+  BoardIssue,
+  BoardResponse,
+  MoveIssueOnBoardRequest,
   CreateIssueRequest,
   IssueSearchResult,
   IssueSummary,
   Label,
   MoveIssueRequest,
+  MyIssue,
+  SprintBacklogSection,
+  Sprint,
 } from '@takt/contracts';
 import { http, HttpResponse } from 'msw';
 
@@ -51,6 +57,32 @@ export function makeIssue(overrides: Partial<BacklogIssue> = {}): BacklogIssue {
   };
 }
 
+let sprintCounter = 0;
+
+/** A planned sprint «Спринт n» of 4–17 January 2027 by default. */
+export function makeSprint(overrides: Partial<Sprint> = {}): Sprint {
+  sprintCounter += 1;
+  return {
+    id: `6d2e3f63-7b1b-4b4c-8e72-${String(sprintCounter).padStart(12, '0')}`,
+    number: sprintCounter,
+    name: `Спринт ${sprintCounter}`,
+    status: 'planned',
+    goal: null,
+    committedPoints: null,
+    startDate: '2027-01-04',
+    endDate: '2027-01-17',
+    ...overrides,
+  };
+}
+
+/** A backlog section of a planned sprint. */
+export function makeSprintSection(
+  sprint: Sprint = makeSprint(),
+  issues: BacklogIssue[] = [],
+): SprintBacklogSection {
+  return { kind: 'sprint', sprint, issues };
+}
+
 /**
  * Answers `GET .../projects/:key/backlog` with one backlog section holding the given issues.
  * An issue without the filter fields gets the defaults of a new issue: no assignee, epic or labels.
@@ -70,9 +102,19 @@ export const backlogIs = (issues: (IssueSummary | BacklogIssue)[]) =>
           })),
         },
       ],
+      velocity: null,
     };
     return HttpResponse.json(body);
   });
+
+/** Answers `GET .../projects/:key/backlog` with the given sections as they are. */
+export const backlogSectionsAre = (
+  sections: BacklogResponse['sections'],
+  velocity: number | null = null,
+) =>
+  http.get('*/api/organizations/:orgId/projects/:key/backlog', () =>
+    HttpResponse.json({ sections, velocity } satisfies BacklogResponse),
+  );
 
 /** Answers `GET .../projects/:key/backlog` with an API error. */
 export const backlogFails = (status = 500) =>
@@ -327,5 +369,64 @@ export const issueSearchIs = (
 /** Answers `GET .../issues/search` with an API error. */
 export const issueSearchFails = (status = 500) =>
   http.get('*/api/organizations/:orgId/issues/search', () =>
+    HttpResponse.json({ statusCode: status, error: 'Error', message: 'Failed' }, { status }),
+  );
+
+/** An issue of the board. Task `TKT-n` in To Do without an assignee or labels by default. */
+export function makeBoardIssue(overrides: Partial<BoardIssue> = {}): BoardIssue {
+  const { assigneeId: _a, labelIds: _l, ready: _r, ...summary } = makeIssue();
+  return { ...summary, status: 'todo', assignee: null, labels: [], ...overrides };
+}
+
+/** Answers `GET .../projects/:key/board` with an active sprint holding the given issues. */
+export const boardIs = (issues: BoardIssue[], onRead?: () => void) =>
+  http.get('*/api/organizations/:orgId/projects/:key/board', () => {
+    onRead?.();
+    const board: BoardResponse = { sprint: makeSprint({ status: 'active' }), issues };
+    return HttpResponse.json(board);
+  });
+
+/** Answers `GET .../projects/:key/board` with the given sprint, or `null`, and no issues. */
+export const boardSprintIs = (sprint: Sprint | null) =>
+  http.get('*/api/organizations/:orgId/projects/:key/board', () =>
+    HttpResponse.json({ sprint, issues: [] } satisfies BoardResponse),
+  );
+
+/** Answers `PUT .../issues/:issueRef/board-status` with `204` and reports the request. */
+export const issueIsMovedOnBoard = (
+  onMove?: (issueRef: string, request: MoveIssueOnBoardRequest) => void,
+) =>
+  http.put(
+    '*/api/organizations/:orgId/projects/:key/issues/:issueRef/board-status',
+    async ({ request, params }) => {
+      onMove?.(String(params.issueRef), (await request.json()) as MoveIssueOnBoardRequest);
+      return new HttpResponse(null, { status: 204 });
+    },
+  );
+
+/** Answers `PUT .../issues/:issueRef/board-status` with an API error. */
+export const issueMoveOnBoardFails = (status = 500, code?: string) =>
+  http.put('*/api/organizations/:orgId/projects/:key/issues/:issueRef/board-status', () =>
+    HttpResponse.json(
+      { statusCode: status, error: 'Error', message: code ?? 'Failed', code },
+      { status },
+    ),
+  );
+
+/** An open issue as `GET /api/organizations/:orgId/my-issues` returns it, of the project `TKT`. */
+export function makeMyIssue(overrides: Partial<MyIssue> = {}): MyIssue {
+  const { ready: _ready, ...issue } = makeIssue({ status: 'todo' });
+  return { ...issue, projectKey: 'TKT', activeSprint: null, ...overrides };
+}
+
+const MY_ISSUES_PATH = '*/api/organizations/:orgId/my-issues';
+
+/** Answers `GET /api/organizations/:orgId/my-issues` with the issues, in the given order. */
+export const myIssuesAre = (issues: MyIssue[]) =>
+  http.get(MY_ISSUES_PATH, () => HttpResponse.json({ issues }));
+
+/** Answers `GET /api/organizations/:orgId/my-issues` with an API error. */
+export const myIssuesFail = (status = 500) =>
+  http.get(MY_ISSUES_PATH, () =>
     HttpResponse.json({ statusCode: status, error: 'Error', message: 'Failed' }, { status }),
   );

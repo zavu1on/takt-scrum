@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { issueCardSchema, issueKeys, type IssueCard } from '@/entities/issue';
 import { issueHistoryKeys } from '@/entities/issue-history';
 import { projectKeys } from '@/entities/project';
+import { sprintKeys } from '@/entities/sprint';
 import { ApiRequestError, apiFetch } from '@/shared/api/http';
 import type { UpdateIssueBody } from '../model/update-issue-body';
 
@@ -39,6 +40,7 @@ function withRow(backlog: BacklogResponse | undefined, key: string, fields: Part
     ),
   );
   return {
+    ...backlog,
     sections: backlog.sections.map((section) => ({
       ...section,
       issues: section.issues.map((issue) => (issue.key === key ? { ...issue, ...row } : issue)),
@@ -50,6 +52,7 @@ function withRow(backlog: BacklogResponse | undefined, key: string, fields: Part
 function failureKey(error: Error) {
   const code = error instanceof ApiRequestError ? error.apiError.code : undefined;
   if (code === 'EPIC_CANNOT_BE_ESTIMATED') return 'save.epicCannotBeEstimated';
+  if (code === 'EPIC_CANNOT_BE_IN_SPRINT') return 'save.epicCannotBeInSprint';
   if (code === 'EPIC_HAS_CHILDREN') return 'save.epicHasChildren';
   return 'save.failed';
 }
@@ -68,6 +71,7 @@ export function useUpdateIssueMutation(
   const queryClient = useQueryClient();
   const detailKey = issueKeys.detail(organizationId, projectKey, issueKey);
   const backlogKey = issueKeys.backlog(organizationId, projectKey);
+  const boardKey = issueKeys.board(organizationId, projectKey);
   const mutationKey = ['issues', organizationId, 'update', projectKey, issueKey] as const;
 
   function showChange(variables: UpdateIssueVariables) {
@@ -132,6 +136,9 @@ export function useUpdateIssueMutation(
         // after a failure the last save of the scope reads the card from the server again.
         return Promise.all([
           queryClient.invalidateQueries({ queryKey: backlogKey }),
+          queryClient.invalidateQueries({ queryKey: boardKey }),
+          queryClient.invalidateQueries({ queryKey: issueKeys.mine(organizationId) }),
+          queryClient.invalidateQueries({ queryKey: sprintKeys.active(organizationId) }),
           error ? queryClient.invalidateQueries({ queryKey: detailKey }) : undefined,
         ]);
       }

@@ -1,6 +1,7 @@
 import type {
   AcceptanceCriterion,
   IssueEpic,
+  IssueSprint,
   IssueSummary,
   IssueUser,
   Label,
@@ -20,7 +21,7 @@ export type IssueCard = IssueSummary & {
   reporter: IssueUser | null;
   epic: IssueEpic | null;
   labels: Label[];
-  sprint: null;
+  sprint: IssueSprint | null;
   createdAt: string;
   updatedAt: string;
 };

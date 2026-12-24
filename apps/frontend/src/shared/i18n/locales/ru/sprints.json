@@ -1,0 +1,144 @@
+{
+  "defaultName": "Спринт {{number}}",
+  "create": {
+    "button": "Создать спринт",
+    "title": "Новый спринт",
+    "name": "Название",
+    "startDate": "Начало",
+    "endDate": "Конец",
+    "submit": "Создать",
+    "cancel": "Отмена",
+    "failed": "Не удалось создать спринт",
+    "defaultsFailed": "Не удалось загрузить значения по умолчанию",
+    "retry": "Повторить"
+  },
+  "form": {
+    "errors": {
+      "nameRequired": "Введите название спринта",
+      "nameTooLong": "Название не длиннее 64 символов",
+      "dateRequired": "Укажите дату",
+      "endBeforeStart": "Конец спринта не может быть раньше начала"
+    }
+  },
+  "section": {
+    "empty": "В спринте пока нет задач",
+    "velocity": "Velocity {{points}} SP",
+    "overload": "Оценка спринта превышает среднюю velocity на 20% и больше",
+    "active": "Активный",
+    "goal": "Цель: {{goal}}",
+    "pageLink": "Страница спринта",
+    "pageLinkLabel": "Страница спринта «{{name}}»",
+    "scope": "Коммит: {{committed}} SP · Сейчас: {{current}} SP",
+    "scopeDelta": "({{delta}})"
+  },
+  "start": {
+    "button": "Начать спринт",
+    "blocked": {
+      "activeSprintExists": "В проекте уже идёт спринт",
+      "noIssues": "Добавьте задачи в спринт"
+    },
+    "dialog": {
+      "title": "Начать «{{name}}»",
+      "goal": "Цель спринта",
+      "goalRequired": "Введите цель спринта",
+      "goalTooLong": "Цель не длиннее 500 символов",
+      "submit": "Начать спринт",
+      "summary_one": "{{count}} задача · {{points}} SP",
+      "summary_few": "{{count}} задачи · {{points}} SP",
+      "summary_many": "{{count}} задач · {{points}} SP",
+      "summary_other": "{{count}} задачи · {{points}} SP"
+    },
+    "failed": "Не удалось начать спринт"
+  },
+  "complete": {
+    "button": "Завершить спринт",
+    "title": "Завершить «{{name}}»",
+    "submit": "Завершить спринт",
+    "cancel": "Отмена",
+    "openCount": "Незакрытые задачи: {{number}}",
+    "points": "{{points}} SP",
+    "noEstimate": "Нет оценки",
+    "moveTo": "Куда перенести незакрытые задачи",
+    "toBacklog": "В бэклог",
+    "toPlanned": "В следующий спринт «{{name}}», {{dates}}",
+    "toNew": "В новый спринт «{{name}}», {{dates}}",
+    "noOpen": "Незакрытых задач нет",
+    "loadFailed": "Не удалось загрузить сводку",
+    "retry": "Повторить",
+    "failed": "Не удалось завершить спринт",
+    "alreadyCompleted": "Спринт уже завершён"
+  },
+  "overview": {
+    "status": {
+      "planned": "Запланирован",
+      "active": "Активный",
+      "completed": "Завершён"
+    },
+    "openBoard": "Открыть доску",
+    "progress": {
+      "issues": "Задачи: {{done}} из {{total}}",
+      "points": "SP: {{done}} из {{total}}"
+    },
+    "error": {
+      "title": "Не удалось загрузить спринт",
+      "retry": "Повторить"
+    },
+    "notFound": {
+      "title": "Спринт не найден",
+      "toBacklog": "К бэклогу"
+    },
+    "scope": {
+      "title": "Изменения скоупа",
+      "added": "Добавлена, {{points}} SP",
+      "removed": "Убрана, {{points}} SP",
+      "estimate": "Оценка: {{before}} → {{after}} SP",
+      "addedUnestimated": "Добавлена, без оценки",
+      "removedUnestimated": "Убрана, без оценки",
+      "empty": "Скоуп не менялся"
+    },
+    "readiness": {
+      "title": "Готовность спринта",
+      "done": "Выполнено:",
+      "notDone": "Не выполнено:",
+      "hasIssues": "В спринте есть задачи",
+      "allEstimated": "Все задачи оценены",
+      "withinVelocity": "Сумма SP в пределах velocity",
+      "unestimated": "Без оценки: {{number}}",
+      "velocity": "{{points}} SP при velocity {{velocity}} SP",
+      "toBacklog": "К бэклогу"
+    },
+    "result": "Коммит: {{committed}} SP · Выполнено: {{completed}} SP"
+  },
+  "noActive": {
+    "title": "Нет активного спринта",
+    "action": "Спланировать"
+  },
+  "daysLeft": {
+    "left_one": "Осталось {{count}} дн.",
+    "left_few": "Осталось {{count}} дн.",
+    "left_many": "Осталось {{count}} дн.",
+    "left_other": "Осталось {{count}} дн.",
+    "lastDay": "Последний день",
+    "overdue_one": "Срок вышел {{count}} дн. назад",
+    "overdue_few": "Срок вышел {{count}} дн. назад",
+    "overdue_many": "Срок вышел {{count}} дн. назад",
+    "overdue_other": "Срок вышел {{count}} дн. назад"
+  },
+  "history": {
+    "title": "История спринтов",
+    "empty": {
+      "title": "Завершённых спринтов пока нет",
+      "description": "Спринт появится здесь после завершения"
+    },
+    "error": {
+      "title": "Не удалось загрузить историю спринтов",
+      "retry": "Повторить"
+    },
+    "link": "История спринтов"
+  },
+  "completionLine": {
+    "summary": "Коммит: {{committed}} SP · Выполнено: {{completed}} SP · {{percent}}",
+    "percent": "{{value}}%",
+    "noPercent": "—"
+  }
+}

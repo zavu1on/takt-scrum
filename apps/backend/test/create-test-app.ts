@@ -16,12 +16,13 @@ export interface TestAppOptions {
   nodeEnv?: Env['NODE_ENV'];
   /** `false` turns GitHub sign-in off by overriding `AppConfig.github` only. */
   github?: false;
+  /** Overrides `AppConfig.e2eClock` only: lets a request set the server time. */
+  e2eClock?: boolean;
   /** Extra modules, for example probe controllers. */
   imports?: ModuleMetadata['imports'];
 }
 
 export async function createTestApp(options: TestAppOptions = {}): Promise<INestApplication> {
-  const { nodeEnv } = options;
   // Tests read mails from the recording queue, so pg-boss does not start.
   const builder = Test.createTestingModule({ imports: [AppModule, ...(options.imports ?? [])] })
     .overrideProvider(MailQueue)
@@ -29,29 +30,22 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<INest
     // A real S3 server is needed only by the S3 adapter test.
     .overrideProvider(ObjectStorage)
     .useValue(new InMemoryObjectStorage());
-  if (nodeEnv !== undefined) {
-    // The env is validated once at import time, so the process env cannot be changed per app.
-    class AppConfigWithNodeEnv extends AppConfig {
-      override get nodeEnv() {
-        return nodeEnv!;
-      }
+  // The env is validated once at import time, so the process env cannot be changed per app.
+  class TestAppConfig extends AppConfig {
+    override get nodeEnv() {
+      return options.nodeEnv ?? super.nodeEnv;
     }
-    builder.overrideProvider(AppConfig).useFactory({
-      factory: (config: ConfigService<Env, true>) => new AppConfigWithNodeEnv(config),
-      inject: [ConfigService],
-    });
-  }
-  if (options.github === false) {
-    class AppConfigWithoutGithub extends AppConfig {
-      override get github() {
-        return null;
-      }
+    override get github() {
+      return options.github === false ? null : super.github;
     }
-    builder.overrideProvider(AppConfig).useFactory({
-      factory: (config: ConfigService<Env, true>) => new AppConfigWithoutGithub(config),
-      inject: [ConfigService],
-    });
+    override get e2eClock() {
+      return options.e2eClock ?? super.e2eClock;
+    }
   }
+  builder.overrideProvider(AppConfig).useFactory({
+    factory: (config: ConfigService<Env, true>) => new TestAppConfig(config),
+    inject: [ConfigService],
+  });
   const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication(APP_OPTIONS);
   configureApp(app);

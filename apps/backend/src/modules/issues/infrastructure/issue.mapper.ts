@@ -32,6 +32,7 @@ export const issueMapper = {
       storyPoints: row.storyPoints === null ? null : StoryPoints.restore(row.storyPoints),
       reporterId: row.reporterId,
       rank: BacklogRank.of(row.backlogRank),
+      sprintId: row.sprintId,
       description: row.description === null ? null : IssueDescription.restore(row.description),
       acceptanceCriteria: AcceptanceCriteria.restore(
         row.acceptanceCriteria as unknown as AcceptanceCriterion[],
@@ -44,6 +45,7 @@ export const issueMapper = {
           ? null
           : IssueBlocker.of(BlockReason.restore(row.blockedReason), row.blockedByIssueId),
       deletedAt: row.deletedAt,
+      completedAt: row.completedAt,
     });
   },
 
@@ -71,6 +73,7 @@ export const issueMapper = {
       blockedReason: issue.blocker?.reason.value ?? null,
       blockedByIssueId: issue.blocker?.blockingIssueId ?? null,
       deletedAt: issue.deletedAt,
+      completedAt: issue.completedAt,
     };
   },
 };

@@ -17,6 +17,7 @@ export interface BacklogIssueView {
   blocker: IssueBlockerView | null;
   assigneeId: string | null;
   epicId: string | null;
+  sprintId: string | null;
   labelIds: string[];
   /** Facts for the Definition of Ready; the backlog section does not expose them. */
   hasDescription: boolean;

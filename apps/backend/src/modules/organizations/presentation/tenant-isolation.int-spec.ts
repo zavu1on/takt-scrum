@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
-import { apiErrorSchema } from '@takt/contracts';
+import {
+  activeSprintsResponseSchema,
+  apiErrorSchema,
+  myIssuesResponseSchema,
+  notificationsResponseSchema,
+} from '@takt/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { uniqueEmail } from '../../../../test/auth-helpers.js';
 import { createTestApp } from '../../../../test/create-test-app.js';
@@ -20,6 +25,8 @@ const ROUTES: {
   { method: 'post', path: '/api/organizations/:orgId/leave', adminOnly: false },
   { method: 'post', path: '/api/organizations/:orgId/ownership-transfer', adminOnly: true },
   { method: 'get', path: '/api/organizations/:orgId/members', adminOnly: false },
+  { method: 'get', path: '/api/organizations/:orgId/active-sprints', adminOnly: false },
+  { method: 'get', path: '/api/organizations/:orgId/my-issues', adminOnly: false },
   { method: 'patch', path: '/api/organizations/:orgId/members/:membershipId', adminOnly: true },
   { method: 'delete', path: '/api/organizations/:orgId/members/:membershipId', adminOnly: true },
   { method: 'get', path: '/api/organizations/:orgId/invitations', adminOnly: true },
@@ -150,6 +157,53 @@ const ROUTES: {
     path: '/api/organizations/:orgId/projects/:projectKey/labels',
     adminOnly: false,
   },
+  {
+    method: 'get',
+    path: '/api/organizations/:orgId/projects/:projectKey/sprints/defaults',
+    adminOnly: false,
+  },
+  {
+    method: 'get',
+    path: '/api/organizations/:orgId/projects/:projectKey/sprints',
+    adminOnly: false,
+  },
+  {
+    method: 'post',
+    path: '/api/organizations/:orgId/projects/:projectKey/sprints',
+    adminOnly: false,
+  },
+  {
+    method: 'post',
+    path: '/api/organizations/:orgId/projects/:projectKey/sprints/:sprintId/start',
+    adminOnly: false,
+  },
+  {
+    method: 'post',
+    path: '/api/organizations/:orgId/projects/:projectKey/sprints/:sprintId/complete',
+    adminOnly: false,
+  },
+  {
+    method: 'get',
+    path: '/api/organizations/:orgId/projects/:projectKey/sprints/:sprintNumber',
+    adminOnly: false,
+  },
+  {
+    method: 'get',
+    path: '/api/organizations/:orgId/projects/:projectKey/board',
+    adminOnly: false,
+  },
+  {
+    method: 'put',
+    path: '/api/organizations/:orgId/projects/:projectKey/issues/:issueRef/board-status',
+    adminOnly: false,
+  },
+  { method: 'get', path: '/api/organizations/:orgId/notifications', adminOnly: false },
+  {
+    method: 'put',
+    path: '/api/organizations/:orgId/notifications/:notificationId/read',
+    adminOnly: false,
+  },
+  { method: 'post', path: '/api/organizations/:orgId/notifications/read-all', adminOnly: false },
 ];
 const withId = (path: string, orgId: string) =>
   path
@@ -159,6 +213,9 @@ const withId = (path: string, orgId: string) =>
     .replace(':issueId', randomUUID())
     .replace(':issueRef', randomUUID())
     .replace(':commentId', randomUUID())
+    .replace(':notificationId', randomUUID())
+    .replace(':sprintId', randomUUID())
+    .replace(':sprintNumber', '1')
     .replace(':projectKey', 'TKT');
 
 describe('tenant isolation (integration)', () => {
@@ -217,11 +274,19 @@ describe('tenant isolation (integration)', () => {
       where: { organizationId },
       orderBy: [{ issueId: 'asc' }, { labelId: 'asc' }],
     }),
+    sprints: await kit.prisma.sprint.findMany({
+      where: { organizationId },
+      orderBy: { id: 'asc' },
+    }),
     projectUserStates: await kit.prisma.projectUserState.findMany({
       where: { organizationId },
       orderBy: { projectId: 'asc' },
     }),
     invitations: await kit.prisma.invitation.findMany({
+      where: { organizationId },
+      orderBy: { id: 'asc' },
+    }),
+    notifications: await kit.prisma.notification.findMany({
       where: { organizationId },
       orderBy: { id: 'asc' },
     }),
@@ -368,6 +433,195 @@ describe('tenant isolation (integration)', () => {
         expect(res.status).toBe(404);
         expect(apiErrorSchema.parse(res.body).code).toBe('ORGANIZATION_NOT_FOUND');
       }
+      expect(await snapshot(beta.id)).toEqual(before);
+    });
+
+    it('answers 404 ORGANIZATION_NOT_FOUND to moving BET-1 into a sprint of "Beta" without membership in "Beta"', async () => {
+      const { anna, gleb, beta, betaIssueId } = await issueWorld();
+      const sprint = await kit
+        .send('post', `/api/organizations/${beta.id}/projects/BET/sprints`, anna.cookie)
+        .send({ name: 'Спринт 1', startDate: '2027-01-04', endDate: '2027-01-17' })
+        .expect(201);
+      const before = await snapshot(beta.id);
+
+      const res = await kit
+        .send(
+          'put',
+          `/api/organizations/${beta.id}/projects/BET/issues/${betaIssueId}/backlog-position`,
+          gleb.cookie,
+        )
+        .send({ sprintId: (sprint.body as { id: string }).id, afterIssueId: null });
+
+      expect(res.status).toBe(404);
+      expect(apiErrorSchema.parse(res.body).code).toBe('ORGANIZATION_NOT_FOUND');
+      expect(await snapshot(beta.id)).toEqual(before);
+    });
+
+    /** Puts `BET-1` into the active sprint of "Beta" with the status todo. */
+    const startBetaSprint = async (
+      anna: { cookie: string[] },
+      beta: { id: string },
+      betaIssueId: string,
+    ) => {
+      const base = `/api/organizations/${beta.id}/projects/BET`;
+      const sprint = await kit
+        .send('post', `${base}/sprints`, anna.cookie)
+        .send({ name: 'Спринт 1', startDate: '2027-01-04', endDate: '2027-01-17' })
+        .expect(201);
+      const sprintId = (sprint.body as { id: string }).id;
+      await kit.prisma.issue.update({
+        where: { id: betaIssueId },
+        data: { sprintId, status: 'todo' },
+      });
+      await kit
+        .send('post', `${base}/sprints/${sprintId}/start`, anna.cookie)
+        .send({ goal: 'Цель', startDate: '2027-01-04', endDate: '2027-01-17' })
+        .expect(200);
+    };
+
+    it('gives a member of both organizations only the active sprint of the organization in the address', async () => {
+      const { anna, acme, beta } = await issueWorld();
+      for (const [org, key] of [
+        [acme, 'TKT'],
+        [beta, 'BET'],
+      ] as const) {
+        const base = `/api/organizations/${org.id}/projects/${key}`;
+        const issue = await kit
+          .send('post', `${base}/issues`, anna.cookie)
+          .send({ type: 'task', title: 'Задача спринта' })
+          .expect(201);
+        const sprint = await kit
+          .send('post', `${base}/sprints`, anna.cookie)
+          .send({ name: 'Спринт 1', startDate: '2027-01-04', endDate: '2027-01-17' })
+          .expect(201);
+        const sprintId = (sprint.body as { id: string }).id;
+        await kit
+          .send(
+            'put',
+            `${base}/issues/${(issue.body as { id: string }).id}/backlog-position`,
+            anna.cookie,
+          )
+          .send({ sprintId, afterIssueId: null })
+          .expect(204);
+        await kit
+          .send('post', `${base}/sprints/${sprintId}/start`, anna.cookie)
+          .send({ goal: 'Цель', startDate: '2027-01-04', endDate: '2027-01-17' })
+          .expect(200);
+      }
+
+      const res = await kit
+        .send('get', `/api/organizations/${acme.id}/active-sprints`, anna.cookie)
+        .expect(200);
+
+      const { sprints } = activeSprintsResponseSchema.parse(res.body);
+      expect(sprints.map((item) => item.project.key)).toEqual(['TKT']);
+    });
+
+    it('gives a member of both organizations only the own issues of the organization in the address', async () => {
+      const { anna, acme, beta, betaIssueId } = await issueWorld();
+      const created = await kit
+        .send('post', `/api/organizations/${acme.id}/projects/TKT/issues`, anna.cookie)
+        .send({ type: 'task', title: 'Своя' })
+        .expect(201);
+      const annaUser = await kit.prisma.user.findFirstOrThrow({ where: { email: anna.email } });
+      for (const [org, key, issueId] of [
+        [acme, 'TKT', (created.body as { id: string }).id],
+        [beta, 'BET', betaIssueId],
+      ] as const) {
+        const base = `/api/organizations/${org.id}/projects/${key}`;
+        await kit
+          .send('patch', `${base}/issues/${key}-1`, anna.cookie)
+          .send({ assigneeId: annaUser.id })
+          .expect(200);
+        const sprint = await kit
+          .send('post', `${base}/sprints`, anna.cookie)
+          .send({ name: 'Спринт 1', startDate: '2027-01-04', endDate: '2027-01-17' })
+          .expect(201);
+        const sprintId = (sprint.body as { id: string }).id;
+        await kit
+          .send('put', `${base}/issues/${issueId}/backlog-position`, anna.cookie)
+          .send({ sprintId, afterIssueId: null })
+          .expect(204);
+        await kit
+          .send('post', `${base}/sprints/${sprintId}/start`, anna.cookie)
+          .send({ goal: 'Цель', startDate: '2027-01-04', endDate: '2027-01-17' })
+          .expect(200);
+      }
+
+      const res = await kit
+        .send('get', `/api/organizations/${acme.id}/my-issues`, anna.cookie)
+        .expect(200);
+
+      const { issues } = myIssuesResponseSchema.parse(res.body);
+      expect(issues.map((issue) => issue.key)).toEqual(['TKT-1']);
+    });
+
+    it('gives a member of both organizations only the notifications of the organization in the address', async () => {
+      const { anna, gleb, acme, beta } = await issueWorld();
+      // Gleb joins "Beta" too and gets one notification in each organization.
+      await kit.addMember(beta.id, gleb.email, 'member');
+      const glebUser = await kit.prisma.user.findFirstOrThrow({ where: { email: gleb.email } });
+      await kit
+        .send('post', `/api/organizations/${acme.id}/projects/TKT/issues`, anna.cookie)
+        .send({ type: 'task', title: 'Своя' })
+        .expect(201);
+      for (const [org, key] of [
+        [acme, 'TKT'],
+        [beta, 'BET'],
+      ] as const) {
+        const base = `/api/organizations/${org.id}/projects/${key}`;
+        await kit
+          .send('post', `${base}/members`, anna.cookie)
+          .send({ membershipId: await kit.membershipIdOf(org.id, gleb.email), role: 'member' })
+          .expect(201);
+        await kit
+          .send('patch', `${base}/issues/${key}-1`, anna.cookie)
+          .send({ assigneeId: glebUser.id })
+          .expect(200);
+      }
+
+      const res = await kit
+        .send('get', `/api/organizations/${acme.id}/notifications`, gleb.cookie)
+        .expect(200);
+
+      const { notifications, unreadCount } = notificationsResponseSchema.parse(res.body);
+      expect(notifications.map((item) => item.issue.key)).toEqual(['TKT-1']);
+      expect(unreadCount).toBe(1);
+    });
+
+    it('answers 404 ORGANIZATION_NOT_FOUND to reading the board and moving BET-1 without membership in "Beta" and keeps it', async () => {
+      const { anna, gleb, beta, betaIssueId } = await issueWorld();
+      await startBetaSprint(anna, beta, betaIssueId);
+      const before = await snapshot(beta.id);
+      const base = `/api/organizations/${beta.id}/projects/BET`;
+
+      for (const res of [
+        await kit.send('get', `${base}/board`, gleb.cookie),
+        await kit
+          .send('put', `${base}/issues/BET-1/board-status`, gleb.cookie)
+          .send({ status: 'done' }),
+      ]) {
+        expect(res.status).toBe(404);
+        expect(apiErrorSchema.parse(res.body).code).toBe('ORGANIZATION_NOT_FOUND');
+      }
+      expect(await snapshot(beta.id)).toEqual(before);
+    });
+
+    it('answers 404 ISSUE_NOT_FOUND to moving the UUID of BET-1 at the address of TKT in "Acme" and keeps it', async () => {
+      const { anna, acme, beta, betaIssueId } = await issueWorld();
+      await startBetaSprint(anna, beta, betaIssueId);
+      const before = await snapshot(beta.id);
+
+      const res = await kit
+        .send(
+          'put',
+          `/api/organizations/${acme.id}/projects/TKT/issues/${betaIssueId}/board-status`,
+          anna.cookie,
+        )
+        .send({ status: 'done' });
+
+      expect(res.status).toBe(404);
+      expect(apiErrorSchema.parse(res.body).code).toBe('ISSUE_NOT_FOUND');
       expect(await snapshot(beta.id)).toEqual(before);
     });
 

@@ -8,16 +8,18 @@ import {
   IssueValueChange,
   type IssueChange,
 } from './issue-change.js';
-import { IssuePriorities, IssueStatuses, IssueTypes } from './issue-enums.js';
+import { IssuePriorities, IssueStatuses, IssueTypes, type BoardStatus } from './issue-enums.js';
 import type { IssueDescription } from './issue-description.js';
 import { IssueLabels } from './issue-labels.js';
 import type { IssueTitle } from './issue-title.js';
 import {
   BlockingIssueNotFoundError,
   EpicCannotBeEstimatedError,
+  EpicCannotBeInSprintError,
   EpicCannotHaveEpicError,
   EpicHasChildrenError,
   EpicNotFoundError,
+  IssueNotOnBoardError,
 } from './issues.errors.js';
 import type { StoryPoints } from './story-points.js';
 
@@ -33,6 +35,7 @@ export interface IssueState {
   storyPoints: StoryPoints | null;
   reporterId: string;
   rank: BacklogRank;
+  sprintId: string | null;
   description: IssueDescription | null;
   acceptanceCriteria: AcceptanceCriteria;
   assigneeId: string | null;
@@ -40,6 +43,7 @@ export interface IssueState {
   labelIds: IssueLabels;
   blocker: IssueBlocker | null;
   deletedAt: Date | null;
+  completedAt: Date | null;
 }
 
 export type CreateIssueInput = Omit<
@@ -52,7 +56,9 @@ export type CreateIssueInput = Omit<
   | 'epicId'
   | 'labelIds'
   | 'blocker'
+  | 'sprintId'
   | 'deletedAt'
+  | 'completedAt'
 >;
 
 /** An issue found by the use case as the epic of another issue. */
@@ -94,13 +100,27 @@ export class Issue {
       epicId: null,
       labelIds: IssueLabels.empty(),
       blocker: null,
+      sprintId: null,
       deletedAt: null,
+      completedAt: null,
     });
   }
 
   /** Rebuilds a stored issue without checking the creation rules. */
   static restore(state: IssueState): Issue {
     return new Issue(state);
+  }
+
+  /**
+   * Puts the issue into a sprint, or into the backlog when `sprintId` is null, with a new rank.
+   * @throws EpicCannotBeInSprintError when the issue is an epic and `sprintId` is set
+   */
+  placeIn(sprintId: string | null, rank: BacklogRank): void {
+    if (sprintId !== null && this.state.type === IssueTypes.Epic) {
+      throw new EpicCannotBeInSprintError('An epic cannot be in a sprint');
+    }
+    this.state.sprintId = sprintId;
+    this.state.rank = rank;
   }
 
   /** Gives the issue a new rank. */
@@ -140,12 +160,14 @@ export class Issue {
    * When a rule fails, the issue stays as it was.
    * @returns one change for each field whose value is new, in the fixed order of fields
    * @param context.hasChildren whether the issue is the epic of other issues; needed only when the type changes
+   * @param context.now the time of the change; it becomes the completion time when the status changes to done
    * @throws EpicNotFoundError when `changes.epic` is not an epic
+   * @throws EpicCannotBeInSprintError when the final state is an epic in a sprint; checked before the other epic rules
    * @throws EpicCannotBeEstimatedError when the final state is an epic with an estimate
    * @throws EpicCannotHaveEpicError when the final state is an epic with an epic
    * @throws EpicHasChildrenError when an epic with child issues changes its type
    */
-  apply(changes: IssueChanges, context: { hasChildren: boolean }): IssueChange[] {
+  apply(changes: IssueChanges, context: { hasChildren: boolean; now: Date }): IssueChange[] {
     if (changes.epic && changes.epic.type !== IssueTypes.Epic) {
       throw new EpicNotFoundError('The issue chosen as the epic is not an epic');
     }
@@ -162,6 +184,9 @@ export class Issue {
     if (changes.assigneeId !== undefined) next.assigneeId = changes.assigneeId;
     if (changes.epic !== undefined) next.epicId = changes.epic === null ? null : changes.epic.id;
     if (changes.labels !== undefined) next.labelIds = changes.labels;
+    if (next.status !== this.state.status) {
+      next.completedAt = next.status === IssueStatuses.Done ? context.now : null;
+    }
 
     if (
       this.state.type === IssueTypes.Epic &&
@@ -169,6 +194,9 @@ export class Issue {
       context.hasChildren
     ) {
       throw new EpicHasChildrenError('An epic with child issues cannot change its type');
+    }
+    if (next.type === IssueTypes.Epic && next.sprintId !== null) {
+      throw new EpicCannotBeInSprintError('An issue of a sprint cannot become an epic');
     }
     if (next.type === IssueTypes.Epic && next.storyPoints !== null) {
       throw new EpicCannotBeEstimatedError('An epic cannot be estimated');
@@ -179,6 +207,22 @@ export class Issue {
     const result = this.changesTo(next);
     Object.assign(this.state, next);
     return result;
+  }
+
+  /**
+   * Moves the issue to a board column. Only an issue of the active sprint can move.
+   * @param context.activeSprintId the active sprint of the project, or null when there is none
+   * @returns the status change, or an empty list when the issue already has the status
+   * @throws IssueNotOnBoardError when the issue is not in the active sprint
+   */
+  moveOnBoard(
+    status: BoardStatus,
+    context: { activeSprintId: string | null; now: Date },
+  ): IssueChange[] {
+    if (context.activeSprintId === null || this.state.sprintId !== context.activeSprintId) {
+      throw new IssueNotOnBoardError('The issue is not in the active sprint');
+    }
+    return this.apply({ status }, { hasChildren: false, now: context.now });
   }
 
   private changesTo(next: IssueState): IssueChange[] {
@@ -272,6 +316,9 @@ export class Issue {
   get rank(): BacklogRank {
     return this.state.rank;
   }
+  get sprintId(): string | null {
+    return this.state.sprintId;
+  }
   get description(): IssueDescription | null {
     return this.state.description;
   }
@@ -292,5 +339,9 @@ export class Issue {
   }
   get deletedAt(): Date | null {
     return this.state.deletedAt;
+  }
+  /** The time the issue last entered done; null while it is in another status. */
+  get completedAt(): Date | null {
+    return this.state.completedAt;
   }
 }

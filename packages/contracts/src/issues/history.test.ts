@@ -107,3 +107,32 @@ describe('issueHistoryEntrySchema blocking entries', () => {
     expect(ok({ ...base, kind: 'unblocked', blocker })).toBe(false);
   });
 });
+
+describe('issueHistoryEntrySchema sprint entries', () => {
+  const sprint = { id: '5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e', name: 'Спринт 1' };
+  const entry = (kind: string, over: object = {}) => ({ ...base, kind, sprint, ...over });
+
+  it.each(['sprintAdded', 'sprintRemoved'])('accepts a %s entry with a sprint', (kind) => {
+    expect(ok(entry(kind))).toBe(true);
+    expect(ok(entry(kind, { actor: null }))).toBe(true);
+  });
+
+  it.each(['sprintAdded', 'sprintRemoved'])('rejects a %s entry without a sprint', (kind) => {
+    expect(ok({ ...base, kind })).toBe(false);
+  });
+
+  it('rejects a sprint without a name or with a non-UUID id', () => {
+    expect(ok(entry('sprintAdded', { sprint: { id: sprint.id } }))).toBe(false);
+    expect(ok(entry('sprintRemoved', { sprint: { id: 'sprint-1', name: 'Спринт 1' } }))).toBe(
+      false,
+    );
+  });
+
+  it('rejects an extra field on an entry', () => {
+    expect(ok(entry('sprintAdded', { points: 3 }))).toBe(false);
+  });
+
+  it('rejects an extra field on a sprint', () => {
+    expect(ok(entry('sprintAdded', { sprint: { ...sprint, state: 'active' } }))).toBe(false);
+  });
+});

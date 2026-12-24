@@ -1,0 +1,138 @@
+{
+  "defaultName": "Sprint {{number}}",
+  "create": {
+    "button": "Create sprint",
+    "title": "New sprint",
+    "name": "Name",
+    "startDate": "Start",
+    "endDate": "End",
+    "submit": "Create",
+    "cancel": "Cancel",
+    "failed": "Could not create the sprint",
+    "defaultsFailed": "Could not load the default values",
+    "retry": "Retry"
+  },
+  "form": {
+    "errors": {
+      "nameRequired": "Enter a sprint name",
+      "nameTooLong": "The name must be at most 64 characters",
+      "dateRequired": "Enter a date",
+      "endBeforeStart": "The sprint end cannot be before the start"
+    }
+  },
+  "section": {
+    "empty": "No issues in this sprint yet",
+    "velocity": "Velocity {{points}} SP",
+    "overload": "The sprint estimate is 20% or more above the average velocity",
+    "active": "Active",
+    "goal": "Goal: {{goal}}",
+    "pageLink": "Sprint page",
+    "pageLinkLabel": "Sprint page “{{name}}”",
+    "scope": "Committed: {{committed}} SP · Now: {{current}} SP",
+    "scopeDelta": "({{delta}})"
+  },
+  "start": {
+    "button": "Start sprint",
+    "blocked": {
+      "activeSprintExists": "A sprint is already in progress in the project",
+      "noIssues": "Add issues to the sprint"
+    },
+    "dialog": {
+      "title": "Start “{{name}}”",
+      "goal": "Sprint goal",
+      "goalRequired": "Enter a sprint goal",
+      "goalTooLong": "The goal must be at most 500 characters",
+      "submit": "Start sprint",
+      "summary_one": "{{count}} issue · {{points}} SP",
+      "summary_other": "{{count}} issues · {{points}} SP"
+    },
+    "failed": "Could not start the sprint"
+  },
+  "complete": {
+    "button": "Complete sprint",
+    "title": "Complete “{{name}}”",
+    "submit": "Complete sprint",
+    "cancel": "Cancel",
+    "openCount": "Open issues: {{number}}",
+    "points": "{{points}} SP",
+    "noEstimate": "No estimate",
+    "moveTo": "Where to move the open issues",
+    "toBacklog": "To the backlog",
+    "toPlanned": "To the next sprint “{{name}}”, {{dates}}",
+    "toNew": "To a new sprint “{{name}}”, {{dates}}",
+    "noOpen": "No open issues",
+    "loadFailed": "Could not load the summary",
+    "retry": "Retry",
+    "failed": "Could not complete the sprint",
+    "alreadyCompleted": "The sprint is already completed"
+  },
+  "overview": {
+    "status": {
+      "planned": "Planned",
+      "active": "Active",
+      "completed": "Completed"
+    },
+    "openBoard": "Open board",
+    "progress": {
+      "issues": "Issues: {{done}} of {{total}}",
+      "points": "SP: {{done}} of {{total}}"
+    },
+    "error": {
+      "title": "Could not load the sprint",
+      "retry": "Retry"
+    },
+    "notFound": {
+      "title": "Sprint not found",
+      "toBacklog": "Back to the backlog"
+    },
+    "scope": {
+      "title": "Scope changes",
+      "added": "Added, {{points}} SP",
+      "removed": "Removed, {{points}} SP",
+      "estimate": "Estimate: {{before}} → {{after}} SP",
+      "addedUnestimated": "Added, no estimate",
+      "removedUnestimated": "Removed, no estimate",
+      "empty": "The scope has not changed"
+    },
+    "readiness": {
+      "title": "Sprint readiness",
+      "done": "Done:",
+      "notDone": "Not done:",
+      "hasIssues": "The sprint has issues",
+      "allEstimated": "All issues are estimated",
+      "withinVelocity": "SP total is within velocity",
+      "unestimated": "Without an estimate: {{number}}",
+      "velocity": "{{points}} SP at velocity {{velocity}} SP",
+      "toBacklog": "Back to the backlog"
+    },
+    "result": "Committed: {{committed}} SP · Completed: {{completed}} SP"
+  },
+  "noActive": {
+    "title": "No active sprint",
+    "action": "Plan"
+  },
+  "daysLeft": {
+    "left_one": "{{count}} day left",
+    "left_other": "{{count}} days left",
+    "lastDay": "Last day",
+    "overdue_one": "Overdue by {{count}} day",
+    "overdue_other": "Overdue by {{count}} days"
+  },
+  "history": {
+    "title": "Sprint history",
+    "empty": {
+      "title": "No completed sprints yet",
+      "description": "A sprint appears here after it is completed"
+    },
+    "error": {
+      "title": "Could not load the sprint history",
+      "retry": "Retry"
+    },
+    "link": "Sprint history"
+  },
+  "completionLine": {
+    "summary": "Committed: {{committed}} SP · Completed: {{completed}} SP · {{percent}}",
+    "percent": "{{value}}%",
+    "noPercent": "—"
+  }
+}

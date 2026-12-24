@@ -33,6 +33,9 @@ export function HistoryEntryView({ entry, avatar }: HistoryEntryViewProps) {
           {entry.kind === 'updated' && describeHistoryChange(entry.change, { t, tBacklog })}
           {entry.kind === 'blocked' && t('history.blocked', { reason: entry.blocker.reason })}
           {entry.kind === 'unblocked' && t('history.unblocked')}
+          {entry.kind === 'sprintAdded' && t('history.sprintAdded', { sprint: entry.sprint.name })}
+          {entry.kind === 'sprintRemoved' &&
+            t('history.sprintRemoved', { sprint: entry.sprint.name })}
         </p>
         {entry.kind === 'blocked' && entry.blocker.blockingIssue && (
           <p className="text-sm break-words text-muted-foreground">

@@ -1,4 +1,4 @@
-import { organizationResponseSchema } from '@takt/contracts';
+import { organizationResponseSchema, type OrganizationResponse } from '@takt/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { invitationKeys } from '@/entities/invitation';
@@ -19,8 +19,22 @@ function useInvalidateAfterReply() {
     ]);
 }
 
+/**
+ * What the caller does with the result of a reply. The callbacks belong to the mutation, not to
+ * `mutate()`: the refetched lists can remove the calling row before the mutation settles, and
+ * TanStack Query drops the `mutate()` callbacks of an unmounted component.
+ */
+interface ReplyCallbacks<TData> {
+  /** Runs after the stale lists have been refetched. */
+  onSuccess?: (data: TData) => void;
+  onError?: () => void;
+}
+
 /** Accepts an incoming invitation by its id. Resolves with the organization the user joined. */
-export function useAcceptInvitation() {
+export function useAcceptInvitation({
+  onSuccess,
+  onError,
+}: ReplyCallbacks<OrganizationResponse> = {}) {
   const invalidate = useInvalidateAfterReply();
   return useMutation({
     mutationFn: (invitationId: string) =>
@@ -28,22 +42,30 @@ export function useAcceptInvitation() {
         method: 'POST',
         schema: organizationResponseSchema,
       }),
-    onSuccess: invalidate,
+    onSuccess: async (joined) => {
+      await invalidate();
+      onSuccess?.(joined);
+    },
+    onError,
   });
 }
 
 /** Declines an incoming invitation by its id. */
-export function useDeclineInvitation() {
+export function useDeclineInvitation({ onError }: Pick<ReplyCallbacks<void>, 'onError'> = {}) {
   const invalidate = useInvalidateAfterReply();
   return useMutation({
     mutationFn: (invitationId: string) =>
       apiFetch(`/me/invitations/${invitationId}/decline`, { method: 'POST', schema: z.void() }),
     onSuccess: invalidate,
+    onError,
   });
 }
 
 /** Accepts an invitation by the token of its link. Resolves with the organization the user joined. */
-export function useAcceptInvitationByToken() {
+export function useAcceptInvitationByToken({
+  onSuccess,
+  onError,
+}: ReplyCallbacks<OrganizationResponse> = {}) {
   const invalidate = useInvalidateAfterReply();
   return useMutation({
     mutationFn: (token: string) =>
@@ -51,12 +73,16 @@ export function useAcceptInvitationByToken() {
         method: 'POST',
         schema: organizationResponseSchema,
       }),
-    onSuccess: invalidate,
+    onSuccess: async (joined) => {
+      await invalidate();
+      onSuccess?.(joined);
+    },
+    onError,
   });
 }
 
 /** Declines an invitation by the token of its link. */
-export function useDeclineInvitationByToken() {
+export function useDeclineInvitationByToken({ onSuccess, onError }: ReplyCallbacks<void> = {}) {
   const invalidate = useInvalidateAfterReply();
   return useMutation({
     mutationFn: (token: string) =>
@@ -64,6 +90,10 @@ export function useDeclineInvitationByToken() {
         method: 'POST',
         schema: z.void(),
       }),
-    onSuccess: invalidate,
+    onSuccess: async () => {
+      await invalidate();
+      onSuccess?.();
+    },
+    onError,
   });
 }

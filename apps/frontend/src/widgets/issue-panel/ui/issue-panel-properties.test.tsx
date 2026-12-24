@@ -209,6 +209,29 @@ describe('IssuePanel properties', () => {
     await waitFor(() => expect(value(panel, 'Тип')).toHaveTextContent('Task'));
   });
 
+  it('explains the sprint rule and brings the type back when a sprint task becomes an epic', async () => {
+    const card = makeIssueDetail({
+      key: 'TKT-2',
+      title: 'Настроить CI',
+      type: 'task',
+      sprint: {
+        id: '6d2e3f63-7b1b-4b4c-8e72-000000000001',
+        number: 1,
+        name: 'Спринт 1',
+        status: 'planned',
+      },
+    });
+    server.use(issueUpdateFails(400, 'EPIC_CANNOT_BE_IN_SPRINT'));
+    const panel = await openCard(card);
+
+    await choose(panel, 'Тип', 'Epic');
+
+    expect(
+      await screen.findByText('Перенесите задачу в бэклог, чтобы сделать её эпиком'),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(value(panel, 'Тип')).toHaveTextContent('Task'));
+  });
+
   it('explains the rule of an epic that has children', async () => {
     const card = makeIssueDetail({ key: 'TKT-2', title: 'Онбординг', type: 'epic' });
     server.use(issueUpdateFails(400, 'EPIC_HAS_CHILDREN'));

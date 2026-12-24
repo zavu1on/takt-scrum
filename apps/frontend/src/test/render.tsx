@@ -12,16 +12,23 @@ import { ThemeProvider } from '@/shared/lib/theme';
 interface RenderOptions {
   /** Interface language. Defaults to `ru`. `null` leaves the stored choice and browser languages alone. */
   locale?: Locale | null;
+  /** The client of the app. By default one without retries and with an instantly stale cache. */
+  queryClient?: QueryClient;
 }
 
-export function renderWithProviders(route = '/', { locale = 'ru' }: RenderOptions = {}) {
+export function renderWithProviders(
+  route = '/',
+  {
+    locale = 'ru',
+    queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    }),
+  }: RenderOptions = {},
+) {
   if (locale) {
     localStorage.setItem(LOCALE_STORAGE_KEY, locale);
     void i18n.changeLanguage(locale);
   }
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
   const router = createMemoryRouter(createRoutes(queryClient), { initialEntries: [route] });
 
   const result = render(

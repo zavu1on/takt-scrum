@@ -12,9 +12,12 @@ import {
 import { IssueTypes } from '../../domain/issue-enums.js';
 import { IssueRef } from '../../domain/issue-ref.js';
 import { IssueNotFoundError } from '../../domain/issues.errors.js';
+import { BacklogSprints } from '../ports/backlog-sprints.js';
+import { IssueActionHandlers } from '../issue-action-handlers.js';
 import { Clock } from '../ports/clock.js';
 import { IssueActivityLog } from '../ports/issue-activity-log.js';
 import { IssueRepository } from '../ports/issue.repository.js';
+import { SprintScope } from '../ports/sprint-scope.js';
 
 export interface DeleteIssueCommand {
   organizationId: string;
@@ -34,9 +37,12 @@ export interface DeleteIssueCommand {
 export class DeleteIssueUseCase {
   constructor(
     private readonly issues: IssueRepository,
+    private readonly sprints: BacklogSprints,
+    private readonly sprintScope: SprintScope,
     private readonly unitOfWork: UnitOfWork,
     private readonly activity: IssueActivityLog,
     private readonly clock: Clock,
+    private readonly actions: IssueActionHandlers,
   ) {}
 
   /**
@@ -55,6 +61,23 @@ export class DeleteIssueUseCase {
       const occurredAt = this.clock.now();
       issue.delete(occurredAt);
       await this.issues.save(issue);
+
+      // An issue taken out of the active sprint leaves its scope; the history of a deleted issue is not shown.
+      const sprint =
+        issue.sprintId === null
+          ? null
+          : await this.sprints.findSprint(command.projectId, issue.sprintId);
+      if (sprint !== null && sprint.status === 'active') {
+        await this.sprintScope.issueRemoved({
+          organizationId: issue.organizationId,
+          projectId: issue.projectId,
+          sprintId: sprint.id,
+          issueId: issue.id,
+          actorUserId: command.actorUserId,
+          at: occurredAt,
+          points: issue.storyPoints?.value ?? null,
+        });
+      }
 
       const base = (issueId: string): IssueEventBase => ({
         id: newId(),
@@ -78,6 +101,14 @@ export class DeleteIssueUseCase {
       }
       events.push(IssueDeletedEvent.of(base(issue.id)));
       await this.activity.append(events);
+      await this.actions.notify({
+        kind: 'issueDeleted',
+        organizationId: issue.organizationId,
+        projectId: issue.projectId,
+        issueId: issue.id,
+        actorUserId: command.actorUserId,
+        occurredAt,
+      });
     });
   }
 }

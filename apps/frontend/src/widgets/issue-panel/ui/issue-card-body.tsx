@@ -231,7 +231,11 @@ export function IssueCardBody({
           <UserValue user={card.reporter} empty={t('deletedUser')} />
         </Property>
         <Property name={t('fields.sprint')}>
-          <span className="text-muted-foreground">{t('empty.sprint')}</span>
+          {card.sprint ? (
+            <span>{card.sprint.name}</span>
+          ) : (
+            <span className="text-muted-foreground">{t('empty.sprint')}</span>
+          )}
         </Property>
       </dl>
       <EditableDescription

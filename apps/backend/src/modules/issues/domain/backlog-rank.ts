@@ -44,6 +44,16 @@ export class BacklogRank {
     return new BacklogRank(shortestBetween(lower?.value ?? null, upper.value));
   }
 
+  /**
+   * Gives ranks for a group of issues that goes right above `upper`. The interval is halved again
+   * and again, so the ranks grow slowly. Adding the issues one by one at the top would not do that.
+   * @param upper the least taken rank; `null` means that no rank is taken
+   * @returns `count` ascending ranks, all less than `upper`
+   */
+  static before(upper: BacklogRank | null, count: number): BacklogRank[] {
+    return ranksBetween(null, upper, count);
+  }
+
   /** @throws InvalidBacklogRankError when the value has characters outside 0-9a-z or is empty */
   static of(value: string): BacklogRank {
     if (!ALPHABET.test(value)) {
@@ -61,6 +71,22 @@ export class BacklogRank {
   toString(): string {
     return this.value;
   }
+}
+
+/** The middle rank goes first, then each half is filled between it and its neighbour. */
+function ranksBetween(
+  lower: BacklogRank | null,
+  upper: BacklogRank | null,
+  count: number,
+): BacklogRank[] {
+  if (count === 0) return [];
+  const middle = BacklogRank.between(lower, upper);
+  const below = Math.floor((count - 1) / 2);
+  return [
+    ...ranksBetween(lower, middle, below),
+    middle,
+    ...ranksBetween(middle, upper, count - 1 - below),
+  ];
 }
 
 const DIGITS = '0123456789abcdefghijklmnopqrstuvwxyz';

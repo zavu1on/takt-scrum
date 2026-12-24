@@ -5,6 +5,7 @@ import {
   type IssueValueField,
 } from '../domain/issue-change.js';
 import {
+  IssueAddedToSprintEvent,
   IssueBlockedEvent,
   IssueCreatedEvent,
   IssueDeletedEvent,
@@ -13,6 +14,7 @@ import {
   IssueEventLabelsChange,
   IssueEventTypes,
   IssueEventValueChange,
+  IssueRemovedFromSprintEvent,
   IssueUnblockedEvent,
   IssueUpdatedEvent,
   type BlockingIssueSnapshot,
@@ -21,6 +23,7 @@ import {
   type IssueEventBase,
   type IssueEventChange,
   type LabelSnapshot,
+  type SprintSnapshot,
 } from '../domain/issue-event.js';
 
 /** A row of `activity_events` that belongs to an issue. */
@@ -91,6 +94,18 @@ function parseBlocked(base: IssueEventBase, payload: unknown): IssueBlockedEvent
   return IssueBlockedEvent.of(base, payload.reason, parseBlockingIssue(payload.blockingIssue));
 }
 
+function parseSprint(payload: unknown): SprintSnapshot {
+  if (
+    isRecord(payload) &&
+    isRecord(payload.sprint) &&
+    typeof payload.sprint.id === 'string' &&
+    typeof payload.sprint.name === 'string'
+  ) {
+    return { id: payload.sprint.id, name: payload.sprint.name };
+  }
+  return fail('a sprint event has no sprint snapshot');
+}
+
 function parseLabels(value: unknown): LabelSnapshot[] {
   if (!Array.isArray(value)) return fail('labels are not a list');
   return value.map((label: unknown) => {
@@ -156,6 +171,9 @@ function payloadOfEvent(event: IssueEvent): Prisma.InputJsonObject {
       blockingIssue: event.blockingIssue === null ? null : { ...event.blockingIssue },
     };
   }
+  if (event instanceof IssueAddedToSprintEvent || event instanceof IssueRemovedFromSprintEvent) {
+    return { sprint: { ...event.sprint } };
+  }
   return {};
 }
 
@@ -192,6 +210,12 @@ export const issueEventMapper = {
     if (row.type === IssueEventTypes.IssueBlocked) return parseBlocked(base, row.payload);
     if (row.type === IssueEventTypes.IssueUnblocked) return IssueUnblockedEvent.of(base);
     if (row.type === IssueEventTypes.IssueDeleted) return IssueDeletedEvent.of(base);
+    if (row.type === IssueEventTypes.IssueSprintAdded) {
+      return IssueAddedToSprintEvent.of(base, parseSprint(row.payload));
+    }
+    if (row.type === IssueEventTypes.IssueSprintRemoved) {
+      return IssueRemovedFromSprintEvent.of(base, parseSprint(row.payload));
+    }
     return fail(`unknown type ${row.type}`);
   },
 };

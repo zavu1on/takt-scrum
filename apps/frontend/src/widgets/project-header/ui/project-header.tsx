@@ -1,12 +1,20 @@
 import type { ProjectResponse } from '@takt/contracts';
 import { useTranslation } from 'react-i18next';
-import { NavLink } from 'react-router';
+import { Link, NavLink, useMatch } from 'react-router';
 import { ProjectKeyBadge } from '@/entities/project';
 import { FavoriteToggle } from '@/features/toggle-project-favorite';
 import { cn } from '@/shared/lib/utils';
 import { Skeleton } from '@/shared/ui/skeleton';
 
-const TABS = ['backlog', 'settings'] as const;
+const TABS = ['backlog', 'board', 'sprint', 'settings'] as const;
+
+const tabClassName = (isActive: boolean) =>
+  cn(
+    'border-b-2 px-1 pb-2 text-sm font-medium outline-none transition-colors duration-(--duration-micro) focus-visible:ring-3 focus-visible:ring-ring/50',
+    isActive
+      ? 'border-foreground text-foreground'
+      : 'border-transparent text-muted-foreground hover:text-foreground',
+  );
 
 interface ProjectHeaderProps {
   organization: { id: string; slug: string };
@@ -16,6 +24,9 @@ interface ProjectHeaderProps {
 /** The header of a project page: key, name, star and the tabs of the project. */
 export function ProjectHeader({ organization, project }: ProjectHeaderProps) {
   const { t } = useTranslation('projects');
+  const base = `/o/${organization.slug}/p/${project.key}`;
+  // The «Спринт» tab leads to `sprints/active`, but it is current on the page of any sprint.
+  const onSprintPage = useMatch('/o/:orgSlug/p/:projectKey/sprints/*') !== null;
   return (
     <header className="flex flex-col gap-3 border-b px-4 pt-6 md:px-6">
       <div className="flex items-center justify-between gap-3">
@@ -29,22 +40,27 @@ export function ProjectHeader({ organization, project }: ProjectHeaderProps) {
         <FavoriteToggle organizationId={organization.id} project={project} />
       </div>
       <nav aria-label={t('project.tabsLabel')} className="-mb-px flex gap-4">
-        {TABS.map((tab) => (
-          <NavLink
-            key={tab}
-            to={`/o/${organization.slug}/p/${project.key}/${tab}`}
-            className={({ isActive }) =>
-              cn(
-                'border-b-2 px-1 pb-2 text-sm font-medium outline-none transition-colors duration-(--duration-micro) focus-visible:ring-3 focus-visible:ring-ring/50',
-                isActive
-                  ? 'border-foreground text-foreground'
-                  : 'border-transparent text-muted-foreground hover:text-foreground',
-              )
-            }
-          >
-            {t(`project.tabs.${tab}`)}
-          </NavLink>
-        ))}
+        {TABS.map((tab) =>
+          tab === 'sprint' ? (
+            // Not a `NavLink`: it would compare only the address of the link.
+            <Link
+              key={tab}
+              to={`${base}/sprints/active`}
+              aria-current={onSprintPage ? 'page' : undefined}
+              className={tabClassName(onSprintPage)}
+            >
+              {t('project.tabs.sprint')}
+            </Link>
+          ) : (
+            <NavLink
+              key={tab}
+              to={`${base}/${tab}`}
+              className={({ isActive }) => tabClassName(isActive)}
+            >
+              {t(`project.tabs.${tab}`)}
+            </NavLink>
+          ),
+        )}
       </nav>
     </header>
   );

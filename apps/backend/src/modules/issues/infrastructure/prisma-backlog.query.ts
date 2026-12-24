@@ -17,6 +17,7 @@ interface BacklogRow {
   blocking_title: string | null;
   assignee_id: string | null;
   epic_id: string | null;
+  sprint_id: string | null;
   has_description: boolean;
   criteria_count: number;
   label_ids: string[];
@@ -34,7 +35,7 @@ export class PrismaBacklogQuery extends BacklogQuery {
       SELECT i.id, i.number, i.type::text AS type, i.title, i.status::text AS status,
              i.priority::text AS priority, i.story_points, i.blocked_reason,
              b.id AS blocking_id, b.number AS blocking_number, b.title AS blocking_title,
-             i.assignee_id, i.parent_id AS epic_id,
+             i.assignee_id, i.parent_id AS epic_id, i.sprint_id,
              i.description IS NOT NULL AS has_description,
              jsonb_array_length(i.acceptance_criteria)::int AS criteria_count,
              ARRAY(SELECT il.label_id FROM issue_labels il WHERE il.issue_id = i.id
@@ -54,6 +55,7 @@ export class PrismaBacklogQuery extends BacklogQuery {
       storyPoints: row.story_points,
       assigneeId: row.assignee_id,
       epicId: row.epic_id,
+      sprintId: row.sprint_id,
       labelIds: row.label_ids,
       hasDescription: row.has_description,
       acceptanceCriteriaCount: row.criteria_count,

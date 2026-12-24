@@ -1,0 +1,152 @@
+import type { Account, OrganizationSummary, ProjectSummary } from '../fixtures';
+import { expect, test } from '../fixtures';
+import { joinOrganization, membershipIdOf } from '../support/organization-members';
+
+const BACKEND_URL = 'http://localhost:5000';
+const APP_ORIGIN = 'http://localhost:3000';
+
+// In Moscow, the time zone of the organization, it is already 4 January, and in UTC still 3 January.
+test.use({ now: '2027-01-03T21:30:00Z' });
+
+async function createSprintViaApi(
+  account: Account,
+  organization: OrganizationSummary,
+  project: ProjectSummary,
+  sprint: { name: string; startDate: string; endDate: string },
+) {
+  const response = await account.api.post(
+    `${BACKEND_URL}/api/organizations/${organization.id}/projects/${project.key}/sprints`,
+    { headers: { Origin: APP_ORIGIN }, data: sprint },
+  );
+  expect(response.status(), 'sprint was not created').toBe(201);
+}
+
+test('lead creates two sprints from the dialog and sees them above the backlog', async ({
+  createAccount,
+  verifyEmail,
+  createOrganization,
+  createProject,
+}) => {
+  const anna = await createAccount('Анна');
+  await verifyEmail(anna);
+  const acme = await createOrganization(anna, 'Acme');
+  const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+  const page = await anna.openPage();
+  await page.goto(`/o/${acme.slug}/p/${takt.key}/backlog`);
+
+  const backlog = page.getByRole('region', { name: 'Бэклог' });
+  await expect(backlog).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Спринт/ })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Создать спринт' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Новый спринт' });
+  await expect(dialog.getByLabel('Название')).toHaveValue('Спринт 1');
+  await expect(dialog.getByLabel('Начало')).toHaveValue('2027-01-04');
+  await expect(dialog.getByLabel('Конец')).toHaveValue('2027-01-17');
+  await dialog.getByRole('button', { name: 'Создать' }).click();
+  await expect(dialog).toBeHidden();
+
+  const sprint1 = page.getByRole('region', { name: /^Спринт 1 / });
+  await expect(sprint1).toBeVisible();
+  await expect(sprint1.getByText('0 задач · 0 SP')).toBeVisible();
+  await expect(sprint1.getByText('В спринте пока нет задач')).toBeVisible();
+  const sections = page.getByRole('region', { name: /^(Спринт|Релиз|Бэклог)/ });
+  await expect(sections.nth(0)).toContainText('Спринт 1');
+  await expect(sections.nth(1)).toContainText('Бэклог');
+
+  await page.getByRole('button', { name: 'Создать спринт' }).click();
+  await expect(dialog.getByLabel('Название')).toHaveValue('Спринт 2');
+  await expect(dialog.getByLabel('Начало')).toHaveValue('2027-01-18');
+  await expect(dialog.getByLabel('Конец')).toHaveValue('2027-01-31');
+  await dialog.getByLabel('Название').fill('Релиз 1.0');
+  await dialog.getByRole('button', { name: 'Создать' }).click();
+  await expect(dialog).toBeHidden();
+
+  await expect(page.getByRole('region', { name: /^Релиз 1\.0 / })).toBeVisible();
+  await expect(sections.nth(0)).toContainText('Спринт 1');
+  await expect(sections.nth(1)).toContainText('Релиз 1.0');
+  await expect(sections.nth(2)).toContainText('Бэклог');
+});
+
+test('lead collapses and expands a sprint section, which is expanded again after a reload', async ({
+  createAccount,
+  verifyEmail,
+  createOrganization,
+  createProject,
+}) => {
+  const anna = await createAccount('Анна');
+  await verifyEmail(anna);
+  const acme = await createOrganization(anna, 'Acme');
+  const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+  await createSprintViaApi(anna, acme, takt, {
+    name: 'Спринт 1',
+    startDate: '2027-01-04',
+    endDate: '2027-01-17',
+  });
+  await createSprintViaApi(anna, acme, takt, {
+    name: 'Спринт 2',
+    startDate: '2027-01-18',
+    endDate: '2027-01-31',
+  });
+  const page = await anna.openPage();
+  await page.goto(`/o/${acme.slug}/p/${takt.key}/backlog`);
+
+  const sprint1 = page.getByRole('region', { name: /^Спринт 1 / });
+  const header = sprint1.getByRole('button', { name: /^Спринт 1 / });
+  const emptyText = sprint1.getByText('В спринте пока нет задач');
+  await expect(header).toHaveAttribute('aria-expanded', 'true');
+  await expect(emptyText).toBeInViewport();
+
+  await header.click();
+  await expect(header).toHaveAttribute('aria-expanded', 'false');
+  await expect(emptyText).not.toBeInViewport();
+  await expect(emptyText.locator('xpath=ancestor::*[@inert]')).toHaveCount(1);
+  await expect(header).toBeVisible();
+  await expect(sprint1.getByText('0 задач · 0 SP')).toBeVisible();
+
+  await header.click();
+  await expect(header).toHaveAttribute('aria-expanded', 'true');
+  await expect(emptyText).toBeInViewport();
+
+  await header.click();
+  await expect(header).toHaveAttribute('aria-expanded', 'false');
+
+  await page.reload();
+  const reloaded = page.getByRole('region', { name: /^Спринт 1 / });
+  await expect(reloaded.getByRole('button', { name: /^Спринт 1 / })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  await expect(reloaded.getByText('В спринте пока нет задач')).toBeInViewport();
+});
+
+test('member with the Scrum Master role creates a sprint', async ({
+  createAccount,
+  verifyEmail,
+  createOrganization,
+  createProject,
+  inviteMembers,
+  addProjectMember,
+}) => {
+  const anna = await createAccount('Анна');
+  await verifyEmail(anna);
+  const acme = await createOrganization(anna, 'Acme');
+  const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+  const vera = await createAccount('Вера');
+  await verifyEmail(vera);
+  await joinOrganization(vera, acme, (emails) => inviteMembers(anna, acme, emails));
+  await addProjectMember(anna, acme, takt, {
+    membershipId: await membershipIdOf(anna, acme, vera),
+    role: 'member',
+    scrumRole: 'scrum_master',
+  });
+
+  const page = await vera.openPage();
+  await page.goto(`/o/${acme.slug}/p/${takt.key}/backlog`);
+  await page.getByRole('button', { name: 'Создать спринт' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Новый спринт' });
+  await expect(dialog.getByLabel('Название')).toHaveValue('Спринт 1');
+  await dialog.getByRole('button', { name: 'Создать' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('region', { name: /^Спринт 1 / })).toBeVisible();
+});

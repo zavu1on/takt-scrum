@@ -14,6 +14,8 @@ export enum IssueEventTypes {
   IssueBlocked = 'issue_blocked',
   IssueUnblocked = 'issue_unblocked',
   IssueDeleted = 'issue_deleted',
+  IssueSprintAdded = 'issue_sprint_added',
+  IssueSprintRemoved = 'issue_sprint_removed',
 }
 
 /** The epic as it was when the issue changed. The title is not updated when the epic is renamed. */
@@ -136,6 +138,58 @@ export class IssueDeletedEvent extends IssueEvent {
       base.actorId,
       base.occurredAt,
     );
+  }
+}
+
+/** The sprint as it was when the issue entered or left it. The name is not updated later. */
+export interface SprintSnapshot {
+  id: string;
+  name: string;
+}
+
+/** The issue joined the active sprint after its start. */
+export class IssueAddedToSprintEvent extends IssueEvent {
+  readonly type = IssueEventTypes.IssueSprintAdded;
+
+  private constructor(
+    base: IssueEventBase,
+    readonly sprint: SprintSnapshot,
+  ) {
+    super(
+      base.id,
+      base.organizationId,
+      base.projectId,
+      base.issueId,
+      base.actorId,
+      base.occurredAt,
+    );
+  }
+
+  static of(base: IssueEventBase, sprint: SprintSnapshot): IssueAddedToSprintEvent {
+    return new IssueAddedToSprintEvent(base, sprint);
+  }
+}
+
+/** The issue left the active sprint. */
+export class IssueRemovedFromSprintEvent extends IssueEvent {
+  readonly type = IssueEventTypes.IssueSprintRemoved;
+
+  private constructor(
+    base: IssueEventBase,
+    readonly sprint: SprintSnapshot,
+  ) {
+    super(
+      base.id,
+      base.organizationId,
+      base.projectId,
+      base.issueId,
+      base.actorId,
+      base.occurredAt,
+    );
+  }
+
+  static of(base: IssueEventBase, sprint: SprintSnapshot): IssueRemovedFromSprintEvent {
+    return new IssueRemovedFromSprintEvent(base, sprint);
   }
 }
 

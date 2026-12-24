@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   makeOrganizationDetail,
@@ -10,8 +10,12 @@ import {
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
 import { makeUser, meAs } from '@/test/users';
-import { backlogIs } from '@/test/issues';
-import { makeProject, projectsAre } from '@/test/projects';
+import { makeProject, projectKeysAre, projectsAre } from '@/test/projects';
+import { backlogIs, myIssuesAre } from '@/test/issues';
+import { activeSprintsAre } from '@/test/sprints';
+import { incomingInvitationsAre } from '@/test/invitations';
+import { createQueryClient } from '@/app/query-client';
+import { http, HttpResponse } from 'msw';
 import { setViewportWidth } from '@/test/viewport';
 
 const acme = makeOrganizationItem({ name: 'Acme', slug: 'acme' });
@@ -76,6 +80,38 @@ describe('OrgSidebar on a wide screen', () => {
       'href',
       '/o/acme/projects',
     );
+  });
+
+  it('closes the «Новый проект» dialog when the organization changes', async () => {
+    const beta = makeOrganizationItem({ name: 'Beta', slug: 'beta' });
+    signedIn();
+    server.use(
+      organizationsAre([acme, beta]),
+      http.get('*/api/organizations/:orgId', ({ params }) =>
+        HttpResponse.json(makeOrganizationDetail(params.orgId === acme.id ? acme : beta)),
+      ),
+      projectsAre([makeProject()]),
+      projectKeysAre(),
+      myIssuesAre([]),
+      activeSprintsAre([]),
+      // The header and the home of the page ask for these too.
+      incomingInvitationsAre([]),
+      http.get('*/api/organizations/:orgId/members', () => HttpResponse.json([])),
+    );
+    const user = userEvent.setup();
+    // The client of the app keeps the data of Beta, so it is there at once when the user goes back.
+    const { router } = renderWithProviders('/o/beta', { queryClient: createQueryClient() });
+    await screen.findByRole('button', { name: '+ Проект' });
+    await act(() => router.navigate('/o/acme'));
+    await user.click(await screen.findByRole('button', { name: '+ Проект' }));
+    expect(await screen.findByRole('dialog', { name: 'Новый проект' })).toBeInTheDocument();
+
+    await act(() => router.navigate(-1));
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Beta', hidden: true }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('marks the current project', async () => {

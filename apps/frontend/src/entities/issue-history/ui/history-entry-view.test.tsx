@@ -135,4 +135,25 @@ describe('HistoryEntryView', () => {
     render(<HistoryEntryView entry={makeHistoryEntry({ kind: 'unblocked' })} />);
     expect(screen.getByText('Блокировка снята')).toBeInTheDocument();
   });
+
+  it('shows the sprint an issue was added to and removed from, with the author', () => {
+    const sprint = { id: EPIC_ID, name: 'Спринт 1' };
+    render(
+      <>
+        <HistoryEntryView
+          entry={makeHistoryEntry({
+            kind: 'sprintAdded',
+            sprint,
+            actor: { userId: VERA_ID, name: 'Вера', avatarUrl: null, formerMember: false },
+          })}
+        />
+        <HistoryEntryView entry={makeHistoryEntry({ kind: 'sprintRemoved', sprint })} />
+      </>,
+    );
+    const [added, removed] = screen.getAllByRole('article') as [HTMLElement, HTMLElement];
+    expect(within(added).getByText('Вера')).toBeInTheDocument();
+    expect(within(added).getByText('Добавлена в «Спринт 1»')).toBeInTheDocument();
+    expect(within(removed).getByText('Анна')).toBeInTheDocument();
+    expect(within(removed).getByText('Убрана из «Спринт 1»')).toBeInTheDocument();
+  });
 });

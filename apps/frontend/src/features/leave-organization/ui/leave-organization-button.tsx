@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
+import { notificationKeys } from '@/entities/notification';
 import { organizationKeys } from '@/entities/organization';
 import {
   AlertDialog,
@@ -40,6 +41,8 @@ export function LeaveOrganizationButton({
     }
     await navigate('/');
     queryClient.removeQueries({ queryKey: organizationKeys.detail(organization.id) });
+    // The server has deleted them, so a user who comes back must not see the old badge.
+    queryClient.removeQueries({ queryKey: notificationKeys.list(organization.id) });
     await queryClient.invalidateQueries({ queryKey: organizationKeys.list() });
   }
 

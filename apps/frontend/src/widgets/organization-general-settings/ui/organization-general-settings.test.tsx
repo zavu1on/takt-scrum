@@ -1,5 +1,5 @@
 import type { MemberResponse } from '@takt/contracts';
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach } from 'vitest';
@@ -9,8 +9,12 @@ import {
   organizationSettingsServer,
   visitsAccepted,
 } from '@/test/organizations';
+import { makeNotification } from '@/test/notifications';
+import { myIssuesAre } from '@/test/issues';
+import { projectsAre } from '@/test/projects';
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
+import { activeSprintsAre } from '@/test/sprints';
 import { makeUser, meAs } from '@/test/users';
 import { setViewportWidth } from '@/test/viewport';
 
@@ -56,6 +60,54 @@ describe('leaving the organization', () => {
     const menu = await screen.findByRole('menu');
     expect(within(menu).getByText('Beta')).toBeInTheDocument();
     expect(within(menu).queryByText('Acme')).not.toBeInTheDocument();
+  });
+
+  it('forgets the notifications of the organization the user has left', async () => {
+    const acme = makeOrganizationItem({ name: 'Acme', slug: 'acme', role: 'member' });
+    const beta = makeOrganizationItem({ name: 'Beta', slug: 'beta', role: 'member' });
+    let isMember = true;
+    // The server has deleted the notifications of Acme, and the next read of them is slow.
+    let slow = false;
+    server.use(
+      meAs(makeUser({ name: 'Борис' })),
+      visitsAccepted(),
+      projectsAre([]),
+      http.get('*/api/organizations/:orgId/members', () => HttpResponse.json([])),
+      myIssuesAre([]),
+      activeSprintsAre([]),
+      http.get('*/api/organizations', () => HttpResponse.json(isMember ? [acme, beta] : [beta])),
+      http.get('*/api/organizations/:orgId', ({ params }) =>
+        HttpResponse.json(makeOrganizationDetail(params.orgId === acme.id ? acme : beta)),
+      ),
+      http.get('*/api/organizations/:orgId/notifications', async ({ params }) => {
+        if (params.orgId !== acme.id)
+          return HttpResponse.json({ notifications: [], unreadCount: 0 });
+        if (slow) await new Promise(() => {});
+        return HttpResponse.json({ notifications: [makeNotification()], unreadCount: 1 });
+      }),
+      http.post('*/api/organizations/:orgId/leave', () => {
+        isMember = false;
+        slow = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    restoreViewport = setViewportWidth(1280);
+    const { router, queryClient } = renderWithProviders('/o/acme/settings/general');
+    await screen.findByRole('button', { name: 'Уведомления: 1' });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Покинуть организацию' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Покинуть организацию «Acme»?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Покинуть' }));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe('/o/beta'));
+    await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
+
+    // Boris is invited back and returns soon.
+    isMember = true;
+    await act(() => queryClient.invalidateQueries({ queryKey: ['organizations'] }));
+    await act(() => router.navigate('/o/acme/settings/general'));
+
+    await screen.findByRole('button', { name: 'Покинуть организацию' });
+    expect(screen.getByRole('button', { name: 'Уведомления' })).toBeInTheDocument();
   });
 });
 

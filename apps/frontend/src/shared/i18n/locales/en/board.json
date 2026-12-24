@@ -1,0 +1,32 @@
+{
+  "move": {
+    "failed": "Could not move the issue",
+    "notOnBoard": "The issue is no longer in the active sprint"
+  },
+  "announce": {
+    "moved": "{{key}} moved to {{column}}"
+  },
+  "drag": {
+    "roleDescription": "draggable card",
+    "instructions": "To move the issue to the next column, press Shift+→ or Shift+←. To open the issue card, press Enter.",
+    "lifted": "{{key}} lifted from {{column}}",
+    "over": "{{key}} is over {{column}}",
+    "cancelled": "Move of {{key}} cancelled"
+  },
+  "header": {
+    "label": "Sprint",
+    "goal": "Sprint goal"
+  },
+  "columns": {
+    "label": "Board columns",
+    "filtered": "{{shown}} of {{count}}"
+  },
+  "error": {
+    "title": "Could not load the board",
+    "retry": "Retry"
+  },
+  "filters": {
+    "onlyMine": "Only mine",
+    "noMatch": "No issues match the selected filters"
+  }
+}

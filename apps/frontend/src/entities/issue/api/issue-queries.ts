@@ -1,7 +1,9 @@
 import {
   backlogResponseSchema,
+  boardResponseSchema,
   issueDetailSchema,
   issueSearchResponseSchema,
+  myIssuesResponseSchema,
 } from '@takt/contracts';
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 import type { z } from 'zod';
@@ -14,8 +16,10 @@ export const issueCardSchema = issueDetailSchema as unknown as z.ZodType;
 export const issueKeys = {
   all: (orgId: string) => ['issues', orgId] as const,
   backlog: (orgId: string, key: string) => [...issueKeys.all(orgId), 'backlog', key] as const,
+  board: (orgId: string, key: string) => [...issueKeys.all(orgId), 'board', key] as const,
   detail: (orgId: string, projectKey: string, issueKey: string) =>
     [...issueKeys.all(orgId), 'detail', projectKey, issueKey] as const,
+  mine: (orgId: string) => [...issueKeys.all(orgId), 'mine'] as const,
   search: (orgId: string, text: string) => [...issueKeys.all(orgId), 'search', text] as const,
 };
 
@@ -27,6 +31,33 @@ export const backlogQuery = (orgId: string, key: string) =>
       apiFetch(`/organizations/${orgId}/projects/${encodeURIComponent(key)}/backlog`, {
         schema: backlogResponseSchema,
       }),
+  });
+
+/**
+ * Loads the board of the active sprint of a project. `sprint` is null without an active sprint.
+ * The board is never fresh: the backlog and the members change it, and they are other screens. So
+ * it is read again each time it is shown, and their mutations do not have to know about it.
+ */
+export const boardQuery = (orgId: string, projectKey: string) =>
+  queryOptions({
+    queryKey: issueKeys.board(orgId, projectKey),
+    queryFn: () =>
+      apiFetch(`/organizations/${orgId}/projects/${encodeURIComponent(projectKey)}/board`, {
+        schema: boardResponseSchema,
+      }),
+    staleTime: 0,
+  });
+
+/**
+ * Loads the open issues of the current user in all projects of the organization. The mutations of
+ * this user invalidate it, and it is never fresh, because other members change the issues too.
+ */
+export const myIssuesQuery = (orgId: string) =>
+  queryOptions({
+    queryKey: issueKeys.mine(orgId),
+    queryFn: () =>
+      apiFetch(`/organizations/${orgId}/my-issues`, { schema: myIssuesResponseSchema }),
+    staleTime: 0,
   });
 
 /** Loads the full card of an issue. `issueKey` is a key like `TKT-12`. */

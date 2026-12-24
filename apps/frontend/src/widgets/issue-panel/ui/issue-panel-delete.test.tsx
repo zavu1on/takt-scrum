@@ -57,7 +57,7 @@ async function openCard(overrides: Partial<IssueCard> = {}, access: ProjectAcces
     labelsAre([]),
     projectVisitsAccepted(),
     http.get('*/api/organizations/:orgId/projects/:key/backlog', () =>
-      HttpResponse.json({ sections: [{ kind: 'backlog', issues: rows.current }] }),
+      HttpResponse.json({ sections: [{ kind: 'backlog', issues: rows.current }], velocity: null }),
     ),
     issueDetailIs(card),
     commentsAre([]),

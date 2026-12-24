@@ -1,9 +1,10 @@
 import { IssueRefByNumber } from '../../domain/issue-ref.js';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { IssuePriorities, IssueTypes } from '../../domain/issue-enums.js';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { IssuePriorities, IssueStatuses, IssueTypes } from '../../domain/issue-enums.js';
 import {
   AssigneeNotEligibleError,
   EpicCannotBeEstimatedError,
+  EpicCannotBeInSprintError,
   EpicHasChildrenError,
   EpicNotFoundError,
   IssueNotFoundError,
@@ -18,6 +19,8 @@ import {
   IssueUpdatedEvent,
 } from '../../domain/issue-event.js';
 import { Label } from '../../domain/label.js';
+import { FakeBacklogSprints } from '../../testing/fake-backlog-sprints.js';
+import { FakeSprintScope } from '../../testing/fake-sprint-scope.js';
 import { FixedClock } from '../../testing/fixed-clock.js';
 import { InMemoryIssueActivityLog } from '../../testing/in-memory-issue-activity.log.js';
 import { FakeAssigneePolicy } from '../../testing/fake-assignee-policy.js';
@@ -25,6 +28,7 @@ import { ImmediateUnitOfWork } from '../../testing/immediate-unit-of-work.js';
 import { InMemoryIssueRepository } from '../../testing/in-memory-issue.repository.js';
 import { InMemoryLabelRepository } from '../../testing/in-memory-label.repository.js';
 import { anIssue } from '../../testing/issue.factory.js';
+import { IssueActionHandlers, type IssueAction } from '../issue-action-handlers.js';
 import { UpdateIssueUseCase, type UpdateIssueCommand } from './update-issue.use-case.js';
 
 describe('UpdateIssueUseCase', () => {
@@ -32,21 +36,35 @@ describe('UpdateIssueUseCase', () => {
   let labels: InMemoryLabelRepository;
   let policy: FakeAssigneePolicy;
   let activity: InMemoryIssueActivityLog;
+  let sprints: FakeBacklogSprints;
+  let scope: FakeSprintScope;
   const now = new Date('2026-12-15T10:00:00Z');
   let updateIssue: UpdateIssueUseCase;
+  let reported: IssueAction[];
 
   beforeEach(() => {
     issues = new InMemoryIssueRepository();
     labels = new InMemoryLabelRepository();
     policy = new FakeAssigneePolicy();
     activity = new InMemoryIssueActivityLog();
+    sprints = new FakeBacklogSprints();
+    scope = new FakeSprintScope();
+    reported = [];
+    const actions = new IssueActionHandlers();
+    actions.register((action) => {
+      reported.push(action);
+      return Promise.resolve();
+    });
     updateIssue = new UpdateIssueUseCase(
       issues,
       labels,
       policy,
+      sprints,
+      scope,
       new ImmediateUnitOfWork(),
       activity,
       new FixedClock(now),
+      actions,
     );
   });
 
@@ -64,6 +82,33 @@ describe('UpdateIssueUseCase', () => {
     const issue = await issues.findByRefForUpdate('project-1', new IssueRefByNumber(number));
     return issue!;
   };
+
+  it('sets the completion time to the time of the request when the status changes to done', async () => {
+    await issues.add(anIssue({ status: IssueStatuses.Review }));
+
+    await update({ status: IssueStatuses.Done });
+
+    expect((await storedIssue()).completedAt).toEqual(now);
+  });
+
+  it('clears the completion time when the status changes from done to todo', async () => {
+    await issues.add(
+      anIssue({ status: IssueStatuses.Done, completedAt: new Date('2026-12-14T09:00:00Z') }),
+    );
+
+    await update({ status: IssueStatuses.Todo });
+
+    expect((await storedIssue()).completedAt).toBeNull();
+  });
+
+  it('keeps the completion time when the priority of a done issue changes', async () => {
+    const completedAt = new Date('2026-12-14T09:00:00Z');
+    await issues.add(anIssue({ status: IssueStatuses.Done, completedAt }));
+
+    await update({ priority: IssuePriorities.High });
+
+    expect((await storedIssue()).completedAt).toEqual(completedAt);
+  });
 
   it('changes the priority and leaves the other fields as they were', async () => {
     await issues.add(
@@ -350,6 +395,253 @@ describe('UpdateIssueUseCase', () => {
       ).rejects.toThrow(EpicCannotBeEstimatedError);
 
       expect(activity.all()).toEqual([]);
+    });
+  });
+
+  describe('estimate in a sprint', () => {
+    const addSprint = (status: string) =>
+      sprints.add('project-1', {
+        id: 'sprint-1',
+        number: 1,
+        name: 'Sprint 1',
+        status,
+        goal: null,
+        committedPoints: null,
+        startDate: '2026-12-01',
+        endDate: '2026-12-14',
+      });
+
+    it('records a raised estimate in the scope of an active sprint', async () => {
+      addSprint('active');
+      await issues.add(anIssue({ storyPoints: 3, sprintId: 'sprint-1' }));
+
+      await update({ storyPoints: 5 });
+
+      expect(scope.estimateChanges).toEqual([
+        {
+          organizationId: 'org-1',
+          projectId: 'project-1',
+          sprintId: 'sprint-1',
+          issueId: 'issue-1',
+          actorUserId: 'user-anna',
+          at: now,
+          from: 3,
+          to: 5,
+        },
+      ]);
+    });
+
+    it('records a cleared estimate', async () => {
+      addSprint('active');
+      await issues.add(anIssue({ storyPoints: 3, sprintId: 'sprint-1' }));
+
+      await update({ storyPoints: null });
+
+      expect(scope.estimateChanges).toMatchObject([{ from: 3, to: null }]);
+    });
+
+    it('records nothing when the estimate stays the same', async () => {
+      addSprint('active');
+      await issues.add(anIssue({ storyPoints: 3, sprintId: 'sprint-1' }));
+
+      await update({ storyPoints: 3 });
+
+      expect(scope.estimateChanges).toEqual([]);
+    });
+
+    it('records nothing when another field changes', async () => {
+      addSprint('active');
+      await issues.add(anIssue({ storyPoints: 3, sprintId: 'sprint-1' }));
+
+      await update({ priority: IssuePriorities.High });
+
+      expect(scope.estimateChanges).toEqual([]);
+    });
+
+    it('records nothing when the same request is rejected', async () => {
+      addSprint('active');
+      await issues.add(anIssue({ storyPoints: 3, sprintId: 'sprint-1' }));
+
+      await expect(update({ storyPoints: null, type: IssueTypes.Epic })).rejects.toThrow(
+        EpicCannotBeInSprintError,
+      );
+
+      expect(scope.estimateChanges).toEqual([]);
+    });
+
+    it('records nothing for a backlog issue', async () => {
+      await issues.add(anIssue({ storyPoints: 3 }));
+
+      await update({ storyPoints: 5 });
+
+      expect(scope.estimateChanges).toEqual([]);
+    });
+
+    it('records nothing for an issue of a planned sprint', async () => {
+      addSprint('planned');
+      await issues.add(anIssue({ storyPoints: 3, sprintId: 'sprint-1' }));
+
+      await update({ storyPoints: 5 });
+
+      expect(scope.estimateChanges).toEqual([]);
+    });
+  });
+
+  describe('return from done in a completed sprint', () => {
+    const addSprint = (status: string) =>
+      sprints.add('project-1', {
+        id: 'sprint-1',
+        number: 1,
+        name: 'Sprint 1',
+        status,
+        goal: null,
+        committedPoints: null,
+        startDate: '2026-12-01',
+        endDate: '2026-12-14',
+      });
+
+    const seed = async (sprintStatus: string) => {
+      addSprint(sprintStatus);
+      await issues.add(anIssue({ number: 4, rank: 'b' }));
+      await issues.add(
+        anIssue({ number: 1, rank: 'c', status: IssueStatuses.Done, sprintId: 'sprint-1' }),
+      );
+    };
+
+    /** Keys in rank order with the sprint of each issue. */
+    const placements = () =>
+      issues.inProject('project-1').map((issue) => [issue.number, issue.sprintId]);
+
+    it('puts the issue at the top of the backlog', async () => {
+      await seed('completed');
+
+      await update({ status: IssueStatuses.InProgress });
+
+      expect(placements()).toEqual([
+        [1, null],
+        [4, null],
+      ]);
+    });
+
+    it('locks the backlog before the epic row and the issue row', async () => {
+      await seed('completed');
+      await issues.add(anIssue({ number: 9, type: IssueTypes.Epic }));
+      const calls: string[] = [];
+      for (const method of ['lockBacklog', 'findEpicForShare', 'findByRefForUpdate'] as const) {
+        const original = (issues[method] as (...args: unknown[]) => Promise<never>).bind(issues);
+        vi.spyOn(issues, method).mockImplementation((...args: unknown[]) => {
+          calls.push(method);
+          return original(...args);
+        });
+      }
+
+      await update({ status: IssueStatuses.Todo, epicId: 'issue-9' });
+
+      expect(calls.slice(0, 3)).toEqual(['lockBacklog', 'findEpicForShare', 'findByRefForUpdate']);
+    });
+
+    it.each([
+      ['the priority changes', { priority: IssuePriorities.High }],
+      ['the status stays done', { status: IssueStatuses.Done }],
+    ])('keeps the issue in the sprint when %s', async (_name, changes) => {
+      await seed('completed');
+      const lock = vi.spyOn(issues, 'lockBacklog');
+
+      await update(changes);
+
+      expect(placements()).toEqual([
+        [4, null],
+        [1, 'sprint-1'],
+      ]);
+      expect(lock).not.toHaveBeenCalled();
+    });
+
+    it('keeps the issue in an active sprint', async () => {
+      await seed('active');
+
+      await update({ status: IssueStatuses.Review });
+
+      expect(placements()).toEqual([
+        [4, null],
+        [1, 'sprint-1'],
+      ]);
+    });
+  });
+
+  describe('the reported action', () => {
+    const changed = (fields: object) => ({
+      kind: 'issueChanged',
+      organizationId: 'org-1',
+      projectId: 'project-1',
+      issueId: 'issue-1',
+      actorUserId: 'user-anna',
+      occurredAt: now,
+      ...fields,
+    });
+
+    it('reports a new assignee', async () => {
+      policy.allow('vera');
+      await issues.add(anIssue({ assigneeId: 'boris' }));
+
+      await update({ assigneeId: 'vera' });
+
+      expect(reported).toEqual([
+        changed({ assigneeId: 'vera', assigned: true, statusChange: null }),
+      ]);
+    });
+
+    it('reports a status change with the current assignee', async () => {
+      await issues.add(anIssue({ status: IssueStatuses.Todo, assigneeId: 'vera' }));
+
+      await update({ status: IssueStatuses.Review });
+
+      expect(reported).toEqual([
+        changed({
+          assigneeId: 'vera',
+          assigned: false,
+          statusChange: { from: 'todo', to: 'review' },
+        }),
+      ]);
+    });
+
+    it('reports an assignment and a status change of one request as one action', async () => {
+      policy.allow('vera');
+      await issues.add(anIssue({ status: IssueStatuses.Todo, assigneeId: 'boris' }));
+
+      await update({ assigneeId: 'vera', status: IssueStatuses.InProgress });
+
+      expect(reported).toEqual([
+        changed({
+          assigneeId: 'vera',
+          assigned: true,
+          statusChange: { from: 'todo', to: 'in_progress' },
+        }),
+      ]);
+    });
+
+    it('reports nothing when the status and the assignee stay as they are', async () => {
+      policy.allow('vera');
+      await issues.add(anIssue({ status: IssueStatuses.Todo, assigneeId: 'vera' }));
+
+      await update({ status: IssueStatuses.Todo, assigneeId: 'vera' });
+
+      expect(reported).toEqual([]);
+    });
+
+    it('reports nothing when only the assignee is cleared', async () => {
+      await issues.add(anIssue({ assigneeId: 'vera' }));
+
+      await update({ assigneeId: null });
+
+      expect(reported).toEqual([]);
+    });
+
+    it('reports nothing when only another field changes', async () => {
+      await issues.add(anIssue({ assigneeId: 'vera' }));
+
+      await update({ priority: IssuePriorities.High });
+
+      expect(reported).toEqual([]);
     });
   });
 });

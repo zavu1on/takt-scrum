@@ -773,7 +773,7 @@ describe('BacklogSection', () => {
       await waitFor(() => expect(moves).toHaveLength(1));
       expect(moves[0]).toEqual({
         issueId: issues[1]!.id,
-        request: { afterIssueId: issues[0]!.id },
+        request: { sprintId: null, afterIssueId: issues[0]!.id },
       });
     });
 
@@ -783,7 +783,10 @@ describe('BacklogSection', () => {
       await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}');
       await waitFor(() => expect(order()).toEqual(['TKT-2', 'TKT-1', 'TKT-3']));
       await waitFor(() => expect(moves).toHaveLength(1));
-      expect(moves[0]).toEqual({ issueId: issues[0]!.id, request: { afterIssueId: null } });
+      expect(moves[0]).toEqual({
+        issueId: issues[0]!.id,
+        request: { sprintId: null, afterIssueId: null },
+      });
     });
 
     it('moves the issue down and keeps the focus on it', async () => {
@@ -793,7 +796,7 @@ describe('BacklogSection', () => {
       await waitFor(() => expect(order()).toEqual(['TKT-2', 'TKT-1', 'TKT-3']));
       expect(document.activeElement).toHaveTextContent('TKT-1');
       await waitFor(() => expect(moves).toHaveLength(1));
-      expect(moves[0]!.request).toEqual({ afterIssueId: issues[0]!.id });
+      expect(moves[0]!.request).toEqual({ sprintId: null, afterIssueId: issues[0]!.id });
     });
 
     it('sends two requests in the order of two presses', async () => {

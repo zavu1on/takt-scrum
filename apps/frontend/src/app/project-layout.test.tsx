@@ -9,7 +9,14 @@ import {
 } from '@/test/organizations';
 import { http, HttpResponse } from 'msw';
 import { incomingInvitationsAre } from '@/test/invitations';
-import { backlogIs, labelsAre } from '@/test/issues';
+import {
+  backlogIs,
+  boardIs,
+  boardSprintIs,
+  labelsAre,
+  makeBoardIssue,
+  makeSprint,
+} from '@/test/issues';
 import {
   favoriteAccepted,
   makeProject,
@@ -20,6 +27,7 @@ import {
 } from '@/test/projects';
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
+import { makeSprintOverview, sprintHistoryIs, sprintOverviewIs } from '@/test/sprints';
 import { makeUser, meAs } from '@/test/users';
 import { setViewportWidth } from '@/test/viewport';
 
@@ -108,6 +116,74 @@ describe('ProjectLayout', () => {
     await userEvent.click(await screen.findByRole('link', { name: 'Настройки' }));
     expect(router.state.location.pathname).toBe('/o/acme/p/TKT/settings');
     expect(screen.getByRole('link', { name: 'Настройки' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Бэклог' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('shows the tabs «Бэклог», «Доска», «Спринт» and «Настройки» in this order to a viewer', async () => {
+    signedIn();
+    server.use(projectDetailIs(tkt, { role: 'viewer', scrumRole: null, permissions: ['view'] }));
+    renderWithProviders('/o/acme/p/TKT/backlog');
+    const nav = await screen.findByRole('navigation', { name: 'Разделы проекта' });
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Бэклог', 'Доска', 'Спринт', 'Настройки']);
+  });
+
+  it('opens the board from the «Доска» tab and marks the tab as current', async () => {
+    signedIn();
+    server.use(boardIs([makeBoardIssue({ key: 'TKT-1', title: 'Форма входа' })]));
+    const { router } = renderWithProviders('/o/acme/p/TKT/backlog');
+    await userEvent.click(await screen.findByRole('link', { name: 'Доска' }));
+    expect(router.state.location.pathname).toBe('/o/acme/p/TKT/board');
+    expect(screen.getByRole('link', { name: 'Доска' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Бэклог' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('keeps the «Доска» tab current while a card is open over the board', async () => {
+    signedIn();
+    server.use(boardIs([makeBoardIssue({ key: 'TKT-1', title: 'Форма входа' })]));
+    renderWithProviders('/o/acme/p/TKT/board/issues/TKT-1');
+    expect(await screen.findByRole('link', { name: 'Доска' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  });
+
+  it('opens the active sprint from the «Спринт» tab and marks the tab as current', async () => {
+    signedIn();
+    const sprint = makeSprint({ name: 'Спринт 1', number: 1, status: 'active' });
+    server.use(boardSprintIs(sprint), sprintOverviewIs({ ...makeSprintOverview(), sprint }));
+    const { router } = renderWithProviders('/o/acme/p/TKT/backlog');
+
+    await userEvent.click(await screen.findByRole('link', { name: 'Спринт' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/o/acme/p/TKT/sprints/1'));
+    expect(screen.getByRole('link', { name: 'Спринт' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Бэклог' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('marks the «Спринт» tab as current on the page of a planned sprint', async () => {
+    signedIn();
+    const sprint = makeSprint({ name: 'Спринт 2', number: 2, status: 'planned' });
+    server.use(sprintOverviewIs({ ...makeSprintOverview(), sprint }));
+    renderWithProviders('/o/acme/p/TKT/sprints/2');
+
+    expect(await screen.findByRole('link', { name: 'Спринт' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  });
+
+  it('keeps the «Спринт» tab current on the sprint history, still leading to the active one', async () => {
+    signedIn();
+    server.use(sprintHistoryIs([]));
+    renderWithProviders('/o/acme/p/TKT/sprints');
+
+    const tab = await screen.findByRole('link', { name: 'Спринт' });
+    expect(tab).toHaveAttribute('aria-current', 'page');
+    expect(tab).toHaveAttribute('href', '/o/acme/p/TKT/sprints/active');
     expect(screen.getByRole('link', { name: 'Бэклог' })).not.toHaveAttribute('aria-current');
   });
 

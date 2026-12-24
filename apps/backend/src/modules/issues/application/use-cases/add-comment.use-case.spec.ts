@@ -6,6 +6,7 @@ import { ImmediateUnitOfWork } from '../../testing/immediate-unit-of-work.js';
 import { InMemoryCommentRepository } from '../../testing/in-memory-comment.repository.js';
 import { InMemoryIssueRepository } from '../../testing/in-memory-issue.repository.js';
 import { anIssue } from '../../testing/issue.factory.js';
+import { IssueActionHandlers, type IssueAction } from '../issue-action-handlers.js';
 import { AddCommentUseCase } from './add-comment.use-case.js';
 
 const mention = (id: string, label: string) => ({ type: 'mention', attrs: { id, label } });
@@ -18,18 +19,26 @@ describe('AddCommentUseCase', () => {
   let comments: InMemoryCommentRepository;
   let participants: FakeIssueParticipants;
   let addComment: AddCommentUseCase;
+  let reported: IssueAction[];
 
   beforeEach(async () => {
     comments = new InMemoryCommentRepository();
     participants = new FakeIssueParticipants();
     const issues = new InMemoryIssueRepository();
-    await issues.add(anIssue({ id: 'issue-1', number: 1 }));
+    await issues.add(anIssue({ id: 'issue-1', number: 1, assigneeId: 'gleb' }));
+    reported = [];
+    const actions = new IssueActionHandlers();
+    actions.register((action) => {
+      reported.push(action);
+      return Promise.resolve();
+    });
     addComment = new AddCommentUseCase(
       issues,
       comments,
       participants,
       new ImmediateUnitOfWork(),
       new FixedClock(new Date('2026-12-15T09:30:00Z')),
+      actions,
     );
   });
 
@@ -85,5 +94,31 @@ describe('AddCommentUseCase', () => {
     await expect(add(doc({ type: 'text', text: 'Hi' }), 'TKT-99')).rejects.toThrow(
       IssueNotFoundError,
     );
+  });
+
+  it('reports the comment with the assignee of the issue and the mentioned members', async () => {
+    participants.addProjectMember('vera');
+
+    const comment = await add(doc(mention('vera', 'Вера'), mention('boris', 'Борис')));
+
+    expect(reported).toEqual([
+      {
+        kind: 'commentAdded',
+        organizationId: 'org-1',
+        projectId: 'project-1',
+        issueId: 'issue-1',
+        actorUserId: 'user-anna',
+        occurredAt: new Date('2026-12-15T09:30:00Z'),
+        commentId: comment.id,
+        assigneeId: 'gleb',
+        mentionedUserIds: ['vera'],
+      },
+    ]);
+  });
+
+  it('reports nothing when the comment is rejected', async () => {
+    await expect(add(doc({ type: 'text', text: '  ' }))).rejects.toThrow(CommentBodyEmptyError);
+
+    expect(reported).toEqual([]);
   });
 });

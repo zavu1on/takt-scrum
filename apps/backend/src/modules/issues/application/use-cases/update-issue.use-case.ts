@@ -2,8 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { UnitOfWork } from '../../../../prisma/unit-of-work.js';
 import { newId } from '../../../../shared/domain/id.js';
 import { AcceptanceCriteria } from '../../domain/acceptance-criteria.js';
+import { BacklogRank } from '../../domain/backlog-rank.js';
 import { IssueDescription } from '../../domain/issue-description.js';
-import { type IssuePriorities, type IssueStatuses, IssueTypes } from '../../domain/issue-enums.js';
+import { type IssuePriorities, IssueStatuses, IssueTypes } from '../../domain/issue-enums.js';
 import { IssueLabels } from '../../domain/issue-labels.js';
 import { IssueRef } from '../../domain/issue-ref.js';
 import { IssueTitle } from '../../domain/issue-title.js';
@@ -14,7 +15,7 @@ import {
   type IssueChange,
 } from '../../domain/issue-change.js';
 import { IssueUpdatedEvent, type IssueEventSnapshots } from '../../domain/issue-event.js';
-import type { IssueChanges } from '../../domain/issue.js';
+import type { Issue, IssueChanges } from '../../domain/issue.js';
 import {
   AssigneeNotEligibleError,
   EpicNotFoundError,
@@ -22,11 +23,14 @@ import {
   LabelNotFoundError,
 } from '../../domain/issues.errors.js';
 import { StoryPoints } from '../../domain/story-points.js';
+import { IssueActionHandlers } from '../issue-action-handlers.js';
+import { BacklogSprints } from '../ports/backlog-sprints.js';
 import { Clock } from '../ports/clock.js';
 import { IssueActivityLog } from '../ports/issue-activity-log.js';
 import { AssigneePolicy } from '../ports/assignee-policy.js';
 import { IssueRepository } from '../ports/issue.repository.js';
 import { LabelRepository } from '../ports/label.repository.js';
+import { SprintScope } from '../ports/sprint-scope.js';
 
 /** Fields of one change as the request carries them. A missing field stays as it is. */
 export interface UpdateIssueFields {
@@ -60,14 +64,18 @@ export class UpdateIssueUseCase {
     private readonly issues: IssueRepository,
     private readonly labels: LabelRepository,
     private readonly assignees: AssigneePolicy,
+    private readonly sprints: BacklogSprints,
+    private readonly sprintScope: SprintScope,
     private readonly unitOfWork: UnitOfWork,
     private readonly activity: IssueActivityLog,
     private readonly clock: Clock,
+    private readonly actions: IssueActionHandlers,
   ) {}
 
   /**
    * The locks go from the referenced row to the referencing one: the project row `FOR SHARE`
-   * (as the removal of a project member takes it), the epic row `FOR SHARE`, then the issue row
+   * (as the removal of a project member takes it), the backlog of the project when the status
+   * changes to a status other than done, the epic row `FOR SHARE`, then the issue row
    * `FOR UPDATE`. `DeleteIssueUseCase` locks in the same direction, so they never wait for each other.
    * @throws IssueNotFoundError when the project has no issue with this reference
    * @throws AssigneeNotEligibleError when the assignee is not a Lead or a Member of the project
@@ -91,6 +99,11 @@ export class UpdateIssueUseCase {
         if (!eligible) {
           throw new AssigneeNotEligibleError('The user cannot be assigned in this project');
         }
+      }
+      // A move out of done may change the place of the issue. The backlog is locked before the
+      // issue rows, in the order of the deletion of an issue.
+      if (changes.status !== undefined && changes.status !== IssueStatuses.Done) {
+        await this.issues.lockBacklog(command.projectId);
       }
       // The epic is locked before the issue, because deleting the epic locks it first.
       const epic =
@@ -116,12 +129,14 @@ export class UpdateIssueUseCase {
           ? await this.issues.hasChildren(issue.id)
           : false;
 
-      const applied = issue.apply(checked, { hasChildren });
+      const occurredAt = this.clock.now();
+      const applied = issue.apply(checked, { hasChildren, now: occurredAt });
       await this.issues.save(issue);
       if (applied.length === 0) return;
+      await this.leaveCompletedSprint(command.projectId, issue, applied);
 
       const snapshots = await this.loadSnapshots(command, applied);
-      const occurredAt = this.clock.now();
+      await this.recordEstimateChange(command, issue, applied, occurredAt);
       await this.activity.append(
         applied.map((change) =>
           IssueUpdatedEvent.fromChange(change, snapshots, {
@@ -134,6 +149,89 @@ export class UpdateIssueUseCase {
           }),
         ),
       );
+      await this.reportAction(command, issue, applied, occurredAt);
+    });
+  }
+
+  /** Tells the other contexts about a new assignee or status. Other changes are not reported. */
+  private async reportAction(
+    command: UpdateIssueCommand,
+    issue: Issue,
+    applied: readonly IssueChange[],
+    occurredAt: Date,
+  ): Promise<void> {
+    const changeOf = (field: IssueFields) =>
+      applied.find(
+        (change): change is IssueValueChange =>
+          change instanceof IssueValueChange && change.field === field,
+      );
+    const status = changeOf(IssueFields.Status);
+    const assignee = changeOf(IssueFields.Assignee);
+    const assigned = assignee !== undefined && assignee.to !== null;
+    if (!assigned && status === undefined) return;
+    await this.actions.notify({
+      kind: 'issueChanged',
+      organizationId: issue.organizationId,
+      projectId: issue.projectId,
+      issueId: issue.id,
+      actorUserId: command.actorUserId,
+      occurredAt,
+      assigneeId: issue.assigneeId,
+      assigned,
+      statusChange:
+        status === undefined
+          ? null
+          : { from: status.from as IssueStatuses, to: status.to as IssueStatuses },
+    });
+  }
+
+  /**
+   * An issue that leaves done in a completed sprint goes to the top of the backlog. The result
+   * of the sprint stays as it is. The caller holds the backlog lock.
+   */
+  private async leaveCompletedSprint(
+    projectId: string,
+    issue: Issue,
+    applied: readonly IssueChange[],
+  ): Promise<void> {
+    const leftDone = applied.some(
+      (change) =>
+        change instanceof IssueValueChange &&
+        change.field === IssueFields.Status &&
+        change.from === IssueStatuses.Done,
+    );
+    if (!leftDone || issue.sprintId === null) return;
+    const sprint = await this.sprints.findSprint(projectId, issue.sprintId);
+    if (sprint?.status !== 'completed') return;
+    // A rank below all ranks of the project is at the top of the backlog.
+    const first = await this.issues.firstBacklogRank(projectId);
+    issue.placeIn(null, BacklogRank.before(first, 1)[0]!);
+    await this.issues.updatePlacement(issue);
+  }
+
+  /** Writes a change of the estimate into the scope history when the issue is in the active sprint. */
+  private async recordEstimateChange(
+    command: UpdateIssueCommand,
+    issue: Issue,
+    applied: readonly IssueChange[],
+    at: Date,
+  ): Promise<void> {
+    const estimate = applied.find(
+      (change): change is IssueValueChange =>
+        change instanceof IssueValueChange && change.field === IssueFields.StoryPoints,
+    );
+    if (estimate === undefined || issue.sprintId === null) return;
+    const sprint = await this.sprints.findSprint(command.projectId, issue.sprintId);
+    if (sprint === null || sprint.status !== 'active') return;
+    await this.sprintScope.estimateChanged({
+      organizationId: issue.organizationId,
+      projectId: issue.projectId,
+      sprintId: sprint.id,
+      issueId: issue.id,
+      actorUserId: command.actorUserId,
+      at,
+      from: estimate.from as number | null,
+      to: estimate.to as number | null,
     });
   }
 

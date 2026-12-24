@@ -1,0 +1,211 @@
+import type {
+  ActiveSprint,
+  CompleteSprintRequest,
+  CreateSprintRequest,
+  Sprint,
+  SprintDefaultsResponse,
+  SprintHistoryItem,
+  SprintOverviewResponse,
+  SprintScopeChange,
+  StartSprintRequest,
+} from '@takt/contracts';
+import { http, HttpResponse } from 'msw';
+
+const DEFAULTS_PATH = '*/api/organizations/:orgId/projects/:key/sprints/defaults';
+const SPRINTS_PATH = '*/api/organizations/:orgId/projects/:key/sprints';
+
+/** Answers `GET .../sprints/defaults` with the given number and dates. */
+export const sprintDefaultsAre = (defaults: SprintDefaultsResponse) =>
+  http.get(DEFAULTS_PATH, () => HttpResponse.json(defaults));
+
+/** Answers `GET .../sprints/defaults` with an API error. */
+export const sprintDefaultsFail = (status = 500) =>
+  http.get(DEFAULTS_PATH, () =>
+    HttpResponse.json({ statusCode: status, error: 'Error', message: 'Failed' }, { status }),
+  );
+
+/** Answers `POST .../sprints` with `201` and the planned sprint, and reports the request. */
+export const sprintIsCreated = (onCreate?: (request: CreateSprintRequest) => void, number = 2) =>
+  http.post(SPRINTS_PATH, async ({ request }) => {
+    const body = (await request.json()) as CreateSprintRequest;
+    onCreate?.(body);
+    const sprint: Sprint = {
+      id: `6d2e3f63-7b1b-4b4c-8e72-${String(800 + number).padStart(12, '0')}`,
+      number,
+      status: 'planned',
+      goal: null,
+      committedPoints: null,
+      ...body,
+    };
+    return HttpResponse.json(sprint, { status: 201 });
+  });
+
+/** Answers `POST .../sprints` with an API error. */
+export const sprintCreationFails = (status = 500) =>
+  http.post(SPRINTS_PATH, () =>
+    HttpResponse.json({ statusCode: status, error: 'Error', message: 'Failed' }, { status }),
+  );
+
+const START_PATH = '*/api/organizations/:orgId/projects/:key/sprints/:sprintId/start';
+
+/** Answers `POST .../sprints/:sprintId/start` with `200` and the active sprint, and reports the request. */
+export const sprintIsStarted = (
+  onStart?: (request: StartSprintRequest, sprintId: string) => void,
+  number = 1,
+) =>
+  http.post(START_PATH, async ({ request, params }) => {
+    const body = (await request.json()) as StartSprintRequest;
+    onStart?.(body, String(params.sprintId));
+    const sprint: Sprint = {
+      id: String(params.sprintId),
+      number,
+      name: `Спринт ${number}`,
+      status: 'active',
+      committedPoints: 0,
+      ...body,
+    };
+    return HttpResponse.json(sprint);
+  });
+
+/** Answers `POST .../sprints/:sprintId/start` with an API error and an optional error code. */
+export const sprintStartFails = (status = 500, code?: string) =>
+  http.post(START_PATH, () =>
+    HttpResponse.json(
+      { statusCode: status, error: 'Error', message: code ?? 'Failed', code },
+      { status },
+    ),
+  );
+
+const COMPLETE_PATH = '*/api/organizations/:orgId/projects/:key/sprints/:sprintId/complete';
+
+/** Answers `POST .../sprints/:sprintId/complete` with `200` and the completed sprint, and reports the request. */
+export const sprintIsCompleted = (
+  sprint: Sprint,
+  onComplete?: (request: CompleteSprintRequest, sprintId: string) => void,
+) =>
+  http.post(COMPLETE_PATH, async ({ request, params }) => {
+    onComplete?.((await request.json()) as CompleteSprintRequest, String(params.sprintId));
+    return HttpResponse.json({ ...sprint, status: 'completed' } satisfies Sprint);
+  });
+
+/** Answers `POST .../sprints/:sprintId/complete` with an API error and an optional error code. */
+export const sprintCompletionFails = (status = 500, code?: string) =>
+  http.post(COMPLETE_PATH, () =>
+    HttpResponse.json(
+      { statusCode: status, error: 'Error', message: code ?? 'Failed', code },
+      { status },
+    ),
+  );
+
+const OVERVIEW_PATH = '*/api/organizations/:orgId/projects/:key/sprints/:sprintNumber';
+
+/** The overview of an active sprint without issues. Override the parts the test is about. */
+export function makeSprintOverview(
+  overrides: Partial<SprintOverviewResponse> = {},
+): SprintOverviewResponse {
+  return {
+    sprint: {
+      id: '6d2e3f63-7b1b-4b4c-8e72-000000000701',
+      number: 1,
+      name: 'Спринт 1',
+      status: 'active',
+      goal: 'Запустить онбординг',
+      committedPoints: 0,
+      startDate: '2027-01-04',
+      endDate: '2027-01-17',
+    },
+    completedPoints: null,
+    progress: { issues: 0, doneIssues: 0, points: 0, donePoints: 0, unestimatedIssues: 0 },
+    velocity: null,
+    scopeChanges: [],
+    ...overrides,
+  };
+}
+
+let changeCounter = 0;
+
+/** A scope log entry: an added issue `TKT-1` by Anna unless the test says otherwise. */
+export function makeScopeChange(overrides: Partial<SprintScopeChange> = {}): SprintScopeChange {
+  changeCounter += 1;
+  return {
+    id: `0190d3a0-0000-7000-8000-${String(changeCounter).padStart(12, '0')}`,
+    kind: 'added',
+    issue: { key: 'TKT-1', title: 'Первая', deleted: false },
+    pointsBefore: null,
+    pointsAfter: 3,
+    actor: { userId: 'user-1', name: 'Анна', avatarUrl: null },
+    occurredAt: '2027-01-05T10:00:00.000Z',
+    ...overrides,
+  };
+}
+
+/** Answers `GET .../sprints/:sprintNumber` with the given overview. */
+export const sprintOverviewIs = (overview: SprintOverviewResponse) =>
+  http.get(OVERVIEW_PATH, () => HttpResponse.json(overview));
+
+/** Answers `GET .../sprints/:sprintNumber` with an API error and an optional error code. */
+export const sprintOverviewFails = (status = 500, code?: string) =>
+  http.get(OVERVIEW_PATH, () =>
+    HttpResponse.json(
+      { statusCode: status, error: 'Error', message: code ?? 'Failed', code },
+      { status },
+    ),
+  );
+
+/** A completed sprint of the history: «Спринт 1» with 8 SP committed and 5 SP completed. */
+export function makeSprintHistoryItem(
+  sprint: Partial<Sprint> = {},
+  completedPoints: number | null = 5,
+): SprintHistoryItem {
+  const number = sprint.number ?? 1;
+  return {
+    sprint: {
+      id: `6d2e3f63-7b1b-4b4c-8e72-${String(700 + number).padStart(12, '0')}`,
+      number,
+      name: `Спринт ${number}`,
+      status: 'completed',
+      goal: 'Запустить онбординг',
+      committedPoints: 8,
+      startDate: '2027-01-04',
+      endDate: '2027-01-17',
+      ...sprint,
+    },
+    completedPoints,
+  };
+}
+
+/** Answers `GET .../sprints` with the history, from the last completed sprint to the first. */
+export const sprintHistoryIs = (sprints: SprintHistoryItem[]) =>
+  http.get(SPRINTS_PATH, () => HttpResponse.json({ sprints }));
+
+/** Answers `GET .../sprints` with an API error. */
+export const sprintHistoryFails = (status = 500) =>
+  http.get(SPRINTS_PATH, () =>
+    HttpResponse.json({ statusCode: status, error: 'Error', message: 'Failed' }, { status }),
+  );
+
+/** A card of `GET .../active-sprints`: «Спринт 1» of 4–17 January 2027 of the project `TKT`. */
+export function makeActiveSprint(
+  project: Partial<ActiveSprint['project']> = {},
+  overrides: Partial<Omit<ActiveSprint, 'project'>> = {},
+): ActiveSprint {
+  const { sprint, progress } = makeSprintOverview();
+  return {
+    project: { key: 'TKT', name: 'Takt', ...project },
+    sprint,
+    progress: progress!,
+    ...overrides,
+  };
+}
+
+const ACTIVE_SPRINTS_PATH = '*/api/organizations/:orgId/active-sprints';
+
+/** Answers `GET /api/organizations/:orgId/active-sprints` with the sprints, in the given order. */
+export const activeSprintsAre = (sprints: ActiveSprint[]) =>
+  http.get(ACTIVE_SPRINTS_PATH, () => HttpResponse.json({ sprints }));
+
+/** Answers `GET /api/organizations/:orgId/active-sprints` with an API error. */
+export const activeSprintsFail = (status = 500) =>
+  http.get(ACTIVE_SPRINTS_PATH, () =>
+    HttpResponse.json({ statusCode: status, error: 'Error', message: 'Failed' }, { status }),
+  );

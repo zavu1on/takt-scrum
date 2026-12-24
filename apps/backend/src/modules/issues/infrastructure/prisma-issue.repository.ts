@@ -4,12 +4,13 @@ import {
   IssueRepository,
   type ClearedBlockingLink,
   type EpicSummary,
+  type IssueNumberAndTitle,
   type ReleasedAssignment,
 } from '../application/ports/issue.repository.js';
 import { BacklogRank } from '../domain/backlog-rank.js';
 import type { EpicRef, Issue } from '../domain/issue.js';
 import type { IssueRef } from '../domain/issue-ref.js';
-import type { IssueTypes } from '../domain/issue-enums.js';
+import { IssueStatuses, type IssueTypes } from '../domain/issue-enums.js';
 import { type IssueColumns, issueMapper } from './issue.mapper.js';
 
 const WITH_LABELS = { labels: { select: { labelId: true } } } as const;
@@ -38,6 +39,15 @@ export class PrismaIssueRepository extends IssueRepository {
     return rows.length === 0 ? null : BacklogRank.of(rows[0]!.backlog_rank);
   }
 
+  async firstBacklogRank(projectId: string): Promise<BacklogRank | null> {
+    const rows = await this.prisma.db.$queryRaw<{ backlog_rank: string }[]>`
+      SELECT backlog_rank FROM issues
+      WHERE project_id = ${projectId}::uuid
+      ORDER BY backlog_rank COLLATE "C"
+      LIMIT 1`;
+    return rows.length === 0 ? null : BacklogRank.of(rows[0]!.backlog_rank);
+  }
+
   async lockBacklog(projectId: string): Promise<void> {
     await this.prisma.db.$queryRaw`
       SELECT 1 FROM issue_counters WHERE project_id = ${projectId}::uuid FOR UPDATE`;
@@ -49,6 +59,25 @@ export class PrismaIssueRepository extends IssueRepository {
       include: WITH_LABELS,
     });
     return row === null ? null : this.read(row);
+  }
+
+  async listSprintIssues(
+    projectId: string,
+    sprintId: string,
+  ): Promise<{ issueId: string; storyPoints: number | null; done: boolean }[]> {
+    // The status is read under the row lock, so it is the status at the end of the transaction.
+    const rows = await this.prisma.db.$queryRaw<
+      { id: string; story_points: number | null; status: string }[]
+    >`
+      SELECT id, story_points, status::text AS status FROM issues
+      WHERE project_id = ${projectId}::uuid AND sprint_id = ${sprintId}::uuid AND deleted_at IS NULL
+      ORDER BY backlog_rank COLLATE "C"
+      FOR UPDATE`;
+    return rows.map((row) => ({
+      issueId: row.id,
+      storyPoints: row.story_points,
+      done: row.status === IssueStatuses.Done,
+    }));
   }
 
   async findByRefForUpdate(projectId: string, ref: IssueRef): Promise<Issue | null> {
@@ -76,6 +105,17 @@ export class PrismaIssueRepository extends IssueRepository {
     return rows.length === 0 ? null : { id: rows[0]!.id, type: rows[0]!.type as IssueTypes };
   }
 
+  async findAssigneeForShare(
+    projectId: string,
+    issueId: string,
+  ): Promise<{ assigneeId: string | null } | null> {
+    const rows = await this.prisma.db.$queryRaw<{ assignee_id: string | null }[]>`
+      SELECT assignee_id FROM issues
+      WHERE project_id = ${projectId}::uuid AND id = ${issueId}::uuid AND deleted_at IS NULL
+      FOR SHARE`;
+    return rows.length === 0 ? null : { assigneeId: rows[0]!.assignee_id };
+  }
+
   async findBlockingIssueForShare(projectId: string, issueId: string): Promise<EpicSummary | null> {
     const rows = await this.prisma.db.$queryRaw<EpicSummary[]>`
       SELECT id, number, title FROM issues
@@ -91,6 +131,13 @@ export class PrismaIssueRepository extends IssueRepository {
       select: { id: true, number: true, title: true },
     });
     return rows;
+  }
+
+  async findRefs(organizationId: string, ids: readonly string[]): Promise<IssueNumberAndTitle[]> {
+    return this.prisma.db.issue.findMany({
+      where: { organizationId, id: { in: [...ids] }, deletedAt: null },
+      select: { id: true, number: true, title: true },
+    });
   }
 
   async findIdByRef(projectId: string, ref: IssueRef): Promise<string | null> {
@@ -234,11 +281,11 @@ export class PrismaIssueRepository extends IssueRepository {
     return rows.length === 0 ? null : BacklogRank.of(rows[0]!.backlog_rank);
   }
 
-  async updateRank(issue: Issue): Promise<void> {
-    // `updated_at` changes with the rank, because the issue changed.
+  async updatePlacement(issue: Issue): Promise<void> {
+    // `updated_at` changes with the placement, because the issue changed.
     await this.prisma.db.issue.update({
       where: { id: issue.id },
-      data: { backlogRank: issue.rank.toString() },
+      data: { backlogRank: issue.rank.toString(), sprintId: issue.sprintId },
     });
   }
 }

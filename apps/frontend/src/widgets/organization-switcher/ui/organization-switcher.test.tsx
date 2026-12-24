@@ -81,12 +81,16 @@ describe('OrganizationSwitcher incoming invitations', () => {
     invitedByName: 'Анна',
   });
 
-  function veraIsInvited() {
+  /** @param listAfterAccept holds the refetch of the organization list that follows the accept. */
+  function veraIsInvited({ listAfterAccept = Promise.resolve() } = {}) {
     let organizations: MyOrganizationsResponse = [beta];
     let invitations: IncomingInvitationsResponse = [invitation];
     server.use(
       meAs(makeUser({ name: 'Вера' })),
-      http.get('*/api/organizations', () => HttpResponse.json(organizations)),
+      http.get('*/api/organizations', async () => {
+        if (organizations.includes(acme)) await listAfterAccept;
+        return HttpResponse.json(organizations);
+      }),
       http.get('*/api/me/invitations', () => HttpResponse.json(invitations)),
       http.post('*/api/me/invitations/:id/accept', () => {
         organizations = [beta, acme];
@@ -121,6 +125,25 @@ describe('OrganizationSwitcher incoming invitations', () => {
 
     await vi.waitFor(() => expect(router.state.location.pathname).toBe('/o/acme'));
     expect(await switcherButton(/Acme/)).toBeInTheDocument();
+  });
+
+  it('opens the organization when the invitation leaves the menu before the organizations arrive', async () => {
+    let releaseList!: () => void;
+    veraIsInvited({ listAfterAccept: new Promise<void>((resolve) => (releaseList = resolve)) });
+    const { router } = renderWithProviders('/o/beta');
+    const button = await switcherButton(/Beta/);
+    await within(button).findByText('1');
+    await userEvent.click(button);
+    const group = await screen.findByRole('group', { name: 'Приглашения' });
+    await userEvent.click(within(group).getByRole('menuitem', { name: 'Принять' }));
+
+    await vi.waitFor(() =>
+      expect(screen.queryByRole('group', { name: 'Приглашения' })).not.toBeInTheDocument(),
+    );
+    releaseList();
+
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe('/o/acme'));
+    await vi.waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
   });
 
   it('removes the invitation and the badge when it is declined', async () => {

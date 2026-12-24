@@ -21,6 +21,7 @@ export interface AnIssueOptions {
   storyPoints?: number | null;
   reporterId?: string;
   rank?: string;
+  sprintId?: string | null;
   description?: unknown;
   acceptanceCriteria?: { text: string; done: boolean }[];
   assigneeId?: string | null;
@@ -28,6 +29,7 @@ export interface AnIssueOptions {
   labelIds?: string[];
   blocker?: { reason: string; blockingIssueId: string | null } | null;
   deletedAt?: Date | null;
+  completedAt?: Date | null;
 }
 
 /** Builds a stored issue. Only the fields that matter to a test are set. */
@@ -45,6 +47,7 @@ export function anIssue(options: AnIssueOptions = {}): Issue {
     storyPoints: options.storyPoints == null ? null : StoryPoints.restore(options.storyPoints),
     reporterId: options.reporterId ?? 'user-1',
     rank: BacklogRank.of(options.rank ?? 'i00000'),
+    sprintId: options.sprintId ?? null,
     description: options.description == null ? null : IssueDescription.restore(options.description),
     acceptanceCriteria: AcceptanceCriteria.restore(options.acceptanceCriteria ?? []),
     assigneeId: options.assigneeId ?? null,
@@ -57,5 +60,6 @@ export function anIssue(options: AnIssueOptions = {}): Issue {
         )
       : null,
     deletedAt: options.deletedAt ?? null,
+    completedAt: options.completedAt ?? null,
   });
 }

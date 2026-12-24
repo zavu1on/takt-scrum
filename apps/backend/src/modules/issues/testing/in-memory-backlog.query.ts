@@ -35,6 +35,7 @@ export class InMemoryBacklogQuery extends BacklogQuery {
         blocker: blockerView(this.issues.inProject(projectId), issue.blocker),
         assigneeId: issue.assigneeId,
         epicId: issue.epicId,
+        sprintId: issue.sprintId,
         labelIds: [...issue.labelIds.ids],
         hasDescription: issue.description !== null,
         acceptanceCriteriaCount: issue.acceptanceCriteria.items.length,

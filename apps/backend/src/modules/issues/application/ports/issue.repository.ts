@@ -2,6 +2,13 @@ import type { BacklogRank } from '../../domain/backlog-rank.js';
 import type { EpicRef, Issue } from '../../domain/issue.js';
 import type { IssueRef } from '../../domain/issue-ref.js';
 
+/** The number and the current title of an issue. */
+export interface IssueNumberAndTitle {
+  id: string;
+  number: number;
+  title: string;
+}
+
 /** What the history keeps of an epic: the number builds its key. */
 export interface EpicSummary {
   id: string;
@@ -34,6 +41,12 @@ export abstract class IssueRepository {
   abstract lastBacklogRank(projectId: string): Promise<BacklogRank | null>;
 
   /**
+   * Deleted issues count, because their ranks stay taken.
+   * @returns the least rank of the project, or `null` when the project has no issues
+   */
+  abstract firstBacklogRank(projectId: string): Promise<BacklogRank | null>;
+
+  /**
    * Takes the lock that puts creations and moves of the project in a queue until the end of the
    * transaction. It does nothing when the project has no issues yet.
    */
@@ -53,8 +66,8 @@ export abstract class IssueRepository {
     excludingIssueId: string,
   ): Promise<BacklogRank | null>;
 
-  /** Saves the new rank of an existing issue. */
-  abstract updateRank(issue: Issue): Promise<void>;
+  /** Saves the rank and the sprint of an existing issue. `save` does not write the sprint. */
+  abstract updatePlacement(issue: Issue): Promise<void>;
 
   /**
    * Finds an issue of the project by key number or UUID and locks its row until the end of the
@@ -80,8 +93,21 @@ export abstract class IssueRepository {
     issueId: string,
   ): Promise<EpicSummary | null>;
 
+  /**
+   * Takes a shared lock on the row of an issue that is not deleted, so that the issue cannot be
+   * deleted or reassigned until the end of the transaction. It waits for a running deletion.
+   * @returns the assignee of the issue, or `null` when there is no such issue
+   */
+  abstract findAssigneeForShare(
+    projectId: string,
+    issueId: string,
+  ): Promise<{ assigneeId: string | null } | null>;
+
   /** @returns id, number and title of those of the given issues that belong to the project */
   abstract findEpicSummaries(projectId: string, ids: readonly string[]): Promise<EpicSummary[]>;
+
+  /** @returns the issues of the organization among `ids` that are not deleted, in no order */
+  abstract findRefs(organizationId: string, ids: readonly string[]): Promise<IssueNumberAndTitle[]>;
 
   /** @returns the id of the issue of the project with this reference, or `null` when there is none */
   abstract findIdByRef(projectId: string, ref: IssueRef): Promise<string | null>;
@@ -101,6 +127,17 @@ export abstract class IssueRepository {
    * @returns the ids of the changed issues, ordered by id
    */
   abstract detachChildren(epicId: string): Promise<string[]>;
+
+  /**
+   * Locks the rows `FOR UPDATE`, so a change of an estimate that runs alongside the start of the
+   * sprint either lands in the snapshot or waits and is written to the scope history.
+   * @returns the issues of the sprint that are not deleted, in rank order, with their estimates
+   * and whether their status is done
+   */
+  abstract listSprintIssues(
+    projectId: string,
+    sprintId: string,
+  ): Promise<{ issueId: string; storyPoints: number | null; done: boolean }[]>;
 
   /**
    * Drops the link of the issues that are not deleted and are blocked by this issue. Their flag

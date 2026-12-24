@@ -141,8 +141,8 @@ test('lead moves an issue with Tab, arrows and Alt+arrows', async ({
   const rows = page.getByRole('list', { name: 'Бэклог' }).getByRole('listitem');
   await expect(rows).toHaveCount(3);
 
-  // The list is one tab stop: Tab from the last control of the filter bar enters the list.
-  await page.getByRole('button', { name: 'Готово к спринту' }).focus();
+  // The list is one tab stop: Tab from the «Создать спринт» button above the list enters the list.
+  await page.getByRole('button', { name: 'Создать спринт' }).focus();
   await page.keyboard.press('Tab');
   await expect(rows.filter({ hasText: 'TKT-1' })).toBeFocused();
 

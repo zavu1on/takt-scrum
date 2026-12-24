@@ -8,8 +8,8 @@
 | --- | ------------------------- | ------------- | --------------------------------- | ---- | --- |
 | M0  | Фундамент                 | `done`        | —                                 | —    | —   |
 | M1  | Пользователи и организации | `merged` | `feature/users-and-organizations` | —    | #2  |
-| M2  | Проекты и бэклог          | `pr-open` | `feature/projects-and-backlog`    | [M2.md](M2.md) | #3  |
-| M3  | Спринты и доска           | `planned`     | `feature/sprints-and-board`       | —    | —   |
+| M2  | Проекты и бэклог          | `merged` | `feature/projects-and-backlog`    | [M2.md](M2.md) | #3  |
+| M3  | Спринты и доска           | `pr-open` | `feature/sprints-and-board`       | [M3.md](M3.md) | #4  |
 | M4  | Ритм: чек-ины и Пульс     | `planned`     | `feature/check-ins-and-pulse`     | —    | —   |
 | M5  | Отчёты и ретро            | `planned`     | `feature/reports-and-retro`       | —    | —   |
 | M6  | Полировка и демо          | `planned`     | `feature/polish-and-demo`         | —    | —   |
