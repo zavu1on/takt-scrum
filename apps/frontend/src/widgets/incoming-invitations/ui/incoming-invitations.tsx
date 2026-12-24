@@ -14,8 +14,12 @@ function InvitationItem({ invitation }: { invitation: IncomingInvitationsRespons
   const { t } = useTranslation('invitations');
   const { t: tOrganizations } = useTranslation('organizations');
   const navigate = useNavigate();
-  const accept = useAcceptInvitation();
-  const decline = useDeclineInvitation();
+  const onError = () => toast.error(t('failed'));
+  const accept = useAcceptInvitation({
+    onSuccess: (joined) => void navigate(`/o/${joined.slug}`),
+    onError,
+  });
+  const decline = useDeclineInvitation({ onError });
   const busy = accept.isPending || decline.isPending;
   const { organization } = invitation;
 
@@ -32,23 +36,11 @@ function InvitationItem({ invitation }: { invitation: IncomingInvitationsRespons
         </span>
       </div>
       <div className="flex gap-2">
-        <Button
-          disabled={busy}
-          onClick={() =>
-            accept.mutate(invitation.id, {
-              onSuccess: (joined) => void navigate(`/o/${joined.slug}`),
-              onError: () => toast.error(t('failed')),
-            })
-          }
-        >
+        <Button disabled={busy} onClick={() => accept.mutate(invitation.id)}>
           {accept.isPending && <Loader2 className="animate-spin" />}
           {t('accept')}
         </Button>
-        <Button
-          variant="ghost"
-          disabled={busy}
-          onClick={() => decline.mutate(invitation.id, { onError: () => toast.error(t('failed')) })}
-        >
+        <Button variant="ghost" disabled={busy} onClick={() => decline.mutate(invitation.id)}>
           {decline.isPending && <Loader2 className="animate-spin" />}
           {t('decline')}
         </Button>

@@ -1,3 +1,4 @@
+import { focusManager } from '@tanstack/react-query';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
@@ -10,6 +11,47 @@ import {
 } from '@/test/invitations';
 import { makeOrganizationItem, organizationsAre } from '@/test/organizations';
 import { makeUser, meAs, meAsGuest } from '@/test/users';
+
+/** The server has saved the answer, but its reply is held until the test releases it. */
+function answeredWithSlowReply(action: 'accept' | 'decline') {
+  const acme = makeOrganizationItem({ name: 'Acme', slug: 'acme', role: 'member' });
+  let releaseReply!: () => void;
+  const replyReleased = new Promise<void>((resolve) => (releaseReply = resolve));
+  let answered = false;
+  server.use(
+    meAs(makeUser({ email: 'vera@example.com' })),
+    http.get('*/api/invitations', () =>
+      HttpResponse.json(
+        makeInvitationPreview({
+          accountExists: true,
+          status: answered ? (action === 'accept' ? 'accepted' : 'declined') : 'pending',
+        }),
+      ),
+    ),
+    http.post(`*/api/invitations/tok-1/${action}`, async () => {
+      answered = true;
+      await replyReleased;
+      if (action === 'decline') return new HttpResponse(null, { status: 204 });
+      return HttpResponse.json({
+        ...acme,
+        timezone: 'Europe/Moscow',
+        workingDays: [1, 2, 3, 4, 5],
+        membersCanCreateProjects: true,
+      });
+    }),
+    organizationsAre(action === 'accept' ? [acme] : []),
+    http.put('*/api/organizations/:orgId/visit', () => new HttpResponse(null, { status: 204 })),
+  );
+  return releaseReply;
+}
+
+/** The user leaves the tab and comes back, so the preview is loaded again. */
+async function refocusAndWaitForAnsweredPreview() {
+  focusManager.setFocused(false);
+  focusManager.setFocused(true);
+  expect(await screen.findByText('Приглашение недействительно')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Принять' })).not.toBeInTheDocument();
+}
 
 describe('InvitePage', () => {
   it('offers sign-up to a guest whose email has no account', async () => {
@@ -87,6 +129,31 @@ describe('InvitePage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Acme' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/o/acme');
+  });
+
+  describe('when the preview is refetched as answered while the reply is pending', () => {
+    afterEach(() => focusManager.setFocused(undefined));
+
+    it('still opens the organization after «Принять»', async () => {
+      const releaseReply = answeredWithSlowReply('accept');
+      const { router } = renderWithProviders('/invite/tok-1');
+      await userEvent.click(await screen.findByRole('button', { name: 'Принять' }));
+      await refocusAndWaitForAnsweredPreview();
+      releaseReply();
+
+      await vi.waitFor(() => expect(router.state.location.pathname).toBe('/o/acme'));
+    });
+
+    it('still goes to the root after «Отклонить»', async () => {
+      const releaseReply = answeredWithSlowReply('decline');
+      const { router } = renderWithProviders('/invite/tok-1');
+      await userEvent.click(await screen.findByRole('button', { name: 'Отклонить' }));
+      await refocusAndWaitForAnsweredPreview();
+      releaseReply();
+
+      // The root sends a user without organizations on to onboarding.
+      await vi.waitFor(() => expect(router.state.location.pathname).toBe('/onboarding'));
+    });
   });
 
   it('lets the invited user decline', async () => {

@@ -33,34 +33,21 @@ function Message({ text }: { text: string }) {
 function SignedInActions({ token }: { token: string }) {
   const { t } = useTranslation('invitations');
   const navigate = useNavigate();
-  const accept = useAcceptInvitationByToken();
-  const decline = useDeclineInvitationByToken();
+  const onError = () => toast.error(t('failed'));
+  const accept = useAcceptInvitationByToken({
+    onSuccess: (joined) => void navigate(`/o/${joined.slug}`),
+    onError,
+  });
+  const decline = useDeclineInvitationByToken({ onSuccess: () => void navigate('/'), onError });
   const busy = accept.isPending || decline.isPending;
 
   return (
     <div className="flex flex-wrap gap-2">
-      <Button
-        disabled={busy}
-        onClick={() =>
-          accept.mutate(token, {
-            onSuccess: (joined) => void navigate(`/o/${joined.slug}`),
-            onError: () => toast.error(t('failed')),
-          })
-        }
-      >
+      <Button disabled={busy} onClick={() => accept.mutate(token)}>
         {accept.isPending && <Loader2 className="animate-spin" />}
         {t('accept')}
       </Button>
-      <Button
-        variant="ghost"
-        disabled={busy}
-        onClick={() =>
-          decline.mutate(token, {
-            onSuccess: () => void navigate('/'),
-            onError: () => toast.error(t('failed')),
-          })
-        }
-      >
+      <Button variant="ghost" disabled={busy} onClick={() => decline.mutate(token)}>
         {decline.isPending && <Loader2 className="animate-spin" />}
         {t('decline')}
       </Button>

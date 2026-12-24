@@ -32,8 +32,12 @@ function InvitationRow({
 }) {
   const { t } = useTranslation('invitations');
   const { t: tOrganizations } = useTranslation('organizations');
-  const accept = useAcceptInvitation();
-  const decline = useDeclineInvitation();
+  const onError = () => toast.error(t('failed'));
+  const accept = useAcceptInvitation({
+    onSuccess: (joined) => onAccepted(joined.slug),
+    onError,
+  });
+  const decline = useDeclineInvitation({ onError });
   const busy = accept.isPending || decline.isPending;
   const { organization } = invitation;
 
@@ -57,10 +61,7 @@ function InvitationRow({
           // The menu stays open until the reply arrives.
           onSelect={(event) => {
             event.preventDefault();
-            accept.mutate(invitation.id, {
-              onSuccess: (joined) => onAccepted(joined.slug),
-              onError: () => toast.error(t('failed')),
-            });
+            accept.mutate(invitation.id);
           }}
           className="flex-1 justify-center border border-border font-medium"
         >
@@ -71,7 +72,7 @@ function InvitationRow({
           disabled={busy}
           onSelect={(event) => {
             event.preventDefault();
-            decline.mutate(invitation.id, { onError: () => toast.error(t('failed')) });
+            decline.mutate(invitation.id);
           }}
           className="flex-1 justify-center text-muted-foreground"
         >
