@@ -19,6 +19,7 @@ function Center({ organization }: { organization: { id: string; slug: string } }
   const leaving = useRef(false);
   const { t } = useTranslation('notifications');
   const titleId = useId();
+  const title = useRef<HTMLHeadingElement>(null);
   const notifications = useQuery(notificationsQuery(organizationId));
   // Invitations have no channel of their own, so they are polled like the notifications.
   const invitations = useQuery({
@@ -78,11 +79,24 @@ function Center({ organization }: { organization: { id: string; slug: string } }
         className="max-h-(--radix-popover-content-available-height) w-[min(24rem,calc(100vw-1rem))]"
       >
         <div className="flex min-h-7 items-center justify-between gap-2 px-2">
-          <h2 id={titleId} className="font-medium">
+          <h2
+            ref={title}
+            id={titleId}
+            tabIndex={-1}
+            className="-mx-1 rounded-sm px-1 font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
             {t('title')}
           </h2>
           {canReadAll && (
-            <Button variant="ghost" size="sm" onClick={() => markAllRead(newest.id)}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                // The button is about to go, so the focus moves to the title first.
+                title.current?.focus();
+                markAllRead(newest.id);
+              }}
+            >
               {t('readAll')}
             </Button>
           )}

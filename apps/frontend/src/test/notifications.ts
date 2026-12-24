@@ -20,7 +20,6 @@ export function makeNotification(overrides: Overrides = {}): Notification {
       userId: '3f1c2a52-6a0e-4a3b-9d61-0a1f6a0f0a11',
       name: 'Анна',
       avatarUrl: null,
-      formerMember: false,
     },
     issue: { key: 'TKT-1', projectKey: 'TKT', title: 'Настроить CI' },
     ...rest,

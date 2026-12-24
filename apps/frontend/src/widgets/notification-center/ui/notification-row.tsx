@@ -1,12 +1,17 @@
 import type { Notification } from '@takt/contracts';
+import { useQueryClient } from '@tanstack/react-query';
 import { Check } from 'lucide-react';
 import { useId, useRef, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { commentKeys } from '@/entities/comment';
+import { issueKeys } from '@/entities/issue';
+import { issueHistoryKeys } from '@/entities/issue-history';
 import { NotificationContent } from '@/entities/notification';
 import { UserAvatar } from '@/entities/user';
 import { useMarkNotificationRead } from '@/features/read-notifications';
 import { Button } from '@/shared/ui/button';
+import { isModifiedClick } from '../lib/is-modified-click';
 
 interface NotificationRowProps {
   notification: Notification;
@@ -23,11 +28,18 @@ export function NotificationRow({ notification, organization, onOpen }: Notifica
   const { mutate: markRead } = useMarkNotificationRead(organization.id);
   const { actor, issue } = notification;
   const unread = notification.readAt === null;
+  const queryClient = useQueryClient();
 
   const open = (event: MouseEvent) => {
     if (unread) markRead(notification.id);
-    // A modified click opens a new tab, so the user stays in the center.
-    if (!(event.metaKey || event.ctrlKey || event.shiftKey)) onOpen();
+    if (isModifiedClick(event)) return;
+    // The notification says that the issue has changed, so its cached data is stale.
+    for (const keyOf of [issueKeys.detail, commentKeys.list, issueHistoryKeys.list]) {
+      void queryClient.invalidateQueries({
+        queryKey: keyOf(organization.id, issue.projectKey, issue.key),
+      });
+    }
+    onOpen();
   };
 
   return (

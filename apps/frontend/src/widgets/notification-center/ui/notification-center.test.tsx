@@ -3,8 +3,10 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { onTestFinished } from 'vitest';
+import { createQueryClient } from '@/app/query-client';
+import { historyIs, makeHistoryEntry } from '@/test/history';
 import { incomingInvitationsAre, makeIncomingInvitation } from '@/test/invitations';
-import { commentsAre } from '@/test/comments';
+import { commentsAre, makeComment, textDoc } from '@/test/comments';
 import { makeNotification, notificationServer, notificationsAre } from '@/test/notifications';
 import {
   makeOrganizationDetail,
@@ -355,6 +357,100 @@ describe('NotificationCenter opening an issue', () => {
   });
 });
 
+const CARD_PATH = '/o/acme/p/TKT/issues/TKT-1';
+
+/** The card, the comments and the history of `TKT-1` with one comment and one history entry. */
+function issueCardBefore() {
+  signedIn();
+  server.use(...notificationServer([makeNotification({ type: 'issue_commented' })]).handlers);
+  issueCardExists();
+  server.use(
+    commentsAre([makeComment({ body: textDoc('Старый комментарий') })]),
+    historyIs([makeHistoryEntry()]),
+  );
+}
+
+/** Another member closes the issue and comments on it. The answers wait for the returned function. */
+function issueChangesMeanwhile() {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const card = makeIssueDetail({ key: 'TKT-1', title: 'Настроить CI', status: 'done' });
+  const comments = [
+    makeComment({ body: textDoc('Старый комментарий') }),
+    makeComment({ body: textDoc('Новый комментарий') }),
+  ];
+  const history = [makeHistoryEntry(), makeHistoryEntry()];
+  const held = (path: string, body: object) =>
+    http.get(`*/api/organizations/:orgId/projects/:key/issues/:issueRef${path}`, async () => {
+      await gate;
+      return HttpResponse.json(body);
+    });
+  server.use(held('', card), held('/comments', comments), held('/history', history));
+  return () => release();
+}
+
+const panel = () => screen.findByRole('dialog', { name: /TKT-1/ });
+
+const statusOf = (card: HTMLElement) =>
+  within(card).getByText('Статус', { selector: 'dt' }).nextElementSibling;
+
+const historyOf = (card: HTMLElement) =>
+  within(within(card).getByRole('list', { name: 'История' })).getAllByRole('listitem');
+
+async function clickTheNotification(user: ReturnType<typeof userEvent.setup>) {
+  const center = await openCenter(user);
+  await user.click(await within(center).findByRole('link', { name: /комментирует/ }));
+}
+
+describe('NotificationCenter opening a recently seen issue', () => {
+  it('shows the cached card while it reads it again, then the new comment, status and history', async () => {
+    issueCardBefore();
+    const { router } = renderWithProviders(CARD_PATH, { queryClient: createQueryClient() });
+    const user = userEvent.setup();
+    let card = await panel();
+    await within(card).findByText('Старый комментарий');
+    await user.click(within(card).getByRole('tab', { name: 'История' }));
+    await within(card).findByRole('list', { name: 'История' });
+    await user.click(within(card).getByRole('button', { name: 'Закрыть' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/o/acme/p/TKT/backlog'));
+    const release = issueChangesMeanwhile();
+
+    await clickTheNotification(user);
+
+    card = await panel();
+    expect(within(card).getByText('Старый комментарий')).toBeInTheDocument();
+    expect(statusOf(card)).toHaveTextContent('Backlog');
+    expect(card.querySelector('[aria-busy="true"]')).not.toBeInTheDocument();
+    expect(card).toHaveAttribute('aria-busy', 'false');
+    await user.click(within(card).getByRole('tab', { name: 'История' }));
+    expect(historyOf(card)).toHaveLength(1);
+    expect(card.querySelector('[aria-busy="true"]')).not.toBeInTheDocument();
+
+    release();
+
+    await waitFor(() => expect(historyOf(card)).toHaveLength(2));
+    await waitFor(() => expect(statusOf(card)).toHaveTextContent('Done'));
+    await user.click(within(card).getByRole('tab', { name: /Комментарии/ }));
+    expect(await within(card).findByText('Новый комментарий')).toBeInTheDocument();
+  });
+
+  it('reads the card again when it is already open under the center', async () => {
+    issueCardBefore();
+    renderWithProviders(CARD_PATH, { queryClient: createQueryClient() });
+    const user = userEvent.setup();
+    const card = await panel();
+    await within(card).findByText('Старый комментарий');
+    const release = issueChangesMeanwhile();
+
+    await clickTheNotification(user);
+
+    expect(within(card).getByText('Старый комментарий')).toBeInTheDocument();
+    release();
+    expect(await within(card).findByText('Новый комментарий')).toBeInTheDocument();
+    await waitFor(() => expect(statusOf(card)).toHaveTextContent('Done'));
+  });
+});
+
 /** Two unread notifications, the newer one first. */
 async function openTwoUnread() {
   const second = makeNotification({ type: 'issue_commented' });
@@ -510,6 +606,46 @@ describe('NotificationCenter marking all as read', () => {
     await user.click(readAllButton(center)!);
 
     await waitFor(() => expect(bellName('Уведомления')).toBeInTheDocument());
+  });
+});
+
+describe('NotificationCenter opening in a new tab or window', () => {
+  it.each(['Control', 'Meta', 'Shift'])('stays open on %s-click', async (key) => {
+    signedIn({ notifications: [makeNotification()], invitations: [invitationToBeta()] });
+    server.use(
+      http.put(
+        '*/api/organizations/:orgId/notifications/:id/read',
+        () => new HttpResponse(null, { status: 204 }),
+      ),
+    );
+    const { router } = open();
+    const user = userEvent.setup();
+    const center = await openCenter(user);
+    const invitation = await within(center).findByRole('link', { name: /Глеб приглашает/ });
+    const row = await within(center).findByRole('link', { name: /назначает/ });
+
+    await user.keyboard(`{${key}>}`);
+    await user.click(invitation);
+    await user.click(row);
+    await user.keyboard(`{/${key}}`);
+
+    expect(screen.getByRole('dialog', { name: 'Уведомления' })).toBe(center);
+    expect(router.state.location.pathname).toBe('/o/acme');
+  });
+});
+
+describe('NotificationCenter focus after «Прочитать все»', () => {
+  it('stays in the center, and Escape gives it back to the bell', async () => {
+    const { user, center } = await openThreeUnreadAndInvitation();
+    readAllButton(center)!.focus();
+
+    await user.keyboard('{Enter}');
+
+    await waitFor(() => expect(readAllButton(center)).not.toBeInTheDocument());
+    expect(center).toContainElement(document.activeElement as HTMLElement);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Уведомления' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Уведомления/ })).toHaveFocus();
   });
 });
 

@@ -3,6 +3,7 @@ import { Mail } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { isModifiedClick } from '../lib/is-modified-click';
 
 /** The incoming invitations. They are answered on the onboarding page, so each one leads there. */
 export function InvitationList({
@@ -25,7 +26,9 @@ export function InvitationList({
           <li key={id}>
             <Link
               to="/onboarding"
-              onClick={onOpen}
+              onClick={(event) => {
+                if (!isModifiedClick(event)) onOpen();
+              }}
               className="flex items-start gap-2.5 rounded-md py-2 pr-2 pl-4 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               <Mail aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />

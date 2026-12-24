@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { boardQuery, issueKeys } from '@/entities/issue';
+import { notificationsQuery } from '@/entities/notification';
 import { watchHomeQueries } from '@/test/home';
 import {
   deletionFails,
@@ -93,5 +94,37 @@ describe('useDeleteIssueMutation and the home', () => {
     await act(() => result.current.mutateAsync().catch(() => undefined));
 
     await waitFor(() => expect(reads).toEqual({ myIssues: 2, activeSprints: 2 }));
+  });
+});
+
+describe('useDeleteIssueMutation and the notifications', () => {
+  it.each([
+    ['the issue is deleted', issueIsDeleted()],
+    ['the issue is already gone', deletionFails(404, 'ISSUE_NOT_FOUND')],
+  ])('reads the notifications again when %s', async (_when, answer) => {
+    let reads = 0;
+    server.use(
+      answer,
+      http.get('*/api/organizations/:orgId/notifications', () => {
+        reads += 1;
+        return HttpResponse.json({ notifications: [], unreadCount: 0 });
+      }),
+    );
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const unsubscribe = new QueryObserver(queryClient, notificationsQuery('org-1')).subscribe(
+      () => undefined,
+    );
+    await waitFor(() => expect(reads).toBe(1));
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(() => useDeleteIssueMutation('org-1', 'TKT', 'TKT-1'), {
+      wrapper,
+    });
+
+    await act(() => result.current.mutateAsync().catch(() => undefined));
+
+    await waitFor(() => expect(reads).toBe(2));
+    unsubscribe();
   });
 });
