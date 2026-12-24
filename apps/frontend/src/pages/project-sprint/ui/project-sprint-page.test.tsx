@@ -3,6 +3,18 @@ import userEvent from '@testing-library/user-event';
 import type { ProjectAccess, SprintOverviewResponse } from '@takt/contracts';
 import { delay, http, HttpResponse } from 'msw';
 import { onTestFinished } from 'vitest';
+import {
+  CHECK_IN_DRAFT_PATH,
+  checkInDraftFails,
+  checkInDraftIs,
+  checkInIsAccepted,
+  checkInSendFails,
+  MY_CHECK_IN_PATH,
+  makeCheckIn,
+  myCheckInFails,
+  myCheckInIs,
+} from '@/test/check-ins';
+import { checkInKeys } from '@/entities/check-in';
 import { backlogIs, labelsAre, makeBoardIssue } from '@/test/issues';
 import {
   makeOrganizationDetail,
@@ -554,5 +566,448 @@ describe('ProjectSprintPage: someone else completes the sprint while the dialog 
     expect(await screen.findByText('Спринт уже завершён')).toBeInTheDocument();
     expect(await screen.findByText('Завершён')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+});
+
+describe('ProjectSprintPage: check-in', () => {
+  const checkInButton = () => screen.queryByRole('button', { name: 'Чек-ин' });
+  const answers = () => screen.queryByRole('region', { name: 'Мой чек-ин' });
+
+  it('offers the check-in of an active sprint before it is sent', async () => {
+    signedIn();
+    server.use(myCheckInIs());
+    open();
+    expect(await screen.findByRole('button', { name: 'Чек-ин' })).toBeInTheDocument();
+    expect(answers()).not.toBeInTheDocument();
+  });
+
+  async function loaded(view: ReturnType<typeof open>) {
+    await screen.findByRole('heading', { level: 2 });
+    await waitFor(() => expect(view.queryClient.isFetching()).toBe(0));
+  }
+
+  it('has neither the button nor the answers for a Viewer', async () => {
+    signedIn(makeSprintOverview(), VIEWER);
+    server.use(myCheckInIs({ checkIn: makeCheckIn() }));
+    await loaded(open());
+    expect(checkInButton()).not.toBeInTheDocument();
+    expect(answers()).not.toBeInTheDocument();
+  });
+
+  it('shows the answers of today instead of the button', async () => {
+    signedIn();
+    server.use(myCheckInIs({ canCheckIn: false, checkIn: makeCheckIn() }));
+    open();
+    const section = await screen.findByRole('region', { name: 'Мой чек-ин' });
+    expect(within(section).getByText('Сделал форму входа')).toBeInTheDocument();
+    expect(within(section).getByText('Описать API')).toBeInTheDocument();
+    expect(within(section).getByText('Жду доступ к серверу')).toBeInTheDocument();
+    expect(within(section).getByText('🙂 4 из 5')).toBeInTheDocument();
+    expect(within(section).queryByRole('button')).not.toBeInTheDocument();
+    expect(checkInButton()).not.toBeInTheDocument();
+  });
+
+  it.each(['planned', 'completed'] as const)(
+    'has neither the button nor the answers on a %s sprint',
+    async (status) => {
+      const overview = makeSprintOverview();
+      signedIn({ ...overview, sprint: { ...overview.sprint, status } });
+      server.use(myCheckInIs({ checkIn: makeCheckIn() }));
+      await loaded(open());
+      expect(checkInButton()).not.toBeInTheDocument();
+      expect(answers()).not.toBeInTheDocument();
+    },
+  );
+
+  it('says that there are no blockers', async () => {
+    signedIn();
+    server.use(myCheckInIs({ canCheckIn: false, checkIn: makeCheckIn({ blockersText: null }) }));
+    open();
+    const section = await screen.findByRole('region', { name: 'Мой чек-ин' });
+    expect(within(section).getByText('Блокеров нет')).toBeInTheDocument();
+  });
+
+  it('has no button on a day that is not a working one', async () => {
+    signedIn();
+    server.use(myCheckInIs({ canCheckIn: false }));
+    await loaded(open());
+    expect(checkInButton()).not.toBeInTheDocument();
+    expect(answers()).not.toBeInTheDocument();
+  });
+
+  it('keeps the page without the button when the state of the check-in does not load', async () => {
+    signedIn();
+    server.use(myCheckInFails(500));
+    await loaded(open());
+    expect(screen.getByRole('heading', { level: 2, name: 'Спринт 1' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Открыть доску' })).toBeInTheDocument();
+    expect(checkInButton()).not.toBeInTheDocument();
+    expect(answers()).not.toBeInTheDocument();
+  });
+
+  it('shows a skeleton in place of the button while the state loads', async () => {
+    signedIn();
+    server.use(
+      http.get(MY_CHECK_IN_PATH, async () => {
+        await delay('infinite');
+        return HttpResponse.json({});
+      }),
+    );
+    const { container } = open();
+    await screen.findByRole('heading', { level: 2, name: 'Спринт 1' });
+    await waitFor(() => expect(container.querySelector('[aria-busy="true"]')).toBeInTheDocument());
+    expect(checkInButton()).not.toBeInTheDocument();
+  });
+});
+
+const submit = (form: ReturnType<typeof within>) =>
+  userEvent.click(form.getByRole('button', { name: 'Отправить' }));
+
+const doneField = (form: ReturnType<typeof within>) =>
+  form.getByRole('textbox', { name: 'Что сделал' });
+
+async function fill(form: ReturnType<typeof within>, fields: Record<string, string>) {
+  for (const [name, text] of Object.entries(fields)) {
+    await userEvent.type(form.getByRole('textbox', { name }), text);
+  }
+  await userEvent.click(form.getByRole('radio', { name: '4 из 5' }));
+}
+
+describe('ProjectSprintPage: check-in form', () => {
+  async function openForm(...handlers: Parameters<typeof server.use>) {
+    signedIn();
+    // Within one call the first matching handler wins, so those of the test go first.
+    server.use(...handlers, myCheckInIs());
+    const view = open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Чек-ин' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Чек-ин' });
+    const form = within(dialog);
+    const field = (name: string) => form.findByRole('textbox', { name });
+    await field('Что сделал');
+    return { ...view, dialog, form, field };
+  }
+
+  it('opens with three fields and no confidence chosen', async () => {
+    const { dialog, form, field } = await openForm();
+    expect(dialog).toHaveAccessibleDescription('Спринт 1');
+    expect(await field('Что планирую')).toBeInTheDocument();
+    expect(await field('Блокеры')).toBeInTheDocument();
+    const scale = form.getByRole('radiogroup', { name: 'Уверенность в спринте' });
+    const options = within(scale).getAllByRole('radio');
+    expect(options.map((option) => option.getAttribute('aria-label'))).toEqual(
+      [1, 2, 3, 4, 5].map((value) => `${value} из 5`),
+    );
+    options.forEach((option) => expect(option).not.toBeChecked());
+    expect(scale).toHaveTextContent('😣1😕2😐3🙂4😄5');
+  });
+
+  it('chooses a confidence with the arrow keys', async () => {
+    const { form } = await openForm();
+    const user = userEvent.setup();
+    const option = (value: number) => form.getByRole('radio', { name: `${value} из 5` });
+    // Tab from the last text field reaches the scale.
+    await user.click(form.getByRole('textbox', { name: 'Блокеры' }));
+    await user.tab();
+    expect(option(1)).toHaveFocus();
+    // The key is held, because the radio group selects on focus only while an arrow is down.
+    for (const value of [2, 3, 4]) {
+      await user.keyboard('{ArrowRight>}');
+      await waitFor(() => expect(option(value)).toHaveFocus());
+      await user.keyboard('{/ArrowRight}');
+    }
+    expect(option(4)).toBeChecked();
+  });
+
+  /** The requests that send a check-in from now to the end of the test. */
+  function recordSends() {
+    const sends: string[] = [];
+    const record = ({ request }: { request: Request }) => {
+      if (request.method === 'POST' && request.url.endsWith('/check-ins')) sends.push(request.url);
+    };
+    server.events.on('request:start', record);
+    onTestFinished(() => server.events.removeListener('request:start', record));
+    return sends;
+  }
+
+  it('names every empty required field and sends nothing', async () => {
+    const sends = recordSends();
+    const { form } = await openForm();
+    await submit(form);
+    expect(await form.findByText('Напишите, что вы сделали')).toBeInTheDocument();
+    expect(form.getByText('Напишите, что вы планируете')).toBeInTheDocument();
+    expect(form.getByText('Выберите уверенность')).toBeInTheDocument();
+    expect(form.getByRole('textbox', { name: 'Что сделал' })).toBeInvalid();
+    expect(form.getByRole('textbox', { name: 'Блокеры' })).toBeValid();
+    expect(sends).toEqual([]);
+  });
+
+  it('rejects a text longer than 2000 characters and sends nothing', async () => {
+    const sends = recordSends();
+    const { form } = await openForm();
+    await userEvent.click(form.getByRole('textbox', { name: 'Блокеры' }));
+    await userEvent.paste('б'.repeat(2001));
+    await submit(form);
+    expect(await form.findByText('Не длиннее 2000 символов')).toBeInTheDocument();
+    expect(form.getByRole('textbox', { name: 'Блокеры' })).toBeInvalid();
+    expect(sends).toEqual([]);
+  });
+
+  const MOVED = [
+    { key: 'TKT-2', title: 'Описать API', status: 'in_progress' as const },
+    { key: 'TKT-1', title: 'Форма входа', status: 'done' as const },
+  ];
+  const PREFILL = 'TKT-2 Описать API (In Progress)\nTKT-1 Форма входа (Done)';
+
+  it('starts «Что сделал» with the issues of the previous working day', async () => {
+    const { form } = await openForm(checkInDraftIs(MOVED));
+    expect(form.getByRole('textbox', { name: 'Что сделал' })).toHaveValue(PREFILL);
+    expect(form.getByRole('textbox', { name: 'Что планирую' })).toHaveValue('');
+    expect(form.getByRole('textbox', { name: 'Блокеры' })).toHaveValue('');
+  });
+
+  it('leaves «Что сделал» empty without moved issues', async () => {
+    const { form } = await openForm(checkInDraftIs([]));
+    expect(doneField(form)).toHaveValue('');
+    expect(form.queryByText('Не удалось подставить задачи')).not.toBeInTheDocument();
+  });
+
+  it('keeps only the first whole lines of too many issues', async () => {
+    const issues = [1, 2, 3].map((number) => ({
+      key: `TKT-${number}`,
+      title: 'я'.repeat(984),
+      status: 'done' as const,
+    }));
+    const { form } = await openForm(checkInDraftIs(issues));
+    const lines = issues.map((issue) => `${issue.key} ${issue.title} (Done)`);
+    expect(doneField(form)).toHaveValue(`${lines[0]}\n${lines[1]}`);
+  });
+
+  it('shows a skeleton until the issues load', async () => {
+    signedIn();
+    server.use(
+      myCheckInIs(),
+      http.get(CHECK_IN_DRAFT_PATH, async () => {
+        await delay('infinite');
+        return HttpResponse.json({});
+      }),
+    );
+    open();
+    await userEvent.click(await screen.findByRole('button', { name: 'Чек-ин' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Чек-ин' });
+    expect(dialog.querySelector('[aria-busy="true"]')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
+  });
+
+  it('says that the issues did not load and leaves the form usable', async () => {
+    const { form } = await openForm(checkInDraftFails(500));
+    expect(form.getByText('Не удалось подставить задачи')).toBeInTheDocument();
+    expect(doneField(form)).toHaveValue('');
+    await userEvent.type(doneField(form), 'Разобрал почту');
+    expect(doneField(form)).toHaveValue('Разобрал почту');
+  });
+
+  it.each([
+    ['loaded issues', () => checkInDraftIs(MOVED), PREFILL],
+    ['failed issues', () => checkInDraftFails(500), ''],
+  ])('keeps the typed text when %s are read again', async (_, first, initial) => {
+    const { form, queryClient } = await openForm(first());
+    expect(doneField(form)).toHaveValue(initial);
+    await userEvent.type(doneField(form), ' Помог Анне');
+    let reads = 0;
+    server.use(
+      http.get(CHECK_IN_DRAFT_PATH, async () => {
+        reads += 1;
+        await delay(20);
+        return HttpResponse.json({
+          issues: [{ key: 'TKT-9', title: 'Новая', status: 'review' }],
+        });
+      }),
+    );
+    // What a focus of the window does: every query on the screen is read again.
+    await queryClient.invalidateQueries();
+    expect(reads).toBe(1);
+    expect(doneField(form)).toHaveValue(`${initial} Помог Анне`);
+  });
+
+  it('reads the issues again on every opening', async () => {
+    const { form } = await openForm(checkInDraftIs([]));
+    expect(doneField(form)).toHaveValue('');
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const button = screen.getByRole('button', { name: 'Чек-ин' });
+    expect(button).toHaveFocus();
+    server.use(checkInDraftIs(MOVED));
+    await userEvent.click(button);
+    const dialog = await screen.findByRole('dialog', { name: 'Чек-ин' });
+    expect(await within(dialog).findByRole('textbox', { name: 'Что сделал' })).toHaveValue(PREFILL);
+  });
+
+  it('sends the edited prefill, the confidence and no blockers as null', async () => {
+    const sent: unknown[] = [];
+    const { form } = await openForm(
+      checkInDraftIs(MOVED),
+      ...checkInIsAccepted((request) => sent.push(request)),
+    );
+    await fill(form, {
+      'Что сделал': '\nПомог Анне с тестами',
+      'Что планирую': 'Описать API',
+      Блокеры: '   ',
+    });
+    await submit(form);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toEqual({
+      doneText: `${PREFILL}\nПомог Анне с тестами`,
+      planText: 'Описать API',
+      blockersText: null,
+      confidence: 4,
+    });
+  });
+
+  const FILLED = { 'Что сделал': 'Сделал форму входа', 'Что планирую': 'Описать API' };
+
+  it('closes the form and shows the answers in place of the button at once', async () => {
+    const { form } = await openForm(...checkInIsAccepted());
+    // The refetch never answers, so the answers can only come from the response of the request.
+    server.use(
+      http.get(MY_CHECK_IN_PATH, async () => {
+        await delay('infinite');
+        return HttpResponse.json({});
+      }),
+    );
+    await fill(form, FILLED);
+    await submit(form);
+    expect(await screen.findByText('Чек-ин отправлен')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Чек-ин' })).not.toBeInTheDocument();
+    const section = screen.getByRole('region', { name: 'Мой чек-ин' });
+    expect(within(section).getByText('Сделал форму входа')).toBeInTheDocument();
+    expect(within(section).getByText('Блокеров нет')).toBeInTheDocument();
+    const heading = within(section).getByRole('heading', { name: 'Мой чек-ин' });
+    await waitFor(() => expect(heading).toHaveFocus());
+  });
+
+  it('can be neither closed nor sent again while the request runs', async () => {
+    const sends = recordSends();
+    const { form } = await openForm(
+      http.post(
+        '*/api/organizations/:orgId/projects/:key/sprints/:sprintId/check-ins',
+        async () => {
+          await delay('infinite');
+          return HttpResponse.json({});
+        },
+      ),
+    );
+    await fill(form, FILLED);
+    await submit(form);
+    await waitFor(() => expect(form.getByRole('button', { name: 'Отправить' })).toBeDisabled());
+    await userEvent.keyboard('{Escape}');
+    await submit(form);
+    expect(screen.getByRole('dialog', { name: 'Чек-ин' })).toBeInTheDocument();
+    expect(form.getByRole('button', { name: 'Отмена' })).toBeDisabled();
+    expect(form.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+    expect(sends).toHaveLength(1);
+  });
+
+  it('marks the sprint as sent for the home page', async () => {
+    const { form, queryClient } = await openForm(...checkInIsAccepted());
+    // What the home page has read before the user came here.
+    const key = checkInKeys.today(acme.id);
+    queryClient.setQueryData(key, {
+      sprints: [
+        { sprintId: makeSprintOverview().sprint.id, state: 'available' },
+        { sprintId: 'other', state: 'available' },
+      ],
+    });
+    await fill(form, FILLED);
+    await submit(form);
+    await screen.findByRole('region', { name: 'Мой чек-ин' });
+    expect(queryClient.getQueryData(key)).toEqual({
+      sprints: [
+        { sprintId: makeSprintOverview().sprint.id, state: 'sent' },
+        { sprintId: 'other', state: 'available' },
+      ],
+    });
+  });
+
+  it('closes the form when the check-in was sent from another tab', async () => {
+    const { form } = await openForm(checkInSendFails(409, 'CHECK_IN_ALREADY_SENT'));
+    server.use(
+      myCheckInIs({ canCheckIn: false, checkIn: makeCheckIn({ doneText: 'Из другой вкладки' }) }),
+    );
+    await fill(form, FILLED);
+    await submit(form);
+    expect(await screen.findByText('Чек-ин за сегодня уже отправлен')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const section = await screen.findByRole('region', { name: 'Мой чек-ин' });
+    expect(within(section).getByText('Из другой вкладки')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Чек-ин' })).not.toBeInTheDocument();
+    const heading = within(section).getByRole('heading', { name: 'Мой чек-ин' });
+    await waitFor(() => expect(heading).toHaveFocus());
+  });
+
+  it.each([
+    ['SPRINT_NOT_ACTIVE', 409],
+    ['SPRINT_NOT_FOUND', 404],
+  ])('closes the form and shows the completed sprint on %s', async (code, status) => {
+    const overview = makeSprintOverview();
+    const { form } = await openForm(checkInSendFails(status, code));
+    server.use(
+      sprintOverviewIs({
+        ...overview,
+        sprint: { ...overview.sprint, status: 'completed' },
+        progress: null,
+      }),
+    );
+    await fill(form, FILLED);
+    await submit(form);
+    expect(await screen.findByText('Спринт уже завершён')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(await screen.findByText('Завершён')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Чек-ин' })).not.toBeInTheDocument();
+  });
+
+  it('closes the form and drops the button when the day is not a working one', async () => {
+    const { form } = await openForm(checkInSendFails(409, 'CHECK_IN_NOT_WORKING_DAY'));
+    server.use(myCheckInIs({ canCheckIn: false }));
+    await fill(form, FILLED);
+    await submit(form);
+    expect(await screen.findByText('Сегодня нерабочий день')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Чек-ин' })).not.toBeInTheDocument(),
+    );
+  });
+
+  it('keeps the form with its answers on any other error', async () => {
+    const { form } = await openForm(checkInSendFails(500));
+    await fill(form, FILLED);
+    await submit(form);
+    expect(await form.findByText('Не удалось отправить чек-ин')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Чек-ин' })).toBeInTheDocument();
+    expect(doneField(form)).toHaveValue('Сделал форму входа');
+    expect(form.getByRole('textbox', { name: 'Что планирую' })).toHaveValue('Описать API');
+    expect(form.getByRole('radio', { name: '4 из 5' })).toBeChecked();
+    expect(form.getByRole('button', { name: 'Отправить' })).toBeEnabled();
+  });
+
+  it('keeps the form and its button when a refetch forbids the check-in', async () => {
+    const { form, queryClient } = await openForm();
+    await userEvent.type(doneField(form), 'Сделал форму входа');
+    const overview = makeSprintOverview();
+    server.use(
+      myCheckInIs({ canCheckIn: false }),
+      sprintOverviewIs({
+        ...overview,
+        sprint: { ...overview.sprint, status: 'completed' },
+        progress: null,
+      }),
+    );
+    await queryClient.invalidateQueries();
+    expect(await screen.findByText('Завершён')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Чек-ин' })).toBeInTheDocument();
+    expect(doneField(form)).toHaveValue('Сделал форму входа');
+    await userEvent.click(form.getByRole('button', { name: 'Отмена' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Чек-ин' })).not.toBeInTheDocument();
   });
 });

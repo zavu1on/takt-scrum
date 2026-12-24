@@ -1,0 +1,36 @@
+{
+  "button": "Check-in",
+  "buttonOf": "Check-in: {{project}}, {{sprint}}",
+  "done": "Check-in done",
+  "fields": {
+    "done": "What I did",
+    "plan": "What I plan",
+    "blockers": "Blockers"
+  },
+  "confidence": {
+    "label": "Confidence in the sprint",
+    "value": "{{value}} of 5"
+  },
+  "answers": {
+    "title": "My check-in",
+    "noBlockers": "No blockers"
+  },
+  "form": {
+    "submit": "Send",
+    "errors": {
+      "doneRequired": "Write what you did",
+      "planRequired": "Write what you plan",
+      "confidenceRequired": "Choose your confidence",
+      "tooLong": "No longer than 2000 characters"
+    },
+    "draftFailed": "Could not fill in your issues",
+    "sent": "Check-in sent",
+    "cancel": "Cancel",
+    "failed": "Could not send the check-in"
+  },
+  "refusal": {
+    "alreadySent": "Today's check-in is already sent",
+    "notWorkingDay": "Today is not a working day",
+    "sprintCompleted": "The sprint is already completed"
+  }
+}

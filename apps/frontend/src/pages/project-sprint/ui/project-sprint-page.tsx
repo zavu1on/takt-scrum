@@ -96,6 +96,7 @@ export function ProjectSprintPage() {
           organizationId={organizationId}
           projectKey={projectKey}
           canManage={hasProjectPermission(project, 'manage_sprints')}
+          canCheckIn={hasProjectPermission(project, 'check_in')}
           overview={overview.data}
           timeZone={detail.data.timezone}
         />

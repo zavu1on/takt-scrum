@@ -1,0 +1,36 @@
+{
+  "button": "Чек-ин",
+  "buttonOf": "Чек-ин: {{project}}, {{sprint}}",
+  "done": "Чек-ин пройден",
+  "fields": {
+    "done": "Что сделал",
+    "plan": "Что планирую",
+    "blockers": "Блокеры"
+  },
+  "confidence": {
+    "label": "Уверенность в спринте",
+    "value": "{{value}} из 5"
+  },
+  "answers": {
+    "title": "Мой чек-ин",
+    "noBlockers": "Блокеров нет"
+  },
+  "form": {
+    "submit": "Отправить",
+    "errors": {
+      "doneRequired": "Напишите, что вы сделали",
+      "planRequired": "Напишите, что вы планируете",
+      "confidenceRequired": "Выберите уверенность",
+      "tooLong": "Не длиннее 2000 символов"
+    },
+    "draftFailed": "Не удалось подставить задачи",
+    "sent": "Чек-ин отправлен",
+    "cancel": "Отмена",
+    "failed": "Не удалось отправить чек-ин"
+  },
+  "refusal": {
+    "alreadySent": "Чек-ин за сегодня уже отправлен",
+    "notWorkingDay": "Сегодня нерабочий день",
+    "sprintCompleted": "Спринт уже завершён"
+  }
+}

@@ -43,6 +43,13 @@ import {
   sprintOverviewIs,
 } from '@/test/sprints';
 import { makeUser, meAs } from '@/test/users';
+import {
+  checkInIsAccepted,
+  checkInSendFails,
+  myCheckInIs,
+  todayCheckInsAre,
+  todayCheckInsFail,
+} from '@/test/check-ins';
 
 const member = (userId: string) => ({
   membershipId: `7f1c2a52-6a0e-4a3b-9d61-${userId.padStart(12, '0')}`,
@@ -597,5 +604,229 @@ describe('OrgHomePage', () => {
       expect(screen.queryByRole('link', { name: 'Пригласить коллег' })).toBeNull(),
     );
     expect(screen.queryByText(/единственный участник/)).not.toBeInTheDocument();
+  });
+});
+
+/** «Спринт 1» of `TKT` and of `WEB`, which are two different sprints. */
+function twoSprints(): [ActiveSprint, ActiveSprint] {
+  const tkt = makeActiveSprint();
+  const web = makeActiveSprint({ key: 'WEB', name: 'Сайт' });
+  return [tkt, { ...web, sprint: { ...web.sprint, id: '6d2e3f63-7b1b-4b4c-8e72-000000000702' } }];
+}
+
+/** The cards of «Активные спринты», once they are loaded. */
+async function sprintCards() {
+  const sprints = await section('Активные спринты');
+  return within(sprints).findAllByRole('listitem');
+}
+
+/** Waits until everything on the home has been read, also the state of the check-ins. */
+async function loadedCard({ queryClient }: ReturnType<typeof open>) {
+  const [card] = await sprintCards();
+  await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+  return within(card!);
+}
+
+describe('OrgHomePage: check-in on the cards', () => {
+  it('marks the sent check-in of one sprint and offers the other', async () => {
+    const [tkt, web] = twoSprints();
+    signedIn({ sprints: [tkt, web] });
+    server.use(
+      todayCheckInsAre([
+        { sprintId: tkt.sprint.id, state: 'sent' },
+        { sprintId: web.sprint.id, state: 'available' },
+      ]),
+    );
+    open();
+    const [sent, available] = await sprintCards();
+
+    expect(await within(sent!).findByText('Чек-ин пройден')).toBeInTheDocument();
+    expect(within(sent!).queryByRole('button')).not.toBeInTheDocument();
+    const button = within(available!).getByRole('button', { name: 'Чек-ин: WEB, Спринт 1' });
+    expect(button).toHaveTextContent('Чек-ин');
+    expect(within(available!).queryByText('Чек-ин пройден')).not.toBeInTheDocument();
+    // The button is not a part of the link to the sprint.
+    expect(within(available!).getByRole('link')).not.toContainElement(button);
+  });
+
+  // The server leaves a sprint out for a Viewer of its project and on a day that is not working.
+  it.each(['a Viewer of the project', 'a day that is not a working one'])(
+    'has neither the button nor the mark for %s',
+    async () => {
+      signedIn({ role: 'member', sprints: [makeActiveSprint()] });
+      server.use(todayCheckInsAre([]));
+      const card = await loadedCard(open());
+      expect(card.queryByRole('button')).not.toBeInTheDocument();
+      expect(card.queryByText('Чек-ин пройден')).not.toBeInTheDocument();
+    },
+  );
+
+  it('offers the check-in to an Admin who is not a member of the project', async () => {
+    signedIn({
+      role: 'admin',
+      sprints: [makeActiveSprint()],
+    });
+    server.use(todayCheckInsAre([{ sprintId: makeActiveSprint().sprint.id, state: 'available' }]));
+    const card = await loadedCard(open());
+    expect(card.getByRole('button', { name: 'Чек-ин: TKT, Спринт 1' })).toBeInTheDocument();
+  });
+
+  it('keeps the cards without any message when the state of the check-ins does not load', async () => {
+    signedIn({ sprints: [makeActiveSprint()] });
+    server.use(todayCheckInsFail(500));
+    const card = await loadedCard(open());
+    expect(card.getByRole('link', { name: 'TKT Спринт 1' })).toBeInTheDocument();
+    expect(card.queryByRole('button')).not.toBeInTheDocument();
+    expect(card.queryByText('Чек-ин пройден')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
+describe('OrgHomePage: sending a check-in', () => {
+  const sprintId = makeActiveSprint().sprint.id;
+  const CHECK_IN_BUTTON = 'Чек-ин: TKT, Спринт 1';
+
+  /** Anna sees «Спринт 1» of `TKT` with the button and can open the page of the sprint. */
+  function canCheckIn() {
+    const tkt = makeProject();
+    signedIn({ projects: [tkt], sprints: [makeActiveSprint()] });
+    server.use(
+      todayCheckInsAre([{ sprintId, state: 'available' }]),
+      projectDetailIs(tkt),
+      projectVisitsAccepted(),
+      sprintOverviewIs(makeSprintOverview()),
+    );
+  }
+
+  /** The server stores the check-in and tells about it from then on. */
+  const sendingWorks = () =>
+    checkInIsAccepted(() => server.use(todayCheckInsAre([{ sprintId, state: 'sent' }])));
+
+  async function openForm(user: UserEvent) {
+    await user.click(await screen.findByRole('button', { name: CHECK_IN_BUTTON }));
+    const form = within(await screen.findByRole('dialog', { name: 'Чек-ин' }));
+    await form.findByRole('textbox', { name: 'Что сделал' });
+    return form;
+  }
+
+  async function send(user: UserEvent, form: Awaited<ReturnType<typeof openForm>>) {
+    await user.type(form.getByRole('textbox', { name: 'Что сделал' }), 'Сделал форму входа');
+    await user.type(form.getByRole('textbox', { name: 'Что планирую' }), 'Описать API');
+    await user.click(form.getByRole('radio', { name: '4 из 5' }));
+    await user.click(form.getByRole('button', { name: 'Отправить' }));
+  }
+
+  it('sends the check-in without leaving the home and marks the card', async () => {
+    canCheckIn();
+    server.use(...sendingWorks());
+    const user = userEvent.setup();
+    const { router, queryClient } = open();
+    const form = await openForm(user);
+    expect(router.state.location.pathname).toBe('/o/acme');
+
+    await send(user, form);
+
+    expect(await screen.findByText('Чек-ин отправлен')).toBeInTheDocument();
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    const [card] = await sprintCards();
+    expect(within(card!).getByText('Чек-ин пройден')).toBeInTheDocument();
+    expect(within(card!).queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(card!).getByRole('link', { name: 'TKT Спринт 1' })).toHaveFocus(),
+    );
+    expect(router.state.location.pathname).toBe('/o/acme');
+  });
+
+  it.each([
+    ['forbids the check-in', false],
+    ['drops the completed sprint', true],
+  ])('keeps the form with its answers when a refetch %s', async (_what, completed) => {
+    canCheckIn();
+    const user = userEvent.setup();
+    const { queryClient } = open();
+    const form = await openForm(user);
+    await user.type(form.getByRole('textbox', { name: 'Что сделал' }), 'Сделал форму входа');
+    server.use(todayCheckInsAre([]), ...(completed ? [activeSprintsAre([])] : []));
+
+    // What a focus of the window does: every query on the screen is read again.
+    await act(() => queryClient.invalidateQueries());
+
+    expect(screen.getByRole('dialog', { name: 'Чек-ин' })).toBeInTheDocument();
+    expect(form.getByRole('textbox', { name: 'Что сделал' })).toHaveValue('Сделал форму входа');
+    await user.click(form.getByRole('button', { name: 'Отмена' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: CHECK_IN_BUTTON })).not.toBeInTheDocument();
+    expect(screen.queryAllByText('Активных спринтов нет')).toHaveLength(completed ? 1 : 0);
+  });
+
+  it('marks the card and focuses its link when the check-in was sent from another tab', async () => {
+    canCheckIn();
+    server.use(checkInSendFails(409, 'CHECK_IN_ALREADY_SENT'));
+    const user = userEvent.setup();
+    open();
+    const form = await openForm(user);
+    server.use(todayCheckInsAre([{ sprintId, state: 'sent' }]));
+
+    await send(user, form);
+
+    expect(await screen.findByText('Чек-ин за сегодня уже отправлен')).toBeInTheDocument();
+    expect(await screen.findByText('Чек-ин пройден')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('link', { name: 'TKT Спринт 1' })).toHaveFocus());
+  });
+
+  it('drops the card and says why when the sprint is completed already', async () => {
+    canCheckIn();
+    server.use(checkInSendFails(409, 'SPRINT_NOT_ACTIVE'));
+    const user = userEvent.setup();
+    open();
+    const form = await openForm(user);
+    server.use(todayCheckInsAre([]), activeSprintsAre([]));
+
+    await send(user, form);
+
+    expect(await screen.findByText('Спринт уже завершён')).toBeInTheDocument();
+    expect(await screen.findByText('Активных спринтов нет')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('shows the answers on the sprint page after a check-in from the home', async () => {
+    canCheckIn();
+    server.use(...sendingWorks());
+    const user = userEvent.setup();
+    const { router } = renderWithProviders('/o/acme', { queryClient: createQueryClient() });
+    await send(user, await openForm(user));
+    await screen.findByText('Чек-ин пройден');
+
+    await user.click(screen.getByRole('link', { name: 'TKT Спринт 1' }));
+
+    expect(router.state.location.pathname).toBe('/o/acme/p/TKT/sprints/1');
+    const answers = await screen.findByRole('region', { name: 'Мой чек-ин' });
+    expect(within(answers).getByText('Сделал форму входа')).toBeInTheDocument();
+    expect(within(answers).getByText('Описать API')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Чек-ин' })).not.toBeInTheDocument();
+  });
+
+  it('marks the card after a check-in from the page of the sprint', async () => {
+    // A wide screen, where the sidebar stays next to the page.
+    onTestFinished(setViewportWidth(1280));
+    canCheckIn();
+    // The handler of `mine` in `sendingWorks` goes first, so it wins over this one.
+    server.use(...sendingWorks(), myCheckInIs());
+    const user = userEvent.setup();
+    renderWithProviders('/o/acme', { queryClient: createQueryClient() });
+    await user.click(await screen.findByRole('link', { name: 'TKT Спринт 1' }));
+    await user.click(await screen.findByRole('button', { name: 'Чек-ин' }));
+    const form = within(await screen.findByRole('dialog', { name: 'Чек-ин' }));
+    await form.findByRole('textbox', { name: 'Что сделал' });
+    await send(user, form);
+    await screen.findByRole('region', { name: 'Мой чек-ин' });
+
+    await user.click(screen.getByRole('link', { name: 'Главная' }));
+
+    const [card] = await sprintCards();
+    expect(await within(card!).findByText('Чек-ин пройден')).toBeInTheDocument();
+    expect(within(card!).queryByRole('button')).not.toBeInTheDocument();
   });
 });

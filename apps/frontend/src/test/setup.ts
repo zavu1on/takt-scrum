@@ -5,6 +5,7 @@ import { http, HttpResponse } from 'msw';
 import { toast } from 'sonner';
 import { afterAll, afterEach, beforeEach } from 'vitest';
 import { i18n } from '@/shared/i18n';
+import { checkInDraftIs, myCheckInIs, todayCheckInsAre } from './check-ins';
 import { server } from './server';
 
 // The first render of a page loads many modules, which can take over a second on a busy machine.
@@ -13,7 +14,8 @@ configure({ asyncUtilTimeout: 4000 });
 // Listen at import time, not in beforeAll: createAuthClient keeps a reference to the global
 // fetch when it is created, and that must be the fetch patched by MSW.
 server.listen({ onUnhandledFrame: 'error' });
-// GitHub sign-in is off, no accounts are linked, and there is nothing to notify about by default.
+// GitHub sign-in is off, no accounts are linked, there is nothing to notify about and no check-in to
+// send by default.
 // Tests override these handlers.
 beforeEach(async () => {
   // Tests that do not render the app still expect the Russian texts.
@@ -26,6 +28,12 @@ beforeEach(async () => {
       HttpResponse.json({ notifications: [], unreadCount: 0 }),
     ),
     http.get('*/api/me/invitations', () => HttpResponse.json([])),
+    // The page of an active sprint reads it for those who may check in.
+    myCheckInIs({ canCheckIn: false }),
+    // The check-in form reads it when it opens.
+    checkInDraftIs([]),
+    // The home reads it next to the active sprints.
+    todayCheckInsAre([]),
   );
 });
 afterEach(() => {
