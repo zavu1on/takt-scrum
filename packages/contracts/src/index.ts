@@ -17,3 +17,4 @@ export * from './sprints/sprints.js';
 export * from './sprints/sprint-overview.js';
 export * from './sprints/sprint-history.js';
 export * from './sprints/active-sprints.js';
+export * from './notifications/notifications.js';

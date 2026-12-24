@@ -2,8 +2,8 @@
 
 ## 1. [contracts] Контракты уведомлений
 
-- [ ] 1.1 [contracts] Добавить модуль `notifications/notifications.ts` с `notificationSchema`, `notificationsResponseSchema` и `NOTIFICATION_LIST_LIMIT` по design D9 и реэкспортировать его; тесты принимают все четыре вида, пустого автора и пустой список и отклоняют неизвестный вид, смену статуса без `from` или `to`, уведомление без задачи и отрицательное число непрочитанных (covers notifications: Состав и порядок, Автор удалил аккаунт, Уведомлений нет). `verify: pnpm --filter @takt/contracts typecheck && pnpm --filter @takt/contracts test notifications && pnpm --filter @takt/contracts build`
-- [ ] 1.2 [contracts] Добавить `readAllNotificationsRequestSchema` и код ошибки `NOTIFICATION_NOT_FOUND` по design D9 и собрать пакет; тесты принимают UUID в `through` и отклоняют пустое тело, строку не в формате UUID и лишнее поле (covers notifications: Прочитать все, Чужое уведомление). `verify: pnpm --filter @takt/contracts typecheck && pnpm --filter @takt/contracts test notifications && pnpm --filter @takt/contracts build`
+- [x] 1.1 [contracts] Добавить модуль `notifications/notifications.ts` с `notificationSchema`, `notificationsResponseSchema` и `NOTIFICATION_LIST_LIMIT` по design D9 и реэкспортировать его; тесты принимают все четыре вида, пустого автора и пустой список и отклоняют неизвестный вид, смену статуса без `from` или `to`, уведомление без задачи и отрицательное число непрочитанных (covers notifications: Состав и порядок, Автор удалил аккаунт, Уведомлений нет). `verify: pnpm --filter @takt/contracts typecheck && pnpm --filter @takt/contracts test notifications && pnpm --filter @takt/contracts build`
+- [x] 1.2 [contracts] Добавить `readAllNotificationsRequestSchema` и код ошибки `NOTIFICATION_NOT_FOUND` по design D9 и собрать пакет; тесты принимают UUID в `through` и отклоняют пустое тело, строку не в формате UUID и лишнее поле (covers notifications: Прочитать все, Чужое уведомление). `verify: pnpm --filter @takt/contracts typecheck && pnpm --filter @takt/contracts test notifications && pnpm --filter @takt/contracts build`
 
 ## 2. [backend] Создание уведомлений о событиях задач
 
