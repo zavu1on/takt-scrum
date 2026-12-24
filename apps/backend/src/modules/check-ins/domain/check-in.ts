@@ -1,14 +1,20 @@
 import type { CalendarDate } from '../../../shared/domain/calendar-date.js';
 import type { WorkingCalendar } from '../../../shared/domain/working-calendar.js';
 import type { CheckInText } from './check-in-text.js';
-import { CheckInSprintNotActiveError, NotWorkingDayError } from './check-ins.errors.js';
+import {
+  CheckInSprintNotActiveError,
+  MissingBlockersTextError,
+  NotWorkingDayError,
+} from './check-ins.errors.js';
 import type { Confidence } from './confidence.js';
+import type { LinkedIssues } from './linked-issues.js';
 
 export interface CheckInAnswers {
   doneText: CheckInText;
   planText: CheckInText;
   blockersText: CheckInText | null;
   confidence: Confidence;
+  linkedIssues: LinkedIssues;
 }
 
 export interface CheckInState extends CheckInAnswers {
@@ -40,6 +46,7 @@ export class CheckIn {
    * The rule of one check-in per day is kept by the repository.
    * @throws CheckInSprintNotActiveError when the sprint is not active
    * @throws NotWorkingDayError when today is not a working day of the organization
+   * @throws MissingBlockersTextError when issues are named without the blockers text
    */
   static send(input: SendCheckInInput): CheckIn {
     const { id, organizationId, sprint, userId, answers, calendar, now } = input;
@@ -49,6 +56,9 @@ export class CheckIn {
     const date = calendar.dayOf(now);
     if (!calendar.isWorkingDay(date)) {
       throw new NotWorkingDayError('A check-in can be sent only on a working day');
+    }
+    if (!answers.linkedIssues.isEmpty && answers.blockersText === null) {
+      throw new MissingBlockersTextError('Named issues need the blockers text');
     }
     return new CheckIn({
       ...answers,
@@ -100,5 +110,8 @@ export class CheckIn {
   }
   get confidence(): Confidence {
     return this.state.confidence;
+  }
+  get linkedIssues(): LinkedIssues {
+    return this.state.linkedIssues;
   }
 }

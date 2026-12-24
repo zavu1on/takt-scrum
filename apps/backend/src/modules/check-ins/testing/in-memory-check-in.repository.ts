@@ -10,6 +10,11 @@ export class InMemoryCheckInRepository extends CheckInRepository {
     return this.checkIns;
   }
 
+  /** Keeps the first `count` check-ins, which undoes the later ones. */
+  truncate(count: number): void {
+    this.checkIns.length = count;
+  }
+
   async add(checkIn: CheckIn): Promise<void> {
     if ((await this.find(checkIn.sprintId, checkIn.userId, checkIn.date)) !== null) {
       throw new CheckInAlreadySentError('The check-in of today is already sent');

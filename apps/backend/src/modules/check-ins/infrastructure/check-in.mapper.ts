@@ -3,6 +3,7 @@ import { CalendarDate } from '../../../shared/domain/calendar-date.js';
 import { CheckInText } from '../domain/check-in-text.js';
 import { CheckIn } from '../domain/check-in.js';
 import { Confidence } from '../domain/confidence.js';
+import { LinkedIssues } from '../domain/linked-issues.js';
 
 export const checkInMapper = {
   toColumns(checkIn: CheckIn): CheckInRow {
@@ -16,6 +17,7 @@ export const checkInMapper = {
       planText: checkIn.planText.value,
       blockersText: checkIn.blockersText?.value ?? null,
       confidence: checkIn.confidence.level,
+      linkedIssueIds: [...checkIn.linkedIssues.ids],
       createdAt: checkIn.createdAt,
     };
   },
@@ -31,6 +33,7 @@ export const checkInMapper = {
       planText: CheckInText.restore(row.planText),
       blockersText: row.blockersText === null ? null : CheckInText.restore(row.blockersText),
       confidence: Confidence.of(row.confidence),
+      linkedIssues: LinkedIssues.restore(row.linkedIssueIds),
       createdAt: row.createdAt,
     });
   },

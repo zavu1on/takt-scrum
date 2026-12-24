@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { CheckIn } from '../../domain/check-in.js';
 import { CheckInSprintNotFoundError } from '../../domain/check-ins.errors.js';
+import { CheckInIssues, type LinkedIssueRef } from '../ports/check-in-issues.js';
 import { CheckInSprints } from '../ports/check-in-sprints.js';
 import { CheckInRepository } from '../ports/check-in.repository.js';
 import { Clock } from '../ports/clock.js';
@@ -10,6 +11,7 @@ export interface GetMyCheckInCommand {
   organizationId: string;
   membershipId: string;
   projectId: string;
+  projectKey: string;
   sprintId: string;
   userId: string;
 }
@@ -19,6 +21,8 @@ export interface MyCheckIn {
   canCheckIn: boolean;
   /** The check-in of today, or null. */
   checkIn: CheckIn | null;
+  /** The linked issues of the check-in that still exist; empty without a check-in. */
+  linkedIssues: LinkedIssueRef[];
 }
 
 /** Reads the check-in of the user for today in a sprint. The caller checks the permission. */
@@ -29,6 +33,7 @@ export class GetMyCheckInUseCase {
     private readonly sprints: CheckInSprints,
     private readonly calendars: OrganizationCalendar,
     private readonly clock: Clock,
+    private readonly issues: CheckInIssues,
   ) {}
 
   /** @throws CheckInSprintNotFoundError when the project has no such sprint */
@@ -40,9 +45,15 @@ export class GetMyCheckInUseCase {
     const calendar = await this.calendars.of(command.organizationId, command.membershipId);
     const now = this.clock.now();
     const checkIn = await this.checkIns.find(sprint.id, command.userId, calendar.dayOf(now));
+    const linkedIssues = await this.issues.refs({
+      organizationId: command.organizationId,
+      projectKey: command.projectKey,
+      issueIds: checkIn?.linkedIssues.ids ?? [],
+    });
     return {
       canCheckIn: checkIn === null && CheckIn.isOpen(sprint, calendar, now),
       checkIn,
+      linkedIssues,
     };
   }
 }

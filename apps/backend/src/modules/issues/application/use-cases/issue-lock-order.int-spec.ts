@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestApp } from '../../../../../test/create-test-app.js';
+import { expectNoDeadlock, holdUntilBlocking, settle } from '../../../../../test/lock-order.js';
 import { IssueNotFoundError, IssueNotOnBoardError } from '../../domain/issues.errors.js';
 import { PrismaUnitOfWork } from '../../../../prisma/prisma-unit-of-work.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
@@ -23,6 +24,7 @@ import { PrismaIssueActivityLog } from '../../infrastructure/prisma-issue-activi
 import { PrismaIssueRepository } from '../../infrastructure/prisma-issue.repository.js';
 import { PrismaLabelRepository } from '../../infrastructure/prisma-label.repository.js';
 import { FakeAssigneePolicy } from '../../testing/fake-assignee-policy.js';
+import { FakeProjectLock } from '../../testing/fake-project-lock.js';
 import { FakeSprintScope } from '../../testing/fake-sprint-scope.js';
 import { FixedClock } from '../../testing/fixed-clock.js';
 import { anIssue, type AnIssueOptions } from '../../testing/issue.factory.js';
@@ -92,40 +94,6 @@ function pauseAfterNextCall<T extends object>(
   });
 }
 
-/**
- * Holds the transaction that next calls the method, right after the call, until another
- * transaction waits for one of its locks. So the two really overlap, in a known order.
- */
-function holdUntilBlocking<T extends object>(
-  prisma: PrismaService,
-  target: T,
-  method: keyof T & string,
-) {
-  const methods = target as Record<string, (...args: unknown[]) => Promise<unknown>>;
-  const original = methods[method]!.bind(target);
-  let arrive!: () => void;
-  const reached = new Promise<void>((resolve) => (arrive = resolve));
-  const hold = { reached, blockedOther: false, restore: () => {} };
-  const spy = vi.spyOn(methods, method).mockImplementationOnce(async (...args) => {
-    const result = await original(...args);
-    const [{ pid }] = (await prisma.db.$queryRaw`SELECT pg_backend_pid() AS pid`) as [
-      { pid: number },
-    ];
-    arrive();
-    // Stops before the transaction timeout of Prisma, which is 5 seconds.
-    for (let attempt = 0; attempt < 150 && !hold.blockedOther; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      // Read outside the transaction, which would keep one snapshot of the activity view.
-      const waiting = await prisma.$queryRaw<unknown[]>`
-        SELECT 1 FROM pg_stat_activity WHERE ${pid}::int = ANY(pg_blocking_pids(pid))`;
-      hold.blockedOther = waiting.length > 0;
-    }
-    return result;
-  });
-  hold.restore = () => spy.mockRestore();
-  return hold;
-}
-
 /** Resolves when another backend waits for a lock of one of `pids`. @returns its pid */
 async function waiterOn(prisma: PrismaService, ...pids: number[]): Promise<number> {
   for (let attempt = 0; attempt < 150; attempt += 1) {
@@ -137,18 +105,6 @@ async function waiterOn(prisma: PrismaService, ...pids: number[]): Promise<numbe
   }
   throw new Error('No transaction waits for the lock');
 }
-
-const settle = async (...runs: Promise<unknown>[]) => {
-  const results = await Promise.allSettled(runs);
-  return results.map((result) => (result.status === 'fulfilled' ? null : result.reason));
-};
-
-const expectNoDeadlock = (errors: unknown[]) => {
-  for (const error of errors) {
-    expect(String(error)).not.toMatch(/deadlock|40P01/i);
-    if (error !== null) expect((error as { code?: unknown }).code).toBeUndefined();
-  }
-};
 
 describe('lock order of the issue use cases', () => {
   let app: INestApplication;
@@ -262,6 +218,7 @@ describe('lock order of the issue use cases', () => {
     const rendezvous = new Rendezvous();
     const block = new BlockIssueUseCase(
       pausedAfterFirstLock(real, rendezvous),
+      new FakeProjectLock(),
       unitOfWork,
       activity,
       clock,
@@ -485,6 +442,44 @@ describe('lock order of the issue use cases', () => {
     const row = await prisma.issue.findUniqueOrThrow({ where: { id: issueId } });
     expect(row.status).toBe('in_progress');
     expect(row.assigneeId).toBeNull();
+  });
+
+  it('does not deadlock when an issue is blocked while its assignee is removed from the project', async () => {
+    const project = await aProject();
+    const lead = await aMember(project, 'lead');
+    const assignee = await aMember(project, 'member');
+    const issueId = await anIssueRow(prisma, project, 1);
+    await prisma.issue.update({ where: { id: issueId }, data: { assigneeId: assignee.userId } });
+    const rendezvous = new Rendezvous();
+    const spies = [
+      pauseAfterNextCall(app.get(IssueRepository), 'findByRefForUpdate', rendezvous),
+      pauseAfterNextCall(app.get(ProjectRepository), 'findByKeyForUpdate', rendezvous),
+    ];
+
+    const errors = await settle(
+      app.get(BlockIssueUseCase).execute({
+        ...command(project),
+        ref: 'TKT-1',
+        reason: 'Ждём доступ',
+        blockingIssueId: null,
+      }),
+      app.get(RemoveProjectMemberUseCase).execute({
+        organizationId: project.organizationId,
+        actorMembershipId: lead.membershipId,
+        actorUserId: lead.userId,
+        key: 'TKT',
+        membershipId: assignee.membershipId,
+      }),
+    );
+    for (const spy of spies) spy.mockRestore();
+
+    expect(errors).toEqual([null, null]);
+    const row = await prisma.issue.findUniqueOrThrow({ where: { id: issueId } });
+    expect(row).toMatchObject({
+      isBlocked: true,
+      blockedReason: 'Ждём доступ',
+      assigneeId: null,
+    });
   });
 
   it('refuses a comment that waited for the deletion of its issue and notifies nobody', async () => {

@@ -6,6 +6,7 @@ import {
   InvalidBlockReasonError,
   IssueNotFoundError,
 } from '../../domain/issues.errors.js';
+import { FakeProjectLock } from '../../testing/fake-project-lock.js';
 import { FixedClock } from '../../testing/fixed-clock.js';
 import { ImmediateUnitOfWork } from '../../testing/immediate-unit-of-work.js';
 import { InMemoryIssueActivityLog } from '../../testing/in-memory-issue-activity.log.js';
@@ -17,13 +18,16 @@ describe('BlockIssueUseCase', () => {
   let issues: InMemoryIssueRepository;
   let activity: InMemoryIssueActivityLog;
   const now = new Date('2026-12-15T10:00:00Z');
+  let projects: FakeProjectLock;
   let blockIssue: BlockIssueUseCase;
 
   beforeEach(() => {
     issues = new InMemoryIssueRepository();
     activity = new InMemoryIssueActivityLog();
+    projects = new FakeProjectLock();
     blockIssue = new BlockIssueUseCase(
       issues,
+      projects,
       new ImmediateUnitOfWork(),
       activity,
       new FixedClock(now),
@@ -63,7 +67,7 @@ describe('BlockIssueUseCase', () => {
     });
   });
 
-  it('locks the backlog before the blocking issue row and the issue row', async () => {
+  it('locks the project, then the backlog, the blocking issue row and the issue row', async () => {
     await issues.add(anIssue({ number: 1 }));
     await issues.add(anIssue({ number: 2, rank: 'i00001' }));
     const calls: string[] = [];
@@ -78,10 +82,19 @@ describe('BlockIssueUseCase', () => {
         return original(...args);
       });
     }
+    const hold = vi.spyOn(projects, 'holdShared').mockImplementation(async () => {
+      calls.push('holdShared');
+    });
 
     await block('Ждём', 'issue-2');
 
-    expect(calls).toEqual(['lockBacklog', 'findBlockingIssueForShare', 'findByRefForUpdate']);
+    expect(calls).toEqual([
+      'holdShared',
+      'lockBacklog',
+      'findBlockingIssueForShare',
+      'findByRefForUpdate',
+    ]);
+    expect(hold).toHaveBeenCalledWith('org-1', 'project-1');
   });
 
   it('does not lock the backlog when there is no blocking issue', async () => {

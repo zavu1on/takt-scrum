@@ -557,6 +557,8 @@ model CheckIn {
   planText       String   @map("plan_text")
   blockersText   String?  @map("blockers_text")
   confidence     Int      @db.SmallInt
+  /// The issues named as blocked, in the order of the choice. Deleted issues stay in the list.
+  linkedIssueIds String[] @default([]) @map("linked_issue_ids") @db.Uuid
   createdAt      DateTime @map("created_at") @db.Timestamptz()
 
   sprint Sprint @relation(fields: [sprintId], references: [id], onDelete: Cascade)

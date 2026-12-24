@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { WorkingDays } from '../../../../shared/domain/working-days.js';
 import { FixedClock } from '../../testing/fixed-clock.js';
+import { InMemoryCheckInIssues } from '../../testing/in-memory-check-in-issues.js';
 import { InMemoryCheckInProjects } from '../../testing/in-memory-check-in-projects.js';
 import { InMemoryCheckInRepository } from '../../testing/in-memory-check-in.repository.js';
 import { InMemoryCheckInSprints } from '../../testing/in-memory-check-in-sprints.js';
 import { InMemoryOrganizationCalendar } from '../../testing/in-memory-organization-calendar.js';
+import { RollingBackUnitOfWork } from '../../testing/rolling-back-unit-of-work.js';
 import {
   ListTodayCheckInsUseCase,
   type ListTodayCheckInsCommand,
@@ -34,7 +36,14 @@ describe('ListTodayCheckInsUseCase', () => {
     projects.add('project-OLD', 'OLD');
     sprints.add('project-OLD', { id: 'sprint-planned', isActive: false });
     const calendars = new InMemoryOrganizationCalendar('Europe/Moscow', WorkingDays.default());
-    sendCheckIn = new SendCheckInUseCase(checkIns, sprints, calendars, clock);
+    sendCheckIn = new SendCheckInUseCase(
+      checkIns,
+      sprints,
+      calendars,
+      clock,
+      new InMemoryCheckInIssues(),
+      new RollingBackUnitOfWork(checkIns),
+    );
     listToday = new ListTodayCheckInsUseCase(checkIns, projects, sprints, calendars, clock);
   });
 
@@ -51,11 +60,13 @@ describe('ListTodayCheckInsUseCase', () => {
     sendCheckIn.execute({
       ...actor(name),
       projectId: `project-${key}`,
+      projectKey: key,
       sprintId: `sprint-${key}`,
       doneText: 'Сделал',
       planText: 'Сделаю',
       blockersText: null,
       confidence: 4,
+      linkedIssueIds: [],
     });
 
   it('marks the sprint with a check-in of today as sent and the other one as available', async () => {

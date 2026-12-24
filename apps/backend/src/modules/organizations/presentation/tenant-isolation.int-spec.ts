@@ -569,6 +569,38 @@ describe('tenant isolation (integration)', () => {
       expect(sprints).toEqual([{ sprintId: sprintIds[0], state: 'available' }]);
     });
 
+    it('refuses BET-1 in a check-in of "Acme" from a member of both and keeps it', async () => {
+      const { anna, acme, betaIssueId } = await issueWorld();
+      const base = `/api/organizations/${acme.id}/projects/TKT/sprints`;
+      const sprint = await kit
+        .send('post', base, anna.cookie)
+        .send({ name: 'Спринт 1', startDate: '2027-01-04', endDate: '2027-01-17' })
+        .expect(201);
+      const sprintId = (sprint.body as { id: string }).id;
+      await kit.prisma.sprint.update({ where: { id: sprintId }, data: { status: 'active' } });
+      // Every day is a working day, so the test does not depend on the day it runs.
+      await kit
+        .send('patch', `/api/organizations/${acme.id}`, anna.cookie)
+        .send({ workingDays: [1, 2, 3, 4, 5, 6, 7] })
+        .expect(200);
+
+      const res = await kit
+        .send('post', `${base}/${sprintId}/check-ins`, anna.cookie)
+        .send({
+          doneText: 'Сделал',
+          planText: 'Сделаю',
+          blockersText: 'Жду доступ',
+          confidence: 4,
+          linkedIssueIds: [betaIssueId],
+        })
+        .expect(409);
+
+      expect(apiErrorSchema.parse(res.body).code).toBe('CHECK_IN_ISSUES_UNAVAILABLE');
+      const issue = await kit.prisma.issue.findUniqueOrThrow({ where: { id: betaIssueId } });
+      expect(issue.isBlocked).toBe(false);
+      expect(await kit.prisma.checkIn.count({ where: { sprintId } })).toBe(0);
+    });
+
     it('gives a member of both organizations only the own issues of the organization in the address', async () => {
       const { anna, acme, beta, betaIssueId } = await issueWorld();
       const created = await kit

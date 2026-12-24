@@ -3,6 +3,8 @@ import { IssuesModule } from '../issues/issues.module.js';
 import { OrganizationsModule } from '../organizations/organizations.module.js';
 import { ProjectsModule } from '../projects/projects.module.js';
 import { SprintsModule } from '../sprints/sprints.module.js';
+import { CheckInIssues } from './application/ports/check-in-issues.js';
+import { IssuesCheckInIssues } from './infrastructure/issues-check-in-issues.js';
 import { CheckInProjects } from './application/ports/check-in-projects.js';
 import { ListTodayCheckInsUseCase } from './application/use-cases/list-today-check-ins.use-case.js';
 import { ProjectsCheckInProjects } from './infrastructure/projects-check-in-projects.js';
@@ -32,6 +34,7 @@ import { CheckInsController } from './presentation/check-ins.controller.js';
     { provide: OrganizationCalendar, useClass: OrganizationsCalendar },
     { provide: Clock, useClass: SystemClock },
     { provide: MovedIssues, useClass: IssuesMovedIssues },
+    { provide: CheckInIssues, useClass: IssuesCheckInIssues },
     { provide: CheckInProjects, useClass: ProjectsCheckInProjects },
     SendCheckInUseCase,
     ListTodayCheckInsUseCase,

@@ -9,6 +9,7 @@ import { BlockingIssueNotFoundError, IssueNotFoundError } from '../../domain/iss
 import { Clock } from '../ports/clock.js';
 import { IssueActivityLog } from '../ports/issue-activity-log.js';
 import { IssueRepository } from '../ports/issue.repository.js';
+import { ProjectLock } from '../ports/project-lock.js';
 
 export interface BlockIssueCommand {
   organizationId: string;
@@ -27,12 +28,15 @@ export interface BlockIssueCommand {
 export class BlockIssueUseCase {
   constructor(
     private readonly issues: IssueRepository,
+    private readonly projects: ProjectLock,
     private readonly unitOfWork: UnitOfWork,
     private readonly activity: IssueActivityLog,
     private readonly clock: Clock,
   ) {}
 
   /**
+   * The project is locked first: the history event references the project row, and removing a
+   * project member locks that row before the issue rows.
    * The blocking issue row is locked `FOR SHARE` before the issue row `FOR UPDATE`: the referenced
    * row comes before the referencing one, as in `UpdateIssueUseCase` and `DeleteIssueUseCase`.
    * With a blocking issue two issue rows are locked, so the backlog of the project is locked first.
@@ -46,6 +50,7 @@ export class BlockIssueUseCase {
     const ref = IssueRef.parse(command.ref, command.projectKey);
     const reason = BlockReason.of(command.reason);
     await this.unitOfWork.run(async () => {
+      await this.projects.holdShared(command.organizationId, command.projectId);
       if (command.blockingIssueId !== null) await this.issues.lockBacklog(command.projectId);
       // The blocking issue is locked before the issue, because deleting it locks it first.
       const blocking =

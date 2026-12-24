@@ -1,31 +1,50 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkingDays } from '../../../../shared/domain/working-days.js';
 import {
   CheckInAlreadySentError,
+  CheckInIssuesUnavailableError,
+  CheckInSprintNotActiveError,
   CheckInSprintNotFoundError,
 } from '../../domain/check-ins.errors.js';
 import { FixedClock } from '../../testing/fixed-clock.js';
+import { InMemoryCheckInIssues } from '../../testing/in-memory-check-in-issues.js';
 import { InMemoryCheckInRepository } from '../../testing/in-memory-check-in.repository.js';
 import { InMemoryCheckInSprints } from '../../testing/in-memory-check-in-sprints.js';
 import { InMemoryOrganizationCalendar } from '../../testing/in-memory-organization-calendar.js';
+import { RollingBackUnitOfWork } from '../../testing/rolling-back-unit-of-work.js';
 import { SendCheckInUseCase, type SendCheckInCommand } from './send-check-in.use-case.js';
 
 const MONDAY = '2027-01-11T07:00:00Z';
 const TUESDAY = '2027-01-12T07:00:00Z';
+const FIRST = { id: 'issue-1', key: 'TKT-1', title: 'Форма входа' };
+const SECOND = { id: 'issue-2', key: 'TKT-2', title: 'Описать API' };
 
 describe('SendCheckInUseCase', () => {
   let checkIns: InMemoryCheckInRepository;
   let clock: FixedClock;
+  let issues: InMemoryCheckInIssues;
+  let sprints: InMemoryCheckInSprints;
   let sendCheckIn: SendCheckInUseCase;
 
   beforeEach(() => {
     checkIns = new InMemoryCheckInRepository();
     clock = new FixedClock(new Date(MONDAY));
-    const sprints = new InMemoryCheckInSprints();
+    sprints = new InMemoryCheckInSprints();
     sprints.add('project-tkt', { id: 'sprint-tkt', isActive: true });
     sprints.add('project-web', { id: 'sprint-web', isActive: true });
+    sprints.add('project-tkt', { id: 'sprint-done', isActive: false });
     const calendars = new InMemoryOrganizationCalendar('Europe/Moscow', WorkingDays.default());
-    sendCheckIn = new SendCheckInUseCase(checkIns, sprints, calendars, clock);
+    issues = new InMemoryCheckInIssues();
+    issues.add(FIRST);
+    issues.add(SECOND);
+    sendCheckIn = new SendCheckInUseCase(
+      checkIns,
+      sprints,
+      calendars,
+      clock,
+      issues,
+      new RollingBackUnitOfWork(checkIns),
+    );
   });
 
   const send = (command: Partial<SendCheckInCommand> = {}) =>
@@ -33,12 +52,14 @@ describe('SendCheckInUseCase', () => {
       organizationId: 'org-1',
       membershipId: 'membership-boris',
       projectId: 'project-tkt',
+      projectKey: 'TKT',
       sprintId: 'sprint-tkt',
       userId: 'boris',
       doneText: 'Сделал',
       planText: 'Сделаю',
       blockersText: null,
       confidence: 4,
+      linkedIssueIds: [],
       ...command,
     });
 
@@ -46,9 +67,20 @@ describe('SendCheckInUseCase', () => {
     checkIns.all().filter((checkIn) => checkIn.date.toString() === date);
 
   it('saves the check-in of today', async () => {
-    const checkIn = await send();
+    const { checkIn, linkedIssues } = await send();
 
     expect(await stored()).toEqual([checkIn]);
+    expect(linkedIssues).toEqual([]);
+  });
+
+  it('saves the chosen issues and gives them in the order of the choice', async () => {
+    const { checkIn, linkedIssues } = await send({
+      blockersText: 'Жду доступ',
+      linkedIssueIds: ['issue-2', 'issue-1'],
+    });
+
+    expect(checkIn.linkedIssues.ids).toEqual(['issue-2', 'issue-1']);
+    expect(linkedIssues).toEqual([SECOND, FIRST]);
   });
 
   it('refuses a second check-in of the same day and keeps the first one', async () => {
@@ -80,5 +112,86 @@ describe('SendCheckInUseCase', () => {
     await expect(send({ sprintId: 'sprint-web' })).rejects.toThrow(CheckInSprintNotFoundError);
 
     expect(await stored()).toEqual([]);
+  });
+
+  describe('with linked issues', () => {
+    const blocked = { blockersText: '  Жду доступ  ', linkedIssueIds: ['issue-1', 'issue-2'] };
+
+    it('blocks them in the sprint with the blockers text as the reason and the author as actor', async () => {
+      await send(blocked);
+
+      expect(issues.blocks()).toEqual([
+        {
+          organizationId: 'org-1',
+          projectId: 'project-tkt',
+          sprintId: 'sprint-tkt',
+          issueIds: ['issue-1', 'issue-2'],
+          actorUserId: 'boris',
+          reason: 'Жду доступ',
+        },
+      ]);
+    });
+
+    it('holds the project before it reads the sprint, saves the check-in and blocks', async () => {
+      const calls: string[] = [];
+      for (const [target, method] of [
+        [issues, 'hold'],
+        [sprints, 'find'],
+        [checkIns, 'add'],
+        [issues, 'block'],
+      ] as const) {
+        const methods = target as unknown as Record<string, (...args: unknown[]) => unknown>;
+        const original = methods[method]!.bind(target);
+        vi.spyOn(methods, method).mockImplementation((...args: unknown[]) => {
+          calls.push(method);
+          return original(...args);
+        });
+      }
+
+      await send(blocked);
+
+      expect(calls).toEqual(['hold', 'find', 'add', 'block']);
+      expect(issues.holds()).toEqual([{ organizationId: 'org-1', projectId: 'project-tkt' }]);
+    });
+
+    it('neither holds nor blocks anything without linked issues', async () => {
+      await send({ blockersText: 'Жду доступ' });
+
+      expect(issues.holds()).toEqual([]);
+      expect(issues.blocks()).toEqual([]);
+    });
+
+    it('blocks nothing when the check-in of today is already sent', async () => {
+      await send();
+
+      await expect(send(blocked)).rejects.toThrow(CheckInAlreadySentError);
+
+      expect(issues.blocks()).toEqual([]);
+    });
+
+    it('saves no check-in when an issue is not available', async () => {
+      await expect(
+        send({ ...blocked, linkedIssueIds: ['issue-1', 'deleted-issue'] }),
+      ).rejects.toThrow(CheckInIssuesUnavailableError);
+
+      expect(await stored()).toEqual([]);
+    });
+
+    it('takes a new check-in after a refusal', async () => {
+      await expect(send({ ...blocked, linkedIssueIds: ['deleted-issue'] })).rejects.toThrow(
+        CheckInIssuesUnavailableError,
+      );
+
+      await send({ ...blocked, linkedIssueIds: ['issue-1'] });
+
+      expect(await stored()).toHaveLength(1);
+      expect(issues.blocks()).toMatchObject([{ issueIds: ['issue-1'] }]);
+    });
+
+    it('refuses an inactive sprint before it looks at the issues', async () => {
+      await expect(
+        send({ ...blocked, sprintId: 'sprint-done', linkedIssueIds: ['deleted-issue'] }),
+      ).rejects.toThrow(CheckInSprintNotActiveError);
+    });
   });
 });

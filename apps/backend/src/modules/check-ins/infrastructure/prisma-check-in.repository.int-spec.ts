@@ -8,6 +8,7 @@ import { CheckInText } from '../domain/check-in-text.js';
 import { CheckIn, type CheckInState } from '../domain/check-in.js';
 import { CheckInAlreadySentError } from '../domain/check-ins.errors.js';
 import { Confidence } from '../domain/confidence.js';
+import { LinkedIssues } from '../domain/linked-issues.js';
 import { PrismaCheckInRepository } from './prisma-check-in.repository.js';
 
 const MONDAY = CalendarDate.parse('2027-01-11');
@@ -67,6 +68,7 @@ describe('PrismaCheckInRepository', () => {
       planText: CheckInText.create('Сделаю'),
       blockersText: CheckInText.create('Жду ревью'),
       confidence: Confidence.of(4),
+      linkedIssues: LinkedIssues.none(),
       createdAt: new Date('2027-01-11T07:00:00Z'),
       ...state,
     });
@@ -88,6 +90,16 @@ describe('PrismaCheckInRepository', () => {
     await checkIns.add(checkIn);
 
     expect(await checkIns.find(scene.sprintId, scene.userId, MONDAY)).toEqual(checkIn);
+  });
+
+  it('reads back the linked issues in their order', async () => {
+    const scene = await aScene();
+    const [first, second] = [newId(), newId()];
+    await checkIns.add(aCheckIn(scene, { linkedIssues: LinkedIssues.of([second, first]) }));
+
+    const found = await checkIns.find(scene.sprintId, scene.userId, MONDAY);
+
+    expect(found?.linkedIssues.ids).toEqual([second, first]);
   });
 
   it('reads back a check-in without blockers', async () => {

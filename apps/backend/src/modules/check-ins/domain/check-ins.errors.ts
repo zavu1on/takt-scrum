@@ -17,3 +17,16 @@ export class CheckInSprintNotFoundError extends DomainError {}
 
 /** The author already sent a check-in to this sprint today. */
 export class CheckInAlreadySentError extends DomainError {}
+
+/** A check-in names more than 10 issues, or one issue twice. */
+export class InvalidLinkedIssuesError extends DomainError {}
+
+/** A check-in names issues but gives no blockers text, which is the reason of their block. */
+export class MissingBlockersTextError extends DomainError {}
+
+/** Named issues are not open issues of the sprint, so nothing is saved and nothing is blocked. */
+export class CheckInIssuesUnavailableError extends DomainError {
+  constructor(readonly issueIds: readonly string[]) {
+    super('Some issues can no longer be blocked');
+  }
+}

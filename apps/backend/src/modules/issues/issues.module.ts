@@ -6,6 +6,8 @@ import { ProjectsModule } from '../projects/projects.module.js';
 import { SprintIssuesGateway } from '../sprints/application/sprint-issues-gateway.js';
 import { SprintsModule } from '../sprints/sprints.module.js';
 import { IssueActionHandlers } from './application/issue-action-handlers.js';
+import { BlockSprintIssuesUseCase } from './application/use-cases/block-sprint-issues.use-case.js';
+import { LockBacklogUseCase } from './application/use-cases/lock-backlog.use-case.js';
 import { FindIssueRefsUseCase } from './application/use-cases/find-issue-refs.use-case.js';
 import { BacklogSprints } from './application/ports/backlog-sprints.js';
 import { SprintScope } from './application/ports/sprint-scope.js';
@@ -131,6 +133,8 @@ import { MyIssuesController } from './presentation/my-issues.controller.js';
     CreateIssueUseCase,
     UpdateIssueUseCase,
     BlockIssueUseCase,
+    LockBacklogUseCase,
+    BlockSprintIssuesUseCase,
     UnblockIssueUseCase,
     DeleteIssueUseCase,
     GetIssueUseCase,
@@ -145,7 +149,13 @@ import { MyIssuesController } from './presentation/my-issues.controller.js';
     CarryOverIssuesUseCase,
     IssuesSprintIssuesSource,
   ],
-  exports: [IssueActionHandlers, FindIssueRefsUseCase, ListIssuesMovedByUserUseCase],
+  exports: [
+    IssueActionHandlers,
+    FindIssueRefsUseCase,
+    ListIssuesMovedByUserUseCase,
+    LockBacklogUseCase,
+    BlockSprintIssuesUseCase,
+  ],
 })
 export class IssuesModule implements OnModuleInit {
   constructor(

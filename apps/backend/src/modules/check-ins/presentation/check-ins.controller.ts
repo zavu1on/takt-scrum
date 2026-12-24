@@ -48,6 +48,7 @@ export class CheckInsController {
       organizationId: project.organizationId,
       membershipId: actor.membershipId,
       projectId: project.id,
+      projectKey: project.key.value,
       sprintId,
       userId: user.id,
     });
@@ -82,14 +83,15 @@ export class CheckInsController {
     @Param('sprintId') sprintId: string,
     @Body({ schema: createCheckInRequestSchema }) body: CreateCheckInRequest,
   ): Promise<CheckIn> {
-    const checkIn = await this.sendCheckIn.execute({
+    const { checkIn, linkedIssues } = await this.sendCheckIn.execute({
       ...body,
       organizationId: project.organizationId,
       membershipId: actor.membershipId,
       projectId: project.id,
+      projectKey: project.key.value,
       sprintId,
       userId: user.id,
     });
-    return toCheckInBody(checkIn);
+    return toCheckInBody(checkIn, linkedIssues);
   }
 }

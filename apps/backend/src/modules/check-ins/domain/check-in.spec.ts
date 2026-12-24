@@ -3,8 +3,13 @@ import { WorkingCalendar } from '../../../shared/domain/working-calendar.js';
 import { WorkingDays } from '../../../shared/domain/working-days.js';
 import { CheckInText } from './check-in-text.js';
 import { CheckIn, type SendCheckInInput } from './check-in.js';
-import { CheckInSprintNotActiveError, NotWorkingDayError } from './check-ins.errors.js';
+import {
+  CheckInSprintNotActiveError,
+  MissingBlockersTextError,
+  NotWorkingDayError,
+} from './check-ins.errors.js';
 import { Confidence } from './confidence.js';
+import { LinkedIssues } from './linked-issues.js';
 
 const MONDAY = new Date('2027-01-11T07:00:00Z');
 
@@ -19,6 +24,7 @@ const aCheckIn = (input: Partial<SendCheckInInput> = {}) =>
       planText: CheckInText.create('Сделаю'),
       blockersText: CheckInText.create('Жду ревью'),
       confidence: Confidence.of(4),
+      linkedIssues: LinkedIssues.none(),
     },
     calendar: new WorkingCalendar('Europe/Moscow', WorkingDays.default()),
     now: MONDAY,
@@ -46,6 +52,7 @@ describe('CheckIn', () => {
       planText: CheckInText.create('Сделаю'),
       blockersText: null,
       confidence: Confidence.of(4),
+      linkedIssues: LinkedIssues.none(),
     };
 
     expect(aCheckIn({ answers }).blockersText).toBeNull();
@@ -80,6 +87,26 @@ describe('CheckIn', () => {
     const checkIn = aCheckIn({ now: new Date('2027-03-01T07:00:00Z') });
 
     expect(checkIn.date.toString()).toBe('2027-03-01');
+  });
+
+  describe('with linked issues', () => {
+    const answers = (blockersText: CheckInText | null) => ({
+      doneText: CheckInText.create('Сделал'),
+      planText: CheckInText.create('Сделаю'),
+      blockersText,
+      confidence: Confidence.of(4),
+      linkedIssues: LinkedIssues.of(['issue-2', 'issue-1']),
+    });
+
+    it('keeps them next to the blockers text', () => {
+      const checkIn = aCheckIn({ answers: answers(CheckInText.create('Жду доступ')) });
+
+      expect(checkIn.linkedIssues.ids).toEqual(['issue-2', 'issue-1']);
+    });
+
+    it('is not sent without the blockers text, which is the reason of their block', () => {
+      expect(() => aCheckIn({ answers: answers(null) })).toThrow(MissingBlockersTextError);
+    });
   });
 
   describe('open for sending', () => {

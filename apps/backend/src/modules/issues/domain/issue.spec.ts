@@ -577,3 +577,40 @@ describe('Issue board move', () => {
     expect(issue.status).toBe(IssueStatuses.Todo);
   });
 });
+
+describe('Issue open in a sprint', () => {
+  it('is open in the sprint it is in while its status is not done', () => {
+    const issue = anIssue({ sprintId: 'sprint-1', status: IssueStatuses.Review });
+    expect(issue.isOpenInSprint('sprint-1')).toBe(true);
+  });
+
+  it('is not open in a sprint when its status is done', () => {
+    const issue = anIssue({ sprintId: 'sprint-1', status: IssueStatuses.Done });
+    expect(issue.isOpenInSprint('sprint-1')).toBe(false);
+  });
+
+  it('is not open in a sprint it is not in', () => {
+    expect(anIssue({ sprintId: 'sprint-2' }).isOpenInSprint('sprint-1')).toBe(false);
+    expect(anIssue({ sprintId: null }).isOpenInSprint('sprint-1')).toBe(false);
+  });
+});
+
+describe('Issue blocked if free', () => {
+  const reason = BlockReason.of('Жду доступ');
+
+  it('blocks a free issue with the reason and no blocking issue', () => {
+    const issue = anIssue();
+
+    expect(issue.blockIfFree(reason)).toBe(true);
+    expect(issue.blocker?.reason.value).toBe('Жду доступ');
+    expect(issue.blocker?.blockingIssueId).toBeNull();
+  });
+
+  it('keeps the reason and the blocking issue of a blocked issue', () => {
+    const issue = anIssue({ blocker: { reason: 'Нужны ключи', blockingIssueId: 'issue-5' } });
+
+    expect(issue.blockIfFree(reason)).toBe(false);
+    expect(issue.blocker?.reason.value).toBe('Нужны ключи');
+    expect(issue.blocker?.blockingIssueId).toBe('issue-5');
+  });
+});
