@@ -6,13 +6,15 @@ import { createSprint, moveIssue, projectUrl, startSprint } from '../support/spr
 const BACKEND_URL = 'http://localhost:5000';
 const APP_ORIGIN = 'http://localhost:3000';
 
+// The scheduler of the backend works in real time and saves snapshots of the active test sprints.
+// Those dates are before a sprint of 2049, so they never break the comparison of the pulse answer.
 // Monday, 10:00 in Moscow. It is the sixth of the ten working days of the sprint.
-const MONDAY = '2027-01-11T07:00:00Z';
+const MONDAY = '2049-01-11T07:00:00Z';
 // The history of an issue never goes back in time, so the data is prepared before the days under test.
-const SETUP = '2027-01-04T07:00:00Z';
+const SETUP = '2049-01-04T07:00:00Z';
 // An issue in work since Friday is not stale on Monday yet.
-const FRIDAY = '2027-01-08T09:00:00Z';
-const SPRINT_DATES = { startDate: '2027-01-04', endDate: '2027-01-17' };
+const FRIDAY = '2049-01-08T09:00:00Z';
+const SPRINT_DATES = { startDate: '2049-01-04', endDate: '2049-01-17' };
 
 test.use({ now: MONDAY });
 
@@ -69,9 +71,9 @@ const blockedReason = (issue: { id: string; key: string }) => ({
 
 /** The cardiogram of the Pulse answer on Monday. No day has a snapshot, so only today has a score. */
 const cardiogram = (score: number, zone: string) => ({
-  today: '2027-01-11',
+  today: '2049-01-11',
   days: ['04', '05', '06', '07', '08', '11', '12', '13', '14', '15'].map((day) => ({
-    date: `2027-01-${day}`,
+    date: `2049-01-${day}`,
     score: day === '11' ? score : null,
     zone: day === '11' ? zone : null,
   })),
