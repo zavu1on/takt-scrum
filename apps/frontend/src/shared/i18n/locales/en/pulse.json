@@ -8,6 +8,18 @@
     "skip": "Skipped beat",
     "arrhythmia": "Arrhythmia"
   },
+  "cardiogram": {
+    "description": "Cardiogram: the score by sprint day, today {{score}} out of 100"
+  },
+  "days": {
+    "button": "Show by day",
+    "table": "Score by day",
+    "day": "Day",
+    "score": "Score",
+    "zone": "Zone",
+    "today": "today",
+    "noZone": "—"
+  },
   "reasons": {
     "label": "Reasons for the drop",
     "pace": {

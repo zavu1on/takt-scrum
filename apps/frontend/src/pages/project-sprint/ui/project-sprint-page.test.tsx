@@ -1927,6 +1927,7 @@ describe('ProjectSprintPage: Pulse of the sprint', () => {
       await title();
       await waitFor(() => expect(view.queryClient.isFetching()).toBe(0));
       expect(screen.queryByRole('region', { name: 'Пульс спринта' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('img', { name: /^Кардиограмма/ })).not.toBeInTheDocument();
       expect(reads).toEqual([]);
     },
   );
@@ -1943,8 +1944,8 @@ describe('ProjectSprintPage: Pulse of the sprint', () => {
     const section = await pulse();
     const busy = section.querySelector('[aria-busy="true"]');
     expect(busy).toBeInTheDocument();
-    // The rows of the reasons and the button keep their place, so that the page does not jump.
-    expect(busy!.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(5);
+    // The chart, the reasons and both buttons keep their place, so that the page does not jump.
+    expect(busy!.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(7);
   });
 
   it('says that the Pulse has not loaded next to the working page and loads it on a retry', async () => {
@@ -2353,5 +2354,170 @@ describe('ProjectSprintPage: reasons of the Pulse', () => {
     );
     expect(confidence()).toHaveTextContent('15%');
     expect(within(confidence()).getAllByRole('cell')[1]).toHaveTextContent('15%');
+  });
+});
+
+/** The working days of the sprint from 4 to 15 January. Today is 11 January, 7 January is a gap. */
+const WEEK_AND_A_HALF: SprintPulseResponse['cardiogram'] = {
+  today: '2027-01-11',
+  days: [
+    { date: '2027-01-04', score: 100, zone: 'steady' },
+    { date: '2027-01-05', score: 92, zone: 'steady' },
+    { date: '2027-01-06', score: 84, zone: 'steady' },
+    { date: '2027-01-07', score: null, zone: null },
+    { date: '2027-01-08', score: 72, zone: 'skip' },
+    { date: '2027-01-11', score: 79, zone: 'skip' },
+    { date: '2027-01-12', score: null, zone: null },
+    { date: '2027-01-13', score: null, zone: null },
+    { date: '2027-01-14', score: null, zone: null },
+    { date: '2027-01-15', score: null, zone: null },
+  ],
+};
+
+/** Opens the page of an active sprint with this cardiogram and waits for its chart. */
+async function openCardiogram(cardiogram = WEEK_AND_A_HALF, access = LEAD_ACCESS) {
+  signedIn(makeSprintOverview(), access);
+  server.use(sprintPulseIs({ score: 79, zone: 'skip', cardiogram }));
+  open();
+  const section = await pulse();
+  const chart = await within(section).findByRole('img', { name: /^Кардиограмма/ });
+  const points = [...chart.querySelectorAll('[data-slot="cardiogram-point"]')].map((point) => ({
+    x: Number(point.getAttribute('x1')),
+    y: Number(point.getAttribute('y1')),
+  }));
+  const lines = [...chart.querySelectorAll('[data-slot="cardiogram-line"]')].map((line) =>
+    line.getAttribute('points')!.split(' '),
+  );
+  const [, , width] = chart.querySelector('svg')!.getAttribute('viewBox')!.split(' ').map(Number);
+  return { section, chart, points, lines, width: width! };
+}
+
+describe('ProjectSprintPage: cardiogram of the Pulse', () => {
+  it('draws a point per day with a score and breaks the line on the day without one', async () => {
+    const { points, lines, width } = await openCardiogram();
+    expect(points).toHaveLength(5);
+    // The higher the score, the higher the point: 100, 92, 84, 72, 79.
+    const [first, second, third, fourth, fifth] = points.map((point) => point.y);
+    expect(first).toBeLessThan(second!);
+    expect(second).toBeLessThan(third!);
+    expect(third).toBeLessThan(fifth!);
+    expect(fifth).toBeLessThan(fourth!);
+    const at = ({ x, y }: { x: number; y: number }) => `${x},${y}`;
+    expect(lines).toEqual([points.slice(0, 3).map(at), points.slice(3).map(at)]);
+    // Ten days share the width, and the four future days after the last point stay empty.
+    expect(width).toBe(10);
+    expect(points[4]!.x).toBeLessThan(6);
+  });
+
+  it('draws one point and no line on the first day of the sprint', async () => {
+    const { points, lines } = await openCardiogram({
+      today: '2027-01-04',
+      days: [
+        { date: '2027-01-04', score: 79, zone: 'skip' },
+        { date: '2027-01-05', score: null, zone: null },
+      ],
+    });
+    expect(points).toHaveLength(1);
+    expect(lines).toEqual([]);
+  });
+
+  it('shows the chart to a Viewer as an image with the score of today', async () => {
+    const { section, chart } = await openCardiogram(WEEK_AND_A_HALF, VIEWER);
+    expect(chart).toHaveAccessibleName('Кардиограмма: индекс по дням спринта, сегодня 79 из 100');
+    expect(chart.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    // The labels of the scale and the first and the last days.
+    expect(chart).toHaveTextContent('1000');
+    expect(chart).toHaveTextContent('4 янв.15 янв.');
+    expect(within(section).getAllByRole('img')).toHaveLength(1);
+  });
+});
+
+const showDays = (section: HTMLElement) =>
+  within(section).getByRole('button', { name: 'Показать по дням' });
+
+const daysTable = (section: HTMLElement) =>
+  within(section).getByRole('table', { name: 'Индекс по дням' });
+
+/** The text of the cells of each day of the table, without the header row. */
+const dayRows = (section: HTMLElement) =>
+  within(daysTable(section))
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) => [
+      within(row).getByRole('rowheader').textContent,
+      ...within(row)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent),
+    ]);
+
+describe('ProjectSprintPage: score by day', () => {
+  it('lists the days up to today with their score and zone', async () => {
+    const { section } = await openCardiogram();
+    expect(within(section).queryByRole('table')).not.toBeInTheDocument();
+    await userEvent.click(showDays(section));
+    expect(dayRows(section)).toEqual([
+      ['4 янв.', '100', 'Ровный ритм'],
+      ['5 янв.', '92', 'Ровный ритм'],
+      ['6 янв.', '84', 'Ровный ритм'],
+      ['7 янв.', 'нет данных', '—'],
+      ['8 янв.', '72', 'Сбивка'],
+      ['11 янв.сегодня', '79', 'Сбивка'],
+    ]);
+    const zone = within(daysTable(section)).getAllByText('Сбивка')[0]!;
+    expect(zone.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    // The dash says nothing to a screen reader, the «нет данных» next to it does.
+    expect(within(daysTable(section)).getByText('—')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('opens and closes the table with the keyboard', async () => {
+    const { section } = await openCardiogram();
+    const button = showDays(section);
+    for (let step = 0; step < 40 && document.activeElement !== button; step += 1) {
+      await userEvent.tab();
+    }
+    expect(button).toHaveFocus();
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+
+    await userEvent.keyboard('{Enter}');
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(daysTable(section)).toBeInTheDocument();
+
+    await userEvent.keyboard('{Enter}');
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(within(section).queryByRole('table')).not.toBeInTheDocument();
+  });
+});
+
+describe('ProjectSprintPage: cardiogram after the own check-in', () => {
+  it('moves the point of today and keeps the table open', async () => {
+    let current = makeSprintPulse();
+    signedIn();
+    server.use(
+      http.get(SPRINT_PULSE_PATH, () => HttpResponse.json(current)),
+      sprintBoardIs([tkt1]),
+      // The server counts the new score once it has stored the check-in.
+      ...checkInIsAccepted(() => {
+        current = makeSprintPulse({ score: 67, zone: 'skip' });
+      }),
+      // After the handlers of the send: the first match wins, and those know that it is sent.
+      myCheckInIs(),
+    );
+    open();
+    const section = await pulse();
+    const chart = await within(section).findByRole('img', { name: /^Кардиограмма/ });
+    await userEvent.click(showDays(section));
+    expect(dayRows(section)).toEqual([['11 янв.сегодня', '100', 'Ровный ритм']]);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Чек-ин' }));
+    const form = within(await screen.findByRole('dialog', { name: 'Чек-ин' }));
+    await userEvent.type(await form.findByRole('textbox', { name: 'Что сделал' }), 'Форма входа');
+    await userEvent.type(form.getByRole('textbox', { name: 'Что планирую' }), 'Описать API');
+    await userEvent.click(form.getByRole('radio', { name: '1 из 5' }));
+    await submit(form);
+    await screen.findByRole('region', { name: 'Мой чек-ин' });
+
+    await waitFor(() => expect(dayRows(section)).toEqual([['11 янв.сегодня', '67', 'Сбивка']]));
+    expect(showDays(section)).toHaveAttribute('aria-expanded', 'true');
+    expect(chart).toHaveAccessibleName('Кардиограмма: индекс по дням спринта, сегодня 67 из 100');
   });
 });

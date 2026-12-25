@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { PulseScore, sprintPulseQuery } from '@/entities/pulse';
+import { PulseCardiogram, PulseScore, sprintPulseQuery } from '@/entities/pulse';
 import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 import { Card, CardContent } from '@/shared/ui/card';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { PulseBreakdown } from './pulse-breakdown';
+import { PulseDays } from './pulse-days';
 import { PulseReasons } from './pulse-reasons';
 
 interface SprintPulseProps {
@@ -33,6 +34,8 @@ export function SprintPulse({ organizationId, projectKey, sprintId, issueHref }:
           {pulse.data ? (
             <>
               <PulseScore pulse={pulse.data} />
+              <PulseCardiogram cardiogram={pulse.data.cardiogram} />
+              <PulseDays cardiogram={pulse.data.cardiogram} />
               <PulseReasons reasons={pulse.data.reasons} issueHref={issueHref} />
               <PulseBreakdown components={pulse.data.components} />
             </>
@@ -51,6 +54,10 @@ export function SprintPulse({ organizationId, projectKey, sprintId, issueHref }:
                 <Skeleton className="h-8 w-24" />
                 <Skeleton className="h-6 w-32" />
               </div>
+              {/* The place of the chart with its dates. */}
+              <Skeleton className="h-30 w-full" />
+              {/* The place of the button of the table by day. */}
+              <Skeleton className="h-7 w-36" />
               {/* The place of the reasons. */}
               <Skeleton className="h-5 w-full" />
               <Skeleton className="h-5 w-2/3" />
