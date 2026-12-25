@@ -1,5 +1,9 @@
 import type { INestApplication } from '@nestjs/common';
-import { apiErrorSchema, sprintPulseResponseSchema } from '@takt/contracts';
+import {
+  apiErrorSchema,
+  type SprintPulseResponse,
+  sprintPulseResponseSchema,
+} from '@takt/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp } from '../../../../test/create-test-app.js';
 import { organizationTestKit } from '../../../../test/organization-test-helpers.js';
@@ -16,6 +20,8 @@ const PERIOD = { startDate: '2027-01-04', endDate: '2027-01-17' };
 const ANSWERS = { doneText: 'Сделал', planText: 'Сделаю', blockersText: null };
 
 const codeOf = (body: unknown) => apiErrorSchema.parse(body).code;
+/** The stuck issues that the Pulse names, or nothing when blockers are not a reason. */
+const flowOf = (body: SprintPulseResponse) => body.reasons.find(({ kind }) => kind === 'flow');
 
 interface PlannedIssue {
   points: number | null;
@@ -182,7 +188,168 @@ describe('GET /sprints/:sprintId/pulse (integration)', () => {
     const w = await world();
     const { sprintId } = await w.activeSprint();
 
-    expect(await w.pulse(sprintId)).toEqual({ score: 100, zone: 'steady' });
+    expect(await w.pulse(sprintId)).toMatchObject({ score: 100, zone: 'steady' });
+  });
+
+  it('gives the weights of the components without check-ins and no reasons', async () => {
+    const w = await world();
+    const { sprintId } = await w.activeSprint();
+
+    const { components, reasons } = await w.pulse(sprintId);
+
+    expect(components).toEqual([
+      { kind: 'pace', value: 1, weight: expect.closeTo(0.35 / 0.85) },
+      { kind: 'scope', value: 1, weight: expect.closeTo(0.2 / 0.85) },
+      { kind: 'flow', value: 1, weight: expect.closeTo(0.2 / 0.85) },
+      { kind: 'wip', value: 1, weight: expect.closeTo(0.1 / 0.85) },
+      { kind: 'confidence', value: null, weight: null },
+    ]);
+    expect(reasons).toEqual([]);
+  });
+
+  it('explains the lag of the pace in the middle of the sprint', async () => {
+    const w = await world();
+    const { sprintId } = await w.activeSprint([
+      { points: 5, status: 'done' },
+      { points: 2, status: 'done' },
+      { points: 13 },
+    ]);
+
+    const { reasons } = await w.pulse(sprintId);
+
+    expect(reasons).toEqual([{ kind: 'pace', unit: 'points', lag: expect.closeTo(0.15), size: 3 }]);
+  });
+
+  it('explains the added and the removed scope', async () => {
+    const w = await world();
+    // 20 SP are committed and 15 of them are done, so the pace stays on plan after the changes.
+    const { sprintId, issues } = await w.activeSprint([
+      { points: 5, status: 'done' },
+      { points: 5, status: 'done' },
+      { points: 5, status: 'done' },
+      { points: 5 },
+    ]);
+    await w.place(issues[3]!.id, null);
+    const extra = await w.createIssue(3);
+    await w.place(extra.id, sprintId);
+
+    const { reasons } = await w.pulse(sprintId);
+
+    expect(reasons).toEqual([
+      {
+        kind: 'scope',
+        unit: 'points',
+        added: { size: 3, share: 0.15 },
+        removed: { size: 5, share: 0.25 },
+      },
+    ]);
+  });
+
+  it('names the issue among the reasons once it is blocked, with its current title', async () => {
+    const w = await world();
+    const { sprintId, issues } = await w.activeSprint([
+      { points: 5, status: 'in_progress', at: FRIDAY },
+      { points: 5, status: 'done' },
+      { points: 5, status: 'done' },
+      { points: 5 },
+    ]);
+    const [form] = issues;
+    await w.change(form!.key, { title: 'Форма входа' });
+    expect((await w.pulse(sprintId)).reasons).toEqual([]);
+
+    await w.block(form!.key, MONDAY);
+
+    const blocked = { id: form!.id, key: 'TKT-1', title: 'Форма входа', state: 'blocked' };
+    expect((await w.pulse(sprintId)).reasons).toEqual([
+      { kind: 'flow', quietDays: 2, issues: [blocked] },
+    ]);
+
+    await w.change(form!.key, { title: 'Вход по почте' }, MONDAY);
+
+    expect((await w.pulse(sprintId)).reasons).toEqual([
+      { kind: 'flow', quietDays: 2, issues: [{ ...blocked, title: 'Вход по почте' }] },
+    ]);
+  });
+
+  it('names every stuck issue, the blocked one first and then by number', async () => {
+    const w = await world();
+    // TKT-2, TKT-7 and TKT-10 are in progress since the first day of the sprint.
+    const { sprintId, issues } = await w.activeSprint(
+      Array.from({ length: 10 }, (_, index) =>
+        [1, 6, 9].includes(index) ? { points: 1, status: 'in_progress' } : { points: 1 },
+      ),
+    );
+    await w.block(issues[6]!.key, MONDAY);
+
+    expect(flowOf(await w.pulse(sprintId))).toMatchObject({
+      quietDays: 2,
+      issues: [
+        { key: 'TKT-7', state: 'blocked' },
+        { key: 'TKT-2', state: 'stale' },
+        { key: 'TKT-10', state: 'stale' },
+      ],
+    });
+  });
+
+  it('counts the overloaded people without naming them', async () => {
+    const w = await world();
+    const [boris, vera] = await Promise.all(
+      [w.boris, w.vera].map(({ email }) => kit.prisma.user.findUniqueOrThrow({ where: { email } })),
+    );
+    const { sprintId, issues } = await w.activeSprint(
+      Array.from({ length: 4 }, () => ({ points: 5 })),
+    );
+    for (const [index, { key }] of issues.entries()) {
+      const assigneeId = index < 3 ? boris!.id : vera!.id;
+      await w.change(key, { assigneeId, status: 'in_progress' }, MONDAY);
+    }
+
+    const res = await w.request(w.anna.cookie, sprintId).expect(200);
+
+    const { reasons } = sprintPulseResponseSchema.parse(res.body);
+    expect(reasons.find(({ kind }) => kind === 'wip')).toEqual({
+      kind: 'wip',
+      people: 1,
+      limit: 2,
+    });
+    expect(res.text).not.toContain(boris!.id);
+    expect(res.text).not.toContain(boris!.name);
+  });
+
+  it('explains a confident but silent team with the participation', async () => {
+    const w = await world();
+    // Five members of the project may check in.
+    await w.addToProject(w.gleb.email, 'member');
+    await w.addToProject(w.oleg.email, 'member');
+    const { sprintId } = await w.activeSprint();
+
+    await w.checkIn(w.boris.cookie, sprintId, 5);
+
+    expect((await w.pulse(sprintId)).reasons).toEqual([
+      { kind: 'participation', authors: 1, participants: 5, days: 2 },
+    ]);
+  });
+
+  it('names only the three largest reasons of four', async () => {
+    const w = await world();
+    // Nothing is done, so the pace loses the most.
+    const { sprintId, issues } = await w.activeSprint([
+      { points: 5, status: 'in_progress' },
+      { points: 5 },
+      { points: 5 },
+      { points: 5 },
+    ]);
+    await w.block(issues[0]!.key, MONDAY);
+    const extra = await w.createIssue(8);
+    await w.place(extra.id, sprintId);
+    await w.checkIn(w.boris.cookie, sprintId, 1);
+
+    const { components, reasons } = await w.pulse(sprintId);
+
+    // The confidence has also taken enough to be a reason, but it is the smallest loss.
+    const confidence = components.find(({ kind }) => kind === 'confidence');
+    expect(confidence?.value).toBeCloseTo(0.1);
+    expect(reasons.map(({ kind }) => kind)).toEqual(['pace', 'scope', 'flow']);
   });
 
   it('scores 79 when 13 of 20 SP are left in the middle of the sprint', async () => {
@@ -193,7 +360,7 @@ describe('GET /sprints/:sprintId/pulse (integration)', () => {
       { points: 13 },
     ]);
 
-    expect(await w.pulse(sprintId)).toEqual({ score: 79, zone: 'skip' });
+    expect(await w.pulse(sprintId)).toMatchObject({ score: 79, zone: 'skip' });
   });
 
   it('scores 35 when nothing is done and the only issue in progress is blocked', async () => {
@@ -204,7 +371,7 @@ describe('GET /sprints/:sprintId/pulse (integration)', () => {
     ]);
     await w.block(issues[0]!.key, MONDAY);
 
-    expect(await w.pulse(sprintId)).toEqual({ score: 35, zone: 'arrhythmia' });
+    expect(await w.pulse(sprintId)).toMatchObject({ score: 35, zone: 'arrhythmia' });
   });
 
   it('lowers the score on the next request after an issue is blocked', async () => {
@@ -226,7 +393,7 @@ describe('GET /sprints/:sprintId/pulse (integration)', () => {
 
     for (const issue of issues) await w.place(issue.id, null);
 
-    expect(await w.pulse(sprintId)).toEqual({ score: 60, zone: 'skip' });
+    expect(await w.pulse(sprintId)).toMatchObject({ score: 60, zone: 'skip' });
   });
 
   it('does not count the changes of the scope that were undone', async () => {
@@ -251,7 +418,7 @@ describe('GET /sprints/:sprintId/pulse (integration)', () => {
     await w.change(estimated!.key, { storyPoints: 5 });
     await w.change(estimated!.key, { storyPoints: 3 });
 
-    expect(await w.pulse(sprintId)).toEqual({ score: 100, zone: 'steady' });
+    expect(await w.pulse(sprintId)).toMatchObject({ score: 100, zone: 'steady' });
   });
 
   it('calls an issue of Monday stale on Thursday but not on Wednesday', async () => {
@@ -262,7 +429,7 @@ describe('GET /sprints/:sprintId/pulse (integration)', () => {
     ]);
 
     expect((await w.pulse(sprintId, WEDNESDAY)).score).toBe(100);
-    expect(await w.pulse(sprintId, THURSDAY)).toEqual({ score: 76, zone: 'skip' });
+    expect(await w.pulse(sprintId, THURSDAY)).toMatchObject({ score: 76, zone: 'skip' });
 
     await w.change(issues[1]!.key, { status: 'review' }, THURSDAY);
 
@@ -277,7 +444,7 @@ describe('GET /sprints/:sprintId/pulse (integration)', () => {
     await w.checkIn(w.boris.cookie, sprintId, 2);
     await w.checkIn(w.anna.cookie, sprintId, 3);
 
-    expect(await w.pulse(sprintId)).toEqual({ score: 93, zone: 'steady' });
+    expect(await w.pulse(sprintId)).toMatchObject({ score: 93, zone: 'steady' });
   });
 
   // A participation of 1/4 is right. With a confidence of 1 it gives 86, and 1/3, without Oleg in
@@ -320,7 +487,7 @@ describe('GET /sprints/:sprintId/pulse (integration)', () => {
 
     const res = await w.request(w.gleb.cookie, sprintId).expect(200);
 
-    expect(res.body).toEqual({ score: 79, zone: 'skip' });
+    expect(res.body).toMatchObject({ score: 79, zone: 'skip' });
     expect(res.body).toEqual(await w.pulse(sprintId));
   });
 

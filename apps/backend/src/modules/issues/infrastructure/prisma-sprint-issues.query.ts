@@ -30,6 +30,8 @@ export class PrismaSprintIssuesQuery extends SprintIssuesQuery {
       where: { projectId, sprintId, deletedAt: null },
       select: {
         id: true,
+        number: true,
+        title: true,
         storyPoints: true,
         status: true,
         assigneeId: true,

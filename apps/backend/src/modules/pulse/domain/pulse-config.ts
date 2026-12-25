@@ -33,6 +33,10 @@ export class PulseConfig {
   /** The lowest score of the skip zone; a lower score is arrhythmia. */
   readonly skipFrom: number = 50;
 
+  /** A component is a reason when it takes more than this from the score, from 0 to 1. */
+  readonly reasonLossAbove: number = 0.03;
+  readonly maxReasons: number = 3;
+
   static default(): PulseConfig {
     return new PulseConfig();
   }

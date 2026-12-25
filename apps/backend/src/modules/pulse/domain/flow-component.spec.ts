@@ -10,7 +10,7 @@ const inReview = (overrides: Partial<PulseIssue> = {}) =>
   aPulseIssue({ status: PulseIssueStatuses.Review, ...overrides });
 
 function flow(issues: PulseIssue[]): FlowComponent {
-  return FlowComponent.of(issues, PulseConfig.default());
+  return FlowComponent.of({ issues, quietDays: 2 }, PulseConfig.default());
 }
 
 describe('Blockers and stale work', () => {
@@ -50,5 +50,36 @@ describe('Blockers and stale work', () => {
     ]);
 
     expect(component.value).toBe(1);
+  });
+
+  it('explains itself with every stuck issue, the blocked ones first and then by number', () => {
+    const component = flow([
+      inProgress({ id: 'ten', number: 10, title: 'Десятая', stale: true }),
+      inReview({ id: 'two', number: 2, title: 'Вторая', stale: true }),
+      inProgress({ id: 'seven', number: 7, title: 'Седьмая', blocked: true, stale: true }),
+    ]);
+
+    expect(component.reason()).toMatchObject({
+      kind: 'flow',
+      quietDays: 2,
+      issues: [
+        { id: 'seven', number: 7, title: 'Седьмая', state: 'blocked' },
+        { id: 'two', number: 2, title: 'Вторая', state: 'stale' },
+        { id: 'ten', number: 10, title: 'Десятая', state: 'stale' },
+      ],
+    });
+  });
+
+  it('does not name a blocked issue in todo among the reasons', () => {
+    const component = flow([
+      aPulseIssue({ status: PulseIssueStatuses.Todo, blocked: true }),
+      inProgress({ id: 'work', blocked: true }),
+    ]);
+
+    expect(component.reason()?.issues.map(({ id }) => id)).toEqual(['work']);
+  });
+
+  it('has no reason when nothing is stuck', () => {
+    expect(flow([inProgress()]).reason()).toBeNull();
   });
 });

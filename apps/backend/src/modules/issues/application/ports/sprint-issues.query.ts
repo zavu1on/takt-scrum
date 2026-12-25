@@ -9,6 +9,8 @@ export interface SprintProgressView {
 /** An issue of a sprint as the Pulse of the sprint needs it. */
 export interface SprintWorkView {
   id: string;
+  number: number;
+  title: string;
   storyPoints: number | null;
   status: IssueStatuses;
   assigneeId: string | null;

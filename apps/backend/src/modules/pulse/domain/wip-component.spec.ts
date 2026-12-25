@@ -45,4 +45,19 @@ describe('Work in progress load', () => {
   it('gives 1 to a sprint without issues', () => {
     expect(wip([]).value).toBe(1);
   });
+
+  it('explains itself with the number of overloaded people and the limit', () => {
+    const component = wip([
+      assigned('boris'),
+      assigned('boris'),
+      assigned('boris'),
+      assigned('vera'),
+    ]);
+
+    expect(component.reason()).toEqual({ kind: 'wip', people: 1, limit: 2 });
+  });
+
+  it('has no reason when nobody is overloaded', () => {
+    expect(wip([assigned('boris')]).reason()).toBeNull();
+  });
 });

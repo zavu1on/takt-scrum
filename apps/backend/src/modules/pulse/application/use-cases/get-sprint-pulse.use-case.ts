@@ -52,6 +52,7 @@ export class GetSprintPulseUseCase {
       {
         days: SprintDays.of({ period: sprint.period, calendar, today }),
         issues: await this.issues.list({ projectId, sprintId, calendar, today }),
+        quietDays: this.issues.quietDays,
         log,
         committedPoints: sprint.committedPoints,
         committedIssueCount,

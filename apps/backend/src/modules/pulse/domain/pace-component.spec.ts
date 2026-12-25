@@ -81,4 +81,33 @@ describe('Pace', () => {
     expect(component.value).toBeNull();
     expect(component.lag).toBeNull();
   });
+
+  it('explains the lag as a share of the scope and as a size in points', () => {
+    // 13 of 20 points are left in the middle of the sprint.
+    expect(pace([done(5), done(2), open(13)]).reason()).toMatchObject({
+      kind: 'pace',
+      unit: 'points',
+      lag: expect.closeTo(0.15),
+      size: 3,
+    });
+  });
+
+  it('explains the lag in issues when no issue of the sprint is estimated', () => {
+    const component = pace([done(null), open(null), open(null), open(null)]);
+
+    expect(component.reason()).toMatchObject({
+      unit: 'issues',
+      lag: expect.closeTo(0.25),
+      size: 1,
+    });
+  });
+
+  it('never gives the size of the lag as less than 1', () => {
+    // The lag is 0.2 of one point after 2 of 10 working days.
+    expect(pace([open(1)], 2).reason()).toMatchObject({
+      unit: 'points',
+      lag: expect.closeTo(0.2),
+      size: 1,
+    });
+  });
 });

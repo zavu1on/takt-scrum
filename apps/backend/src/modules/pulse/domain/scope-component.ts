@@ -1,5 +1,6 @@
 import type { PulseConfig } from './pulse-config.js';
 import { PulseComponent, PulseComponentKinds, toShare } from './pulse-component.js';
+import { PulseUnits, ScopeReason } from './pulse-reason.js';
 import { ScopeDrift } from './scope-drift.js';
 import type { ScopeLogEntry } from './scope-log.js';
 
@@ -19,6 +20,10 @@ export class ScopeComponent extends PulseComponent {
     value: number,
     /** Added and grown size plus the counted part of the removed size. */
     readonly netChange: number,
+    private readonly unit: PulseUnits,
+    private readonly added: number,
+    private readonly removed: number,
+    private readonly commitment: number,
   ) {
     super(weight, value);
   }
@@ -32,6 +37,21 @@ export class ScopeComponent extends PulseComponent {
     const commitment = byIssues ? input.committedIssueCount : input.committedPoints;
     const netChange = added + removed * config.removedShare;
     const value = toShare(1 - netChange / commitment / config.scopeChangeLimit);
-    return new ScopeComponent(config.scopeWeight, value, netChange);
+    const unit = byIssues ? PulseUnits.Issues : PulseUnits.Points;
+    return new ScopeComponent(
+      config.scopeWeight,
+      value,
+      netChange,
+      unit,
+      added,
+      removed,
+      commitment,
+    );
+  }
+
+  reason(): ScopeReason | null {
+    if (this.netChange === 0) return null;
+    const change = (size: number) => ({ size, share: size / this.commitment });
+    return new ScopeReason(this.unit, change(this.added), change(this.removed));
   }
 }

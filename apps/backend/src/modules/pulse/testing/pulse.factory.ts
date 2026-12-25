@@ -8,6 +8,8 @@ export function aPulseIssue(overrides: Partial<PulseIssue> = {}): PulseIssue {
   sequence += 1;
   return {
     id: `issue-${sequence}`,
+    number: sequence,
+    title: `Issue ${sequence}`,
     storyPoints: null,
     status: PulseIssueStatuses.Todo,
     assigneeId: null,

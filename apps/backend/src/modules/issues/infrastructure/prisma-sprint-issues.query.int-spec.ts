@@ -95,7 +95,7 @@ describe('PrismaSprintIssuesQuery', () => {
   });
 
   describe('workIssues', () => {
-    it('reads the estimate, status, assignee, block and status change time of each issue', async () => {
+    it('reads the number, current title, estimate, status, assignee, block and status change time', async () => {
       const project = await aProject();
       const sprintId = await aSprint(project);
       const userId = newId();
@@ -113,6 +113,7 @@ describe('PrismaSprintIssuesQuery', () => {
       await prisma.issue.update({
         where: { id: busy },
         data: {
+          title: 'Форма входа',
           status: 'in_progress',
           assigneeId: userId,
           isBlocked: true,
@@ -130,6 +131,8 @@ describe('PrismaSprintIssuesQuery', () => {
         expect.arrayContaining([
           {
             id: busy,
+            number: 1,
+            title: 'Форма входа',
             storyPoints: 5,
             status: 'in_progress',
             assigneeId: userId,
@@ -138,6 +141,8 @@ describe('PrismaSprintIssuesQuery', () => {
           },
           {
             id: free,
+            number: 2,
+            title: 'Issue 2',
             storyPoints: null,
             status: 'todo',
             assigneeId: null,

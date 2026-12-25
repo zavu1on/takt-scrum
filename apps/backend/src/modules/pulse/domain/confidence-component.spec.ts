@@ -79,4 +79,53 @@ describe('Confidence', () => {
     expect(component.averageConfidence).toBeNull();
     expect(component.participation).toBeNull();
   });
+
+  it('explains a low confidence with the average level', () => {
+    const component = confidence(
+      [report('boris', '2027-01-11', 1)],
+      ['anna', 'boris'],
+      '2027-01-11',
+    );
+
+    expect(component.reason()).toEqual({ kind: 'confidence', average: 1 });
+  });
+
+  it('explains a confident but silent team with the participation', () => {
+    const component = confidence(
+      [report('boris', '2027-01-11', 5)],
+      ['anna', 'boris', 'vera', 'gleb', 'oleg'],
+      '2027-01-11',
+    );
+
+    expect(component.reason()).toEqual({
+      kind: 'participation',
+      authors: 1,
+      participants: 5,
+      days: 2,
+    });
+  });
+
+  it('explains equal losses with the confidence', () => {
+    // A level of 4 and 5 authors of 12 both take 0.175 of the value.
+    const members = Array.from({ length: 12 }, (_, index) => `user-${index}`);
+    const component = confidence(
+      members.slice(0, 5).map((userId) => report(userId, '2027-01-11', 4)),
+      members,
+      '2027-01-11',
+    );
+
+    expect(component.reason()).toEqual({ kind: 'confidence', average: 4 });
+  });
+
+  it('has no reason when the window has no check-ins', () => {
+    const component = confidence([report('boris', '2027-01-07', 1)], ['boris'], '2027-01-12');
+
+    expect(component.reason()).toBeNull();
+  });
+
+  it('has no reason when everyone is fully confident', () => {
+    const component = confidence([report('boris', '2027-01-11', 5)], ['boris'], '2027-01-11');
+
+    expect(component.reason()).toBeNull();
+  });
 });

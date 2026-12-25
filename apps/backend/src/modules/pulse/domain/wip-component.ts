@@ -1,6 +1,7 @@
 import type { PulseConfig } from './pulse-config.js';
 import { PulseComponent, PulseComponentKinds } from './pulse-component.js';
 import { type PulseIssue, PulseIssueStatuses } from './pulse-issue.js';
+import { WipReason } from './pulse-reason.js';
 
 /** How many of the assignees of the sprint have too much in progress. */
 export class WipComponent extends PulseComponent {
@@ -10,6 +11,7 @@ export class WipComponent extends PulseComponent {
     weight: number,
     value: number,
     readonly overloadedAssigneeIds: readonly string[],
+    private readonly limit: number,
   ) {
     super(weight, value);
   }
@@ -25,6 +27,11 @@ export class WipComponent extends PulseComponent {
       .filter(([, count]) => count > config.wipLimit)
       .map(([assigneeId]) => assigneeId);
     const value = 1 - overloaded.length / Math.max(1, inProgress.size);
-    return new WipComponent(config.wipWeight, value, overloaded);
+    return new WipComponent(config.wipWeight, value, overloaded, config.wipLimit);
+  }
+
+  reason(): WipReason | null {
+    const people = this.overloadedAssigneeIds.length;
+    return people === 0 ? null : new WipReason(people, this.limit);
   }
 }

@@ -26,6 +26,8 @@ export class InMemorySprintIssuesQuery extends SprintIssuesQuery {
     return Promise.resolve(
       this.inSprint(projectId, sprintId).map((issue) => ({
         id: issue.id,
+        number: issue.number,
+        title: issue.title.value,
         storyPoints: issue.storyPoints?.value ?? null,
         status: issue.status,
         assigneeId: issue.assigneeId,

@@ -40,10 +40,12 @@ describe('ListSprintWorkUseCase', () => {
     expect(await list('2027-01-07')).toMatchObject([{ stale: true }]);
   });
 
-  it('gives the estimate, status, assignee and block of each issue', async () => {
+  it('gives the number, title, estimate, status, assignee and block of each issue', async () => {
     await issues.add(
       anIssue({
         sprintId: 'sprint-1',
+        number: 7,
+        title: 'Форма входа',
         status: IssueStatuses.Todo,
         storyPoints: 5,
         assigneeId: 'user-boris',
@@ -54,7 +56,9 @@ describe('ListSprintWorkUseCase', () => {
 
     expect(await list('2027-01-15')).toEqual([
       {
-        id: 'issue-1',
+        id: 'issue-7',
+        number: 7,
+        title: 'Форма входа',
         storyPoints: 5,
         status: IssueStatuses.Todo,
         assigneeId: 'user-boris',

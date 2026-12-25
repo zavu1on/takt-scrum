@@ -186,4 +186,29 @@ describe('GetSprintPulseUseCase', () => {
     expect(componentOf(pulse, PulseComponentKinds.Confidence)).toMatchObject({ value: null });
     expect(pulse.score).toBe(100);
   });
+
+  it('names a stuck issue among the reasons with the stale threshold of 2 working days', async () => {
+    const { useCase, issues } = setUp();
+    issues.put(COMMAND.sprintId, [
+      aPulseIssue({ storyPoints: 10, status: PulseIssueStatuses.Done }),
+      aPulseIssue({
+        id: 'form',
+        number: 1,
+        title: 'Форма входа',
+        storyPoints: 10,
+        status: PulseIssueStatuses.InProgress,
+        blocked: true,
+      }),
+    ]);
+
+    const pulse = await useCase.execute(COMMAND);
+
+    expect(pulse.reasons).toMatchObject([
+      {
+        kind: 'flow',
+        quietDays: 2,
+        issues: [{ id: 'form', number: 1, title: 'Форма входа', state: 'blocked' }],
+      },
+    ]);
+  });
 });

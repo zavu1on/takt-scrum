@@ -23,6 +23,10 @@ describe('Stale issue', () => {
     expect(isStale(issue, '2027-01-07')).toBe(true);
   });
 
+  it('lets an issue in work be quiet for 2 working days', () => {
+    expect(StaleIssueRule.MAX_QUIET_WORKING_DAYS).toBe(2);
+  });
+
   it('does not count the weekend', () => {
     const issue = issueSince('2027-01-08', IssueStatuses.Review); // Friday
 

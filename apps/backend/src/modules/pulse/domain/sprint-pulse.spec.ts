@@ -47,6 +47,7 @@ function measure(overrides: Partial<SprintPulseInput> = {}): SprintPulse {
         today,
       }),
       issues: [done(5), done(5), open(5), open(5)],
+      quietDays: 2,
       log: [],
       committedPoints: 20,
       committedIssueCount: 4,
@@ -59,6 +60,12 @@ function measure(overrides: Partial<SprintPulseInput> = {}): SprintPulse {
     PulseConfig.default(),
   );
 }
+
+const weightsOf = (pulse: SprintPulse) => pulse.breakdown.map(({ weight }) => weight);
+
+/** A sprint on plan with a commitment of 80 points to which an issue has been added. */
+const withAdded = (points: number) =>
+  measure({ log: [scopeLog.added('new', points)], committedPoints: 80 });
 
 describe('Sprint pulse', () => {
   it('is 100 and steady for a sprint on plan with nothing stuck', () => {
@@ -183,5 +190,109 @@ describe('Sprint pulse', () => {
 
     expect(pulse.components[4]?.value).toBeCloseTo(0.55);
     expect(pulse.score).toBe(93);
+  });
+
+  describe('breakdown', () => {
+    it('lists the five components with their values and weights when all have data', () => {
+      const pulse = measure({ reports: [report('boris', '2027-01-11', 5)] });
+
+      expect(pulse.breakdown.map(({ kind }) => kind)).toEqual([
+        'pace',
+        'scope',
+        'flow',
+        'wip',
+        'confidence',
+      ]);
+      expect(weightsOf(pulse)).toEqual([0.35, 0.2, 0.2, 0.1, 0.15]);
+      expect(pulse.breakdown[0]?.value).toBe(1);
+    });
+
+    it('gives a component without data no value and no weight, and the others share its weight', () => {
+      // 13 of 20 points are left and nobody has checked in.
+      const { breakdown } = measure({ issues: [done(5), done(2), open(13)] });
+
+      expect(breakdown[0]?.value).toBeCloseTo(0.5);
+      expect(breakdown[0]?.weight).toBeCloseTo(0.35 / 0.85);
+      expect(breakdown[4]).toEqual({ kind: 'confidence', value: null, weight: null });
+    });
+
+    it('gives the pace half its weight at the start, and the weights still add up to 1', () => {
+      const pulse = measure({ today: day('2027-01-05') });
+
+      expect(pulse.breakdown[0]?.weight).toBeCloseTo(0.175 / 0.675);
+      expect(weightsOf(pulse).reduce<number>((sum, weight) => sum + (weight ?? 0), 0)).toBeCloseTo(
+        1,
+      );
+    });
+  });
+
+  describe('reasons', () => {
+    it('keeps a lag of 5% out on 5 January and names it on 6 January', () => {
+      const secondDay = measure({ today: day('2027-01-05'), issues: [done(1), open(19)] });
+      const thirdDay = measure({ today: day('2027-01-06'), issues: [done(3), open(17)] });
+
+      // The loss is 0.029 with half of the weight and 0.058 with the full weight.
+      expect(secondDay.components[0]?.weight).toBeCloseTo(0.175);
+      expect(secondDay.reasons).toEqual([]);
+      expect(thirdDay.reasons).toMatchObject([{ kind: 'pace', size: 1 }]);
+    });
+
+    it('gives no reasons when the only component below 1 has no data', () => {
+      const pulse = measure();
+
+      expect(pulse.components[4]?.value).toBeNull();
+      expect(pulse.reasons).toEqual([]);
+    });
+
+    it('takes a loss of exactly 0.03 as too small and a loss of 0.05 as a reason', () => {
+      expect(withAdded(3).components[1]?.loss).toBe(0.03);
+      expect(withAdded(3).reasons).toEqual([]);
+      expect(withAdded(5).components[1]?.loss).toBe(0.05);
+      expect(withAdded(5).reasons).toMatchObject([{ kind: 'scope' }]);
+    });
+
+    it('keeps the three largest losses of four', () => {
+      // 723 of 1000 points are stuck, the scope has grown by a half and 4 of 9 report a 1.
+      const members = Array.from({ length: 9 }, (_, index) => `user-${index}`);
+      const pulse = measure({
+        issues: [
+          done(277),
+          aPulseIssue({
+            storyPoints: 723,
+            status: PulseIssueStatuses.InProgress,
+            assigneeId: 'boris',
+            blocked: true,
+          }),
+        ],
+        committedPoints: 1000,
+        log: [scopeLog.added('new', 500)],
+        participantIds: members,
+        reports: members.slice(0, 4).map((userId) => report(userId, '2027-01-11', 1)),
+      });
+
+      const losses = pulse.components.map(({ loss }) => loss);
+      expect(losses).toEqual([expect.closeTo(0.26), 0.2, 0.2, 0, expect.closeTo(0.13)]);
+      // The scope and the blockers lose the same, so the scope stays first.
+      expect(pulse.reasons.map(({ kind }) => kind)).toEqual(['pace', 'scope', 'flow']);
+    });
+
+    it('puts the blockers before the pace when they take more from the score', () => {
+      // The pace is 0.5 and loses 0.175, the blockers are 0 and lose 0.2.
+      const pulse = measure({ issues: work(13, ['boris'], 1) });
+
+      expect(pulse.components[0]?.value).toBeCloseTo(0.5);
+      expect(pulse.components[2]?.value).toBe(0);
+      expect(pulse.reasons.map(({ kind }) => kind)).toEqual(['flow', 'pace']);
+    });
+
+    it('puts the larger loss first', () => {
+      // The pace loses 0.175 and the scope loses 0.2.
+      const pulse = measure({
+        issues: [done(5), done(2), open(13)],
+        log: [scopeLog.added('new', 5)],
+      });
+
+      expect(pulse.reasons.map(({ kind }) => kind)).toEqual(['scope', 'pace']);
+    });
   });
 });

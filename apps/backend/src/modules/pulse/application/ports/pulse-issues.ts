@@ -12,6 +12,9 @@ export interface PulseIssuesRequest {
 
 /** Issues of the issues context. */
 export abstract class PulseIssues {
+  /** The working days that an issue may be quiet before `stale` is set. */
+  abstract readonly quietDays: number;
+
   /** @returns the issues that are in the sprint now and are not deleted, in no particular order */
   abstract list(request: PulseIssuesRequest): Promise<PulseIssue[]>;
 }

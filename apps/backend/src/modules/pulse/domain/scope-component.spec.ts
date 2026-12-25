@@ -65,4 +65,41 @@ describe('Scope stability', () => {
     expect(component.netChange).toBe(netChange);
     expect(component.value).toBeCloseTo(value);
   });
+
+  it('explains added and removed size apart, each as a share of the commitment', () => {
+    const component = scope([scopeLog.added('new', 3), scopeLog.removed('a', 5)]);
+
+    expect(component.reason()).toMatchObject({
+      kind: 'scope',
+      unit: 'points',
+      added: { size: 3, share: 0.15 },
+      removed: { size: 5, share: 0.25 },
+    });
+  });
+
+  it('counts a grown estimate as added size, together with a new issue', () => {
+    const component = scope([scopeLog.added('new', 1), scopeLog.estimated('a', 3, 5)]);
+
+    expect(component.reason()).toMatchObject({
+      added: { size: 3, share: 0.15 },
+      removed: { size: 0, share: 0 },
+    });
+  });
+
+  it('explains a sprint that has only lost issues', () => {
+    expect(scope([scopeLog.removed('a', 5)]).reason()).toMatchObject({
+      added: { size: 0, share: 0 },
+      removed: { size: 5, share: 0.25 },
+    });
+  });
+
+  it('explains the change in issues when no issue was estimated at the start', () => {
+    const component = scope([scopeLog.added('new', null), scopeLog.added('other', null)], 0);
+
+    expect(component.reason()).toMatchObject({
+      unit: 'issues',
+      added: { size: 2, share: 0.5 },
+      removed: { size: 0, share: 0 },
+    });
+  });
 });

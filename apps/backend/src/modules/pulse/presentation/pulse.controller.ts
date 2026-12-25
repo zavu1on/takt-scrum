@@ -11,6 +11,7 @@ import {
   RequireProjectPermission,
 } from '../../projects/presentation/project-access.decorators.js';
 import { GetSprintPulseUseCase } from '../application/use-cases/get-sprint-pulse.use-case.js';
+import { toPulseResponse } from './pulse.mapper.js';
 
 @ApiTags('pulse')
 @Controller('organizations/:orgId/projects/:projectKey/sprints/:sprintId/pulse')
@@ -26,14 +27,13 @@ export class PulseController {
     @CurrentProjectAccess() { project }: ResolvedProjectAccess,
     @Param('sprintId') sprintId: string,
   ): Promise<SprintPulseResponse> {
-    const { score, zone } = await this.getPulse.execute({
+    const pulse = await this.getPulse.execute({
       organizationId: project.organizationId,
       membershipId: actor.membershipId,
       projectId: project.id,
       projectKey: project.key.value,
       sprintId,
     });
-    // The components stay on the server.
-    return { score, zone };
+    return toPulseResponse(pulse, project.key.value);
   }
 }
