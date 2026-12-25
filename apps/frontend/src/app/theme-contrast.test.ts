@@ -31,6 +31,7 @@ const COMMON_PAIRS: Pair[] = [
   ...ISSUE_TYPES.map((type) => ({ fg: `issue-${type}`, bg: 'card', min: UI })),
   ...ISSUE_TYPES.map((type) => ({ fg: `issue-${type}`, bg: 'background', min: UI })),
   { fg: 'warning-text', bg: 'warning-soft', min: TEXT },
+  { fg: 'warning-text', bg: 'card', min: TEXT },
   ...LABEL_COLORS.map((color) => ({ fg: 'foreground', bg: `label-${color}`, min: TEXT })),
   ...AVATARS.map((bg) => ({ fg: 'white', bg, min: TEXT })),
   { fg: 'ring', bg: 'background', min: UI },

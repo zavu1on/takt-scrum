@@ -1,0 +1,11 @@
+{
+  "title": "Sprint pulse",
+  "failed": "Could not load the pulse",
+  "retry": "Retry",
+  "outOf": "out of 100",
+  "zone": {
+    "steady": "Steady rhythm",
+    "skip": "Skipped beat",
+    "arrhythmia": "Arrhythmia"
+  }
+}

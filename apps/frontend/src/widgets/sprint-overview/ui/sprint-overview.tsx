@@ -12,6 +12,7 @@ import { Skeleton } from '@/shared/ui/skeleton';
 import { CheckInDigest } from './check-in-digest';
 import { ReadinessChecklist } from './readiness-checklist';
 import { SprintOverviewHeader } from './sprint-overview-header';
+import { SprintPulse } from './sprint-pulse';
 import { SprintScopeChanges } from './sprint-scope-changes';
 
 interface SprintOverviewProps {
@@ -72,6 +73,9 @@ export function SprintOverview({
             completed: overview.completedPoints ?? 0,
           })}
         </p>
+      )}
+      {sprint.status === 'active' && (
+        <SprintPulse organizationId={organizationId} projectKey={projectKey} sprintId={sprint.id} />
       )}
       {sprint.status === 'active' && progress && <SprintProgressBars progress={progress} />}
       {(sprint.status === 'active' || completing || checkingIn) && (

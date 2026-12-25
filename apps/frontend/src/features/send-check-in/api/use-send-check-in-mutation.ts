@@ -13,6 +13,7 @@ import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-quer
 import { checkInKeys } from '@/entities/check-in';
 import { issueKeys } from '@/entities/issue';
 import { issueHistoryKeys } from '@/entities/issue-history';
+import { pulseKeys } from '@/entities/pulse';
 import { sprintKeys } from '@/entities/sprint';
 import { ApiRequestError, apiFetch } from '@/shared/api/http';
 
@@ -94,6 +95,7 @@ export function useSendCheckInMutation(
       );
       // Not awaited: the caller closes the form without waiting for the refetch.
       void queryClient.invalidateQueries({ queryKey: checkInKeys.all(organizationId) });
+      void queryClient.invalidateQueries({ queryKey: pulseKeys.all(organizationId) });
     },
     onError: (error) => {
       if (unavailableIssueIds(error).length > 0) {
@@ -106,6 +108,7 @@ export function useSendCheckInMutation(
       // Not awaited, as above.
       void queryClient.invalidateQueries({ queryKey: checkInKeys.all(organizationId) });
       void queryClient.invalidateQueries({ queryKey: sprintKeys.all(organizationId) });
+      void queryClient.invalidateQueries({ queryKey: pulseKeys.all(organizationId) });
     },
   });
 }

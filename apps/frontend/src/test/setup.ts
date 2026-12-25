@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { afterAll, afterEach, beforeEach } from 'vitest';
 import { i18n } from '@/shared/i18n';
 import { checkInDigestIs, checkInDraftIs, myCheckInIs, todayCheckInsAre } from './check-ins';
+import { sprintPulseIs } from './pulse';
 import { server } from './server';
 
 // The first render of a page loads many modules, which can take over a second on a busy machine.
@@ -34,6 +35,8 @@ beforeEach(async () => {
     checkInDraftIs([]),
     // The page of an active sprint reads the digest of the team.
     checkInDigestIs(),
+    // The page of an active sprint reads its Pulse.
+    sprintPulseIs(),
     // The home reads it next to the active sprints.
     todayCheckInsAre([]),
   );

@@ -5,6 +5,7 @@ import type {
   CreateCheckInRequest,
   ProjectAccess,
   SprintOverviewResponse,
+  SprintPulseResponse,
 } from '@takt/contracts';
 import { delay, http, HttpResponse } from 'msw';
 import { onTestFinished } from 'vitest';
@@ -45,6 +46,7 @@ import {
   projectsAre,
   projectVisitsAccepted,
 } from '@/test/projects';
+import { SPRINT_PULSE_PATH, sprintPulseFails, sprintPulseIs } from '@/test/pulse';
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
 import {
@@ -1873,5 +1875,153 @@ describe('ProjectSprintPage: own check-in in the digest', () => {
     const trend = within(section).getByRole('list', { name: 'Уверенность по дням' });
     expect(within(trend).getByRole('listitem')).toHaveTextContent('11 янв.4,5');
     expect(within(section).queryByRole('list', { name: 'Ещё не прошли' })).not.toBeInTheDocument();
+  });
+});
+
+const pulse = () => screen.findByRole('region', { name: 'Пульс спринта' });
+
+describe('ProjectSprintPage: Pulse of the sprint', () => {
+  it('shows the score and the zone to a Viewer', async () => {
+    signedIn(makeSprintOverview(), VIEWER);
+    server.use(sprintPulseIs({ score: 72, zone: 'skip' }));
+    open();
+    const section = await pulse();
+    await waitFor(() => expect(section).toHaveTextContent('72 из 100'));
+    expect(within(section).getByText('Сбивка')).toBeInTheDocument();
+  });
+
+  it('names each zone and gives it its own icon', async () => {
+    const zones = [
+      { score: 86, zone: 'steady', name: 'Ровный ритм' },
+      { score: 72, zone: 'skip', name: 'Сбивка' },
+      { score: 35, zone: 'arrhythmia', name: 'Аритмия' },
+    ] as const;
+    signedIn();
+    const icons: string[] = [];
+    for (const { score, zone, name } of zones) {
+      server.use(sprintPulseIs({ score, zone }));
+      const view = open();
+      const section = await pulse();
+      const label = await within(section).findByText(name);
+      expect(section).toHaveTextContent(`${score} из 100`);
+      const icon = label.querySelector('svg');
+      expect(icon).toHaveAttribute('aria-hidden', 'true');
+      icons.push(icon!.innerHTML);
+      view.unmount();
+    }
+    expect(new Set(icons).size).toBe(3);
+  });
+
+  it.each(['planned', 'completed'] as const)(
+    'has no section and does not ask for the Pulse on a %s sprint',
+    async (status) => {
+      const overview = makeSprintOverview();
+      signedIn({ ...overview, sprint: { ...overview.sprint, status } });
+      const reads: string[] = [];
+      const record = ({ request }: { request: Request }) => {
+        if (request.url.endsWith('/pulse')) reads.push(request.url);
+      };
+      server.events.on('request:start', record);
+      onTestFinished(() => server.events.removeListener('request:start', record));
+      const view = open();
+      await title();
+      await waitFor(() => expect(view.queryClient.isFetching()).toBe(0));
+      expect(screen.queryByRole('region', { name: 'Пульс спринта' })).not.toBeInTheDocument();
+      expect(reads).toEqual([]);
+    },
+  );
+
+  it('shows a skeleton while the Pulse loads', async () => {
+    signedIn();
+    server.use(
+      http.get(SPRINT_PULSE_PATH, async () => {
+        await delay('infinite');
+        return HttpResponse.json({});
+      }),
+    );
+    open();
+    const section = await pulse();
+    expect(section.querySelector('[aria-busy="true"]')).toBeInTheDocument();
+  });
+
+  it('says that the Pulse has not loaded next to the working page and loads it on a retry', async () => {
+    signedIn();
+    server.use(
+      sprintPulseFails(500),
+      checkInDigestIs({ checkIns: [makeDigestEntry('Борис')], averageConfidence: 4 }),
+    );
+    open();
+    const section = await pulse();
+    expect(await within(section).findByText('Не удалось загрузить пульс')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Спринт 1' })).toBeInTheDocument();
+    expect(await within(await digest()).findByText('Борис')).toBeInTheDocument();
+    server.use(sprintPulseIs({ score: 72, zone: 'skip' }));
+    await userEvent.click(within(section).getByRole('button', { name: 'Повторить' }));
+    await waitFor(() => expect(section).toHaveTextContent('72 из 100'));
+    expect(within(section).queryByText('Не удалось загрузить пульс')).not.toBeInTheDocument();
+  });
+});
+
+describe('ProjectSprintPage: Pulse after the own check-in', () => {
+  it('keeps the old score while the new one loads, then shows the new score and zone', async () => {
+    let current: SprintPulseResponse = { score: 100, zone: 'steady' };
+    let release: (() => void) | undefined;
+    let held: Promise<void> | null = null;
+    const sent: CreateCheckInRequest[] = [];
+    const { form } = await openForm(
+      http.get(SPRINT_PULSE_PATH, async () => {
+        await held;
+        return HttpResponse.json(current);
+      }),
+      sprintBoardIs([tkt1]),
+      // The server counts the new score once it has stored the check-in.
+      ...checkInIsAccepted((request) => {
+        sent.push(request);
+        current = { score: 67, zone: 'skip' };
+        held = new Promise((resolve) => {
+          release = resolve;
+        });
+      }),
+    );
+    // The open dialog hides the page behind it from role queries.
+    const section = await screen.findByRole('region', { name: 'Пульс спринта', hidden: true });
+    await waitFor(() => expect(section).toHaveTextContent('100 из 100'));
+    expect(within(section).getByText('Ровный ритм')).toBeInTheDocument();
+
+    await userEvent.type(form.getByRole('textbox', { name: 'Что сделал' }), 'Форма входа');
+    await userEvent.type(form.getByRole('textbox', { name: 'Что планирую' }), 'Описать API');
+    await userEvent.type(form.getByRole('textbox', { name: 'Блокеры' }), 'Жду доступ');
+    await userEvent.click(form.getByRole('radio', { name: '1 из 5' }));
+    await choose(form, 'TKT-1');
+    await submit(form);
+    await userEvent.click(await screen.findByRole('button', { name: 'Заблокировать и отправить' }));
+
+    await screen.findByRole('region', { name: 'Мой чек-ин' });
+    expect(sent).toMatchObject([{ confidence: 1, linkedIssueIds: [tkt1.id] }]);
+    expect(section).toHaveTextContent('100 из 100');
+    expect(section.querySelector('[aria-busy="true"]')).not.toBeInTheDocument();
+
+    release!();
+
+    await waitFor(() => expect(section).toHaveTextContent('67 из 100'));
+    expect(within(section).getByText('Сбивка')).toBeInTheDocument();
+  });
+
+  it('reads the score again when the check-in was sent from another tab', async () => {
+    let current: SprintPulseResponse = { score: 100, zone: 'steady' };
+    const { form } = await openForm(
+      http.get(SPRINT_PULSE_PATH, () => HttpResponse.json(current)),
+      checkInSendFails(409, 'CHECK_IN_ALREADY_SENT'),
+    );
+    const section = await screen.findByRole('region', { name: 'Пульс спринта', hidden: true });
+    await waitFor(() => expect(section).toHaveTextContent('100 из 100'));
+    current = { score: 67, zone: 'skip' };
+
+    await userEvent.type(form.getByRole('textbox', { name: 'Что сделал' }), 'Форма входа');
+    await userEvent.type(form.getByRole('textbox', { name: 'Что планирую' }), 'Описать API');
+    await userEvent.click(form.getByRole('radio', { name: '1 из 5' }));
+    await submit(form);
+
+    await waitFor(() => expect(section).toHaveTextContent('67 из 100'));
   });
 });
