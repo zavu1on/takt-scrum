@@ -9,13 +9,19 @@ import type {
 import { delay, http, HttpResponse } from 'msw';
 import { onTestFinished } from 'vitest';
 import {
+  CHECK_IN_DIGEST_PATH,
   CHECK_IN_DRAFT_PATH,
+  checkInDigestFails,
+  checkInDigestIs,
   checkInDraftFails,
   checkInDraftIs,
   checkInIsAccepted,
   checkInSendFails,
   MY_CHECK_IN_PATH,
   makeCheckIn,
+  makeCheckInDigest,
+  makeDigestEntry,
+  makeDigestUser,
   myCheckInFails,
   myCheckInIs,
 } from '@/test/check-ins';
@@ -1575,5 +1581,297 @@ describe('ProjectSprintPage: linked issues after the check-in', () => {
     const card = await screen.findByRole('dialog', { name: /TKT-1/ });
     const banner = await within(card).findByRole('region', { name: 'Заблокировано' });
     expect(banner).toHaveTextContent('Жду доступ к серверу');
+  });
+});
+
+const digest = () => screen.findByRole('region', { name: 'Дайджест команды' });
+
+const missingList = (section: HTMLElement) =>
+  within(section).getByRole('list', { name: 'Ещё не прошли' });
+
+describe('ProjectSprintPage: digest of the team', () => {
+  it('shows who has checked in today, the average and who has not', async () => {
+    signedIn();
+    server.use(
+      myCheckInIs({ canCheckIn: false, checkIn: makeCheckIn({ confidence: 5 }) }),
+      checkInDigestIs({
+        checkIns: [
+          makeDigestEntry('Борис', { confidence: 4 }),
+          makeDigestEntry('Анна', { confidence: 5 }),
+        ],
+        missing: [makeDigestUser('Вера')],
+        averageConfidence: 4.5,
+      }),
+    );
+    open();
+    const section = await digest();
+    expect(await within(section).findByText('Прошли чек-ин: 2 из 3')).toBeInTheDocument();
+    expect(within(section).getByText('Средняя уверенность: 4,5 из 5')).toBeInTheDocument();
+    expect(within(section).getByText('Борис')).toBeInTheDocument();
+    expect(within(section).getByText('Анна')).toBeInTheDocument();
+    expect(within(missingList(section)).getByText('Вера')).toBeInTheDocument();
+    expect(within(missingList(section)).queryByText('Борис')).not.toBeInTheDocument();
+    const mine = screen.getByRole('region', { name: 'Мой чек-ин' });
+    expect(within(mine).getByText('😄 5 из 5')).toBeInTheDocument();
+  });
+
+  it('says that nobody has checked in yet and names everyone', async () => {
+    signedIn();
+    server.use(checkInDigestIs({ missing: ['Анна', 'Борис', 'Вера'].map(makeDigestUser) }));
+    open();
+    const section = await digest();
+    expect(await within(section).findByText('Сегодня чек-инов ещё нет')).toBeInTheDocument();
+    expect(within(section).getByText('Прошли чек-ин: 0 из 3')).toBeInTheDocument();
+    expect(within(section).getByText('Средняя уверенность: —')).toBeInTheDocument();
+    const missing = within(missingList(section)).getAllByRole('listitem');
+    expect(missing).toHaveLength(3);
+    ['Анна', 'Борис', 'Вера'].forEach((name, index) =>
+      expect(missing[index]).toHaveTextContent(name),
+    );
+  });
+
+  it('has no list of missing people when the whole team has checked in', async () => {
+    signedIn();
+    server.use(
+      checkInDigestIs({
+        checkIns: ['Борис', 'Анна', 'Вера'].map((name) => makeDigestEntry(name)),
+        averageConfidence: 4,
+      }),
+    );
+    open();
+    const section = await digest();
+    expect(await within(section).findByText('Прошли чек-ин: 3 из 3')).toBeInTheDocument();
+    expect(within(section).getByText('Средняя уверенность: 4,0 из 5')).toBeInTheDocument();
+    expect(within(section).queryByText('Ещё не прошли')).not.toBeInTheDocument();
+  });
+
+  it('shows only that today is not a working day on a Sunday', async () => {
+    signedIn();
+    server.use(
+      checkInDigestIs({
+        date: '2027-01-10',
+        isWorkingDay: false,
+        trend: [{ date: '2027-01-08', averageConfidence: 4 }],
+      }),
+    );
+    open();
+    const section = await digest();
+    expect(await within(section).findByText('Сегодня нерабочий день')).toBeInTheDocument();
+    expect(within(section).queryByText(/Прошли чек-ин/)).not.toBeInTheDocument();
+    expect(within(section).queryByText(/Средняя уверенность/)).not.toBeInTheDocument();
+    expect(within(section).queryByText('Сегодня чек-инов ещё нет')).not.toBeInTheDocument();
+    expect(within(section).queryByText('Ещё не прошли')).not.toBeInTheDocument();
+    const trend = within(section).getByRole('list', { name: 'Уверенность по дням' });
+    expect(within(trend).getByRole('listitem')).toHaveTextContent('8 янв.');
+    expect(within(trend).getByRole('listitem')).toHaveTextContent('4,0');
+  });
+
+  it.each(['planned', 'completed'] as const)(
+    'has no digest and does not ask for it on a %s sprint',
+    async (status) => {
+      const overview = makeSprintOverview();
+      signedIn({ ...overview, sprint: { ...overview.sprint, status } });
+      const reads: string[] = [];
+      const record = ({ request }: { request: Request }) => {
+        if (request.url.endsWith('/check-ins')) reads.push(request.url);
+      };
+      server.events.on('request:start', record);
+      onTestFinished(() => server.events.removeListener('request:start', record));
+      const view = open();
+      await title();
+      await waitFor(() => expect(view.queryClient.isFetching()).toBe(0));
+      expect(screen.queryByRole('region', { name: 'Дайджест команды' })).not.toBeInTheDocument();
+      expect(reads).toEqual([]);
+    },
+  );
+
+  it('shows a skeleton while the digest loads', async () => {
+    signedIn();
+    server.use(
+      http.get(CHECK_IN_DIGEST_PATH, async () => {
+        await delay('infinite');
+        return HttpResponse.json({});
+      }),
+    );
+    open();
+    const section = await digest();
+    expect(section.querySelector('[aria-busy="true"]')).toBeInTheDocument();
+  });
+
+  it('says that the digest has not loaded and loads it again on a retry', async () => {
+    signedIn();
+    server.use(checkInDigestFails(), myCheckInIs());
+    open();
+    const section = await digest();
+    expect(await within(section).findByText('Не удалось загрузить дайджест')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Спринт 1' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Чек-ин' })).toBeInTheDocument();
+    server.use(checkInDigestIs({ checkIns: [makeDigestEntry('Борис')], averageConfidence: 4 }));
+    await userEvent.click(within(section).getByRole('button', { name: 'Повторить' }));
+    expect(await within(section).findByText('Прошли чек-ин: 1 из 1')).toBeInTheDocument();
+    expect(within(section).queryByText('Не удалось загрузить дайджест')).not.toBeInTheDocument();
+  });
+
+  it('shows the digest to a Viewer', async () => {
+    signedIn(makeSprintOverview(), VIEWER);
+    server.use(checkInDigestIs({ checkIns: [makeDigestEntry('Борис')], averageConfidence: 4 }));
+    open();
+    const section = await digest();
+    expect(await within(section).findByText('Борис')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Чек-ин' })).not.toBeInTheDocument();
+  });
+});
+
+describe('ProjectSprintPage: answers in the digest', () => {
+  const row = (section: HTMLElement, name: string) =>
+    within(section).findByRole('button', { name: new RegExp(name) });
+
+  it('shows collapsed rows and opens the answers of one person', async () => {
+    signedIn(makeSprintOverview(), VIEWER);
+    server.use(
+      checkInDigestIs({
+        checkIns: [
+          makeDigestEntry('Борис', {
+            confidence: 4,
+            linkedIssues: [
+              { id: '0190d3a0-0000-7000-8000-000000000101', key: 'TKT-1', title: 'Форма входа' },
+            ],
+          }),
+          makeDigestEntry('Анна', { confidence: 5, blockersText: null, planText: 'План Анны' }),
+        ],
+        averageConfidence: 4.5,
+      }),
+    );
+    open();
+    const section = await digest();
+    const boris = await row(section, 'Борис');
+    const anna = await row(section, 'Анна');
+    expect(boris).toHaveAttribute('aria-expanded', 'false');
+    expect(anna).toHaveAttribute('aria-expanded', 'false');
+    expect(boris).toHaveAccessibleName(/🙂 4 из 5.*Есть блокеры/);
+    expect(anna).toHaveAccessibleName(/😄 5 из 5/);
+    expect(anna).not.toHaveAccessibleName(/Есть блокеры/);
+    expect(within(section).queryByText('Жду доступ к серверу')).not.toBeInTheDocument();
+    expect(within(section).queryByText('План Анны')).not.toBeInTheDocument();
+
+    await userEvent.click(boris);
+
+    expect(boris).toHaveAttribute('aria-expanded', 'true');
+    expect(within(section).getByText('Сделал форму входа')).toBeInTheDocument();
+    expect(within(section).getByText('Описать API')).toBeInTheDocument();
+    expect(within(section).getByText('Жду доступ к серверу')).toBeInTheDocument();
+    expect(within(section).getByRole('link', { name: 'TKT-1 Форма входа' })).toHaveAttribute(
+      'href',
+      '/o/acme/p/TKT/issues/TKT-1',
+    );
+    expect(anna).toHaveAttribute('aria-expanded', 'false');
+    expect(within(section).queryByText('План Анны')).not.toBeInTheDocument();
+  });
+
+  it('opens and closes a row with Enter and keeps the focus on it', async () => {
+    signedIn();
+    server.use(checkInDigestIs({ checkIns: [makeDigestEntry('Борис')], averageConfidence: 4 }));
+    open();
+    const section = await digest();
+    const boris = await row(section, 'Борис');
+    boris.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(within(section).getByText('Описать API')).toBeInTheDocument();
+    expect(boris).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    expect(within(section).queryByText('Описать API')).not.toBeInTheDocument();
+    expect(boris).toHaveAttribute('aria-expanded', 'false');
+    expect(boris).toHaveFocus();
+  });
+
+  it('names the author of a deleted account and opens the answers', async () => {
+    signedIn();
+    const { checkIn } = makeDigestEntry('Борис');
+    server.use(checkInDigestIs({ checkIns: [{ author: null, checkIn }], averageConfidence: 4 }));
+    open();
+    const section = await digest();
+    await userEvent.click(await row(section, 'Удалённый пользователь'));
+    expect(within(section).getByText('Описать API')).toBeInTheDocument();
+  });
+});
+
+describe('ProjectSprintPage: trend of the digest', () => {
+  const days = (section: HTMLElement) =>
+    within(within(section).getByRole('list', { name: 'Уверенность по дням' })).getAllByRole(
+      'listitem',
+    );
+
+  it('lists the days from the earliest one with the average of each', async () => {
+    signedIn();
+    server.use(
+      checkInDigestIs({
+        trend: [
+          { date: '2027-01-07', averageConfidence: 4.5 },
+          { date: '2027-01-08', averageConfidence: null },
+          { date: '2027-01-11', averageConfidence: 3 },
+        ],
+      }),
+    );
+    open();
+    const section = await digest();
+    await within(section).findByRole('list', { name: 'Уверенность по дням' });
+    const [first, second, third, ...rest] = days(section);
+    expect(rest).toEqual([]);
+    expect(first).toHaveTextContent('7 янв.');
+    expect(first).toHaveTextContent('4,5');
+    expect(second).toHaveTextContent('8 янв.');
+    expect(within(second!).getByText('—')).toHaveAttribute('aria-hidden', 'true');
+    expect(within(second!).getByText('Нет чек-инов')).toBeInTheDocument();
+    expect(third).toHaveTextContent('11 янв.');
+    expect(third).toHaveTextContent('3,0');
+    // The number is in the text already, so the bars are hidden from assistive technology.
+    expect(within(section).queryByRole('progressbar')).not.toBeInTheDocument();
+  });
+
+  it('says that the trend appears after the first check-in', async () => {
+    signedIn();
+    open();
+    const section = await digest();
+    expect(
+      await within(section).findByText('Тренд появится после первого чек-ина'),
+    ).toBeInTheDocument();
+    expect(
+      within(section).queryByRole('list', { name: 'Уверенность по дням' }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe('ProjectSprintPage: own check-in in the digest', () => {
+  it('moves the user to those who have checked in without a reload', async () => {
+    const anna = makeDigestEntry('Анна', { confidence: 5 });
+    const boris = makeDigestEntry('Борис', { confidence: 4 });
+    let current = makeCheckInDigest({
+      checkIns: [anna],
+      missing: [makeDigestUser('Борис')],
+      averageConfidence: 5,
+      trend: [{ date: '2027-01-11', averageConfidence: 5 }],
+    });
+    const { form } = await openForm(
+      http.get(CHECK_IN_DIGEST_PATH, () => HttpResponse.json(current)),
+      // The server returns a new digest once it has stored the check-in.
+      ...checkInIsAccepted(() => {
+        current = makeCheckInDigest({
+          checkIns: [anna, boris],
+          averageConfidence: 4.5,
+          trend: [{ date: '2027-01-11', averageConfidence: 4.5 }],
+        });
+      }),
+    );
+
+    await fill(form, { 'Что сделал': 'Сделал форму входа', 'Что планирую': 'Описать API' });
+    await submit(form);
+
+    const section = await digest();
+    expect(await within(section).findByText('Прошли чек-ин: 2 из 2')).toBeInTheDocument();
+    expect(within(section).getByRole('button', { name: /Борис/ })).toBeInTheDocument();
+    expect(within(section).getByText('Средняя уверенность: 4,5 из 5')).toBeInTheDocument();
+    const trend = within(section).getByRole('list', { name: 'Уверенность по дням' });
+    expect(within(trend).getByRole('listitem')).toHaveTextContent('11 янв.4,5');
+    expect(within(section).queryByRole('list', { name: 'Ещё не прошли' })).not.toBeInTheDocument();
   });
 });

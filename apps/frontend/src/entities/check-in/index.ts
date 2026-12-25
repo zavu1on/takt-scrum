@@ -1,4 +1,5 @@
 export {
+  checkInDigestQuery,
   checkInDraftQuery,
   checkInKeys,
   myCheckInQuery,

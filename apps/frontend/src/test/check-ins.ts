@@ -1,5 +1,7 @@
 import type {
   CheckIn,
+  CheckInDigestEntry,
+  CheckInDigestResponse,
   CheckInDraftResponse,
   CreateCheckInRequest,
   MyCheckInResponse,
@@ -89,5 +91,49 @@ export const todayCheckInsAre = (sprints: TodayCheckInsResponse['sprints']) =>
 /** Answers `GET .../check-ins/today` with an API error. */
 export const todayCheckInsFail = (status = 500) =>
   http.get(TODAY_PATH, () =>
+    HttpResponse.json({ statusCode: status, error: 'Error', message: 'Failed' }, { status }),
+  );
+
+export const CHECK_IN_DIGEST_PATH = SEND_PATH;
+
+/** The digest of Monday 11 January 2027 without check-ins, participants and trend. */
+export function makeCheckInDigest(
+  overrides: Partial<CheckInDigestResponse> = {},
+): CheckInDigestResponse {
+  return {
+    date: '2027-01-11',
+    isWorkingDay: true,
+    checkIns: [],
+    missing: [],
+    averageConfidence: null,
+    trend: [],
+    ...overrides,
+  };
+}
+
+/** A participant of the digest, with the name as the id. */
+export const makeDigestUser = (name: string) => ({ userId: name, name, avatarUrl: null });
+
+let digestEntries = 0;
+
+/** Today's check-in of one participant in the digest. */
+export const makeDigestEntry = (
+  name: string,
+  overrides: Partial<CheckIn> = {},
+): CheckInDigestEntry => ({
+  author: makeDigestUser(name),
+  checkIn: makeCheckIn({
+    id: `0190d3a0-0000-7000-8000-${String(++digestEntries).padStart(12, '0')}`,
+    ...overrides,
+  }),
+});
+
+/** Answers `GET .../check-ins`, the digest of the team. */
+export const checkInDigestIs = (overrides: Partial<CheckInDigestResponse> = {}) =>
+  http.get(CHECK_IN_DIGEST_PATH, () => HttpResponse.json(makeCheckInDigest(overrides)));
+
+/** Answers `GET .../check-ins` with an API error. */
+export const checkInDigestFails = (status = 500) =>
+  http.get(CHECK_IN_DIGEST_PATH, () =>
     HttpResponse.json({ statusCode: status, error: 'Error', message: 'Failed' }, { status }),
   );

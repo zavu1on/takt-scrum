@@ -1,4 +1,5 @@
 import {
+  checkInDigestResponseSchema,
   checkInDraftResponseSchema,
   myCheckInResponseSchema,
   todayCheckInsResponseSchema,
@@ -12,6 +13,8 @@ export const checkInKeys = {
     [...checkInKeys.all(orgId), 'mine', projectKey, sprintId] as const,
   draft: (orgId: string, projectKey: string, sprintId: string) =>
     [...checkInKeys.all(orgId), 'draft', projectKey, sprintId] as const,
+  digest: (orgId: string, projectKey: string, sprintId: string) =>
+    [...checkInKeys.all(orgId), 'digest', projectKey, sprintId] as const,
   today: (orgId: string) => [...checkInKeys.all(orgId), 'today'] as const,
 };
 
@@ -28,6 +31,20 @@ export const myCheckInQuery = (orgId: string, projectKey: string, sprintId: stri
     queryFn: () =>
       apiFetch(`${sprintCheckInsPath(orgId, projectKey, sprintId)}/mine`, {
         schema: myCheckInResponseSchema,
+      }),
+    staleTime: 0,
+  });
+
+/**
+ * Loads the check-in digest of the team for an active sprint. It is never fresh: the day changes,
+ * and others send their check-ins.
+ */
+export const checkInDigestQuery = (orgId: string, projectKey: string, sprintId: string) =>
+  queryOptions({
+    queryKey: checkInKeys.digest(orgId, projectKey, sprintId),
+    queryFn: () =>
+      apiFetch(sprintCheckInsPath(orgId, projectKey, sprintId), {
+        schema: checkInDigestResponseSchema,
       }),
     staleTime: 0,
   });

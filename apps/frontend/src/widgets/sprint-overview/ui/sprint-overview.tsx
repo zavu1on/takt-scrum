@@ -9,6 +9,7 @@ import { CompleteSprintButton } from '@/features/complete-sprint';
 import { CheckInButton } from '@/features/send-check-in';
 import { Button } from '@/shared/ui/button';
 import { Skeleton } from '@/shared/ui/skeleton';
+import { CheckInDigest } from './check-in-digest';
 import { ReadinessChecklist } from './readiness-checklist';
 import { SprintOverviewHeader } from './sprint-overview-header';
 import { SprintScopeChanges } from './sprint-scope-changes';
@@ -111,6 +112,14 @@ export function SprintOverview({
           checkIn={answers}
           issueHref={(key) => `../issues/${key}`}
           headingRef={answersHeading}
+        />
+      )}
+      {sprint.status === 'active' && (
+        <CheckInDigest
+          organizationId={organizationId}
+          projectKey={projectKey}
+          sprintId={sprint.id}
+          issueHref={(key) => `../issues/${key}`}
         />
       )}
       {sprint.status === 'planned' ? (

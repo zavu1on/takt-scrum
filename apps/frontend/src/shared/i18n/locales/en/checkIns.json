@@ -50,5 +50,20 @@
     "alreadyBlocked": "Already blocked, the reason will not change",
     "back": "Back",
     "submit": "Block and send"
+  },
+  "digest": {
+    "title": "Team digest",
+    "progress": "Checked in: {{done}} of {{total}}",
+    "average": "Average confidence: {{value}} of 5",
+    "missing": "Not checked in yet",
+    "noAverage": "Average confidence: —",
+    "empty": "No check-ins today yet",
+    "notWorkingDay": "Today is not a working day",
+    "failed": "Could not load the digest",
+    "retry": "Retry",
+    "blockers": "Has blockers",
+    "trend": "Confidence by day",
+    "noCheckIns": "No check-ins",
+    "noTrend": "The trend will appear after the first check-in"
   }
 }

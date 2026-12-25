@@ -5,7 +5,7 @@ import { http, HttpResponse } from 'msw';
 import { toast } from 'sonner';
 import { afterAll, afterEach, beforeEach } from 'vitest';
 import { i18n } from '@/shared/i18n';
-import { checkInDraftIs, myCheckInIs, todayCheckInsAre } from './check-ins';
+import { checkInDigestIs, checkInDraftIs, myCheckInIs, todayCheckInsAre } from './check-ins';
 import { server } from './server';
 
 // The first render of a page loads many modules, which can take over a second on a busy machine.
@@ -32,6 +32,8 @@ beforeEach(async () => {
     myCheckInIs({ canCheckIn: false }),
     // The check-in form reads it when it opens.
     checkInDraftIs([]),
+    // The page of an active sprint reads the digest of the team.
+    checkInDigestIs(),
     // The home reads it next to the active sprints.
     todayCheckInsAre([]),
   );
