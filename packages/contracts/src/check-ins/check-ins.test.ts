@@ -113,6 +113,12 @@ describe('createCheckInRequestSchema', () => {
     expect(createCheckInRequestSchema.safeParse(body).success).toBe(false);
   });
 
+  it('rejects a linked issue that is not a UUID', () => {
+    const body = { ...request, linkedIssueIds: ['TKT-1'] };
+    const result = createCheckInRequestSchema.safeParse(body);
+    expect(result.error?.issues.map((issue) => issue.path)).toEqual([['linkedIssueIds', 0]]);
+  });
+
   it.each([
     ['as it is', issueIds(1)[0]],
     ['in another letter case', issueIds(1)[0]?.toUpperCase()],
