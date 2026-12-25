@@ -1297,6 +1297,59 @@ describe('ProjectSprintPage: confirmation of the block', () => {
     ]);
   });
 
+  const listedIssues = async () =>
+    within(await confirmation())
+      .getAllByRole('listitem')
+      .map((item) => item.textContent);
+
+  /** Changes the board and waits until the reopened list shows the new options. */
+  async function readBoardAgain(
+    form: ReturnType<typeof within>,
+    issues: BoardIssue[],
+    options: string[],
+  ) {
+    server.use(sprintBoardIs(issues));
+    const list = await openPicker(form);
+    await waitFor(() => expect(optionNames(list)).toEqual(options));
+    await userEvent.keyboard('{Escape}');
+  }
+
+  it('marks an issue that was blocked after it was chosen', async () => {
+    const { form } = await filledWithIssue('Жду доступ');
+    await readBoardAgain(
+      form,
+      [{ ...tkt1, blocker }, tkt2],
+      ['TKT-1 Форма входаЗаблокировано', 'TKT-2 Описать APIЗаблокировано'],
+    );
+    await submit(form);
+    expect(await listedIssues()).toEqual([
+      'TKT-1 Форма входаУже заблокирована, причина не изменится',
+    ]);
+  });
+
+  it('does not mark an issue that was unblocked after it was chosen', async () => {
+    const { form } = await filledWithIssue('Жду доступ');
+    await choose(form, 'TKT-2');
+    await readBoardAgain(
+      form,
+      [tkt1, { ...tkt2, blocker: null }],
+      ['TKT-1 Форма входа', 'TKT-2 Описать API'],
+    );
+    await submit(form);
+    expect(await listedIssues()).toEqual(['TKT-1 Форма входа', 'TKT-2 Описать API']);
+  });
+
+  it('keeps the stored mark of an issue that the board no longer holds', async () => {
+    const { form } = await filledWithIssue('Жду доступ');
+    await choose(form, 'TKT-2');
+    await readBoardAgain(form, [tkt1], ['TKT-1 Форма входа']);
+    await submit(form);
+    expect(await listedIssues()).toEqual([
+      'TKT-1 Форма входа',
+      'TKT-2 Описать APIУже заблокирована, причина не изменится',
+    ]);
+  });
+
   it.each([
     ['«Назад»', () => userEvent.click(screen.getByRole('button', { name: 'Назад' }))],
     ['`Esc`', () => userEvent.keyboard('{Escape}')],

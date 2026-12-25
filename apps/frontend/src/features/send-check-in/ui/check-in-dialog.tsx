@@ -1,12 +1,13 @@
 import type { Sprint } from '@takt/contracts';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { checkInDraftQuery } from '@/entities/check-in';
+import { boardQuery } from '@/entities/issue';
 import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 import { DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/shared/ui/dialog';
@@ -153,6 +154,7 @@ function CheckInForm({
   onClose,
 }: CheckInFormProps) {
   const { t } = useTranslation('checkIns');
+  const queryClient = useQueryClient();
   const {
     register,
     control,
@@ -202,7 +204,16 @@ function CheckInForm({
   }
   function onSubmit(values: CheckInFormValues) {
     if (values.linkedIssues.length === 0) return sendCheckIn(values);
-    setConfirming(values);
+    // The issue may have been blocked or unblocked since it was chosen.
+    const board = queryClient.getQueryData(boardQuery(organizationId, projectKey).queryKey);
+    const marks = new Map(board?.issues.map((issue) => [issue.id, issue.blocker !== null]));
+    setConfirming({
+      ...values,
+      linkedIssues: values.linkedIssues.map((issue) => ({
+        ...issue,
+        blocked: marks.get(issue.id) ?? issue.blocked,
+      })),
+    });
   }
 
   return (

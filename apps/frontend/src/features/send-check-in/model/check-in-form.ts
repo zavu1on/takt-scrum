@@ -40,6 +40,7 @@ export const checkInFormSchema = z
     // An empty field means that there are no blockers.
     blockersText: z.string(),
     // The key, title and mark are kept, so a chosen issue stays visible when the list changes.
+    // The confirmation takes a newer mark from the board, if the issue is still there.
     linkedIssues: z.array(
       z.object({ id: z.string(), key: z.string(), title: z.string(), blocked: z.boolean() }),
     ),
