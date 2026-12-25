@@ -9,6 +9,9 @@ import { CheckInProjects } from './application/ports/check-in-projects.js';
 import { ListTodayCheckInsUseCase } from './application/use-cases/list-today-check-ins.use-case.js';
 import { ProjectsCheckInProjects } from './infrastructure/projects-check-in-projects.js';
 import { TodayCheckInsController } from './presentation/today-check-ins.controller.js';
+import { CheckInUsers } from './application/ports/check-in-users.js';
+import { GetCheckInDigestUseCase } from './application/use-cases/get-check-in-digest.use-case.js';
+import { AuthCheckInUsers } from './infrastructure/auth-check-in-users.js';
 import { CheckInSprints } from './application/ports/check-in-sprints.js';
 import { CheckInRepository } from './application/ports/check-in.repository.js';
 import { Clock } from './application/ports/clock.js';
@@ -36,7 +39,9 @@ import { CheckInsController } from './presentation/check-ins.controller.js';
     { provide: MovedIssues, useClass: IssuesMovedIssues },
     { provide: CheckInIssues, useClass: IssuesCheckInIssues },
     { provide: CheckInProjects, useClass: ProjectsCheckInProjects },
+    { provide: CheckInUsers, useClass: AuthCheckInUsers },
     SendCheckInUseCase,
+    GetCheckInDigestUseCase,
     ListTodayCheckInsUseCase,
     GetCheckInDraftUseCase,
     GetMyCheckInUseCase,

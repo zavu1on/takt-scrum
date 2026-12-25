@@ -1,15 +1,18 @@
 import {
+  checkInDigestResponseSchema,
   checkInDraftResponseSchema,
   checkInSchema,
   myCheckInResponseSchema,
   todayCheckInsResponseSchema,
   type CheckIn as CheckInBody,
+  type CheckInDigestResponse,
   type CheckInDraftResponse,
   type MyCheckInResponse,
   type TodayCheckInsResponse,
 } from '@takt/contracts';
 import type { LinkedIssueRef } from '../application/ports/check-in-issues.js';
 import type { MovedIssue } from '../application/ports/moved-issues.js';
+import type { CheckInDigest } from '../application/use-cases/get-check-in-digest.use-case.js';
 import type { TodayCheckIn } from '../application/use-cases/list-today-check-ins.use-case.js';
 import type { MyCheckIn } from '../application/use-cases/get-my-check-in.use-case.js';
 import type { CheckIn } from '../domain/check-in.js';
@@ -36,6 +39,24 @@ export function toMyCheckInBody(mine: MyCheckIn): MyCheckInResponse {
   return myCheckInResponseSchema.parse({
     canCheckIn,
     checkIn: checkIn === null ? null : toCheckInBody(checkIn, linkedIssues),
+  });
+}
+
+export function toCheckInDigestBody(digest: CheckInDigest): CheckInDigestResponse {
+  const { date, isWorkingDay, checkIns, missing, averageConfidence, trend } = digest;
+  return checkInDigestResponseSchema.parse({
+    date: date.toString(),
+    isWorkingDay,
+    checkIns: checkIns.map(({ author, checkIn, linkedIssues }) => ({
+      author,
+      checkIn: toCheckInBody(checkIn, linkedIssues),
+    })),
+    missing,
+    averageConfidence,
+    trend: trend.map((day) => ({
+      date: day.date.toString(),
+      averageConfidence: day.averageConfidence,
+    })),
   });
 }
 

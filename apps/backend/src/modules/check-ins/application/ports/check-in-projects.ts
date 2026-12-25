@@ -1,3 +1,5 @@
+import type { CheckInUser } from './check-in-users.js';
+
 /** The member whose projects are read. */
 export interface CheckInActor {
   organizationId: string;
@@ -12,4 +14,13 @@ export abstract class CheckInProjects {
 
   /** @returns true when the member has the `check_in` permission in the project */
   abstract canCheckIn(actor: CheckInActor, projectKey: string): Promise<boolean>;
+
+  /**
+   * @returns the explicit members of the project with the `check_in` permission, by name. They are
+   *   the people who are expected to check in.
+   */
+  abstract listExpected(
+    actor: Pick<CheckInActor, 'organizationId' | 'membershipId'>,
+    projectKey: string,
+  ): Promise<CheckInUser[]>;
 }

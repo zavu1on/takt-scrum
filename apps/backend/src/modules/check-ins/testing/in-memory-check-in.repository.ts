@@ -1,6 +1,7 @@
 import type { CalendarDate } from '../../../shared/domain/calendar-date.js';
 import { CheckInRepository } from '../application/ports/check-in.repository.js';
 import type { CheckIn } from '../domain/check-in.js';
+import type { ConfidenceReport } from '../domain/confidence-trend.js';
 import { CheckInAlreadySentError } from '../domain/check-ins.errors.js';
 
 export class InMemoryCheckInRepository extends CheckInRepository {
@@ -28,5 +29,17 @@ export class InMemoryCheckInRepository extends CheckInRepository {
         checkIn.sprintId === sprintId && checkIn.userId === userId && checkIn.date.equals(date),
     );
     return found ?? null;
+  }
+
+  async listByDay(sprintId: string, date: CalendarDate): Promise<CheckIn[]> {
+    return this.checkIns
+      .filter((checkIn) => checkIn.sprintId === sprintId && checkIn.date.equals(date))
+      .toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  }
+
+  async confidenceByDay(sprintId: string): Promise<ConfidenceReport[]> {
+    return this.checkIns
+      .filter((checkIn) => checkIn.sprintId === sprintId)
+      .map(({ date, confidence }) => ({ date, confidence }));
   }
 }

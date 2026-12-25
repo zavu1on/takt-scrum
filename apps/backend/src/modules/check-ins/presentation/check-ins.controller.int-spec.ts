@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import {
   apiErrorSchema,
+  checkInDigestResponseSchema,
   checkInDraftResponseSchema,
   checkInIssuesUnavailableDetailsSchema,
   checkInSchema,
@@ -9,6 +10,7 @@ import {
   myCheckInResponseSchema,
 } from '@takt/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PASSWORD } from '../../../../test/auth-helpers.js';
 import { createTestApp } from '../../../../test/create-test-app.js';
 import { organizationTestKit } from '../../../../test/organization-test-helpers.js';
 
@@ -106,6 +108,8 @@ describe('check-ins (integration)', () => {
         .send(body);
     const mine = (cookie: string[], sprintId: string, { at = MONDAY, key = 'TKT' } = {}) =>
       kit.send('get', `${base(key)}/${sprintId}/check-ins/mine`, cookie).set('X-Takt-Now', at);
+    const digest = (cookie: string[], sprintId: string, { at = MONDAY, key = 'TKT' } = {}) =>
+      kit.send('get', `${base(key)}/${sprintId}/check-ins`, cookie).set('X-Takt-Now', at);
     const stored = (sprintId: string) =>
       kit.prisma.checkIn.findMany({ where: { sprintId }, orderBy: { id: 'asc' } });
 
@@ -186,6 +190,7 @@ describe('check-ins (integration)', () => {
       sprint,
       send,
       mine,
+      digest,
       draft,
       issue,
       sprintIssue,
@@ -749,6 +754,298 @@ describe('check-ins (integration)', () => {
       const res = await w.draft(w.boris.cookie, web).expect(404);
 
       expect(codeOf(res.body)).toBe('SPRINT_NOT_FOUND');
+    });
+  });
+
+  describe('GET /sprints/:sprintId/check-ins', () => {
+    const digestOf = (body: unknown) => checkInDigestResponseSchema.parse(body);
+
+    it('gives the check-ins of today with names, answers and confidence in the order of sending', async () => {
+      const w = await world();
+      const sprintId = await w.sprint();
+      await w.send(w.boris.cookie, sprintId, { at: '2027-01-11T07:00:00Z' }).expect(201);
+      await w
+        .send(w.anna.cookie, sprintId, {
+          body: { ...ANSWERS, doneText: 'Описала API', confidence: 5 },
+          at: '2027-01-11T08:00:00Z',
+        })
+        .expect(201);
+
+      const res = await w.digest(w.anna.cookie, sprintId).expect(200);
+
+      expect(digestOf(res.body)).toMatchObject({
+        date: '2027-01-11',
+        isWorkingDay: true,
+        checkIns: [
+          { author: { name: 'Борис' }, checkIn: { ...ANSWERS, sprintId } },
+          { author: { name: 'Анна' }, checkIn: { doneText: 'Описала API', confidence: 5 } },
+        ],
+        averageConfidence: 4.5,
+      });
+    });
+
+    type World = Awaited<ReturnType<typeof world>>;
+
+    const addToProject = async (w: World, email: string, role: 'member' | 'viewer') => {
+      await kit
+        .send('post', `/api/organizations/${w.org.id}/projects/TKT/members`, w.anna.cookie)
+        .send({
+          membershipId: await kit.membershipIdOf(w.org.id, email),
+          role,
+          ...(role === 'member' && { scrumRole: 'developer' }),
+        })
+        .expect(201);
+    };
+    const setWorkingDays = (w: World, workingDays: number[]) =>
+      kit
+        .send('patch', `/api/organizations/${w.org.id}`, w.anna.cookie)
+        .send({ workingDays })
+        .expect(200);
+    const read = async (w: World, sprintId: string, options: { at?: string } = {}) =>
+      digestOf((await w.digest(w.anna.cookie, sprintId, options).expect(200)).body);
+    const authorsOf = (body: ReturnType<typeof digestOf>) =>
+      body.checkIns.map((entry) => entry.author?.name ?? null);
+    const missingOf = (body: ReturnType<typeof digestOf>) => body.missing.map((user) => user.name);
+
+    it('leaves out the check-ins of other days and other sprints', async () => {
+      const w = await world();
+      const sprintId = await w.sprint();
+      const web = await w.sprint('WEB');
+      await w.send(w.boris.cookie, sprintId, { at: FRIDAY }).expect(201);
+      await w.send(w.anna.cookie, web, { key: 'WEB' }).expect(201);
+
+      expect((await read(w, sprintId)).checkIns).toEqual([]);
+    });
+
+    it('names the linked issues by their current titles and leaves deleted ones out', async () => {
+      const w = await world();
+      const sprintId = await w.sprint();
+      const first = await w.sprintIssue(sprintId, 'Форма входа');
+      const second = await w.sprintIssue(sprintId, 'Описать API');
+      await w
+        .send(w.boris.cookie, sprintId, {
+          body: { ...ANSWERS, linkedIssueIds: [second.id, first.id] },
+        })
+        .expect(201);
+      await w
+        .send(w.anna.cookie, sprintId, {
+          body: { ...ANSWERS, linkedIssueIds: [first.id] },
+          at: '2027-01-11T08:00:00Z',
+        })
+        .expect(201);
+      await w.change(w.anna.cookie, first.key, MONDAY, { title: 'Вход по паролю' });
+      await w.remove(w.anna.cookie, second.key, MONDAY);
+
+      const body = await read(w, sprintId);
+
+      const renamed = { ...first, title: 'Вход по паролю' };
+      expect(body.checkIns.map((entry) => entry.checkIn.linkedIssues)).toEqual([
+        [renamed],
+        [renamed],
+      ]);
+    });
+
+    it('names the members who did not check in by name', async () => {
+      const w = await world();
+      const sprintId = await w.sprint();
+      await addToProject(w, w.vera.email, 'member');
+      await w.send(w.boris.cookie, sprintId).expect(201);
+
+      const body = await read(w, sprintId);
+
+      expect(missingOf(body)).toEqual(['Анна', 'Вера']);
+      expect(authorsOf(body)).toEqual(['Борис']);
+    });
+
+    it('expects neither a Viewer of the project nor a Member outside it', async () => {
+      const w = await world();
+      const sprintId = await w.sprint();
+      await addToProject(w, w.gleb.email, 'viewer');
+      const petr = await kit.signUp({ name: 'Пётр' });
+      await kit.addMember(w.org.id, petr.email, 'member');
+
+      expect(missingOf(await read(w, sprintId))).toEqual(['Анна', 'Борис']);
+    });
+
+    it('names an Admin outside the project only after the check-in', async () => {
+      const w = await world();
+      const sprintId = await w.sprint();
+
+      const before = await read(w, sprintId);
+      await w.send(w.vera.cookie, sprintId).expect(201);
+      const after = await read(w, sprintId);
+
+      expect(authorsOf(before)).toEqual([]);
+      expect(missingOf(before)).toEqual(['Анна', 'Борис']);
+      expect(authorsOf(after)).toEqual(['Вера']);
+      expect(missingOf(after)).toEqual(['Анна', 'Борис']);
+    });
+
+    it('expects an Admin of the organization who is a Viewer of the project', async () => {
+      const w = await world();
+      const sprintId = await w.sprint();
+      await addToProject(w, w.vera.email, 'viewer');
+
+      expect(missingOf(await read(w, sprintId))).toEqual(['Анна', 'Борис', 'Вера']);
+    });
+
+    it('averages the check-ins of today without rounding', async () => {
+      const w = await world();
+      const sprintId = await w.sprint();
+      const withConfidence = (confidence: number) => ({ body: { ...ANSWERS, confidence } });
+      await w.send(w.boris.cookie, sprintId, { ...withConfidence(1), at: FRIDAY }).expect(201);
+      await w.send(w.anna.cookie, sprintId, withConfidence(5)).expect(201);
+      await w.send(w.boris.cookie, sprintId, withConfidence(4)).expect(201);
+      await w.send(w.vera.cookie, sprintId, withConfidence(4)).expect(201);
+
+      expect((await read(w, sprintId)).averageConfidence).toBe(13 / 3);
+    });
+
+    it('has no average while nobody checked in today', async () => {
+      const w = await world();
+      const sprintId = await w.sprint();
+      await w.send(w.boris.cookie, sprintId, { at: FRIDAY }).expect(201);
+
+      expect((await read(w, sprintId)).averageConfidence).toBeNull();
+    });
+
+    it('has an empty trend and expects everyone in a sprint without check-ins', async () => {
+      const w = await world();
+      const sprintId = await w.sprint();
+
+      expect(await read(w, sprintId)).toMatchObject({
+        checkIns: [],
+        missing: [{ name: 'Анна' }, { name: 'Борис' }],
+        averageConfidence: null,
+        trend: [],
+      });
+    });
+
+    it('gives the trend with a skipped working day and without the weekend', async () => {
+      const w = await world();
+      const sprintId = await w.sprint();
+      const thursday = '2027-01-07T07:00:00Z';
+      const withConfidence = (confidence: number, at: string) => ({
+        body: { ...ANSWERS, confidence },
+        at,
+      });
+      await w.send(w.boris.cookie, sprintId, withConfidence(5, thursday)).expect(201);
+      await w.send(w.anna.cookie, sprintId, withConfidence(4, thursday)).expect(201);
+      await w.send(w.boris.cookie, sprintId, withConfidence(3, MONDAY)).expect(201);
+
+      expect((await read(w, sprintId)).trend).toEqual([
+        { date: '2027-01-07', averageConfidence: 4.5 },
+        { date: '2027-01-08', averageConfidence: null },
+        { date: '2027-01-11', averageConfidence: 3 },
+      ]);
+    });
+
+    it('keeps in the trend a day with check-ins that is no longer a working day', async () => {
+      const w = await world();
+      const sprintId = await w.sprint();
+      await setWorkingDays(w, [1, 2, 3, 4, 5, 6]);
+      await w
+        .send(w.boris.cookie, sprintId, { body: { ...ANSWERS, confidence: 2 }, at: SATURDAY })
+        .expect(201);
+      await setWorkingDays(w, [1, 2, 3, 4, 5]);
+
+      expect((await read(w, sprintId)).trend).toEqual([
+        { date: '2027-01-09', averageConfidence: 2 },
+        { date: '2027-01-11', averageConfidence: null },
+      ]);
+    });
+
+    it('gives only the trend on Sunday', async () => {
+      const w = await world();
+      const sprintId = await w.sprint();
+      await w.send(w.boris.cookie, sprintId, { at: FRIDAY }).expect(201);
+
+      expect(await read(w, sprintId, { at: SUNDAY })).toEqual({
+        date: '2027-01-10',
+        isWorkingDay: false,
+        checkIns: [],
+        missing: [],
+        averageConfidence: null,
+        trend: [{ date: '2027-01-08', averageConfidence: 4 }],
+      });
+    });
+
+    const lowConfidence = { body: { ...ANSWERS, confidence: 2 } };
+
+    it('keeps the check-in of a person removed from the project and the organization', async () => {
+      const w = await world();
+      const sprintId = await w.sprint();
+      await w.send(w.boris.cookie, sprintId, lowConfidence).expect(201);
+      await w.borisInProject.remove();
+      await kit
+        .send(
+          'delete',
+          `/api/organizations/${w.org.id}/members/${w.borisMembershipId}`,
+          w.anna.cookie,
+        )
+        .expect(204);
+
+      const body = await read(w, sprintId);
+
+      expect(authorsOf(body)).toEqual(['Борис']);
+      expect(missingOf(body)).toEqual(['Анна']);
+      expect(body.averageConfidence).toBe(2);
+      expect(body.trend).toEqual([{ date: '2027-01-11', averageConfidence: 2 }]);
+    });
+
+    it('keeps the check-in of a deleted account without an author', async () => {
+      const w = await world();
+      const sprintId = await w.sprint();
+      await w.send(w.boris.cookie, sprintId, lowConfidence).expect(201);
+      await kit.send('delete', '/api/me', w.boris.cookie).send({ password: PASSWORD }).expect(204);
+
+      const body = await read(w, sprintId);
+
+      expect(body.checkIns).toMatchObject([{ author: null, checkIn: { confidence: 2 } }]);
+      expect(body.averageConfidence).toBe(2);
+    });
+
+    it('does not name a person who left the project before the check-in', async () => {
+      const w = await world();
+      const sprintId = await w.sprint();
+      await w.borisInProject.remove();
+
+      const body = await read(w, sprintId);
+
+      expect(authorsOf(body)).toEqual([]);
+      expect(missingOf(body)).toEqual(['Анна']);
+    });
+
+    it.each(['planned', 'completed'] as const)('answers 409 for a %s sprint', async (status) => {
+      const w = await world();
+      const sprintId = await w.sprint('TKT', status);
+
+      const res = await w.digest(w.anna.cookie, sprintId).expect(409);
+
+      expect(codeOf(res.body)).toBe('SPRINT_NOT_ACTIVE');
+    });
+
+    it('answers 404 for a sprint of another project', async () => {
+      const w = await world();
+      const web = await w.sprint('WEB');
+
+      const res = await w.digest(w.anna.cookie, web).expect(404);
+
+      expect(codeOf(res.body)).toBe('SPRINT_NOT_FOUND');
+    });
+
+    it('lets a Member outside the project read the answers, but not his own check-in', async () => {
+      const w = await world();
+      const sprintId = await w.sprint();
+      await w.send(w.boris.cookie, sprintId).expect(201);
+
+      const res = await w.digest(w.gleb.cookie, sprintId).expect(200);
+
+      expect(digestOf(res.body).checkIns).toMatchObject([
+        { author: { name: 'Борис' }, checkIn: ANSWERS },
+      ]);
+      const mine = await w.mine(w.gleb.cookie, sprintId).expect(403);
+      expect(codeOf(mine.body)).toBe('FORBIDDEN_PROJECT_ROLE');
     });
   });
 });

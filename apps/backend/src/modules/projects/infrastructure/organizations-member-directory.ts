@@ -5,6 +5,7 @@ import {
   type OrganizationMemberInfo,
   OrganizationMemberDirectory,
 } from '../application/ports/organization-member-directory.js';
+import type { AccessOrganizationRoles } from '../domain/project-access.js';
 
 /** Reads the active members of an organization through the organizations context. */
 @Injectable()
@@ -34,6 +35,8 @@ export class OrganizationsMemberDirectory extends OrganizationMemberDirectory {
       name: user.name,
       email: user.email,
       avatarUrl: user.avatarUrl,
+      // The organization roles and their copy in the projects context hold the same values.
+      organizationRole: membership.role as string as AccessOrganizationRoles,
     }));
   }
 }

@@ -4,7 +4,9 @@ import { PrismaService } from '../../../prisma/prisma.service.js';
 import type { CalendarDate } from '../../../shared/domain/calendar-date.js';
 import { CheckInRepository } from '../application/ports/check-in.repository.js';
 import type { CheckIn } from '../domain/check-in.js';
+import type { ConfidenceReport } from '../domain/confidence-trend.js';
 import { CheckInAlreadySentError } from '../domain/check-ins.errors.js';
+import { Confidence } from '../domain/confidence.js';
 import { checkInMapper } from './check-in.mapper.js';
 
 @Injectable()
@@ -32,5 +34,24 @@ export class PrismaCheckInRepository extends CheckInRepository {
       },
     });
     return row === null ? null : checkInMapper.toDomain(row);
+  }
+
+  async listByDay(sprintId: string, date: CalendarDate): Promise<CheckIn[]> {
+    const rows = await this.prisma.db.checkIn.findMany({
+      where: { sprintId, date: new Date(date.toString()) },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    return rows.map((row) => checkInMapper.toDomain(row));
+  }
+
+  async confidenceByDay(sprintId: string): Promise<ConfidenceReport[]> {
+    const rows = await this.prisma.db.checkIn.findMany({
+      where: { sprintId },
+      select: { date: true, confidence: true },
+    });
+    return rows.map((row) => ({
+      date: checkInMapper.toDay(row.date),
+      confidence: Confidence.of(row.confidence),
+    }));
   }
 }

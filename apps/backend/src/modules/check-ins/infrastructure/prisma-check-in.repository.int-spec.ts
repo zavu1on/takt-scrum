@@ -146,4 +146,67 @@ describe('PrismaCheckInRepository', () => {
     );
     expect(await prisma.checkIn.count({ where: { sprintId: scene.sprintId } })).toBe(1);
   });
+
+  /** Another author and another sprint of the same project, for the reads of the digest. */
+  const aUser = async () => {
+    const id = newId();
+    await prisma.user.create({
+      data: {
+        id,
+        name: 'Анна',
+        email: `anna-${id}@example.com`,
+        emailVerified: true,
+        timezone: 'UTC',
+      },
+    });
+    return id;
+  };
+
+  const anotherSprint = async (scene: Awaited<ReturnType<typeof aScene>>) => {
+    const { projectId } = await prisma.sprint.findUniqueOrThrow({ where: { id: scene.sprintId } });
+    const id = newId();
+    await prisma.sprint.create({
+      data: {
+        id,
+        organizationId: scene.organizationId,
+        projectId,
+        number: 2,
+        name: 'Спринт 2',
+        status: 'planned',
+        startDate: new Date('2027-01-18'),
+        endDate: new Date('2027-01-31'),
+      },
+    });
+    return id;
+  };
+
+  it('lists the check-ins of the sprint on the day in the order of sending', async () => {
+    const scene = await aScene();
+    const later = aCheckIn(scene, {
+      userId: await aUser(),
+      createdAt: new Date('2027-01-11T09:00:00Z'),
+    });
+    const earlier = aCheckIn(scene, { createdAt: new Date('2027-01-11T08:00:00Z') });
+    await checkIns.add(later);
+    await checkIns.add(earlier);
+    await checkIns.add(aCheckIn(scene, { date: MONDAY.addDays(-3) }));
+    await checkIns.add(aCheckIn(scene, { sprintId: await anotherSprint(scene) }));
+
+    expect(await checkIns.listByDay(scene.sprintId, MONDAY)).toEqual([earlier, later]);
+  });
+
+  it('gives the day and the confidence of every check-in of the sprint', async () => {
+    const scene = await aScene();
+    const friday = MONDAY.addDays(-3);
+    await checkIns.add(aCheckIn(scene, { date: friday, confidence: Confidence.of(2) }));
+    await checkIns.add(aCheckIn(scene, { confidence: Confidence.of(5) }));
+    await checkIns.add(aCheckIn(scene, { userId: await aUser(), confidence: Confidence.of(3) }));
+    await checkIns.add(aCheckIn(scene, { sprintId: await anotherSprint(scene) }));
+
+    const reports = await checkIns.confidenceByDay(scene.sprintId);
+
+    expect(
+      reports.map(({ date, confidence }) => `${date.toString()} ${confidence.level}`).toSorted(),
+    ).toEqual(['2027-01-08 2', '2027-01-11 3', '2027-01-11 5']);
+  });
 });

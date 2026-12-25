@@ -22,13 +22,18 @@ export const checkInMapper = {
     };
   },
 
+  /** A `date` column is read as midnight in UTC. */
+  toDay(column: Date): CalendarDate {
+    return CalendarDate.parse(column.toISOString().slice(0, 10));
+  },
+
   toDomain(row: CheckInRow): CheckIn {
     return CheckIn.restore({
       id: row.id,
       organizationId: row.organizationId,
       sprintId: row.sprintId,
       userId: row.userId,
-      date: CalendarDate.parse(row.date.toISOString().slice(0, 10)),
+      date: checkInMapper.toDay(row.date),
       doneText: CheckInText.restore(row.doneText),
       planText: CheckInText.restore(row.planText),
       blockersText: row.blockersText === null ? null : CheckInText.restore(row.blockersText),

@@ -2,6 +2,7 @@ import {
   type OrganizationMemberInfo,
   OrganizationMemberDirectory,
 } from '../application/ports/organization-member-directory.js';
+import { AccessOrganizationRoles } from '../domain/project-access.js';
 
 /** Fake of the directory port. It lists only the members that a test added. */
 export class FakeOrganizationMemberDirectory extends OrganizationMemberDirectory {
@@ -17,6 +18,7 @@ export class FakeOrganizationMemberDirectory extends OrganizationMemberDirectory
       name: info.membershipId,
       email: `${info.membershipId}@example.com`,
       avatarUrl: null,
+      organizationRole: AccessOrganizationRoles.Member,
       ...info,
     };
     this.members.push({ organizationId, info: full });

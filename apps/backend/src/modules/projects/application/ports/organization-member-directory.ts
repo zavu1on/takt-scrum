@@ -1,3 +1,5 @@
+import type { AccessOrganizationRoles } from '../../domain/project-access.js';
+
 /** An active member of an organization with the user data that the project member list shows. */
 export interface OrganizationMemberInfo {
   membershipId: string;
@@ -5,6 +7,7 @@ export interface OrganizationMemberInfo {
   name: string;
   email: string;
   avatarUrl: string | null;
+  organizationRole: AccessOrganizationRoles;
 }
 
 /** Read access to the active members of an organization, owned by the organizations context. */
