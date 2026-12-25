@@ -568,6 +568,217 @@ async function seedNotifications(page: Page): Promise<Created> {
   return org;
 }
 
+/** Tuesday of the second week of the M4 sprints; the server and the browser both see it. */
+const M4_NOW = '2027-01-12T09:00:00Z';
+const M4_START = '2027-01-04T07:00:00Z';
+const M4_DATES = { startDate: '2027-01-04', endDate: '2027-01-17' };
+const FRIDAY = '2027-01-08T09:00:00Z';
+const MONDAY = '2027-01-11T09:00:00Z';
+
+/** Sends a request as `api` at the moment `at` of the product clock. */
+async function sendAt(
+  api: APIRequestContext,
+  at: string,
+  method: 'POST' | 'PUT' | 'PATCH',
+  path: string,
+  data: unknown,
+) {
+  const response = await api.fetch(`${BACKEND_URL}/api${path}`, {
+    method,
+    headers: { Origin: APP_ORIGIN, 'X-Takt-Now': at },
+    data,
+  });
+  await expectOk(response, `${method} ${path}`);
+  return response;
+}
+
+/** A project with a started sprint whose issues all exist since the first day. */
+async function seedM4Project(
+  page: Page,
+  org: Created,
+  project: { name: string; key: string },
+  members: string[],
+  issues: Array<{ type: string; title: string; storyPoints: number }>,
+) {
+  await createProject(page, org, project.name, project.key);
+  const base = `/organizations/${org.id}/projects/${project.key}`;
+  for (const membershipId of members) {
+    await sendAt(page.request, M4_START, 'POST', `${base}/members`, {
+      membershipId,
+      role: 'member',
+      scrumRole: 'developer',
+    });
+  }
+  const created = await sendAt(page.request, M4_START, 'POST', `${base}/sprints`, {
+    name: 'Спринт 1',
+    ...M4_DATES,
+  });
+  const sprintId = ((await created.json()) as { id: string }).id;
+  const ids: string[] = [];
+  for (const issue of issues) {
+    const response = await sendAt(page.request, M4_START, 'POST', `${base}/issues`, issue);
+    const { id } = (await response.json()) as { id: string };
+    await sendAt(page.request, M4_START, 'PUT', `${base}/issues/${id}/backlog-position`, {
+      sprintId,
+      afterIssueId: ids.at(-1) ?? null,
+    });
+    ids.push(id);
+  }
+  await sendAt(page.request, M4_START, 'POST', `${base}/sprints/${sprintId}/start`, {
+    goal: project.key === 'TKT' ? 'Запустить онбординг' : 'Выпустить первую сборку',
+    ...M4_DATES,
+  });
+  return {
+    ids,
+    checkIns: `${base}/sprints/${sprintId}/check-ins`,
+    change: (number: number, at: string, data: unknown) =>
+      sendAt(page.request, at, 'PATCH', `${base}/issues/${project.key}-${number}`, data),
+  };
+}
+
+/** A member of the organization who keeps their API context, to send check-ins. */
+async function m4Member(page: Page, org: Created, name: string) {
+  const member = await otherUser(name);
+  await verify(member.api, member.email);
+  await post(page.request, `/organizations/${org.id}/invitations`, {
+    emails: [member.email],
+    role: 'member',
+  });
+  const incoming = await member.api.get(`${BACKEND_URL}/api/me/invitations`);
+  const [first] = (await incoming.json()) as Array<{ id: string }>;
+  await expectOk(await post(member.api, `/me/invitations/${first!.id}/accept`), 'accept');
+  const list = await page.request.get(`${BACKEND_URL}/api/organizations/${org.id}/members`);
+  const members = (await list.json()) as Array<{ membershipId: string; email: string }>;
+  const { membershipId } = members.find((item) => item.email === member.email)!;
+  return { api: member.api, membershipId };
+}
+
+function checkIn(
+  doneText: string,
+  planText: string,
+  confidence: number,
+  blockersText: string | null = null,
+  linkedIssueIds: string[] = [],
+) {
+  return { doneText, planText, confidence, blockersText, linkedIssueIds };
+}
+
+/**
+ * Two active sprints on the second Tuesday. TKT goes well and the signed-in user has checked in
+ * with a blocked issue. MOB has nothing done and the user has not checked in there.
+ * The browser gets the same time as the server.
+ */
+async function seedM4(page: Page): Promise<Created> {
+  const org = await ownOrganization(page);
+  const timezone = await page.request.patch(`${BACKEND_URL}/api/organizations/${org.id}`, {
+    headers: { Origin: APP_ORIGIN },
+    data: { timezone: 'Europe/Moscow' },
+  });
+  await expectOk(timezone, 'timezone');
+  const boris = await m4Member(page, org, 'Борис Орлов');
+  const vera = await m4Member(page, org, 'Вера Крылова');
+  const dmitry = await m4Member(page, org, 'Дмитрий Лебедев');
+
+  const takt = await seedM4Project(
+    page,
+    org,
+    { name: 'Takt', key: 'TKT' },
+    [boris.membershipId, vera.membershipId, dmitry.membershipId],
+    [
+      { type: 'story', title: 'Форма входа', storyPoints: 8 },
+      { type: 'story', title: 'Участники проекта', storyPoints: 5 },
+      { type: 'task', title: 'Настроить CI', storyPoints: 5 },
+      { type: 'bug', title: 'Падает экспорт', storyPoints: 2 },
+      { type: 'task', title: 'Получить ключи от хостинга', storyPoints: 3 },
+      { type: 'task', title: 'Обновить README', storyPoints: 2 },
+      { type: 'story', title: 'Уведомления по почте', storyPoints: 3 },
+    ],
+  );
+  await takt.change(1, FRIDAY, { status: 'done' });
+  await takt.change(2, MONDAY, { status: 'done' });
+  await takt.change(3, MONDAY, { status: 'done' });
+  for (const number of [4, 6, 7]) await takt.change(number, MONDAY, { status: 'in_progress' });
+  await takt.change(5, MONDAY, { status: 'review' });
+
+  const mobile = await seedM4Project(
+    page,
+    org,
+    { name: 'Мобильное приложение', key: 'MOB' },
+    [boris.membershipId, vera.membershipId],
+    [
+      { type: 'story', title: 'Экран входа в приложении', storyPoints: 8 },
+      { type: 'bug', title: 'Приложение падает при повороте экрана', storyPoints: 5 },
+      { type: 'story', title: 'Офлайн-режим', storyPoints: 13 },
+    ],
+  );
+  for (const number of [1, 2]) await mobile.change(number, M4_START, { status: 'in_progress' });
+
+  await sendAt(
+    boris.api,
+    FRIDAY,
+    'POST',
+    takt.checkIns,
+    checkIn('Сверстал форму входа', 'Проверки полей', 4),
+  );
+  await sendAt(
+    vera.api,
+    MONDAY,
+    'POST',
+    takt.checkIns,
+    checkIn('Описала API участников', 'Права Viewer', 5),
+  );
+  await sendAt(
+    boris.api,
+    M4_NOW,
+    'POST',
+    takt.checkIns,
+    checkIn('TKT-2 Участники проекта (Готово)', 'Разобрать ошибку экспорта', 5),
+  );
+  await sendAt(
+    vera.api,
+    M4_NOW,
+    'POST',
+    takt.checkIns,
+    checkIn('Настроила CI', 'Обновить README', 4),
+  );
+  await sendAt(
+    page.request,
+    M4_NOW,
+    'POST',
+    takt.checkIns,
+    checkIn('Проверила сборку', 'Подключить хостинг', 4, 'Нет ключей от хостинга', [takt.ids[4]!]),
+  );
+  for (const [member, done] of [
+    [boris, 'Разбирался с падением при повороте'],
+    [vera, 'Ждала макеты офлайн-режима'],
+  ] as const) {
+    await sendAt(
+      member.api,
+      M4_NOW,
+      'POST',
+      mobile.checkIns,
+      checkIn(done, 'Продолжить', 2, 'Нет тестового устройства'),
+    );
+  }
+  await Promise.all([boris, vera, dmitry].map((member) => member.api.dispose()));
+
+  await page.setExtraHTTPHeaders({ 'X-Takt-Now': M4_NOW });
+  await page.clock.setFixedTime(new Date(M4_NOW));
+  return org;
+}
+
+/** Opens a sprint page of M4 and waits for the Pulse in the expected zone and the digest. */
+async function openM4Sprint(page: Page, path: string, zone: string) {
+  const org = await seedM4(page);
+  const resolved = path.replace(':orgSlug', org.slug);
+  await page.goto(resolved);
+  await expect(page.getByRole('region', { name: 'Пульс спринта' }).getByText(zone)).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Дайджест команды' })).toContainText(
+    'Прошли чек-ин',
+  );
+  return `${resolved}#shot`;
+}
+
 /** Setups by name, referenced from the `setup` field of a route in the routes file. */
 export const screenshotSetups: Record<string, ScreenshotSetup> = {
   /** Signed-in user with a pending invitation from another organization. */
@@ -956,4 +1167,20 @@ export const screenshotSetups: Record<string, ScreenshotSetup> = {
     // A hash change keeps the document, so the center stays open for the capture.
     return `${resolved}#shot`;
   },
+
+  /** Home with one sprint checked in and one with the check-in button; the path uses `:orgSlug`. */
+  'm4-home': async (page, path) => {
+    const org = await seedM4(page);
+    const resolved = path.replace(':orgSlug', org.slug);
+    await page.goto(resolved);
+    await expect(page.getByText('Чек-ин пройден')).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Чек-ин/ })).toBeVisible();
+    return `${resolved}#shot`;
+  },
+
+  /** Healthy sprint with «Мой чек-ин» and the digest; the path uses `:orgSlug`. */
+  'm4-sprint-steady': (page, path) => openM4Sprint(page, path, 'Ровный ритм'),
+
+  /** Sprint behind the plan, before the check-in of the user; the path uses `:orgSlug`. */
+  'm4-sprint-arrhythmia': (page, path) => openM4Sprint(page, path, 'Аритмия'),
 };
