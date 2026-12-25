@@ -168,6 +168,33 @@ describe('PrismaSprintScopeRepository', () => {
     });
   });
 
+  it('counts the committed records of the sprint, removed ones too', async () => {
+    const scene = await aScene();
+    const other = await aScene();
+    const at = new Date('2027-01-04T09:00:00Z');
+    const record = async (
+      of: typeof scene,
+      number: number,
+      fields: { committed: boolean; removedAt?: Date },
+    ) =>
+      prisma.sprintIssue.create({
+        data: {
+          sprintId: of.sprintId,
+          issueId: await anIssueRow(prisma, of, number),
+          organizationId: of.organizationId,
+          addedAt: at,
+          pointsAtAdd: null,
+          ...fields,
+        },
+      });
+    await record(scene, 2, { committed: true });
+    await record(scene, 3, { committed: true, removedAt: at });
+    await record(scene, 4, { committed: false });
+    await record(other, 2, { committed: true });
+
+    expect(await scope.countCommitted(scene.sprintId)).toBe(2);
+  });
+
   it('appends log entries with the kind, the estimates, the author and the time', async () => {
     const scene = await aScene();
     const base = (occurredAt: string): SprintScopeChangeBase => ({

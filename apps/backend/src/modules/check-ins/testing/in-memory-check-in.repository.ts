@@ -1,5 +1,8 @@
 import type { CalendarDate } from '../../../shared/domain/calendar-date.js';
-import { CheckInRepository } from '../application/ports/check-in.repository.js';
+import {
+  type AuthoredConfidenceReport,
+  CheckInRepository,
+} from '../application/ports/check-in.repository.js';
 import type { CheckIn } from '../domain/check-in.js';
 import type { ConfidenceReport } from '../domain/confidence-trend.js';
 import { CheckInAlreadySentError } from '../domain/check-ins.errors.js';
@@ -41,5 +44,20 @@ export class InMemoryCheckInRepository extends CheckInRepository {
     return this.checkIns
       .filter((checkIn) => checkIn.sprintId === sprintId)
       .map(({ date, confidence }) => ({ date, confidence }));
+  }
+
+  async reportsBetween(
+    sprintId: string,
+    from: CalendarDate,
+    to: CalendarDate,
+  ): Promise<AuthoredConfidenceReport[]> {
+    return this.checkIns
+      .filter(
+        (checkIn) =>
+          checkIn.sprintId === sprintId &&
+          !checkIn.date.isBefore(from) &&
+          !to.isBefore(checkIn.date),
+      )
+      .map(({ userId, date, confidence }) => ({ userId, date, confidence }));
   }
 }

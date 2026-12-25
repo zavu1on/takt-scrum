@@ -56,4 +56,21 @@ describe('WorkingCalendar', () => {
       expect(previous(aCalendar({ days: [3] }), '2027-01-13')).toBe('2027-01-06');
     });
   });
+
+  describe('count of working days', () => {
+    const count = (from: string, to: string) => aCalendar().countWorkingDays(day(from), day(to));
+
+    it('includes both ends and skips the weekend between them', () => {
+      expect(count('2027-01-07', '2027-01-12')).toBe(4);
+    });
+
+    it('is 1 for a range of one working day and 0 for a weekend', () => {
+      expect(count('2027-01-07', '2027-01-07')).toBe(1);
+      expect(count('2027-01-09', '2027-01-10')).toBe(0);
+    });
+
+    it('is 0 for an empty range, which ends before it starts', () => {
+      expect(count('2027-01-12', '2027-01-07')).toBe(0);
+    });
+  });
 });

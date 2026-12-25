@@ -74,6 +74,7 @@ describe('PrismaBoardQuery', () => {
         storyPoints: 5,
         reporterId: userId,
         backlogRank: fields.rank,
+        statusChangedAt: new Date(),
         sprintId: fields.sprintId ?? null,
         deletedAt: fields.deletedAt ?? null,
       },

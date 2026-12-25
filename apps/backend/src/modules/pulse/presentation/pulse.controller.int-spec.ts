@@ -1,0 +1,341 @@
+import type { INestApplication } from '@nestjs/common';
+import { apiErrorSchema, sprintPulseResponseSchema } from '@takt/contracts';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createTestApp } from '../../../../test/create-test-app.js';
+import { organizationTestKit } from '../../../../test/organization-test-helpers.js';
+
+// 2027-01-04 is the Monday on which the sprint starts and 2027-01-11 is the next Monday. "Acme"
+// lives in Europe/Moscow (UTC+3).
+const START = '2027-01-04T07:00:00Z';
+const WEDNESDAY = '2027-01-06T07:00:00Z';
+const THURSDAY = '2027-01-07T07:00:00Z';
+const FRIDAY = '2027-01-08T07:00:00Z';
+const MONDAY = '2027-01-11T07:00:00Z';
+const PERIOD = { startDate: '2027-01-04', endDate: '2027-01-17' };
+
+const ANSWERS = { doneText: 'Сделал', planText: 'Сделаю', blockersText: null };
+
+const codeOf = (body: unknown) => apiErrorSchema.parse(body).code;
+
+interface PlannedIssue {
+  points: number | null;
+  /** The status the issue gets after the start of the sprint. It stays in `todo` without it. */
+  status?: 'in_progress' | 'review' | 'done';
+  /** When the status changes. */
+  at?: string;
+}
+
+/** 10 of 20 SP are done, so on the second Monday every component is 1. */
+const HEALTHY: PlannedIssue[] = [
+  { points: 5, status: 'done' },
+  { points: 5, status: 'done' },
+  { points: 5 },
+  { points: 5 },
+];
+
+describe('GET /sprints/:sprintId/pulse (integration)', () => {
+  let app: INestApplication;
+  let kit: ReturnType<typeof organizationTestKit>;
+
+  beforeAll(async () => {
+    app = await createTestApp({ e2eClock: true });
+    kit = organizationTestKit(app);
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  /**
+   * "Acme" with the Owner Oleg outside the projects, Anna (Admin of the organization and Lead of
+   * `TKT` and `WEB`), Boris and Vera (Members of `TKT`) and Gleb (Member outside the projects).
+   */
+  const world = async () => {
+    const [oleg, anna, boris, vera, gleb] = await Promise.all(
+      ['Олег', 'Анна', 'Борис', 'Вера', 'Глеб'].map((name) => kit.signUp({ name })),
+    );
+    const org = await kit.createOrganization(oleg!.cookie);
+    await kit.addMember(org.id, anna!.email, 'admin');
+    for (const person of [boris!, vera!, gleb!]) {
+      await kit.addMember(org.id, person.email, 'member');
+    }
+    const project = (key: string) => `/api/organizations/${org.id}/projects/${key}`;
+    for (const key of ['TKT', 'WEB']) {
+      await kit
+        .send('post', `/api/organizations/${org.id}/projects`, anna!.cookie)
+        .send({ name: key, key })
+        .expect(201);
+    }
+    const addToProject = async (email: string, role: 'member' | 'viewer') => {
+      const membershipId = await kit.membershipIdOf(org.id, email);
+      await kit
+        .send('post', `${project('TKT')}/members`, anna!.cookie)
+        .send({ membershipId, role, scrumRole: 'developer' })
+        .expect(201);
+    };
+    await addToProject(boris!.email, 'member');
+    await addToProject(vera!.email, 'member');
+    const removeFromProject = async (email: string) => {
+      const membershipId = await kit.membershipIdOf(org.id, email);
+      await kit
+        .send('delete', `${project('TKT')}/members/${membershipId}`, anna!.cookie)
+        .expect(204);
+    };
+
+    const createIssue = async (points: number | null, key = 'TKT', at = START) => {
+      const res = await kit
+        .send('post', `${project(key)}/issues`, anna!.cookie)
+        .set('X-Takt-Now', at)
+        .send({ type: 'task', title: 'Задача', storyPoints: points })
+        .expect(201);
+      return res.body as { id: string; key: string };
+    };
+    const change = (ref: string, changes: object, at = START) =>
+      kit
+        .send('patch', `${project(ref.split('-')[0]!)}/issues/${ref}`, anna!.cookie)
+        .set('X-Takt-Now', at)
+        .send(changes)
+        .expect(200);
+    /** Moves the issue into the sprint, or into the backlog with `null`. */
+    const place = (issueId: string, sprintId: string | null, key = 'TKT', at = START) =>
+      kit
+        .send('put', `${project(key)}/issues/${issueId}/backlog-position`, anna!.cookie)
+        .set('X-Takt-Now', at)
+        .send({ sprintId, afterIssueId: null })
+        .expect(204);
+    const block = (ref: string, at: string) =>
+      kit
+        .send('put', `${project('TKT')}/issues/${ref}/blocker`, boris!.cookie)
+        .set('X-Takt-Now', at)
+        .send({ reason: 'Жду доступ', blockingIssueId: null })
+        .expect(200);
+
+    const planSprint = async (key = 'TKT') => {
+      const res = await kit
+        .send('post', `${project(key)}/sprints`, anna!.cookie)
+        .send({ name: 'Спринт', ...PERIOD })
+        .expect(201);
+      return res.body.id as string;
+    };
+    /** Starts a sprint with the issues on its first day and then moves their statuses. */
+    const activeSprint = async (planned: PlannedIssue[] = HEALTHY, key = 'TKT') => {
+      const sprintId = await planSprint(key);
+      const issues = [];
+      for (const { points } of planned) {
+        const issue = await createIssue(points, key);
+        await place(issue.id, sprintId, key);
+        issues.push(issue);
+      }
+      await kit
+        .send('post', `${project(key)}/sprints/${sprintId}/start`, anna!.cookie)
+        .set('X-Takt-Now', START)
+        .send({ goal: 'Цель', ...PERIOD })
+        .expect(200);
+      for (const [index, { status, at }] of planned.entries()) {
+        if (status !== undefined) await change(issues[index]!.key, { status }, at);
+      }
+      return { sprintId, issues };
+    };
+    const completeSprint = (sprintId: string) =>
+      kit
+        .send('post', `${project('TKT')}/sprints/${sprintId}/complete`, anna!.cookie)
+        .set('X-Takt-Now', MONDAY)
+        .send({ openIssuesTo: 'backlog' })
+        .expect(200);
+    const checkIn = (cookie: string[], sprintId: string, confidence: number, at = MONDAY) =>
+      kit
+        .send('post', `${project('TKT')}/sprints/${sprintId}/check-ins`, cookie)
+        .set('X-Takt-Now', at)
+        .send({ ...ANSWERS, confidence })
+        .expect(201);
+
+    const request = (cookie: string[], sprintId: string, at = MONDAY) =>
+      kit.send('get', `${project('TKT')}/sprints/${sprintId}/pulse`, cookie).set('X-Takt-Now', at);
+    /** The Pulse that Anna reads. */
+    const pulse = async (sprintId: string, at = MONDAY) => {
+      const res = await request(anna!.cookie, sprintId, at).expect(200);
+      return sprintPulseResponseSchema.parse(res.body);
+    };
+
+    return {
+      oleg: oleg!,
+      anna: anna!,
+      boris: boris!,
+      vera: vera!,
+      gleb: gleb!,
+      addToProject,
+      removeFromProject,
+      createIssue,
+      change,
+      place,
+      block,
+      planSprint,
+      activeSprint,
+      completeSprint,
+      checkIn,
+      request,
+      pulse,
+    };
+  };
+
+  it('scores a healthy sprint 100 in the steady zone', async () => {
+    const w = await world();
+    const { sprintId } = await w.activeSprint();
+
+    expect(await w.pulse(sprintId)).toEqual({ score: 100, zone: 'steady' });
+  });
+
+  it('scores 79 when 13 of 20 SP are left in the middle of the sprint', async () => {
+    const w = await world();
+    const { sprintId } = await w.activeSprint([
+      { points: 5, status: 'done' },
+      { points: 2, status: 'done' },
+      { points: 13 },
+    ]);
+
+    expect(await w.pulse(sprintId)).toEqual({ score: 79, zone: 'skip' });
+  });
+
+  it('scores 35 when nothing is done and the only issue in progress is blocked', async () => {
+    const w = await world();
+    const { sprintId, issues } = await w.activeSprint([
+      { points: 5, status: 'in_progress', at: FRIDAY },
+      { points: 5 },
+    ]);
+    await w.block(issues[0]!.key, MONDAY);
+
+    expect(await w.pulse(sprintId)).toEqual({ score: 35, zone: 'arrhythmia' });
+  });
+
+  it('lowers the score on the next request after an issue is blocked', async () => {
+    const w = await world();
+    const { sprintId, issues } = await w.activeSprint([
+      ...HEALTHY,
+      { points: null, status: 'in_progress', at: FRIDAY },
+    ]);
+    expect((await w.pulse(sprintId)).score).toBe(100);
+
+    await w.block(issues[4]!.key, MONDAY);
+
+    expect((await w.pulse(sprintId)).score).toBeLessThan(100);
+  });
+
+  it('scores 60 when every issue has left the sprint', async () => {
+    const w = await world();
+    const { sprintId, issues } = await w.activeSprint([{ points: 5 }, { points: 5 }]);
+
+    for (const issue of issues) await w.place(issue.id, null);
+
+    expect(await w.pulse(sprintId)).toEqual({ score: 60, zone: 'skip' });
+  });
+
+  it('does not count the changes of the scope that were undone', async () => {
+    const w = await world();
+    // 20 SP are committed and 10 of them are done.
+    const { sprintId, issues } = await w.activeSprint([
+      { points: 5, status: 'done' },
+      { points: 5, status: 'done' },
+      { points: 3 },
+      { points: 2 },
+      { points: 5 },
+    ]);
+    const [, , estimated, , returned] = issues;
+
+    await w.place(returned!.id, null);
+    // Without the return, the removed issue would lower the score.
+    expect((await w.pulse(sprintId)).score).toBeLessThan(100);
+    await w.place(returned!.id, sprintId);
+    const extra = await w.createIssue(8);
+    await w.place(extra.id, sprintId);
+    await w.place(extra.id, null);
+    await w.change(estimated!.key, { storyPoints: 5 });
+    await w.change(estimated!.key, { storyPoints: 3 });
+
+    expect(await w.pulse(sprintId)).toEqual({ score: 100, zone: 'steady' });
+  });
+
+  it('calls an issue of Monday stale on Thursday but not on Wednesday', async () => {
+    const w = await world();
+    const { sprintId, issues } = await w.activeSprint([
+      { points: 5, status: 'done' },
+      { points: 5, status: 'in_progress' },
+    ]);
+
+    expect((await w.pulse(sprintId, WEDNESDAY)).score).toBe(100);
+    expect(await w.pulse(sprintId, THURSDAY)).toEqual({ score: 76, zone: 'skip' });
+
+    await w.change(issues[1]!.key, { status: 'review' }, THURSDAY);
+
+    expect((await w.pulse(sprintId, THURSDAY)).score).toBe(100);
+  });
+
+  it('scores 93 with the check-ins of the last two working days', async () => {
+    const w = await world();
+    const { sprintId } = await w.activeSprint();
+    await w.checkIn(w.boris.cookie, sprintId, 1, THURSDAY);
+    await w.checkIn(w.boris.cookie, sprintId, 4, FRIDAY);
+    await w.checkIn(w.boris.cookie, sprintId, 2);
+    await w.checkIn(w.anna.cookie, sprintId, 3);
+
+    expect(await w.pulse(sprintId)).toEqual({ score: 93, zone: 'steady' });
+  });
+
+  it('counts an Owner outside the project as a participant only after the check-in', async () => {
+    const w = await world();
+    await w.addToProject(w.gleb.email, 'viewer');
+    const { sprintId } = await w.activeSprint();
+    expect((await w.pulse(sprintId)).score).toBe(100);
+
+    await w.checkIn(w.oleg.cookie, sprintId, 1);
+
+    // A participation of 1/4 gives 86; 1/3, without Oleg in the count, would give 87.
+    expect((await w.pulse(sprintId)).score).toBe(86);
+  });
+
+  it('counts the check-in of an author who has been removed from the project', async () => {
+    const w = await world();
+    const { sprintId } = await w.activeSprint();
+    await w.checkIn(w.boris.cookie, sprintId, 5);
+
+    await w.removeFromProject(w.boris.email);
+
+    // A participation of 1/3 gives 97; 1/2, without Boris in the count, would give 98.
+    expect((await w.pulse(sprintId)).score).toBe(97);
+  });
+
+  it('shows a Viewer the same Pulse as the others', async () => {
+    const w = await world();
+    const { sprintId } = await w.activeSprint([
+      { points: 5, status: 'done' },
+      { points: 2, status: 'done' },
+      { points: 13 },
+    ]);
+
+    const res = await w.request(w.gleb.cookie, sprintId).expect(200);
+
+    expect(res.body).toEqual({ score: 79, zone: 'skip' });
+    expect(res.body).toEqual(await w.pulse(sprintId));
+  });
+
+  it('answers 409 for a completed and for a planned sprint', async () => {
+    const w = await world();
+    const { sprintId: completed } = await w.activeSprint();
+    await w.completeSprint(completed);
+    const planned = await w.planSprint();
+
+    for (const sprintId of [completed, planned]) {
+      const res = await w.request(w.anna.cookie, sprintId).expect(409);
+
+      expect(codeOf(res.body)).toBe('SPRINT_NOT_ACTIVE');
+    }
+  });
+
+  it('answers 404 for a sprint of another project', async () => {
+    const w = await world();
+    const { sprintId } = await w.activeSprint(HEALTHY, 'WEB');
+
+    const res = await w.request(w.anna.cookie, sprintId).expect(404);
+
+    expect(codeOf(res.body)).toBe('SPRINT_NOT_FOUND');
+  });
+});

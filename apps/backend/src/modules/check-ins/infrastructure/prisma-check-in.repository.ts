@@ -2,7 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma/client.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import type { CalendarDate } from '../../../shared/domain/calendar-date.js';
-import { CheckInRepository } from '../application/ports/check-in.repository.js';
+import {
+  type AuthoredConfidenceReport,
+  CheckInRepository,
+} from '../application/ports/check-in.repository.js';
 import type { CheckIn } from '../domain/check-in.js';
 import type { ConfidenceReport } from '../domain/confidence-trend.js';
 import { CheckInAlreadySentError } from '../domain/check-ins.errors.js';
@@ -50,6 +53,25 @@ export class PrismaCheckInRepository extends CheckInRepository {
       select: { date: true, confidence: true },
     });
     return rows.map((row) => ({
+      date: checkInMapper.toDay(row.date),
+      confidence: Confidence.of(row.confidence),
+    }));
+  }
+
+  async reportsBetween(
+    sprintId: string,
+    from: CalendarDate,
+    to: CalendarDate,
+  ): Promise<AuthoredConfidenceReport[]> {
+    const rows = await this.prisma.db.checkIn.findMany({
+      where: {
+        sprintId,
+        date: { gte: new Date(from.toString()), lte: new Date(to.toString()) },
+      },
+      select: { userId: true, date: true, confidence: true },
+    });
+    return rows.map((row) => ({
+      userId: row.userId,
       date: checkInMapper.toDay(row.date),
       confidence: Confidence.of(row.confidence),
     }));

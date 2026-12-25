@@ -26,4 +26,13 @@ export class WorkingCalendar {
     }
     return previous;
   }
+
+  /** @returns the number of working days from `from` to `to`, both included; 0 when `to` is earlier */
+  countWorkingDays(from: CalendarDate, to: CalendarDate): number {
+    let count = 0;
+    for (let day = from; !to.isBefore(day); day = day.addDays(1)) {
+      if (this.isWorkingDay(day)) count += 1;
+    }
+    return count;
+  }
 }

@@ -12,6 +12,7 @@ import { ServerClock } from './clock/server-clock.js';
 import { AllExceptionsFilter } from './common/all-exceptions.filter.js';
 import { AppConfig } from './config/app-config.service.js';
 import { CHECK_IN_ERROR_MAPPINGS } from './modules/check-ins/presentation/check-ins-error.mapping.js';
+import { PULSE_ERROR_MAPPINGS } from './modules/pulse/presentation/pulse-error.mapping.js';
 import { ORGANIZATION_ERROR_MAPPINGS } from './modules/organizations/presentation/organizations-error.mapping.js';
 import { NOTIFICATION_ERROR_MAPPINGS } from './modules/notifications/presentation/notifications-error.mapping.js';
 import { ISSUE_ERROR_MAPPINGS } from './modules/issues/presentation/issues-error.mapping.js';
@@ -44,6 +45,7 @@ export function configureApp(app: INestApplication) {
       ...SPRINT_ERROR_MAPPINGS,
       ...NOTIFICATION_ERROR_MAPPINGS,
       ...CHECK_IN_ERROR_MAPPINGS,
+      ...PULSE_ERROR_MAPPINGS,
     ]),
   );
   app.enableShutdownHooks();

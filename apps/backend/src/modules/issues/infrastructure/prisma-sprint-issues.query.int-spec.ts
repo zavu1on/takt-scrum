@@ -94,6 +94,75 @@ describe('PrismaSprintIssuesQuery', () => {
     });
   });
 
+  describe('workIssues', () => {
+    it('reads the estimate, status, assignee, block and status change time of each issue', async () => {
+      const project = await aProject();
+      const sprintId = await aSprint(project);
+      const userId = newId();
+      await prisma.user.create({
+        data: {
+          id: userId,
+          name: 'Борис',
+          email: `boris-${userId}@example.com`,
+          emailVerified: true,
+          timezone: 'UTC',
+        },
+      });
+      const busy = await anIssueRow(prisma, project, 1, { sprintId, storyPoints: 5 });
+      const changedAt = new Date('2027-01-04T11:00:00Z');
+      await prisma.issue.update({
+        where: { id: busy },
+        data: {
+          status: 'in_progress',
+          assigneeId: userId,
+          isBlocked: true,
+          blockedReason: 'Жду доступ',
+          statusChangedAt: changedAt,
+        },
+      });
+      const free = await anIssueRow(prisma, project, 2, { sprintId });
+      await prisma.issue.update({ where: { id: free }, data: { statusChangedAt: changedAt } });
+
+      const issues = await query.workIssues(project.projectId, sprintId);
+
+      expect(issues).toHaveLength(2);
+      expect(issues).toEqual(
+        expect.arrayContaining([
+          {
+            id: busy,
+            storyPoints: 5,
+            status: 'in_progress',
+            assigneeId: userId,
+            blocked: true,
+            statusChangedAt: changedAt,
+          },
+          {
+            id: free,
+            storyPoints: null,
+            status: 'todo',
+            assigneeId: null,
+            blocked: false,
+            statusChangedAt: changedAt,
+          },
+        ]),
+      );
+    });
+
+    it('leaves out a deleted issue, a backlog issue and the issues of another sprint', async () => {
+      const project = await aProject();
+      const sprintId = await aSprint(project);
+      const other = await aSprint(project, 2);
+      const kept = await anIssueRow(prisma, project, 1, { sprintId });
+      await anIssueRow(prisma, project, 2, { sprintId, deleted: true });
+      await anIssueRow(prisma, project, 3, { sprintId: null });
+      await anIssueRow(prisma, project, 4, { sprintId: other });
+
+      const issues = await query.workIssues(project.projectId, sprintId);
+
+      expect(issues.map((issue) => issue.id)).toEqual([kept]);
+    });
+  });
+
   describe('issueRefs', () => {
     it('reads the number and the current title of the issues, and marks a deleted one', async () => {
       const project = await aProject();

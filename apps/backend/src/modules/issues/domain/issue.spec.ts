@@ -28,6 +28,8 @@ import {
 } from './issue-change.js';
 import { StoryPoints } from './story-points.js';
 
+const CREATED_AT = new Date('2026-03-02T09:00:00Z');
+
 function createIssue(type: IssueTypes, storyPoints: number | null = null): Issue {
   return Issue.create({
     id: 'issue-1',
@@ -39,6 +41,7 @@ function createIssue(type: IssueTypes, storyPoints: number | null = null): Issue
     storyPoints: storyPoints === null ? null : StoryPoints.of(storyPoints),
     reporterId: 'user-1',
     rank: BacklogRank.first(),
+    createdAt: CREATED_AT,
   });
 }
 
@@ -523,6 +526,50 @@ describe('Issue completion time', () => {
     expect(changes).toEqual([
       new IssueValueChange(IssueFields.Status, IssueStatuses.Review, IssueStatuses.Done),
     ]);
+  });
+});
+
+describe('Issue status change time', () => {
+  it('is the creation time of a new issue', () => {
+    expect(createIssue(IssueTypes.Task).statusChangedAt).toEqual(CREATED_AT);
+  });
+
+  const MOVED = new Date('2026-03-02T11:00:00Z');
+  const PATCHED = new Date('2026-03-02T12:00:00Z');
+  const LATER = new Date('2026-03-02T15:00:00Z');
+  const inSprint = () =>
+    anIssue({ status: IssueStatuses.Todo, sprintId: 'sprint-1', statusChangedAt: CREATED_AT });
+
+  it('is the time of the last status change, made on the board or in the card', () => {
+    const issue = inSprint();
+
+    issue.moveOnBoard(IssueStatuses.InProgress, { activeSprintId: 'sprint-1', now: MOVED });
+    expect(issue.statusChangedAt).toEqual(MOVED);
+
+    issue.apply({ status: IssueStatuses.Review }, { hasChildren: false, now: PATCHED });
+    expect(issue.statusChangedAt).toEqual(PATCHED);
+  });
+
+  it('stays when the issue gets the status it already has', () => {
+    const issue = inSprint();
+
+    issue.moveOnBoard(IssueStatuses.Todo, { activeSprintId: 'sprint-1', now: LATER });
+    issue.apply({ status: IssueStatuses.Todo }, { hasChildren: false, now: LATER });
+
+    expect(issue.statusChangedAt).toEqual(CREATED_AT);
+  });
+
+  it('stays when other fields change, the issue is blocked or it goes to the backlog', () => {
+    const issue = inSprint();
+
+    issue.apply(
+      { assigneeId: 'user-2', storyPoints: StoryPoints.of(5), priority: IssuePriorities.High },
+      { hasChildren: false, now: LATER },
+    );
+    issue.block(IssueBlocker.of(BlockReason.of('Жду доступ'), null));
+    issue.placeIn(null, BacklogRank.first());
+
+    expect(issue.statusChangedAt).toEqual(CREATED_AT);
   });
 });
 

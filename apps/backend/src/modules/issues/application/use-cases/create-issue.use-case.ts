@@ -45,6 +45,7 @@ export class CreateIssueUseCase {
     return this.unitOfWork.run(async () => {
       const number = await this.sequence.next(command.organizationId, command.projectId);
       const last = await this.issues.lastBacklogRank(command.projectId);
+      const createdAt = this.clock.now();
       const issue = Issue.create({
         id: newId(),
         organizationId: command.organizationId,
@@ -55,6 +56,7 @@ export class CreateIssueUseCase {
         storyPoints,
         reporterId: command.reporterId,
         rank: last ? BacklogRank.after(last) : BacklogRank.first(),
+        createdAt,
       });
       await this.issues.add(issue);
       await this.activity.append([
@@ -64,7 +66,7 @@ export class CreateIssueUseCase {
           projectId: issue.projectId,
           issueId: issue.id,
           actorId: command.reporterId,
-          occurredAt: this.clock.now(),
+          occurredAt: createdAt,
         }),
       ]);
       return issue;

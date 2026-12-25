@@ -209,4 +209,35 @@ describe('PrismaCheckInRepository', () => {
       reports.map(({ date, confidence }) => `${date.toString()} ${confidence.level}`).toSorted(),
     ).toEqual(['2027-01-08 2', '2027-01-11 3', '2027-01-11 5']);
   });
+
+  it('gives the author, day and confidence of the check-ins of the window, both ends included', async () => {
+    const scene = await aScene();
+    const otherUserId = await aUser();
+    const day = (text: string) => CalendarDate.parse(text);
+    const report = (date: string, level: number, state: Partial<CheckInState> = {}) =>
+      checkIns.add(
+        aCheckIn(scene, { date: day(date), confidence: Confidence.of(level), ...state }),
+      );
+    await report('2027-01-07', 1);
+    await report('2027-01-08', 4);
+    await report('2027-01-11', 2);
+    await report('2027-01-11', 3, { userId: otherUserId });
+    await report('2027-01-12', 5);
+    await report('2027-01-11', 5, { sprintId: await anotherSprint(scene) });
+
+    const reports = await checkIns.reportsBetween(
+      scene.sprintId,
+      day('2027-01-08'),
+      day('2027-01-11'),
+    );
+
+    expect(reports).toHaveLength(3);
+    expect(reports).toEqual(
+      expect.arrayContaining([
+        { userId: scene.userId, date: day('2027-01-08'), confidence: Confidence.of(4) },
+        { userId: scene.userId, date: day('2027-01-11'), confidence: Confidence.of(2) },
+        { userId: otherUserId, date: day('2027-01-11'), confidence: Confidence.of(3) },
+      ]),
+    );
+  });
 });

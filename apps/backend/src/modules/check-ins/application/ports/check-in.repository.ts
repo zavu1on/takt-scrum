@@ -2,6 +2,11 @@ import type { CalendarDate } from '../../../../shared/domain/calendar-date.js';
 import type { CheckIn } from '../../domain/check-in.js';
 import type { ConfidenceReport } from '../../domain/confidence-trend.js';
 
+/** The confidence that one person reported on one day. */
+export interface AuthoredConfidenceReport extends ConfidenceReport {
+  userId: string;
+}
+
 /** Stored check-ins. */
 export abstract class CheckInRepository {
   /**
@@ -18,4 +23,14 @@ export abstract class CheckInRepository {
 
   /** @returns the day and the confidence of every check-in of the sprint, without the texts */
   abstract confidenceByDay(sprintId: string): Promise<ConfidenceReport[]>;
+
+  /**
+   * @returns the author, day and confidence of the check-ins of the sprint from `from` to `to`,
+   * both included, in no particular order
+   */
+  abstract reportsBetween(
+    sprintId: string,
+    from: CalendarDate,
+    to: CalendarDate,
+  ): Promise<AuthoredConfidenceReport[]>;
 }

@@ -20,6 +20,7 @@ import { AddIssueToSprintScopeUseCase } from './application/use-cases/add-issue-
 import { GetProjectVelocityUseCase } from './application/use-cases/get-project-velocity.use-case.js';
 import { GetSprintDefaultsUseCase } from './application/use-cases/get-sprint-defaults.use-case.js';
 import { GetSprintUseCase } from './application/use-cases/get-sprint.use-case.js';
+import { GetSprintScopeUseCase } from './application/use-cases/get-sprint-scope.use-case.js';
 import { GetSprintOverviewUseCase } from './application/use-cases/get-sprint-overview.use-case.js';
 import { ListCompletedSprintsUseCase } from './application/use-cases/list-completed-sprints.use-case.js';
 import { ListOpenSprintsUseCase } from './application/use-cases/list-open-sprints.use-case.js';
@@ -57,6 +58,7 @@ import { SprintsController } from './presentation/sprints.controller.js';
     ListCompletedSprintsUseCase,
     ListOpenSprintsUseCase,
     GetSprintUseCase,
+    GetSprintScopeUseCase,
     GetProjectVelocityUseCase,
     GetSprintOverviewUseCase,
     AddIssueToSprintScopeUseCase,
@@ -68,6 +70,7 @@ import { SprintsController } from './presentation/sprints.controller.js';
     ListActiveSprintsUseCase,
     ListOpenSprintsUseCase,
     GetSprintUseCase,
+    GetSprintScopeUseCase,
     GetProjectVelocityUseCase,
     AddIssueToSprintScopeUseCase,
     RemoveIssueFromSprintScopeUseCase,

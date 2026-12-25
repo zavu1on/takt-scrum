@@ -206,6 +206,11 @@ const ROUTES: {
   { method: 'get', path: '/api/organizations/:orgId/check-ins/today', adminOnly: false },
   {
     method: 'get',
+    path: '/api/organizations/:orgId/projects/:projectKey/sprints/:sprintId/pulse',
+    adminOnly: false,
+  },
+  {
+    method: 'get',
     path: '/api/organizations/:orgId/projects/:projectKey/sprints/:sprintNumber',
     adminOnly: false,
   },

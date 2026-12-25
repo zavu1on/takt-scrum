@@ -33,6 +33,12 @@ export class InMemorySprintScopeRepository extends SprintScopeRepository {
     return Promise.resolve(found);
   }
 
+  countCommitted(sprintId: string): Promise<number> {
+    return Promise.resolve(
+      this.items.filter((item) => item.sprintId === sprintId && item.committed).length,
+    );
+  }
+
   append(change: SprintScopeChange): Promise<void> {
     this.changes.push(change);
     return Promise.resolve();

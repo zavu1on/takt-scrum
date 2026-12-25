@@ -306,6 +306,8 @@ model Issue {
   deletedAt          DateTime?     @map("deleted_at") @db.Timestamptz()
   /// When the issue last entered `done`; a CHECK constraint keeps it empty in any other status.
   completedAt        DateTime?     @map("completed_at") @db.Timestamptz()
+  /// When the status last changed; the aggregate sets it, so there is no database default.
+  statusChangedAt    DateTime      @map("status_changed_at") @db.Timestamptz()
   createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz()
 

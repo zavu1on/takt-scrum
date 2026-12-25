@@ -12,6 +12,11 @@ export abstract class SprintScopeRepository {
   /** @returns the log of the sprint from the newest entry to the oldest */
   abstract listChanges(sprintId: string): Promise<SprintScopeChange[]>;
 
+  /**
+   * @returns the number of issues in the commitment of the start; an issue removed later still counts
+   */
+  abstract countCommitted(sprintId: string): Promise<number>;
+
   /** Adds an entry to the scope log. */
   abstract append(change: SprintScopeChange): Promise<void>;
 }

@@ -59,6 +59,7 @@ describe('PrismaStatusChangesQuery', () => {
         priority: 'high',
         reporterId,
         backlogRank: `i${String(number).padStart(5, '0')}`,
+        statusChangedAt: new Date(),
         deletedAt,
       },
     });

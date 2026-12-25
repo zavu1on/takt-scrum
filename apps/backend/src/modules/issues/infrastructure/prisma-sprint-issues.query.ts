@@ -4,6 +4,7 @@ import {
   type SprintIssueRefView,
   type SprintProgressView,
   SprintIssuesQuery,
+  type SprintWorkView,
 } from '../application/ports/sprint-issues.query.js';
 import { IssueStatuses } from '../domain/issue-enums.js';
 
@@ -21,6 +22,26 @@ export class PrismaSprintIssuesQuery extends SprintIssuesQuery {
     return rows.map((row) => ({
       storyPoints: row.storyPoints,
       done: row.status === IssueStatuses.Done,
+    }));
+  }
+
+  async workIssues(projectId: string, sprintId: string): Promise<SprintWorkView[]> {
+    const rows = await this.prisma.db.issue.findMany({
+      where: { projectId, sprintId, deletedAt: null },
+      select: {
+        id: true,
+        storyPoints: true,
+        status: true,
+        assigneeId: true,
+        isBlocked: true,
+        statusChangedAt: true,
+      },
+    });
+    // The database enum and the domain enum hold the same literal values.
+    return rows.map(({ isBlocked, status, ...row }) => ({
+      ...row,
+      status: status as IssueStatuses,
+      blocked: isBlocked,
     }));
   }
 

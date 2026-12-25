@@ -47,6 +47,7 @@ describe('PrismaBacklogQuery', () => {
         storyPoints: fields.storyPoints ?? null,
         reporterId: userId,
         backlogRank: fields.rank,
+        statusChangedAt: new Date(),
       },
     });
 

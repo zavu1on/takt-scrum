@@ -35,6 +35,7 @@ export async function anIssueRow(
       storyPoints: options.storyPoints ?? null,
       reporterId,
       backlogRank: `i${String(number).padStart(5, '0')}`,
+      statusChangedAt: new Date(),
       sprintId: options.sprintId ?? null,
       deletedAt: options.deleted === true ? new Date() : null,
     },
