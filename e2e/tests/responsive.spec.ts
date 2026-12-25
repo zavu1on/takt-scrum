@@ -501,6 +501,41 @@ test.describe('on a working day', () => {
       await expectNoHorizontalScroll(page);
     });
   }
+
+  for (const width of WIDTHS) {
+    test(`sprint pulse fits the window at ${width}px`, async ({
+      createAccount,
+      verifyEmail,
+      createOrganization,
+      createProject,
+      createIssue,
+      updateIssue,
+    }) => {
+      const anna = await createAccount('Анна');
+      await verifyEmail(anna);
+      const acme = await createOrganization(anna, 'Acme');
+      const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+      const issue = await createIssue(anna, acme, takt, { type: 'task', title: 'Форма входа' });
+      const dates = { startDate: '2027-01-04', endDate: '2027-01-17' };
+      const sprintId = await createSprint(anna, acme, takt, 'Спринт 1', dates);
+      await moveIssue(anna, acme, takt, issue.id, sprintId);
+      await startSprint(anna, acme, takt, sprintId, { goal: 'Запустить', ...dates });
+      // All work is done, so every part of the Pulse is at its best and the score is 100.
+      await updateIssue(anna, acme, takt, issue.key, { status: 'done' });
+
+      const page = await anna.openPage();
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`/o/${acme.slug}/p/TKT/sprints/1`);
+      const pulse = page.getByRole('region', { name: 'Пульс спринта' });
+      await expect(pulse.getByRole('paragraph')).toHaveText(['100 из 100', 'Ровный ритм']);
+      for (const part of await pulse.getByRole('paragraph').all()) {
+        await expect(part).toBeInViewport({ ratio: 1 });
+      }
+      await expectInsideWidth(pulse, width);
+      await expectNoClippedContent(pulse);
+      await expectNoHorizontalScroll(page);
+    });
+  }
 });
 
 test('new project dialog fits a phone and keeps the Create button visible', async ({
