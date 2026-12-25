@@ -228,6 +228,9 @@ describe('sprintPulseResponseSchema', () => {
   it.each([
     ['a negative added size', { ...scope, added: { size: -1, share: 0 } }],
     ['a fractional removed size', { ...scope, removed: { size: 0.5, share: 0 } }],
+    ['a fractional added size', { ...scope, added: { ...scope.added, size: 1.5 } }],
+    ['a negative removed size', { ...scope, removed: { ...scope.removed, size: -1 } }],
+    ['a negative added share', { ...scope, added: { ...scope.added, share: -0.1 } }],
     ['a negative removed share', { ...scope, removed: { size: 0, share: -0.1 } }],
   ])('rejects %s', (_, reason) => {
     const response = { ...healthy, reasons: [reason] };
@@ -248,6 +251,7 @@ describe('sprintPulseResponseSchema', () => {
   it.each([
     ['no overloaded people', { ...wip, people: 0 }],
     ['a fractional limit', { ...wip, limit: 1.5 }],
+    ['a fractional number of people', { ...wip, people: 1.5 }],
   ])('rejects %s', (_, reason) => {
     const response = { ...healthy, reasons: [reason] };
 
@@ -267,6 +271,47 @@ describe('sprintPulseResponseSchema', () => {
     ['no authors', { ...participation, authors: 0 }],
     ['no participants', { ...participation, participants: 0 }],
     ['a window of 0 days', { ...participation, days: 0 }],
+    ['a fractional number of authors', { ...participation, authors: 1.5 }],
+    ['a fractional number of participants', { ...participation, participants: 1.5 }],
+    ['a fractional window', { ...participation, days: 1.5 }],
+  ])('rejects %s', (_, reason) => {
+    const response = { ...healthy, reasons: [reason] };
+
+    expect(sprintPulseResponseSchema.safeParse(response).success).toBe(false);
+  });
+
+  it.each([
+    ['the pace reason without kind', { ...pace, kind: undefined }],
+    ['the pace reason without unit', { ...pace, unit: undefined }],
+    ['the pace reason without lag', { ...pace, lag: undefined }],
+    ['the pace reason without size', { ...pace, size: undefined }],
+    ['the scope reason without kind', { ...scope, kind: undefined }],
+    ['the scope reason without unit', { ...scope, unit: undefined }],
+    ['the scope reason without added', { ...scope, added: undefined }],
+    ['the scope reason without removed', { ...scope, removed: undefined }],
+    ['added work without size', { ...scope, added: { ...scope.added, size: undefined } }],
+    ['added work without share', { ...scope, added: { ...scope.added, share: undefined } }],
+    ['removed work without size', { ...scope, removed: { ...scope.removed, size: undefined } }],
+    ['removed work without share', { ...scope, removed: { ...scope.removed, share: undefined } }],
+    ['the flow reason without kind', { ...flow, kind: undefined }],
+    ['the flow reason without quietDays', { ...flow, quietDays: undefined }],
+    ['the flow reason without issues', { ...flow, issues: undefined }],
+    ['a stuck issue without id', { ...flow, issues: [{ ...flow.issues[0], id: undefined }] }],
+    ['a stuck issue without key', { ...flow, issues: [{ ...flow.issues[0], key: undefined }] }],
+    ['a stuck issue without title', { ...flow, issues: [{ ...flow.issues[0], title: undefined }] }],
+    ['a stuck issue without state', { ...flow, issues: [{ ...flow.issues[0], state: undefined }] }],
+    ['the workload reason without kind', { ...wip, kind: undefined }],
+    ['the workload reason without people', { ...wip, people: undefined }],
+    ['the workload reason without limit', { ...wip, limit: undefined }],
+    ['the confidence reason without kind', { ...confidence, kind: undefined }],
+    ['the confidence reason without average', { ...confidence, average: undefined }],
+    ['the participation reason without kind', { ...participation, kind: undefined }],
+    ['the participation reason without authors', { ...participation, authors: undefined }],
+    [
+      'the participation reason without participants',
+      { ...participation, participants: undefined },
+    ],
+    ['the participation reason without days', { ...participation, days: undefined }],
   ])('rejects %s', (_, reason) => {
     const response = { ...healthy, reasons: [reason] };
 
