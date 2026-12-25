@@ -14,6 +14,7 @@ const active = {
     endDate: '2027-01-17',
   },
   completedPoints: null,
+  finalPulse: null,
   progress,
   velocity: null,
   scopeChanges: [],
@@ -54,15 +55,36 @@ describe('sprintOverviewResponseSchema', () => {
     expect(sprintOverviewResponseSchema.safeParse(active).data).toEqual(active);
   });
 
-  it('accepts a completed sprint with completed points and no progress', () => {
+  it('accepts a completed sprint with completed points, final pulse and no progress', () => {
+    const completed = {
+      ...active,
+      sprint: { ...active.sprint, status: 'completed' },
+      completedPoints: 5,
+      finalPulse: { score: 76, zone: 'skip' },
+      progress: null,
+      velocity: 20.5,
+    };
+    expect(sprintOverviewResponseSchema.safeParse(completed).data).toEqual(completed);
+  });
+
+  it('accepts a completed sprint that was finished without a final pulse', () => {
     const completed = {
       ...active,
       sprint: { ...active.sprint, status: 'completed' },
       completedPoints: 5,
       progress: null,
-      velocity: 20.5,
     };
     expect(sprintOverviewResponseSchema.safeParse(completed).data).toEqual(completed);
+  });
+
+  it.each([
+    ['an empty pulse object', {}],
+    ['a score of 101', { score: 101, zone: 'steady' }],
+    ['an unknown zone', { score: 50, zone: 'flatline' }],
+    ['a score without a zone', { score: 50 }],
+  ])('rejects a final pulse with %s', (_, finalPulse) => {
+    const response = { ...active, finalPulse };
+    expect(sprintOverviewResponseSchema.safeParse(response).success).toBe(false);
   });
 
   it('accepts scope changes of the three kinds', () => {
@@ -137,7 +159,7 @@ describe('sprintOverviewResponseSchema', () => {
     expect(sprintOverviewResponseSchema.safeParse(response).success).toBe(false);
   });
 
-  it.each(['progress', 'completedPoints', 'velocity', 'scopeChanges'])(
+  it.each(['progress', 'completedPoints', 'finalPulse', 'velocity', 'scopeChanges'])(
     'rejects a response without %s',
     (field) => {
       const response: Record<string, unknown> = { ...active };

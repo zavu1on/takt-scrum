@@ -14,6 +14,7 @@ const takt = {
     endDate: '2027-01-17',
   },
   progress: { issues: 3, doneIssues: 1, points: 8, donePoints: 5, unestimatedIssues: 0 },
+  pulse: { score: 79, zone: 'skip' },
 };
 const web = {
   project: { key: 'WEB', name: 'Сайт' },
@@ -24,10 +25,11 @@ const web = {
     name: 'Спринт 4',
   },
   progress: { issues: 0, doneIssues: 0, points: 0, donePoints: 0, unestimatedIssues: 0 },
+  pulse: { score: 100, zone: 'steady' },
 };
 
 describe('activeSprintsResponseSchema', () => {
-  it('accepts the sprints of two projects with their progress', () => {
+  it('accepts the sprints of two projects with their progress and pulse', () => {
     const response = { sprints: [takt, web] };
     expect(activeSprintsResponseSchema.safeParse(response).data).toEqual(response);
   });
@@ -36,7 +38,7 @@ describe('activeSprintsResponseSchema', () => {
     expect(activeSprintsResponseSchema.safeParse({ sprints: [] }).data).toEqual({ sprints: [] });
   });
 
-  it.each(['project', 'sprint', 'progress'])('rejects a sprint without %s', (field) => {
+  it.each(['project', 'sprint', 'progress', 'pulse'])('rejects a sprint without %s', (field) => {
     const card: Record<string, unknown> = { ...takt };
     delete card[field];
     expect(activeSprintsResponseSchema.safeParse({ sprints: [card] }).success).toBe(false);
@@ -51,6 +53,16 @@ describe('activeSprintsResponseSchema', () => {
 
   it.each([null, {}])('rejects the empty progress %o', (progress) => {
     const response = { sprints: [{ ...takt, progress }] };
+    expect(activeSprintsResponseSchema.safeParse(response).success).toBe(false);
+  });
+
+  it.each([
+    ['an empty pulse', null],
+    ['a score of 101', { score: 101, zone: 'steady' }],
+    ['an unknown zone', { score: 50, zone: 'flatline' }],
+    ['a score without a zone', { score: 50 }],
+  ])('rejects %s', (_, pulse) => {
+    const response = { sprints: [{ ...takt, pulse }] };
     expect(activeSprintsResponseSchema.safeParse(response).success).toBe(false);
   });
 

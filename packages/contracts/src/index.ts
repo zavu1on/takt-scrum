@@ -19,4 +19,5 @@ export * from './sprints/sprint-history.js';
 export * from './sprints/active-sprints.js';
 export * from './notifications/notifications.js';
 export * from './check-ins/check-ins.js';
+export * from './pulse/pulse-reading.js';
 export * from './pulse/pulse.js';

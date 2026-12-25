@@ -1,17 +1,14 @@
 import { z } from 'zod';
 import { averageConfidenceSchema } from '../check-ins/check-ins.js';
+import { pulseScoreSchema, pulseZoneSchema } from './pulse-reading.js';
 
-/** Zones of the sprint pulse. The names match the color tokens of the design system. */
-export const PULSE_ZONES = ['steady', 'skip', 'arrhythmia'] as const;
-
-export const pulseZoneSchema = z.enum(PULSE_ZONES);
-
-export type PulseZone = z.infer<typeof pulseZoneSchema>;
-
-/** Sprint pulse score: a whole number from 0 to 100. */
-export const pulseScoreSchema = z.number().int().min(0).max(100);
-
-export type PulseScore = z.infer<typeof pulseScoreSchema>;
+export {
+  PULSE_ZONES,
+  pulseScoreSchema,
+  pulseZoneSchema,
+  type PulseScore,
+  type PulseZone,
+} from './pulse-reading.js';
 
 /** Components of the score, in the order of the response. */
 export const PULSE_COMPONENTS = ['pace', 'scope', 'flow', 'wip', 'confidence'] as const;

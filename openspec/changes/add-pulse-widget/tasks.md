@@ -2,7 +2,7 @@
 
 ## 1. [contracts] Индекс и зона в ответах спринтов
 
-- [ ] 1.1 [contracts] Добавить по design D1 `pulseReadingSchema` в `pulse/pulse-reading.ts` и обязательные поля `pulse` у активного спринта, `finalPulse` у страницы спринта и у строки истории; типы экспортированы из `src/index.ts`, а прежние экспорты `pulse.ts` сохранены; тесты принимают индекс с зоной и пустой `finalPulse` и отклоняют ответ без поля, пустой `pulse`, индекс 101, неизвестную зону и индекс без зоны (covers organization-home: Пульс активных спринтов; sprint-overview: Данные завершённого спринта, Спринт завершён до появления итогового Пульса; sprint-history: Итоговый Пульс в истории). `verify: pnpm --filter @takt/contracts typecheck && pnpm --filter @takt/contracts test && pnpm --filter @takt/contracts build`
+- [x] 1.1 [contracts] Добавить по design D1 `pulseReadingSchema` в `pulse/pulse-reading.ts` и обязательные поля `pulse` у активного спринта, `finalPulse` у страницы спринта и у строки истории; типы экспортированы из `src/index.ts`, а прежние экспорты `pulse.ts` сохранены; тесты принимают индекс с зоной и пустой `finalPulse` и отклоняют ответ без поля, пустой `pulse`, индекс 101, неизвестную зону и индекс без зоны (covers organization-home: Пульс активных спринтов; sprint-overview: Данные завершённого спринта, Спринт завершён до появления итогового Пульса; sprint-history: Итоговый Пульс в истории). `verify: pnpm --filter @takt/contracts typecheck && pnpm --filter @takt/contracts test && pnpm --filter @takt/contracts build`
 
 ## 2. [backend] Пульс на главной и итог завершённого спринта
 
