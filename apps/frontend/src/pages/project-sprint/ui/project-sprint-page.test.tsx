@@ -46,7 +46,7 @@ import {
   projectsAre,
   projectVisitsAccepted,
 } from '@/test/projects';
-import { SPRINT_PULSE_PATH, sprintPulseFails, sprintPulseIs } from '@/test/pulse';
+import { makeSprintPulse, SPRINT_PULSE_PATH, sprintPulseFails, sprintPulseIs } from '@/test/pulse';
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
 import {
@@ -1941,7 +1941,10 @@ describe('ProjectSprintPage: Pulse of the sprint', () => {
     );
     open();
     const section = await pulse();
-    expect(section.querySelector('[aria-busy="true"]')).toBeInTheDocument();
+    const busy = section.querySelector('[aria-busy="true"]');
+    expect(busy).toBeInTheDocument();
+    // The rows of the reasons keep their place, so that the page does not jump.
+    expect(busy!.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(4);
   });
 
   it('says that the Pulse has not loaded next to the working page and loads it on a retry', async () => {
@@ -1964,7 +1967,7 @@ describe('ProjectSprintPage: Pulse of the sprint', () => {
 
 describe('ProjectSprintPage: Pulse after the own check-in', () => {
   it('keeps the old score while the new one loads, then shows the new score and zone', async () => {
-    let current: SprintPulseResponse = { score: 100, zone: 'steady' };
+    let current = makeSprintPulse();
     let release: (() => void) | undefined;
     let held: Promise<void> | null = null;
     const sent: CreateCheckInRequest[] = [];
@@ -1977,7 +1980,7 @@ describe('ProjectSprintPage: Pulse after the own check-in', () => {
       // The server counts the new score once it has stored the check-in.
       ...checkInIsAccepted((request) => {
         sent.push(request);
-        current = { score: 67, zone: 'skip' };
+        current = makeSprintPulse({ score: 67, zone: 'skip' });
         held = new Promise((resolve) => {
           release = resolve;
         });
@@ -2008,14 +2011,14 @@ describe('ProjectSprintPage: Pulse after the own check-in', () => {
   });
 
   it('reads the score again when the check-in was sent from another tab', async () => {
-    let current: SprintPulseResponse = { score: 100, zone: 'steady' };
+    let current = makeSprintPulse();
     const { form } = await openForm(
       http.get(SPRINT_PULSE_PATH, () => HttpResponse.json(current)),
       checkInSendFails(409, 'CHECK_IN_ALREADY_SENT'),
     );
     const section = await screen.findByRole('region', { name: 'Пульс спринта', hidden: true });
     await waitFor(() => expect(section).toHaveTextContent('100 из 100'));
-    current = { score: 67, zone: 'skip' };
+    current = makeSprintPulse({ score: 67, zone: 'skip' });
 
     await userEvent.type(form.getByRole('textbox', { name: 'Что сделал' }), 'Форма входа');
     await userEvent.type(form.getByRole('textbox', { name: 'Что планирую' }), 'Описать API');
@@ -2023,5 +2026,332 @@ describe('ProjectSprintPage: Pulse after the own check-in', () => {
     await submit(form);
 
     await waitFor(() => expect(section).toHaveTextContent('67 из 100'));
+  });
+});
+
+/** Opens the page with this Pulse and waits for the list of the reasons. */
+async function openReasons(pulseResponse: Partial<SprintPulseResponse>, access = LEAD_ACCESS) {
+  signedIn(makeSprintOverview(), access);
+  server.use(sprintPulseIs(pulseResponse));
+  const view = open();
+  const section = await pulse();
+  const list = await within(section).findByRole('list', { name: 'Причины снижения' });
+  return { ...view, section, list };
+}
+
+/** The reasons of the list, without the links of the stuck issues nested in one of them. */
+const reasonItems = (list: HTMLElement) =>
+  within(list)
+    .getAllByRole('listitem')
+    .filter((item) => item.parentElement === list);
+
+describe('ProjectSprintPage: reasons of the Pulse', () => {
+  it('shows the reasons with their hints to a Viewer in the order of the server', async () => {
+    const { list } = await openReasons(
+      {
+        score: 62,
+        zone: 'skip',
+        reasons: [
+          { kind: 'pace', unit: 'points', lag: 0.15, size: 3 },
+          { kind: 'confidence', average: 10 / 3 },
+          { kind: 'wip', people: 2, limit: 2 },
+        ],
+      },
+      VIEWER,
+    );
+    const [first, second, third] = reasonItems(list);
+    expect(reasonItems(list)).toHaveLength(3);
+    expect(first).toHaveTextContent('Темп');
+    expect(first).toHaveTextContent('Отставание от графика на 15% (≈3 SP)');
+    expect(first).toHaveTextContent(
+      'Обсудите на дейли, что можно снять из скоупа, не ломая цель спринта',
+    );
+    expect(second).toHaveTextContent('Самочувствие');
+    expect(second).toHaveTextContent('Уверенность команды упала до 3,3/5');
+    expect(second).toHaveTextContent('Спросите на дейли, что беспокоит команду');
+    expect(third).toHaveTextContent('Нагрузка');
+    expect(third).toHaveTextContent('2 чел. ведут больше 2 задач одновременно');
+    expect(third).toHaveTextContent('Закончить важнее, чем начать: сначала доведите текущее');
+  });
+
+  it('names issues instead of points in a sprint without estimates', async () => {
+    const { list } = await openReasons(
+      {
+        score: 50,
+        zone: 'arrhythmia',
+        reasons: [
+          { kind: 'pace', unit: 'issues', lag: 0.25, size: 1 },
+          {
+            kind: 'scope',
+            unit: 'issues',
+            added: { size: 2, share: 0.5 },
+            removed: { size: 0, share: 0 },
+          },
+        ],
+      },
+      VIEWER,
+    );
+    const [first, second] = reasonItems(list);
+    expect(first).toHaveTextContent('Отставание от графика на 25% (≈1 задача)');
+    expect(second).toHaveTextContent('Стабильность скоупа');
+    expect(second).toHaveTextContent('После старта добавлено 2 задачи (50% коммита)');
+    expect(second).toHaveTextContent('Новые задачи — в бэклог, если они не нужны для цели спринта');
+  });
+
+  it.each([
+    [3, 5, 'После старта добавлено 3 SP (15% коммита), убрано 5 SP (25% коммита)'],
+    [0, 5, 'После старта убрано 5 SP (25% коммита)'],
+    [3, 0, 'После старта добавлено 3 SP (15% коммита)'],
+  ])('names %i SP added and %i SP removed, without a zero part', async (added, removed, text) => {
+    const { list } = await openReasons({
+      score: 85,
+      zone: 'steady',
+      reasons: [
+        {
+          kind: 'scope',
+          unit: 'points',
+          added: { size: added, share: added / 20 },
+          removed: { size: removed, share: removed / 20 },
+        },
+      ],
+    });
+    const [item] = reasonItems(list);
+    expect(within(item!).getByText(text, { exact: true })).toBeInTheDocument();
+    expect(item).toHaveTextContent('Новые задачи — в бэклог, если они не нужны для цели спринта');
+  });
+
+  it('says how few have checked in and asks to remind the team', async () => {
+    const { list } = await openReasons(
+      {
+        score: 88,
+        zone: 'steady',
+        reasons: [{ kind: 'participation', authors: 1, participants: 5, days: 2 }],
+      },
+      VIEWER,
+    );
+    const [item] = reasonItems(list);
+    expect(item).toHaveTextContent('Самочувствие');
+    expect(item).toHaveTextContent('Чек-ин за последние 2 рабочих дня прошли 1 из 5');
+    expect(item).toHaveTextContent('Напомните команде пройти чек-ин');
+    expect(item).not.toHaveTextContent('Спросите на дейли');
+  });
+
+  it('counts the stuck issues and takes the quiet days from the server', async () => {
+    const { list } = await openReasons(
+      {
+        score: 70,
+        zone: 'skip',
+        reasons: [
+          {
+            kind: 'flow',
+            quietDays: 3,
+            issues: [{ id: tkt1.id, key: 'TKT-1', title: 'Форма входа', state: 'stale' }],
+          },
+        ],
+      },
+      VIEWER,
+    );
+    const [item] = reasonItems(list);
+    expect(item).toHaveTextContent('Блокеры и застой');
+    expect(item).toHaveTextContent('1 задача заблокирована или без движения > 3 дн.');
+    expect(item).toHaveTextContent('Разберите блокеры первыми; можно попросить помощи у команды');
+  });
+
+  it('says that there are no noticeable reasons at 97 points', async () => {
+    signedIn();
+    server.use(sprintPulseIs({ score: 97 }));
+    open();
+    const section = await pulse();
+    expect(await within(section).findByText('Заметных причин снижения нет')).toBeInTheDocument();
+    expect(section).toHaveTextContent('97 из 100');
+    expect(
+      within(section).queryByRole('list', { name: 'Причины снижения' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('leads to the blocked issue through links with the states, only from the flow reason', async () => {
+    server.use(
+      http.get('*/api/organizations/:orgId/projects/:key/issues/TKT-7', () =>
+        HttpResponse.json(makeIssueDetail({ key: 'TKT-7', title: 'Описать API' })),
+      ),
+      commentsAre([]),
+      projectMembersAre([]),
+      labelsAre([]),
+      backlogIs([]),
+    );
+    const { list, router } = await openReasons({
+      score: 55,
+      zone: 'arrhythmia',
+      reasons: [
+        {
+          kind: 'flow',
+          quietDays: 2,
+          issues: [
+            { id: tkt2.id, key: 'TKT-7', title: 'Описать API', state: 'blocked' },
+            { id: tkt1.id, key: 'TKT-2', title: 'Форма входа', state: 'stale' },
+          ],
+        },
+        { kind: 'pace', unit: 'points', lag: 0.15, size: 3 },
+        { kind: 'wip', people: 1, limit: 2 },
+      ],
+    });
+    const [flow, ...others] = reasonItems(list);
+    expect(flow).toHaveTextContent('2 задачи заблокированы или без движения > 2 дн.');
+    expect(flow).toHaveTextContent('Разберите блокеры первыми; можно попросить помощи у команды');
+    const [blocked, stale] = within(flow!).getAllByRole('listitem');
+    expect(within(blocked!).getByRole('link')).toHaveAccessibleName('TKT-7 Описать API');
+    expect(blocked).toHaveTextContent('Заблокирована');
+    expect(within(stale!).getByRole('link')).toHaveAccessibleName('TKT-2 Форма входа');
+    expect(stale).toHaveTextContent('Без движения');
+    for (const other of others) expect(within(other).queryByRole('link')).not.toBeInTheDocument();
+
+    await userEvent.click(within(flow!).getByRole('link', { name: 'TKT-7 Описать API' }));
+
+    expect(router.state.location.pathname).toBe('/o/acme/p/TKT/issues/TKT-7');
+    expect(await screen.findByRole('dialog', { name: /TKT-7/ })).toBeInTheDocument();
+  });
+
+  it('opens and closes «Как считается пульс?» with the keyboard', async () => {
+    signedIn();
+    server.use(sprintPulseIs());
+    open();
+    const section = await pulse();
+    const button = await within(section).findByRole('button', { name: 'Как считается пульс?' });
+    for (let step = 0; step < 40 && document.activeElement !== button; step += 1) {
+      await userEvent.tab();
+    }
+    expect(button).toHaveFocus();
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(within(section).queryByRole('table')).not.toBeInTheDocument();
+
+    await userEvent.keyboard('{Enter}');
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(within(section).getByRole('table')).toBeInTheDocument();
+
+    await userEvent.keyboard('{Enter}');
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(within(section).queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it('shows the value and the weight of the five components', async () => {
+    signedIn();
+    server.use(
+      sprintPulseIs({
+        score: 79,
+        zone: 'skip',
+        components: [
+          { kind: 'pace', value: 0.5, weight: 0.35 / 0.85 },
+          { kind: 'scope', value: 1, weight: 0.2 / 0.85 },
+          { kind: 'flow', value: 1, weight: 0.2 / 0.85 },
+          { kind: 'wip', value: 1, weight: 0.1 / 0.85 },
+          { kind: 'confidence', value: null, weight: null },
+        ],
+      }),
+    );
+    open();
+    const section = await pulse();
+    await userEvent.click(
+      await within(section).findByRole('button', { name: 'Как считается пульс?' }),
+    );
+    expect(section).toHaveTextContent('Индекс равен среднему значению компонентов с учётом веса.');
+    expect(section).toHaveTextContent(
+      'Компоненты без данных не учитываются, а их вес делят остальные.',
+    );
+    const table = within(section).getByRole('table');
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((header) => header.textContent),
+    ).toEqual(['Компонент', 'Значение', 'Вес']);
+    const rows = within(table).getAllByRole('row').slice(1);
+    const cells = rows.map((row) =>
+      within(row)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent),
+    );
+    expect(cells).toEqual([
+      ['50%', '41%'],
+      ['100%', '24%'],
+      ['100%', '24%'],
+      ['100%', '12%'],
+      ['нет данных', '—'],
+    ]);
+    const names = [
+      ['Темп', 'Отставание от идеального графика; в начале спринта весит меньше'],
+      ['Стабильность скоупа', 'Изменения скоупа после старта'],
+      ['Блокеры и застой', 'Доля застрявших задач в работе'],
+      ['Нагрузка', 'Перегрузка участников'],
+      ['Самочувствие', 'Уверенность команды из чек-инов'],
+    ];
+    names.forEach(([name, meaning], index) => {
+      const header = within(rows[index]!).getByRole('rowheader');
+      expect(header).toHaveTextContent(name!);
+      expect(header).toHaveTextContent(meaning!);
+    });
+    // The dash says nothing to a screen reader, the «нет данных» next to it does.
+    expect(within(rows[4]!).getByText('—')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('adds the reasons after the own check-in and keeps the breakdown open', async () => {
+    // The only issue in progress, not blocked yet.
+    const issue = { ...tkt2, blocker: null };
+    let current = makeSprintPulse();
+    signedIn();
+    server.use(
+      myCheckInIs(),
+      http.get(SPRINT_PULSE_PATH, () => HttpResponse.json(current)),
+      sprintBoardIs([issue]),
+      ...checkInIsAccepted(() => {
+        current = makeSprintPulse({
+          score: 67,
+          zone: 'skip',
+          components: [
+            { kind: 'pace', value: 1, weight: 0.35 },
+            { kind: 'scope', value: 1, weight: 0.2 },
+            { kind: 'flow', value: 0, weight: 0.2 },
+            { kind: 'wip', value: 1, weight: 0.1 },
+            { kind: 'confidence', value: 0.15, weight: 0.15 },
+          ],
+          reasons: [
+            {
+              kind: 'flow',
+              quietDays: 2,
+              issues: [{ id: issue.id, key: 'TKT-2', title: 'Описать API', state: 'blocked' }],
+            },
+            { kind: 'confidence', average: 1 },
+          ],
+        });
+      }),
+    );
+    open();
+    const section = await pulse();
+    expect(await within(section).findByText('Заметных причин снижения нет')).toBeInTheDocument();
+    await userEvent.click(within(section).getByRole('button', { name: 'Как считается пульс?' }));
+    const confidence = () => within(section).getByRole('row', { name: /^Самочувствие/ });
+    expect(confidence()).toHaveTextContent('нет данных');
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Чек-ин' }));
+    const form = within(await screen.findByRole('dialog', { name: 'Чек-ин' }));
+    await form.findByRole('textbox', { name: 'Что сделал' });
+    await userEvent.type(form.getByRole('textbox', { name: 'Что сделал' }), 'Форма входа');
+    await userEvent.type(form.getByRole('textbox', { name: 'Что планирую' }), 'Описать API');
+    await userEvent.type(form.getByRole('textbox', { name: 'Блокеры' }), 'Жду доступ');
+    await userEvent.click(form.getByRole('radio', { name: '1 из 5' }));
+    await choose(form, 'TKT-2');
+    await submit(form);
+    await userEvent.click(await screen.findByRole('button', { name: 'Заблокировать и отправить' }));
+
+    const list = await within(section).findByRole('list', { name: 'Причины снижения' });
+    const [flow, mood] = reasonItems(list);
+    expect(reasonItems(list)).toHaveLength(2);
+    expect(flow).toHaveTextContent('Блокеры и застой');
+    expect(within(flow!).getByRole('link', { name: 'TKT-2 Описать API' })).toBeInTheDocument();
+    expect(mood).toHaveTextContent('Самочувствие');
+    expect(within(section).getByRole('button', { name: 'Как считается пульс?' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(confidence()).toHaveTextContent('15%');
+    expect(within(confidence()).getAllByRole('cell')[1]).toHaveTextContent('15%');
   });
 });

@@ -7,5 +7,75 @@
     "steady": "Steady rhythm",
     "skip": "Skipped beat",
     "arrhythmia": "Arrhythmia"
+  },
+  "reasons": {
+    "label": "Reasons of the drop",
+    "pace": {
+      "points": "{{percent}}% behind schedule (≈{{size}} SP)",
+      "issues_one": "{{percent}}% behind schedule (≈{{count}} issue)",
+      "issues_other": "{{percent}}% behind schedule (≈{{count}} issues)"
+    },
+    "wip_one": "{{count}} person has more than {{limit}} issues in progress",
+    "wip_other": "{{count}} people have more than {{limit}} issues in progress",
+    "confidence": "Team confidence is down to {{average}}/5",
+    "scope": {
+      "summary": "After the start: {{changes}}",
+      "added": {
+        "issues_one": "{{count}} issue added ({{percent}}% of the commitment)",
+        "issues_other": "{{count}} issues added ({{percent}}% of the commitment)",
+        "points": "{{size}} SP added ({{percent}}% of the commitment)"
+      },
+      "removed": {
+        "issues_one": "{{count}} issue removed ({{percent}}% of the commitment)",
+        "issues_other": "{{count}} issues removed ({{percent}}% of the commitment)",
+        "points": "{{size}} SP removed ({{percent}}% of the commitment)"
+      }
+    },
+    "participation_one": "{{authors}} of {{participants}} checked in during the last {{count}} working day",
+    "participation_other": "{{authors}} of {{participants}} checked in during the last {{count}} working days",
+    "participationHint": "Remind the team to check in",
+    "flow_one": "{{count}} issue is blocked or not moving for > {{days}} days",
+    "flow_other": "{{count}} issues are blocked or not moving for > {{days}} days",
+    "none": "No noticeable reasons for a drop",
+    "state": {
+      "blocked": "Blocked",
+      "stale": "Not moving"
+    }
+  },
+  "component": {
+    "pace": {
+      "name": "Pace",
+      "hint": "Discuss at the daily what can leave the scope without breaking the sprint goal",
+      "meaning": "Lag behind the ideal burndown; it weighs less early in the sprint"
+    },
+    "scope": {
+      "name": "Scope stability",
+      "hint": "Send new issues to the backlog if the sprint goal does not need them",
+      "meaning": "Scope changes after the start"
+    },
+    "flow": {
+      "name": "Blockers and stale work",
+      "hint": "Clear the blockers first; you can ask the team for help",
+      "meaning": "Share of stuck issues in progress"
+    },
+    "wip": {
+      "name": "Workload",
+      "hint": "Finishing beats starting: complete the current work first",
+      "meaning": "Overloaded people"
+    },
+    "confidence": {
+      "name": "Confidence",
+      "hint": "Ask at the daily what worries the team",
+      "meaning": "Team confidence from check-ins"
+    }
+  },
+  "breakdown": {
+    "button": "How is the pulse counted?",
+    "formula": "The score is the weighted average of the components.",
+    "missing": "Components without data are left out, and the others share their weight.",
+    "component": "Component",
+    "value": "Value",
+    "weight": "Weight",
+    "noData": "no data"
   }
 }

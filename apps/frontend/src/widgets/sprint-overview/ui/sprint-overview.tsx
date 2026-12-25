@@ -75,7 +75,12 @@ export function SprintOverview({
         </p>
       )}
       {sprint.status === 'active' && (
-        <SprintPulse organizationId={organizationId} projectKey={projectKey} sprintId={sprint.id} />
+        <SprintPulse
+          organizationId={organizationId}
+          projectKey={projectKey}
+          sprintId={sprint.id}
+          issueHref={(key) => `../issues/${key}`}
+        />
       )}
       {sprint.status === 'active' && progress && <SprintProgressBars progress={progress} />}
       {(sprint.status === 'active' || completing || checkingIn) && (

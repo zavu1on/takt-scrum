@@ -6,15 +6,19 @@ import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 import { Card, CardContent } from '@/shared/ui/card';
 import { Skeleton } from '@/shared/ui/skeleton';
+import { PulseBreakdown } from './pulse-breakdown';
+import { PulseReasons } from './pulse-reasons';
 
 interface SprintPulseProps {
   organizationId: string;
   projectKey: string;
   sprintId: string;
+  /** The address of the card of an issue with this key. */
+  issueHref: (key: string) => string;
 }
 
 /** The section of the Pulse of an active sprint. It loads apart from the rest of the page. */
-export function SprintPulse({ organizationId, projectKey, sprintId }: SprintPulseProps) {
+export function SprintPulse({ organizationId, projectKey, sprintId, issueHref }: SprintPulseProps) {
   const { t } = useTranslation('pulse');
   const headingId = useId();
   const pulse = useQuery(sprintPulseQuery(organizationId, projectKey, sprintId));
@@ -27,7 +31,11 @@ export function SprintPulse({ organizationId, projectKey, sprintId }: SprintPuls
           </h3>
           {/* A failed refetch keeps the loaded score on the screen. */}
           {pulse.data ? (
-            <PulseScore pulse={pulse.data} />
+            <>
+              <PulseScore pulse={pulse.data} />
+              <PulseReasons reasons={pulse.data.reasons} issueHref={issueHref} />
+              <PulseBreakdown components={pulse.data.components} />
+            </>
           ) : pulse.error ? (
             <Alert variant="destructive">
               <AlertTitle>{t('failed')}</AlertTitle>
@@ -38,9 +46,14 @@ export function SprintPulse({ organizationId, projectKey, sprintId }: SprintPuls
               </AlertDescription>
             </Alert>
           ) : (
-            <div aria-busy="true" className="flex justify-between gap-4">
-              <Skeleton className="h-8 w-24" />
-              <Skeleton className="h-6 w-32" />
+            <div aria-busy="true" className="flex flex-col gap-3">
+              <div className="flex justify-between gap-4">
+                <Skeleton className="h-8 w-24" />
+                <Skeleton className="h-6 w-32" />
+              </div>
+              {/* The place of the reasons. */}
+              <Skeleton className="h-5 w-full" />
+              <Skeleton className="h-5 w-2/3" />
             </div>
           )}
         </CardContent>
