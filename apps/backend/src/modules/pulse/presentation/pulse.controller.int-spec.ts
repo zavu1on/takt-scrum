@@ -280,17 +280,24 @@ describe('GET /sprints/:sprintId/pulse (integration)', () => {
     expect(await w.pulse(sprintId)).toEqual({ score: 93, zone: 'steady' });
   });
 
-  it('counts an Owner outside the project as a participant only after the check-in', async () => {
-    const w = await world();
-    await w.addToProject(w.gleb.email, 'viewer');
-    const { sprintId } = await w.activeSprint();
-    expect((await w.pulse(sprintId)).score).toBe(100);
+  // A participation of 1/4 is right. With a confidence of 1 it gives 86, and 1/3, without Oleg in
+  // the count, would give 87. With 5 it gives 97, and 1/5, with the Viewer Gleb, would give 96.
+  it.each([
+    [1, 86],
+    [5, 97],
+  ])(
+    'counts an Owner outside the project as a participant only after the check-in with a confidence of %i',
+    async (confidence, score) => {
+      const w = await world();
+      await w.addToProject(w.gleb.email, 'viewer');
+      const { sprintId } = await w.activeSprint();
+      expect((await w.pulse(sprintId)).score).toBe(100);
 
-    await w.checkIn(w.oleg.cookie, sprintId, 1);
+      await w.checkIn(w.oleg.cookie, sprintId, confidence);
 
-    // A participation of 1/4 gives 86; 1/3, without Oleg in the count, would give 87.
-    expect((await w.pulse(sprintId)).score).toBe(86);
-  });
+      expect((await w.pulse(sprintId)).score).toBe(score);
+    },
+  );
 
   it('counts the check-in of an author who has been removed from the project', async () => {
     const w = await world();
