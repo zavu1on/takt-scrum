@@ -7,15 +7,13 @@ import type { ProjectMemberView } from './project-member-view.js';
 
 export interface ListProjectMembersWithPermissionCommand {
   organizationId: string;
-  /** The active membership of the user who asks. */
-  actorMembershipId: string;
   projectKey: string;
   permission: ProjectPermissions;
 }
 
 /**
  * Lists the explicit members of a project who have the permission. Owner and Admin outside the
- * project are not listed, although they have every permission.
+ * project are not listed, although they have every permission. It does not check who asks.
  */
 @Injectable()
 export class ListProjectMembersWithPermissionUseCase {
@@ -32,7 +30,7 @@ export class ListProjectMembersWithPermissionUseCase {
     const { organizationId, projectKey } = command;
     const project = await this.projects.findByKey(organizationId, projectKey);
     if (project === null) throw new ProjectNotFoundError(`Project not found: ${projectKey}`);
-    const active = await this.directory.listActive(organizationId, command.actorMembershipId);
+    const active = await this.directory.listAllActive(organizationId);
     const byMembership = new Map(active.map((info) => [info.membershipId, info]));
     return project.members
       .flatMap((member) => {

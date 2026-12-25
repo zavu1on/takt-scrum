@@ -1,9 +1,17 @@
 import type { Project } from '../../domain/project.js';
 
+export interface ProjectKeyRef {
+  id: string;
+  key: string;
+}
+
 /** Storage of `Project` aggregates with their members. */
 export abstract class ProjectRepository {
   /** @returns the project of the organization with the key, archived or not, or `null` */
   abstract findByKey(organizationId: string, key: string): Promise<Project | null>;
+
+  /** @returns the keys of those listed projects of any organization that are not archived */
+  abstract listKeys(projectIds: readonly string[]): Promise<ProjectKeyRef[]>;
 
   /** @returns all keys of the organization that start with the prefix, including archived projects */
   abstract takenKeysStartingWith(organizationId: string, prefix: string): Promise<string[]>;

@@ -9,6 +9,7 @@ import { ProjectRepository } from './application/ports/project.repository.js';
 import { CheckProjectKeyAvailabilityUseCase } from './application/use-cases/check-project-key-availability.use-case.js';
 import { ProjectListQuery } from './application/ports/project-list.query.js';
 import { ProjectUserStateRepository } from './application/ports/project-user-state.repository.js';
+import { ListProjectKeysUseCase } from './application/use-cases/list-project-keys.use-case.js';
 import { ListProjectsUseCase } from './application/use-cases/list-projects.use-case.js';
 import { ListVisibleProjectsUseCase } from './application/use-cases/list-visible-projects.use-case.js';
 import { MarkProjectFavoriteUseCase } from './application/use-cases/mark-project-favorite.use-case.js';
@@ -55,6 +56,7 @@ import { ProjectsController } from './presentation/projects.controller.js';
     FilterProjectMembersUseCase,
     LockProjectUseCase,
     ListProjectsUseCase,
+    ListProjectKeysUseCase,
     ListVisibleProjectsUseCase,
     MarkProjectFavoriteUseCase,
     UnmarkProjectFavoriteUseCase,
@@ -73,6 +75,7 @@ import { ProjectsController } from './presentation/projects.controller.js';
     LockProjectUseCase,
     ListVisibleProjectsUseCase,
     ListProjectMembersWithPermissionUseCase,
+    ListProjectKeysUseCase,
     ProjectMemberExitHandlers,
   ],
 })

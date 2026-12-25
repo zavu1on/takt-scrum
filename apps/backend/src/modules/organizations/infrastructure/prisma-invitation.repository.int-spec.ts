@@ -11,7 +11,9 @@ import { AlreadyInvitedError } from '../domain/organizations.errors.js';
 import { PrismaInvitationRepository } from './prisma-invitation.repository.js';
 import { PrismaOrganizationRepository } from './prisma-organization.repository.js';
 
-const NOW = new Date('2026-12-12T10:00:00Z');
+// Far in the future: the job `expire-invitations` of another test file runs on the same database
+// and would expire a row whose term is over.
+const NOW = new Date('2099-12-12T10:00:00Z');
 
 describe('PrismaInvitationRepository', () => {
   let app: INestApplication;

@@ -1,4 +1,4 @@
-import { ProjectRepository } from '../application/ports/project.repository.js';
+import { type ProjectKeyRef, ProjectRepository } from '../application/ports/project.repository.js';
 import type { Project } from '../domain/project.js';
 import { ProjectKeyTakenError } from '../domain/projects.errors.js';
 
@@ -11,6 +11,14 @@ export class InMemoryProjectRepository extends ProjectRepository {
       (project) => project.organizationId === organizationId && project.key.value === key,
     );
     return Promise.resolve(found ?? null);
+  }
+
+  listKeys(projectIds: readonly string[]): Promise<ProjectKeyRef[]> {
+    return Promise.resolve(
+      [...this.projects.values()]
+        .filter((project) => projectIds.includes(project.id) && project.archivedAt === null)
+        .map((project) => ({ id: project.id, key: project.key.value })),
+    );
   }
 
   findByKeyForUpdate(organizationId: string, key: string): Promise<Project | null> {

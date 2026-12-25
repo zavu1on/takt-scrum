@@ -638,4 +638,21 @@ describe('PrismaSprintRepository and PrismaSprintNumberSequence', () => {
       expect(await sprints.hasActive(b.projectId)).toBe(true);
     });
   });
+
+  it('lists the active sprints of all organizations', async () => {
+    const acme = await aProject();
+    const beta = await aProject();
+    const active = await store(acme, { number: 1, status: SprintStatuses.Active });
+    const planned = await store(acme, { number: 2 });
+    const completed = await store(beta, { number: 1, status: SprintStatuses.Completed });
+    const other = await store(beta, { number: 2, status: SprintStatuses.Active });
+
+    // Other test files share the database, so only the sprints of this test are compared.
+    const own = [active, planned, completed, other].map((sprint) => sprint.id);
+    const listed = (await sprints.listAllActive()).map((sprint) => sprint.id);
+
+    expect(listed.filter((id) => own.includes(id)).toSorted()).toEqual(
+      [active.id, other.id].toSorted(),
+    );
+  });
 });

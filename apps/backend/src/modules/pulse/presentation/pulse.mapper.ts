@@ -1,13 +1,21 @@
 import type { SprintPulseResponse } from '@takt/contracts';
+import type { PulseCardiogram } from '../domain/pulse-cardiogram.js';
 import { type PulseReason, PulseReasonKinds } from '../domain/pulse-reason.js';
 import type { SprintPulse } from '../domain/sprint-pulse.js';
 
-export function toPulseResponse(pulse: SprintPulse, projectKey: string): SprintPulseResponse {
+export function toPulseResponse(
+  { pulse, cardiogram }: { pulse: SprintPulse; cardiogram: PulseCardiogram },
+  projectKey: string,
+): SprintPulseResponse {
   return {
     score: pulse.score,
     zone: pulse.zone,
     components: pulse.breakdown.map(({ kind, value, weight }) => ({ kind, value, weight })),
     reasons: pulse.reasons.map((reason) => toReasonResponse(reason, projectKey)),
+    cardiogram: {
+      today: cardiogram.today.toString(),
+      days: cardiogram.days.map((day) => ({ ...day, date: day.date.toString() })),
+    },
   };
 }
 

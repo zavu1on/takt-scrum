@@ -27,6 +27,14 @@ export class InMemoryOrganizationRepository extends OrganizationRepository {
     );
   }
 
+  findNotDeleted(ids: readonly string[]): Promise<Organization[]> {
+    return Promise.resolve(
+      [...this.organizations.values()].filter(
+        (org) => ids.includes(org.id) && org.deletedAt === null,
+      ),
+    );
+  }
+
   slugsStartingWith(prefix: string): Promise<string[]> {
     return Promise.resolve(
       [...this.organizations.values()]

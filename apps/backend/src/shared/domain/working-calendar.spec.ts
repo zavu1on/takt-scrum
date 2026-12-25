@@ -29,6 +29,26 @@ describe('WorkingCalendar', () => {
     });
   });
 
+  describe('hour of a moment', () => {
+    const hourOf = (timeZone: string, moment: string) =>
+      aCalendar({ timeZone }).hourOf(new Date(moment));
+
+    it('is the hour on the clock of the organization', () => {
+      expect(hourOf('Europe/Moscow', '2027-01-11T14:59:00Z')).toBe(17);
+      expect(hourOf('Europe/Moscow', '2027-01-11T15:00:00Z')).toBe(18);
+    });
+
+    it('is 0 at local midnight and 23 just before it', () => {
+      expect(hourOf('Europe/Moscow', '2027-01-11T20:59:00Z')).toBe(23);
+      expect(hourOf('Europe/Moscow', '2027-01-11T21:00:00Z')).toBe(0);
+    });
+
+    it('follows a zone with an offset of 45 minutes', () => {
+      expect(hourOf('Asia/Kathmandu', '2027-01-11T12:14:00Z')).toBe(17);
+      expect(hourOf('Asia/Kathmandu', '2027-01-11T12:15:00Z')).toBe(18);
+    });
+  });
+
   describe('working day', () => {
     it('is not Saturday when the team works from Monday to Friday', () => {
       expect(aCalendar().isWorkingDay(day('2027-01-09'))).toBe(false);

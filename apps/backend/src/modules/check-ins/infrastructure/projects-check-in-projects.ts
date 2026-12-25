@@ -23,13 +23,9 @@ export class ProjectsCheckInProjects extends CheckInProjects {
     return this.list.execute({ organizationId, membershipId });
   }
 
-  async listExpected(
-    { organizationId, membershipId }: Pick<CheckInActor, 'organizationId' | 'membershipId'>,
-    projectKey: string,
-  ) {
+  async listExpected({ organizationId }: Pick<CheckInActor, 'organizationId'>, projectKey: string) {
     const members = await this.listMembers.execute({
       organizationId,
-      actorMembershipId: membershipId,
       projectKey,
       permission: ProjectPermissions.CheckIn,
     });

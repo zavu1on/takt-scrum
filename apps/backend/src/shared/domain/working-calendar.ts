@@ -13,6 +13,17 @@ export class WorkingCalendar {
     return CalendarDate.todayIn(this.timeZone, moment);
   }
 
+  /** @returns the hour of the moment, from 0 to 23, in the time zone of the organization */
+  hourOf(moment: Date): number {
+    // `h23` keeps midnight as 0; some locales print it as 24.
+    const format = new Intl.DateTimeFormat('en-GB', {
+      timeZone: this.timeZone,
+      hour: '2-digit',
+      hourCycle: 'h23',
+    });
+    return Number(format.format(moment));
+  }
+
   isWorkingDay(day: CalendarDate): boolean {
     return this.workingDays.days.includes(day.isoWeekday);
   }

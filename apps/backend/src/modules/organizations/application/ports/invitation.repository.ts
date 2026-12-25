@@ -27,6 +27,12 @@ export abstract class InvitationRepository {
   abstract listByOrganization(organizationId: string): Promise<Invitation[]>;
 
   /**
+   * Stores the `expired` status of every pending invitation whose term is over at `now`,
+   * in all organizations. One conditional update, so a parallel answer is not overwritten.
+   */
+  abstract expireOverdue(now: Date): Promise<void>;
+
+  /**
    * Inserts or updates the invitation.
    * @throws AlreadyInvitedError when the organization already has a pending invitation for the email
    */

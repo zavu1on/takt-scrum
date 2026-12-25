@@ -268,4 +268,18 @@ describe('PrismaProjectRepository', () => {
       );
     });
   });
+
+  it('lists the keys of the listed projects and leaves out an archived one', async () => {
+    const acme = await anOrganization();
+    const listed = aNewProject(acme, 'TKT');
+    const archived = aNewProject(acme, 'WEB');
+    await repository.add(listed);
+    await repository.add(archived);
+    await repository.add(aNewProject(acme, 'API'));
+    await prisma.project.update({ where: { id: archived.id }, data: { archivedAt: new Date() } });
+
+    expect(await repository.listKeys([listed.id, archived.id])).toEqual([
+      { id: listed.id, key: 'TKT' },
+    ]);
+  });
 });

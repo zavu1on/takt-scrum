@@ -1,12 +1,18 @@
 import type { INestApplication } from '@nestjs/common';
 import {
   apiErrorSchema,
+  checkInDigestResponseSchema,
   type SprintPulseResponse,
   sprintPulseResponseSchema,
 } from '@takt/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp } from '../../../../test/create-test-app.js';
 import { organizationTestKit } from '../../../../test/organization-test-helpers.js';
+import { PrismaService } from '../../../prisma/prisma.service.js';
+import { CalendarDate } from '../../../shared/domain/calendar-date.js';
+import { newId } from '../../../shared/domain/id.js';
+import { PulseSnapshot } from '../domain/pulse-snapshot.js';
+import { PrismaPulseSnapshots } from '../infrastructure/prisma-pulse-snapshots.js';
 
 // 2027-01-04 is the Monday on which the sprint starts and 2027-01-11 is the next Monday. "Acme"
 // lives in Europe/Moscow (UTC+3).
@@ -30,6 +36,13 @@ interface PlannedIssue {
   /** When the status changes. */
   at?: string;
 }
+
+/** The days of "Sprint 1" after the Monday on which the tests read the Pulse. */
+const FUTURE_DAYS = ['2027-01-12', '2027-01-13', '2027-01-14', '2027-01-15'].map((date) => ({
+  date,
+  score: null,
+  zone: null,
+}));
 
 /** 10 of 20 SP are done, so on the second Monday every component is 1. */
 const HEALTHY: PlannedIssue[] = [
@@ -157,6 +170,28 @@ describe('GET /sprints/:sprintId/pulse (integration)', () => {
 
     const request = (cookie: string[], sprintId: string, at = MONDAY) =>
       kit.send('get', `${project('TKT')}/sprints/${sprintId}/pulse`, cookie).set('X-Takt-Now', at);
+    const digest = async (sprintId: string) => {
+      const res = await kit
+        .send('get', `${project('TKT')}/sprints/${sprintId}/check-ins`, anna!.cookie)
+        .set('X-Takt-Now', MONDAY)
+        .expect(200);
+      return checkInDigestResponseSchema.parse(res.body);
+    };
+    /** Saves the snapshot that the daily job takes at 18:00 in Moscow. */
+    const takeSnapshot = (sprintId: string, date: string, score: number) =>
+      new PrismaPulseSnapshots(app.get(PrismaService)).add(
+        PulseSnapshot.restore({
+          id: newId(),
+          organizationId: org.id,
+          sprintId,
+          date: CalendarDate.parse(date),
+          score,
+          components: [],
+          reasons: [],
+          createdAt: new Date(`${date}T15:00:00Z`),
+        }),
+      );
+
     /** The Pulse that Anna reads. */
     const pulse = async (sprintId: string, at = MONDAY) => {
       const res = await request(anna!.cookie, sprintId, at).expect(200);
@@ -179,7 +214,9 @@ describe('GET /sprints/:sprintId/pulse (integration)', () => {
       activeSprint,
       completeSprint,
       checkIn,
+      digest,
       request,
+      takeSnapshot,
       pulse,
     };
   };
@@ -189,6 +226,20 @@ describe('GET /sprints/:sprintId/pulse (integration)', () => {
     const { sprintId } = await w.activeSprint();
 
     expect(await w.pulse(sprintId)).toMatchObject({ score: 100, zone: 'steady' });
+  });
+
+  it('counts the same participants as the check-in digest', async () => {
+    const w = await world();
+    await w.addToProject(w.gleb.email, 'viewer');
+    const { sprintId } = await w.activeSprint();
+    await w.checkIn(w.boris.cookie, sprintId, 4);
+
+    const { reasons } = await w.pulse(sprintId);
+    const digest = await w.digest(sprintId);
+
+    // Anna, Boris and Vera: not the Owner outside the project and not the Viewer of it.
+    expect(reasons).toContainEqual({ kind: 'participation', authors: 1, participants: 3, days: 2 });
+    expect(digest.missing.map(({ name }) => name)).toEqual(['Анна', 'Вера']);
   });
 
   it('gives the weights of the components without check-ins and no reasons', async () => {
@@ -489,6 +540,76 @@ describe('GET /sprints/:sprintId/pulse (integration)', () => {
 
     expect(res.body).toMatchObject({ score: 79, zone: 'skip' });
     expect(res.body).toEqual(await w.pulse(sprintId));
+  });
+
+  it('gives the snapshots of the past days and the score of today in the cardiogram', async () => {
+    const w = await world();
+    const { sprintId } = await w.activeSprint([
+      { points: 5, status: 'done' },
+      { points: 2, status: 'done' },
+      { points: 13 },
+    ]);
+    await w.takeSnapshot(sprintId, '2027-01-04', 100);
+    await w.takeSnapshot(sprintId, '2027-01-05', 92);
+    await w.takeSnapshot(sprintId, '2027-01-06', 84);
+    await w.takeSnapshot(sprintId, '2027-01-08', 72);
+
+    const { cardiogram } = await w.pulse(sprintId);
+
+    expect(cardiogram).toEqual({
+      today: '2027-01-11',
+      days: [
+        { date: '2027-01-04', score: 100, zone: 'steady' },
+        { date: '2027-01-05', score: 92, zone: 'steady' },
+        { date: '2027-01-06', score: 84, zone: 'steady' },
+        { date: '2027-01-07', score: null, zone: null },
+        { date: '2027-01-08', score: 72, zone: 'skip' },
+        { date: '2027-01-11', score: 79, zone: 'skip' },
+        ...FUTURE_DAYS,
+      ],
+    });
+  });
+
+  it('has a score only for today on the first day of the sprint', async () => {
+    const w = await world();
+    const { sprintId } = await w.activeSprint();
+
+    const { score, cardiogram } = await w.pulse(sprintId, START);
+
+    expect(cardiogram.days).toHaveLength(10);
+    expect(cardiogram.days.filter((day) => day.score !== null)).toEqual([
+      { date: '2027-01-04', score, zone: 'steady' },
+    ]);
+  });
+
+  it('shows the live score for today after the score has dropped below the snapshot', async () => {
+    const w = await world();
+    const { sprintId, issues } = await w.activeSprint([
+      { points: 5, status: 'done' },
+      { points: 2, status: 'done' },
+      { points: 13, status: 'in_progress', at: FRIDAY },
+    ]);
+    // 18:00 in Moscow.
+    expect((await w.pulse(sprintId, '2027-01-11T15:00:00Z')).score).toBe(79);
+    await w.takeSnapshot(sprintId, '2027-01-11', 79);
+    await w.block(issues[2]!.key, '2027-01-11T16:00:00Z');
+
+    const { score, cardiogram } = await w.pulse(sprintId, '2027-01-11T16:00:00Z');
+
+    expect(score).toBe(56);
+    expect(cardiogram.days).toContainEqual({ date: '2027-01-11', score: 56, zone: 'skip' });
+  });
+
+  it('gives a Viewer the same cardiogram as the others', async () => {
+    const w = await world();
+    const { sprintId } = await w.activeSprint();
+    await w.takeSnapshot(sprintId, '2027-01-08', 72);
+
+    const res = await w.request(w.gleb.cookie, sprintId).expect(200);
+
+    const { cardiogram } = sprintPulseResponseSchema.parse(res.body);
+    expect(cardiogram.days).toContainEqual({ date: '2027-01-08', score: 72, zone: 'skip' });
+    expect(cardiogram).toEqual((await w.pulse(sprintId)).cardiogram);
   });
 
   it('answers 409 for a completed and for a planned sprint', async () => {

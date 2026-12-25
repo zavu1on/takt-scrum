@@ -48,6 +48,13 @@ export class PrismaInvitationRepository extends InvitationRepository {
     return rows.map((row) => invitationMapper.toDomain(row));
   }
 
+  async expireOverdue(now: Date): Promise<void> {
+    await this.prisma.db.invitation.updateMany({
+      where: { status: 'pending', expiresAt: { lte: now } },
+      data: { status: 'expired' },
+    });
+  }
+
   async save(invitation: Invitation): Promise<void> {
     const columns = invitationMapper.toColumns(invitation);
     try {

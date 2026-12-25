@@ -22,7 +22,6 @@ describe('ListProjectMembersWithPermissionUseCase', () => {
   const namesWithCheckIn = async () => {
     const found = await useCase.execute({
       organizationId: 'org-1',
-      actorMembershipId: 'anna',
       projectKey: 'TKT',
       permission: ProjectPermissions.CheckIn,
     });

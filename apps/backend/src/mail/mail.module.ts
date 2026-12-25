@@ -1,4 +1,5 @@
 import { type DynamicModule, Module } from '@nestjs/common';
+import { JobsModule } from '../jobs/jobs.module.js';
 import { MailQueue } from './application/ports/mail-queue.js';
 import { MailTransport } from './application/ports/mail-transport.js';
 import { DeliverMailUseCase } from './application/use-cases/deliver-mail.use-case.js';
@@ -13,9 +14,19 @@ export interface MailModuleOptions {
 /** Binds the mail ports to their adapters and exports the `MailQueue` port. */
 @Module({})
 export class MailModule {
-  static register(options: MailModuleOptions = {}): DynamicModule {
+  // Nest tells dynamic modules apart by object reference. A new object for every consumer would
+  // start a second set of mail workers on the shared pg-boss pool.
+  private static readonly shared: DynamicModule = MailModule.create({});
+
+  /** @returns one shared module when called without options, else a separate module */
+  static register(options?: MailModuleOptions): DynamicModule {
+    return options === undefined ? MailModule.shared : MailModule.create(options);
+  }
+
+  private static create(options: MailModuleOptions): DynamicModule {
     return {
       module: MailModule,
+      imports: [JobsModule],
       providers: [
         { provide: MAIL_QUEUE_OPTIONS, useValue: options.queueOptions ?? {} },
         { provide: MailTransport, useClass: NodemailerMailTransport },

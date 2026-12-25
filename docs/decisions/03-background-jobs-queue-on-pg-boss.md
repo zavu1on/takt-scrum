@@ -72,5 +72,6 @@ superseded_by: null
 ## Ссылки
 
 - [pg-boss](https://github.com/timgit/pg-boss)
+- [ADR 07](07-shared-pg-boss-and-daily-job-scheduler.md): общий экземпляр pg-boss и планировщик ежедневных задач
 - [ADR 00](00-repository-structure-and-tech-stack.md), PRD Q12
 - OpenSpec: `openspec/changes/complete-auth-module/design.md`, решения D1, D2 и D13

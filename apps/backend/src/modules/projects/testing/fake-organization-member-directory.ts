@@ -33,6 +33,10 @@ export class FakeOrganizationMemberDirectory extends OrganizationMemberDirectory
     return Promise.resolve(entry?.info.membershipId ?? null);
   }
 
+  listAllActive(organizationId: string): Promise<OrganizationMemberInfo[]> {
+    return this.listActive(organizationId);
+  }
+
   listActive(organizationId: string): Promise<OrganizationMemberInfo[]> {
     return Promise.resolve(
       this.members.filter((entry) => entry.organizationId === organizationId).map((e) => e.info),

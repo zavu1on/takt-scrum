@@ -21,6 +21,12 @@ export abstract class OrganizationMemberDirectory {
     actorMembershipId: string,
   ): Promise<OrganizationMemberInfo[]>;
 
+  /**
+   * Like `listActive`, for a reader that has no membership to check: the caller has checked the
+   * access, or it is the system itself.
+   */
+  abstract listAllActive(organizationId: string): Promise<OrganizationMemberInfo[]>;
+
   /** @returns the id of the active membership of the user in the organization, or `null` */
   abstract findActiveMembershipId(organizationId: string, userId: string): Promise<string | null>;
 }

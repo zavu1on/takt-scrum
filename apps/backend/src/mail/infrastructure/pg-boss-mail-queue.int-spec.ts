@@ -1,4 +1,4 @@
-import { Logger, type INestApplication } from '@nestjs/common';
+import { Logger, Module, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Pool } from 'pg';
 import { PgBoss } from 'pg-boss';
@@ -189,5 +189,24 @@ describe('PgBossMailQueue', () => {
     expect(send).not.toHaveBeenCalled();
     expect(errorLog).toHaveBeenCalledTimes(1);
     expect(await jobsFor(payload.to ?? '')).toHaveLength(0);
+  });
+
+  it('runs one set of workers when several modules import the mail module', async () => {
+    const work = vi.spyOn(PgBoss.prototype, 'work');
+    @Module({ imports: [MailModule.register()] })
+    class FirstConsumerModule {}
+    @Module({ imports: [MailModule.register()] })
+    class SecondConsumerModule {}
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppConfigModule, FirstConsumerModule, SecondConsumerModule],
+    })
+      .overrideProvider(MailTransport)
+      .useValue(new InMemoryMailTransport())
+      .compile();
+    app = moduleRef.createNestApplication();
+
+    await app.init();
+
+    expect(work.mock.calls.filter(([name]) => name === 'mail')).toHaveLength(1);
   });
 });

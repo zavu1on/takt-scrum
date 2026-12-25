@@ -20,7 +20,7 @@ export abstract class CheckInProjects {
    *   the people who are expected to check in.
    */
   abstract listExpected(
-    actor: Pick<CheckInActor, 'organizationId' | 'membershipId'>,
+    actor: Pick<CheckInActor, 'organizationId'>,
     projectKey: string,
   ): Promise<CheckInUser[]>;
 }

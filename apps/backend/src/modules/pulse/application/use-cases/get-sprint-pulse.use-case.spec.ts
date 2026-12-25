@@ -12,8 +12,10 @@ import { InMemoryOrganizationCalendar } from '../../testing/in-memory-organizati
 import { InMemoryPulseCheckIns } from '../../testing/in-memory-pulse-check-ins.js';
 import { InMemoryPulseIssues } from '../../testing/in-memory-pulse-issues.js';
 import { InMemoryPulseParticipants } from '../../testing/in-memory-pulse-participants.js';
+import { InMemoryPulseSnapshots } from '../../testing/in-memory-pulse-snapshots.js';
 import { InMemoryPulseSprints } from '../../testing/in-memory-pulse-sprints.js';
 import { aPulseIssue } from '../../testing/pulse.factory.js';
+import { SprintPulseMeter } from '../sprint-pulse-meter.js';
 import { GetSprintPulseUseCase } from './get-sprint-pulse.use-case.js';
 
 const day = (text: string) => CalendarDate.parse(text);
@@ -41,6 +43,7 @@ function setUp() {
     isActive: true,
     period: { start: day('2027-01-04'), end: day('2027-01-17') },
     committedPoints: 20,
+    startedAt: new Date('2027-01-04T07:00:00Z'),
   };
   sprints.add(COMMAND.projectId, sprint, { log: [], committedIssueCount: 2 });
   issues.put(COMMAND.sprintId, [
@@ -48,14 +51,14 @@ function setUp() {
     aPulseIssue({ storyPoints: 10 }),
   ]);
   participants.put('TKT', ['anna', 'boris', 'vera']);
+  const config = PulseConfig.default();
   const useCase = new GetSprintPulseUseCase(
     sprints,
-    issues,
-    checkIns,
-    participants,
+    new SprintPulseMeter(sprints, issues, checkIns, participants, config),
     new InMemoryOrganizationCalendar('Europe/Moscow', WorkingDays.default()),
+    new InMemoryPulseSnapshots(),
     clock,
-    PulseConfig.default(),
+    config,
   );
   const report = (userId: string, date: string, level: number) =>
     checkIns.add(COMMAND.sprintId, { userId, date: day(date), level });
@@ -72,7 +75,7 @@ describe('GetSprintPulseUseCase', () => {
   it('scores a healthy sprint 100 in the steady zone on a working day', async () => {
     const { useCase } = setUp();
 
-    const pulse = await useCase.execute(COMMAND);
+    const { pulse } = await useCase.execute(COMMAND);
 
     expect(pulse).toMatchObject({ score: 100, zone: PulseZones.Steady });
   });
@@ -98,7 +101,7 @@ describe('GetSprintPulseUseCase', () => {
   it('leaves the confidence out of a sprint without check-ins', async () => {
     const { useCase } = setUp();
 
-    const pulse = await useCase.execute(COMMAND);
+    const { pulse } = await useCase.execute(COMMAND);
 
     expect(componentOf(pulse, PulseComponentKinds.Confidence)).toMatchObject({ value: null });
     expect(pulse.score).toBe(100);
@@ -111,7 +114,7 @@ describe('GetSprintPulseUseCase', () => {
     report('boris', '2027-01-11', 2);
     report('anna', '2027-01-11', 3);
 
-    const pulse = await useCase.execute(COMMAND);
+    const { pulse } = await useCase.execute(COMMAND);
 
     const confidence = componentOf(pulse, PulseComponentKinds.Confidence);
     expect(confidence).toMatchObject({ averageConfidence: 3 });
@@ -127,7 +130,7 @@ describe('GetSprintPulseUseCase', () => {
     report('boris', '2027-01-07', 5);
     report('boris', '2027-01-08', 3);
 
-    const pulse = await useCase.execute(COMMAND);
+    const { pulse } = await useCase.execute(COMMAND);
 
     expect(componentOf(pulse, PulseComponentKinds.Confidence)?.value).toBeCloseTo(0.825);
   });
@@ -138,7 +141,7 @@ describe('GetSprintPulseUseCase', () => {
     clock.set(new Date('2027-01-10T21:30:00Z'));
     report('boris', '2027-01-11', 1);
 
-    const pulse = await useCase.execute(COMMAND);
+    const { pulse } = await useCase.execute(COMMAND);
 
     expect(componentOf(pulse, PulseComponentKinds.Confidence)).toMatchObject({
       averageConfidence: 1,
@@ -148,9 +151,9 @@ describe('GetSprintPulseUseCase', () => {
   it('adds an Owner outside the project to the participants only after a check-in', async () => {
     const { useCase, report } = setUp();
 
-    const before = await useCase.execute(COMMAND);
+    const { pulse: before } = await useCase.execute(COMMAND);
     report('oleg', '2027-01-11', 5);
-    const after = await useCase.execute(COMMAND);
+    const { pulse: after } = await useCase.execute(COMMAND);
 
     expect(componentOf(before, PulseComponentKinds.Confidence)).toMatchObject({ value: null });
     expect(componentOf(after, PulseComponentKinds.Confidence)).toMatchObject({
@@ -163,7 +166,7 @@ describe('GetSprintPulseUseCase', () => {
     report('boris', '2027-01-11', 2);
     participants.put('TKT', ['anna', 'vera']);
 
-    const pulse = await useCase.execute(COMMAND);
+    const { pulse } = await useCase.execute(COMMAND);
 
     expect(componentOf(pulse, PulseComponentKinds.Confidence)).toMatchObject({
       averageConfidence: 2,
@@ -181,7 +184,7 @@ describe('GetSprintPulseUseCase', () => {
     ]);
     report('boris', '2027-01-07', 1);
 
-    const pulse = await useCase.execute(COMMAND);
+    const { pulse } = await useCase.execute(COMMAND);
 
     expect(componentOf(pulse, PulseComponentKinds.Confidence)).toMatchObject({ value: null });
     expect(pulse.score).toBe(100);
@@ -201,7 +204,7 @@ describe('GetSprintPulseUseCase', () => {
       }),
     ]);
 
-    const pulse = await useCase.execute(COMMAND);
+    const { pulse } = await useCase.execute(COMMAND);
 
     expect(pulse.reasons).toMatchObject([
       {
@@ -210,5 +213,16 @@ describe('GetSprintPulseUseCase', () => {
         issues: [{ id: 'form', number: 1, title: 'Форма входа', state: 'blocked' }],
       },
     ]);
+  });
+
+  it('begins the cardiogram on the day of the organization on which the sprint was started', async () => {
+    const { useCase, sprints, sprint } = setUp();
+    // 00:30 on Friday 1 January in Moscow.
+    const startedAt = new Date('2026-12-31T21:30:00Z');
+    sprints.add(COMMAND.projectId, { ...sprint, startedAt });
+
+    const { cardiogram } = await useCase.execute(COMMAND);
+
+    expect(cardiogram.days[0]?.date.toString()).toBe('2027-01-01');
   });
 });

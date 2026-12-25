@@ -1,12 +1,5 @@
-import {
-  Inject,
-  Injectable,
-  Logger,
-  type OnApplicationBootstrap,
-  type OnApplicationShutdown,
-} from '@nestjs/common';
-import { PgBoss } from 'pg-boss';
-import { AppConfig } from '../../config/app-config.service.js';
+import { Inject, Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
+import { PgBossConnection } from '../../jobs/pg-boss-connection.js';
 import { MailQueue } from '../application/ports/mail-queue.js';
 import { DeliverMailUseCase } from '../application/use-cases/deliver-mail.use-case.js';
 import { InvalidMailMessageError, MailMessage } from '../domain/mail-message.js';
@@ -23,42 +16,29 @@ const QUEUE_NAME = 'mail';
  * removes pg-boss completely. pg-boss keeps its tables in its own `pgboss` schema.
  */
 @Injectable()
-export class PgBossMailQueue
-  extends MailQueue
-  implements OnApplicationBootstrap, OnApplicationShutdown
-{
+export class PgBossMailQueue extends MailQueue implements OnApplicationBootstrap {
   private readonly logger = new Logger(PgBossMailQueue.name);
-  private readonly boss: PgBoss;
   private readonly options: Required<MailQueueOptions>;
 
   constructor(
-    config: AppConfig,
+    private readonly connection: PgBossConnection,
     private readonly deliverMail: DeliverMailUseCase,
     @Inject(MAIL_QUEUE_OPTIONS) options: MailQueueOptions,
   ) {
     super();
     this.options = { ...DEFAULT_MAIL_QUEUE_OPTIONS, ...options };
-    // Every worker holds a connection while it fetches or deletes a job, so the pool
-    // must be larger than the worker count.
-    this.boss = new PgBoss({
-      connectionString: config.databaseUrl,
-      max: this.options.workerConcurrency + 2,
-    });
-    this.boss.on('error', (error) => {
-      this.logger.error(`pg-boss error: ${error.message}`);
-    });
   }
 
   async onApplicationBootstrap(): Promise<void> {
-    await this.boss.start();
-    await this.boss.createQueue(QUEUE_NAME, {
+    const boss = await this.connection.started();
+    await boss.createQueue(QUEUE_NAME, {
       retryLimit: this.options.retryLimit,
       retryDelay: this.options.retryDelaySeconds,
       retryBackoff: this.options.retryBackoff,
       // Only failed jobs stay here: a delivered job is deleted by the worker at once.
       deleteAfterSeconds: this.options.failedRetentionSeconds,
     });
-    await this.boss.work(
+    await boss.work(
       QUEUE_NAME,
       {
         pollingIntervalSeconds: this.options.pollingIntervalSeconds,
@@ -71,15 +51,13 @@ export class PgBossMailQueue
     );
   }
 
-  async onApplicationShutdown(): Promise<void> {
-    await this.boss.stop({ graceful: true });
-  }
-
   async enqueue(message: MailMessage): Promise<void> {
-    await this.boss.send(QUEUE_NAME, message.toPayload());
+    const boss = await this.connection.started();
+    await boss.send(QUEUE_NAME, message.toPayload());
   }
 
   private async handle(jobId: string, data: unknown, retryCount: number): Promise<void> {
+    const boss = await this.connection.started();
     let message: MailMessage;
     try {
       message = MailMessage.fromPayload(data);
@@ -87,7 +65,7 @@ export class PgBossMailQueue
       if (!(error instanceof InvalidMailMessageError)) throw error;
       // Retrying cannot fix a broken payload, so the job is dropped.
       this.logger.error(`Mail job ${jobId} has an invalid payload and is dropped`);
-      await this.boss.deleteJob(QUEUE_NAME, jobId);
+      await boss.deleteJob(QUEUE_NAME, jobId);
       return;
     }
     try {
@@ -100,6 +78,6 @@ export class PgBossMailQueue
       );
       throw error;
     }
-    await this.boss.deleteJob(QUEUE_NAME, jobId);
+    await boss.deleteJob(QUEUE_NAME, jobId);
   }
 }

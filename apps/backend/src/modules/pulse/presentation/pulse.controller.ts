@@ -27,13 +27,13 @@ export class PulseController {
     @CurrentProjectAccess() { project }: ResolvedProjectAccess,
     @Param('sprintId') sprintId: string,
   ): Promise<SprintPulseResponse> {
-    const pulse = await this.getPulse.execute({
+    const result = await this.getPulse.execute({
       organizationId: project.organizationId,
       membershipId: actor.membershipId,
       projectId: project.id,
       projectKey: project.key.value,
       sprintId,
     });
-    return toPulseResponse(pulse, project.key.value);
+    return toPulseResponse(result, project.key.value);
   }
 }

@@ -13,7 +13,7 @@ export enum PulseZones {
   Arrhythmia = 'arrhythmia',
 }
 
-function zoneOf(score: number, config: PulseConfig): PulseZones {
+export function zoneOf(score: number, config: PulseConfig): PulseZones {
   if (score >= config.steadyFrom) return PulseZones.Steady;
   return score >= config.skipFrom ? PulseZones.Skip : PulseZones.Arrhythmia;
 }

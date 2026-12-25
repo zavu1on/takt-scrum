@@ -1,4 +1,6 @@
-import { Module } from '@nestjs/common';
+import { Module, type OnModuleInit } from '@nestjs/common';
+import { JobScheduler } from '../../jobs/job-scheduler.js';
+import { JobsModule } from '../../jobs/jobs.module.js';
 import { MailModule } from '../../mail/mail.module.js';
 import { StorageModule } from '../../storage/storage.module.js';
 import { Clock } from './application/ports/clock.js';
@@ -17,6 +19,7 @@ import { ListIncomingInvitationsUseCase } from './application/use-cases/list-inc
 import { ViewInvitationByTokenUseCase } from './application/use-cases/view-invitation-by-token.use-case.js';
 import { ChangeMemberRoleUseCase } from './application/use-cases/change-member-role.use-case.js';
 import { DepartAllOrganizationsUseCase } from './application/use-cases/depart-all-organizations.use-case.js';
+import { ExpireInvitationsUseCase } from './application/use-cases/expire-invitations.use-case.js';
 import { FindBlockingOwnershipsUseCase } from './application/use-cases/find-blocking-ownerships.use-case.js';
 import { CheckSlugAvailabilityUseCase } from './application/use-cases/check-slug-availability.use-case.js';
 import { CreateOrganizationUseCase } from './application/use-cases/create-organization.use-case.js';
@@ -25,8 +28,10 @@ import { GetOrganizationLogoUseCase } from './application/use-cases/get-organiza
 import { GetOrganizationUseCase } from './application/use-cases/get-organization.use-case.js';
 import { InviteMembersUseCase } from './application/use-cases/invite-members.use-case.js';
 import { LeaveOrganizationUseCase } from './application/use-cases/leave-organization.use-case.js';
+import { ListActiveMembersUseCase } from './application/use-cases/list-active-members.use-case.js';
 import { ListMembersUseCase } from './application/use-cases/list-members.use-case.js';
 import { ListSentInvitationsUseCase } from './application/use-cases/list-sent-invitations.use-case.js';
+import { ListOrganizationSettingsUseCase } from './application/use-cases/list-organization-settings.use-case.js';
 import { ListMyOrganizationsUseCase } from './application/use-cases/list-my-organizations.use-case.js';
 import { RecordVisitUseCase } from './application/use-cases/record-visit.use-case.js';
 import { ResendInvitationUseCase } from './application/use-cases/resend-invitation.use-case.js';
@@ -55,7 +60,7 @@ import { OrganizationsController } from './presentation/organizations.controller
 
 /** Organizations bounded context. `UnitOfWork` comes from the global `PrismaModule`. */
 @Module({
-  imports: [StorageModule, MailModule.register()],
+  imports: [JobsModule, StorageModule, MailModule.register()],
   controllers: [
     OrganizationsController,
     OrganizationLogosController,
@@ -82,6 +87,7 @@ import { OrganizationsController } from './presentation/organizations.controller
     CreateOrganizationUseCase,
     CheckSlugAvailabilityUseCase,
     ListMyOrganizationsUseCase,
+    ListOrganizationSettingsUseCase,
     GetOrganizationUseCase,
     UpdateOrganizationSettingsUseCase,
     RecordVisitUseCase,
@@ -91,6 +97,7 @@ import { OrganizationsController } from './presentation/organizations.controller
     LeaveOrganizationUseCase,
     TransferOwnershipUseCase,
     ListMembersUseCase,
+    ListActiveMembersUseCase,
     ChangeMemberRoleUseCase,
     RemoveMemberUseCase,
     InviteMembersUseCase,
@@ -102,6 +109,7 @@ import { OrganizationsController } from './presentation/organizations.controller
     AcceptInvitationUseCase,
     DeclineInvitationUseCase,
     ListIncomingInvitationsUseCase,
+    ExpireInvitationsUseCase,
     FindBlockingOwnershipsUseCase,
     DepartAllOrganizationsUseCase,
     FindActiveMembershipUseCase,
@@ -111,10 +119,26 @@ import { OrganizationsController } from './presentation/organizations.controller
     MembershipLookup,
     MemberDepartureHandlers,
     GetOrganizationUseCase,
+    ListOrganizationSettingsUseCase,
     ListMembersUseCase,
+    ListActiveMembersUseCase,
     FindBlockingOwnershipsUseCase,
     DepartAllOrganizationsUseCase,
     FindActiveMembershipUseCase,
   ],
 })
-export class OrganizationsModule {}
+export class OrganizationsModule implements OnModuleInit {
+  constructor(
+    private readonly scheduler: JobScheduler,
+    private readonly expireInvitations: ExpireInvitationsUseCase,
+  ) {}
+
+  onModuleInit(): void {
+    this.scheduler.register({
+      name: 'expire-invitations',
+      // A term ends at a moment, not on a day, so the time zone of an organization does not matter.
+      cron: '0 3 * * *',
+      run: () => this.expireInvitations.execute(),
+    });
+  }
+}
