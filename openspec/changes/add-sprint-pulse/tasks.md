@@ -2,7 +2,7 @@
 
 ## 1. [contracts] Ответ Пульса
 
-- [ ] 1.1 [contracts] Описать ответ Пульса по design D1: модуль `pulse` с `PULSE_ZONES`, `pulseZoneSchema`, `pulseScoreSchema` и `sprintPulseResponseSchema` и реэкспортом из `src/index.ts`; тесты принимают индексы 0, 79 и 100 и три зоны и отклоняют −1, 101, 79,5, неизвестную зону и ответ без индекса или зоны (covers sprint-pulse: Здоровый спринт, Границы зон). `verify: pnpm --filter @takt/contracts test pulse && pnpm --filter @takt/contracts build`
+- [x] 1.1 [contracts] Описать ответ Пульса по design D1: модуль `pulse` с `PULSE_ZONES`, `pulseZoneSchema`, `pulseScoreSchema` и `sprintPulseResponseSchema` и реэкспортом из `src/index.ts`; тесты принимают индексы 0, 79 и 100 и три зоны и отклоняют −1, 101, 79,5, неизвестную зону и ответ без индекса или зоны (covers sprint-pulse: Здоровый спринт, Границы зон). `verify: pnpm --filter @takt/contracts test pulse && pnpm --filter @takt/contracts build`
 
 ## 2. [backend] Данные задач, скоупа и чек-инов для Пульса
 
