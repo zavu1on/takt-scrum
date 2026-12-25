@@ -2,7 +2,7 @@
 
 ## 1. [contracts] Ответ дайджеста
 
-- [ ] 1.1 [contracts] Описать ответ дайджеста по design D1: `averageConfidenceSchema`, `checkInDigestEntrySchema`, `confidenceTrendDaySchema` и `checkInDigestResponseSchema` с типами; тесты принимают рабочий день с двумя чек-инами, автором `null`, непрошедшим, дробной средней и днём тренда без средней, а также нерабочий день с пустыми списками, и отклоняют среднюю 0,9 и 5,1, неверную дату и ответ без `isWorkingDay` (covers check-in-digest: Два чек-ина за сегодня, Средняя по трём чек-инам, Тренд с пропущенным днём и выходными, Автор удалил аккаунт, Дайджест в воскресенье). `verify: pnpm --filter @takt/contracts test check-ins && pnpm --filter @takt/contracts build`
+- [x] 1.1 [contracts] Описать ответ дайджеста по design D1: `averageConfidenceSchema`, `checkInDigestEntrySchema`, `confidenceTrendDaySchema` и `checkInDigestResponseSchema` с типами; тесты принимают рабочий день с двумя чек-инами, автором `null`, непрошедшим, дробной средней и днём тренда без средней, а также нерабочий день с пустыми списками, и отклоняют среднюю 0,9 и 5,1, неверную дату и ответ без `isWorkingDay` (covers check-in-digest: Два чек-ина за сегодня, Средняя по трём чек-инам, Тренд с пропущенным днём и выходными, Автор удалил аккаунт, Дайджест в воскресенье). `verify: pnpm --filter @takt/contracts test check-ins && pnpm --filter @takt/contracts build`
 
 ## 2. [backend] Дайджест чек-инов команды
 

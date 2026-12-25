@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  checkInDigestResponseSchema,
   checkInDraftResponseSchema,
   checkInErrorCodeSchema,
   checkInIssuesUnavailableDetailsSchema,
@@ -284,5 +285,78 @@ describe('checkInIssuesUnavailableDetailsSchema', () => {
 
   it.each([{}, { issueIds: [] }, { issueIds: ['TKT-2'] }])('rejects the details %o', (details) => {
     expect(checkInIssuesUnavailableDetailsSchema.safeParse(details).success).toBe(false);
+  });
+});
+
+const digestEntry = (id: string, name: string | null, confidence: number) => ({
+  author: name === null ? null : { userId: `user-${name}`, name, avatarUrl: null },
+  checkIn: {
+    id,
+    sprintId: '0190a1b2-0000-7000-8000-000000000001',
+    date: '2027-01-11',
+    doneText: 'Сверстал форму входа',
+    planText: 'Подключить восстановление пароля',
+    blockersText: null,
+    confidence,
+    linkedIssues: [],
+  },
+});
+
+const workingDayDigest = {
+  date: '2027-01-11',
+  isWorkingDay: true,
+  checkIns: [
+    digestEntry('0190a1b2-0000-7000-8000-000000000201', 'Борис', 5),
+    digestEntry('0190a1b2-0000-7000-8000-000000000202', null, 4),
+  ],
+  missing: [{ userId: 'user-vera', name: 'Вера', avatarUrl: 'https://example.com/vera.png' }],
+  averageConfidence: 13 / 3,
+  trend: [
+    { date: '2027-01-07', averageConfidence: 4.5 },
+    { date: '2027-01-08', averageConfidence: null },
+    { date: '2027-01-11', averageConfidence: 3 },
+  ],
+};
+
+describe('checkInDigestResponseSchema', () => {
+  it('accepts the digest of a working day', () => {
+    expect(checkInDigestResponseSchema.safeParse(workingDayDigest).data).toEqual(workingDayDigest);
+  });
+
+  it('accepts the digest of a non-working day with empty lists', () => {
+    const digest = {
+      date: '2027-01-10',
+      isWorkingDay: false,
+      checkIns: [],
+      missing: [],
+      averageConfidence: null,
+      trend: [{ date: '2027-01-08', averageConfidence: 4 }],
+    };
+    expect(checkInDigestResponseSchema.safeParse(digest).data).toEqual(digest);
+  });
+
+  it.each([0.9, 5.1])('rejects the average confidence %d of today and of a trend day', (level) => {
+    const today = { ...workingDayDigest, averageConfidence: level };
+    const trend = {
+      ...workingDayDigest,
+      trend: [{ date: '2027-01-11', averageConfidence: level }],
+    };
+    expect(checkInDigestResponseSchema.safeParse(today).success).toBe(false);
+    expect(checkInDigestResponseSchema.safeParse(trend).success).toBe(false);
+  });
+
+  it.each(['11.01.2027', '2027-02-30'])(
+    'rejects the date %s of today and of a trend day',
+    (date) => {
+      const today = { ...workingDayDigest, date };
+      const trend = { ...workingDayDigest, trend: [{ date, averageConfidence: 4 }] };
+      expect(checkInDigestResponseSchema.safeParse(today).success).toBe(false);
+      expect(checkInDigestResponseSchema.safeParse(trend).success).toBe(false);
+    },
+  );
+
+  it('rejects a response without isWorkingDay', () => {
+    const { isWorkingDay: _, ...digest } = workingDayDigest;
+    expect(checkInDigestResponseSchema.safeParse(digest).success).toBe(false);
   });
 });

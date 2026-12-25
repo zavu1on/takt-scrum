@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { blockReasonSchema, issueSummarySchema } from '../issues/issues.js';
+import { blockReasonSchema, issueSummarySchema, issueUserSchema } from '../issues/issues.js';
 import { sprintDateSchema } from '../sprints/sprints.js';
 
 export const CHECK_IN_TEXT_MAX = 2000;
@@ -58,6 +58,34 @@ export const checkInDraftResponseSchema = z.object({
   issues: z.array(issueSummarySchema.pick({ key: true, title: true, status: true })),
 });
 export type CheckInDraftResponse = z.infer<typeof checkInDraftResponseSchema>;
+
+/** A mean of confidence levels, not rounded. */
+export const averageConfidenceSchema = z.number().min(1).max(5);
+export type AverageConfidence = z.infer<typeof averageConfidenceSchema>;
+
+/** A check-in of today; `author` is `null` when the account was deleted. */
+export const checkInDigestEntrySchema = z.object({
+  author: issueUserSchema.nullable(),
+  checkIn: checkInSchema,
+});
+export type CheckInDigestEntry = z.infer<typeof checkInDigestEntrySchema>;
+
+export const confidenceTrendDaySchema = z.object({
+  date: sprintDateSchema,
+  averageConfidence: averageConfidenceSchema.nullable(),
+});
+export type ConfidenceTrendDay = z.infer<typeof confidenceTrendDaySchema>;
+
+/** The team digest of an active sprint; `date` is today in the organization time zone. */
+export const checkInDigestResponseSchema = z.object({
+  date: sprintDateSchema,
+  isWorkingDay: z.boolean(),
+  checkIns: z.array(checkInDigestEntrySchema),
+  missing: z.array(issueUserSchema),
+  averageConfidence: averageConfidenceSchema.nullable(),
+  trend: z.array(confidenceTrendDaySchema),
+});
+export type CheckInDigestResponse = z.infer<typeof checkInDigestResponseSchema>;
 
 export const CHECK_IN_STATES = ['available', 'sent'] as const;
 export const checkInStateSchema = z.enum(CHECK_IN_STATES);
