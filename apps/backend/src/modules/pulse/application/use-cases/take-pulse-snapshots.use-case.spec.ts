@@ -120,6 +120,30 @@ describe('TakePulseSnapshotsUseCase', () => {
     expect(await taken('sprint-web')).toEqual([['2027-01-11', 100]]);
   });
 
+  it('takes no snapshot of a sprint that is completed during the run', async () => {
+    const { sprints, issues, addSprint, runAt, taken } = setUp();
+    addSprint('sprint-web', 'org-1', 'WEB');
+    addSprint('sprint-tkt', 'org-1', 'TKT');
+    const list = issues.list.bind(issues);
+    issues.list = async (request) => {
+      if (request.sprintId === 'sprint-web') {
+        // The completion moves the open issues out of the sprint.
+        const sprint = await sprints.find(request.projectId, request.sprintId);
+        sprints.add(request.projectId, { ...sprint!, isActive: false });
+        issues.put(request.sprintId, [
+          aPulseIssue({ storyPoints: 10, status: PulseIssueStatuses.Done }),
+        ]);
+      }
+      return list(request);
+    };
+
+    const result = await runAt(MOSCOW_1800);
+
+    expect(result).toEqual({ taken: ['sprint-tkt'], failures: [] });
+    expect(await taken('sprint-web')).toEqual([]);
+    expect(await taken('sprint-tkt')).toEqual([['2027-01-11', 100]]);
+  });
+
   it('takes the snapshot at 21:00 with the score of that moment', async () => {
     const { issues, addSprint, runAt, taken } = setUp();
     addSprint('sprint-acme', 'org-1', 'TKT');

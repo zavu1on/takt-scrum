@@ -57,6 +57,10 @@ export class TakePulseSnapshotsUseCase {
           calendar,
           today,
         });
+        // A completion moves the open issues out and changes the status in one transaction. So a
+        // sprint that is still active after the measurement was measured before any completion.
+        const current = await this.sprints.find(projectId, sprint.id);
+        if (!current?.isActive) continue;
         await this.snapshots.add(
           PulseSnapshot.take({
             id: newId(),
