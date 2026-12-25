@@ -4,13 +4,12 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/shared/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/ui/table';
 
-const toPercent = (share: number) => `${Math.round(share * 100)}%`;
-
 /** The button that opens the parts of the score inside the section of the Pulse. */
 export function PulseBreakdown({ components }: { components: PulseComponent[] }) {
   const { t } = useTranslation('pulse');
   const [expanded, setExpanded] = useState(false);
   const blockId = useId();
+  const toPercent = (share: number) => t('breakdown.percent', { value: Math.round(share * 100) });
   return (
     <div className="flex flex-col gap-3">
       <Button
@@ -49,7 +48,11 @@ export function PulseBreakdown({ components }: { components: PulseComponent[] })
                     {value === null ? t('breakdown.noData') : toPercent(value)}
                   </TableCell>
                   <TableCell className="pr-0 text-right tabular-nums">
-                    {weight === null ? <span aria-hidden="true">—</span> : toPercent(weight)}
+                    {weight === null ? (
+                      <span aria-hidden="true">{t('breakdown.noWeight')}</span>
+                    ) : (
+                      toPercent(weight)
+                    )}
                   </TableCell>
                 </TableRow>
               ))}

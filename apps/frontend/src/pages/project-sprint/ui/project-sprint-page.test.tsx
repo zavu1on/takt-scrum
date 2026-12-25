@@ -1943,8 +1943,8 @@ describe('ProjectSprintPage: Pulse of the sprint', () => {
     const section = await pulse();
     const busy = section.querySelector('[aria-busy="true"]');
     expect(busy).toBeInTheDocument();
-    // The rows of the reasons keep their place, so that the page does not jump.
-    expect(busy!.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(4);
+    // The rows of the reasons and the button keep their place, so that the page does not jump.
+    expect(busy!.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(5);
   });
 
   it('says that the Pulse has not loaded next to the working page and loads it on a retry', async () => {

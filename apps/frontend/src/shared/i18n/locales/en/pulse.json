@@ -9,7 +9,7 @@
     "arrhythmia": "Arrhythmia"
   },
   "reasons": {
-    "label": "Reasons of the drop",
+    "label": "Reasons for the drop",
     "pace": {
       "points": "{{percent}}% behind schedule (≈{{size}} SP)",
       "issues_one": "{{percent}}% behind schedule (≈{{count}} issue)",
@@ -76,6 +76,8 @@
     "component": "Component",
     "value": "Value",
     "weight": "Weight",
-    "noData": "no data"
+    "noData": "no data",
+    "percent": "{{value}}%",
+    "noWeight": "—"
   }
 }

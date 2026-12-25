@@ -88,6 +88,8 @@
     "component": "Компонент",
     "value": "Значение",
     "weight": "Вес",
-    "noData": "нет данных"
+    "noData": "нет данных",
+    "percent": "{{value}}%",
+    "noWeight": "—"
   }
 }

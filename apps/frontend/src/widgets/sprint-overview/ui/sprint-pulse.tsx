@@ -54,6 +54,8 @@ export function SprintPulse({ organizationId, projectKey, sprintId, issueHref }:
               {/* The place of the reasons. */}
               <Skeleton className="h-5 w-full" />
               <Skeleton className="h-5 w-2/3" />
+              {/* The place of the button of the breakdown. */}
+              <Skeleton className="h-7 w-40" />
             </div>
           )}
         </CardContent>
