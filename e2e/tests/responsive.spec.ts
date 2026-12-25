@@ -418,6 +418,89 @@ test.describe('on a working day', () => {
       await expectNoHorizontalScroll(page);
     });
   }
+
+  for (const width of WIDTHS) {
+    test(`team digest with open answers fits the window at ${width}px`, async ({
+      createAccount,
+      verifyEmail,
+      createOrganization,
+      inviteMembers,
+      createProject,
+      addProjectMember,
+      createIssue,
+    }) => {
+      // The longest name that sign-up accepts, without a place to break it.
+      const authorName = 'Константинопольская'.repeat(4).slice(0, 64);
+      const missingName = 'Достопримечательность'.repeat(4).slice(0, 64);
+      const anna = await createAccount(authorName);
+      await verifyEmail(anna);
+      const acme = await createOrganization(anna, 'Acme');
+      const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+      const vera = await createAccount(missingName);
+      await verifyEmail(vera);
+      await joinOrganization(vera, acme, (emails) => inviteMembers(anna, acme, emails));
+      await addProjectMember(anna, acme, takt, {
+        membershipId: await membershipIdOf(anna, acme, vera),
+        role: 'member',
+      });
+      const longTitle = `Очень длинное название задачи ${'сверхдлинное'.repeat(12)} без пробелов в конце`;
+      const issue = await createIssue(anna, acme, takt, { type: 'task', title: longTitle });
+      const dates = { startDate: '2027-01-04', endDate: '2027-01-17' };
+      const sprintId = await createSprint(anna, acme, takt, 'Спринт 1', dates);
+      await moveIssue(anna, acme, takt, issue.id, sprintId);
+      await startSprint(anna, acme, takt, sprintId, { goal: 'Запустить', ...dates });
+
+      const longWord = 'сверхдлинное'.repeat(30);
+      const checkIns = `${BACKEND_URL}/api/organizations/${acme.id}/projects/TKT/sprints/${sprintId}/check-ins`;
+      // Friday for the trend, then today with blockers and an issue.
+      for (const [at, linkedIssueIds] of [
+        ['2027-01-08T09:00:00Z', []],
+        ['2027-01-11T07:00:00Z', [issue.id]],
+      ] as const) {
+        const sent = await anna.api.post(checkIns, {
+          headers: { Origin: 'http://localhost:3000', 'X-Takt-Now': at },
+          data: {
+            doneText: longWord,
+            planText: longWord,
+            blockersText: longWord,
+            confidence: 4,
+            linkedIssueIds,
+          },
+        });
+        expect(sent.status(), 'check-in was not sent').toBe(201);
+      }
+
+      const page = await anna.openPage();
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`/o/${acme.slug}/p/TKT/sprints/1`);
+      const digest = page.getByRole('region', { name: 'Дайджест команды' });
+      const row = digest.getByRole('button', { name: new RegExp(`^${authorName} `) });
+      await expect(row).toHaveAccessibleName(/Есть блокеры/);
+      await row.click();
+      await expect(digest.getByRole('definition').getByText(longWord)).toHaveCount(3);
+      const missing = digest
+        .getByRole('list', { name: 'Ещё не прошли' })
+        .getByText(missingName, { exact: true });
+      const trend = digest.getByRole('list', { name: 'Уверенность по дням' }).getByRole('listitem');
+      await expect(trend).toHaveText([/^8 янв\.\s*4,0$/, /^11 янв\.\s*4,0$/]);
+
+      const link = digest.getByRole('link', { name: `${issue.key} ${longTitle}` });
+      for (const part of [
+        row,
+        row.getByText('Есть блокеры'),
+        link,
+        missing,
+        trend.first(),
+        trend.last(),
+      ]) {
+        await part.scrollIntoViewIfNeeded();
+        await expectInsideWidth(part, width);
+      }
+      // Nothing inside the section is wider than it, even where the page would not scroll.
+      await expectNoClippedContent(digest);
+      await expectNoHorizontalScroll(page);
+    });
+  }
 });
 
 test('new project dialog fits a phone and keeps the Create button visible', async ({

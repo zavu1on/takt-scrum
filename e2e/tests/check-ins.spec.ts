@@ -612,3 +612,200 @@ teamTest(
     expect(await free.json()).toMatchObject({ blocker: null });
   },
 );
+
+// Friday before the Monday under test, 12:00 in Moscow.
+const FRIDAY = '2027-01-08T09:00:00Z';
+
+/** Sends a check-in as the account at the given moment through the API. */
+async function sendCheckIn(
+  account: Account,
+  url: string,
+  at: string,
+  answers: { doneText: string; planText: string; blockersText: string | null; confidence: number },
+) {
+  const response = await account.api.post(url, {
+    headers: { Origin: APP_ORIGIN, 'X-Takt-Now': at },
+    data: answers,
+  });
+  expect(response.status(), 'check-in was not sent').toBe(201);
+}
+
+const digestOf = (page: Page) => page.getByRole('region', { name: 'Дайджест команды' });
+/** The people who have not checked in. Each item starts with the initials of the avatar. */
+const missingIn = (page: Page) =>
+  digestOf(page).getByRole('list', { name: 'Ещё не прошли' }).getByRole('listitem');
+const trendIn = (page: Page) =>
+  digestOf(page).getByRole('list', { name: 'Уверенность по дням' }).getByRole('listitem');
+/** The button that opens and closes the answers of the person. */
+const rowButton = (page: Page, name: string) =>
+  digestOf(page).getByRole('button', { name: new RegExp(`^${name} `) });
+
+teamTest(
+  'Boris joins the digest on Monday without a reload, and Viewer Gleb reads his answers',
+  async ({
+    team: { anna, boris, acme, takt, setup },
+    createAccount,
+    verifyEmail,
+    inviteMembers,
+    addProjectMember,
+    createIssue,
+  }) => {
+    const vera = await createAccount('Вера');
+    await verifyEmail(vera);
+    await joinOrganization(vera, acme, (emails) => inviteMembers(anna, acme, emails));
+    await addProjectMember(anna, acme, takt, {
+      membershipId: await membershipIdOf(anna, acme, vera),
+      role: 'member',
+    });
+    const gleb = await createAccount('Глеб');
+    await verifyEmail(gleb);
+    await joinOrganization(gleb, acme, (emails) => inviteMembers(anna, acme, emails));
+
+    const login = await createIssue(setup, acme, takt, { type: 'task', title: 'Форма входа' });
+    const sprintId = await createSprint(setup, acme, takt, 'Спринт 1', SPRINT_DATES);
+    await moveIssue(setup, acme, takt, login.id, sprintId);
+    await startSprint(setup, acme, takt, sprintId, { goal: 'Запустить', ...SPRINT_DATES });
+    const checkIns = checkInsUrl(acme, takt, sprintId);
+    await sendCheckIn(boris, checkIns, FRIDAY, { ...CHECK_IN, confidence: 3 });
+    await sendCheckIn(anna, checkIns, MONDAY, {
+      doneText: 'Настроила CI',
+      planText: 'Описать API',
+      blockersText: null,
+      confidence: 5,
+    });
+
+    const page = await boris.openPage();
+    await page.goto(`/o/${acme.slug}/p/TKT/sprints/1`);
+    const digest = digestOf(page);
+    await expect(digest.getByText('Прошли чек-ин: 1 из 3')).toBeVisible();
+    await expect(digest.getByText('Средняя уверенность: 5,0 из 5')).toBeVisible();
+    await expect(missingIn(page)).toHaveText([/Борис$/, /Вера$/]);
+    await expect(rowButton(page, 'Борис')).toHaveCount(0);
+    await expect(trendIn(page)).toHaveText([/^8 янв\.\s*3,0$/, /^11 янв\.\s*5,0$/]);
+
+    // From here on the page is never reloaded.
+    await page.getByRole('button', { name: 'Чек-ин', exact: true }).click();
+    const dialog = checkInDialog(page);
+    await dialog.getByRole('textbox', { name: 'Что сделал' }).fill('Описывал API');
+    await dialog.getByRole('textbox', { name: 'Что планирую' }).fill('Доделать API');
+    await dialog.getByRole('textbox', { name: 'Блокеры' }).fill('Жду доступ к серверу');
+    await dialog.getByRole('radio', { name: '4 из 5' }).check();
+    await chooseIssues(page, login.key);
+    await dialog.getByRole('button', { name: 'Отправить' }).click();
+    const sent = sentCheckIn(page);
+    await confirmation(page).getByRole('button', { name: 'Заблокировать и отправить' }).click();
+    expect((await sent).status()).toBe(201);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    await expect(digest.getByText('Прошли чек-ин: 2 из 3')).toBeVisible();
+    await expect(digest.getByText('Средняя уверенность: 4,5 из 5')).toBeVisible();
+    await expect(rowButton(page, 'Борис')).toBeVisible();
+    await expect(missingIn(page)).toHaveText([/Вера$/]);
+    await expect(trendIn(page)).toHaveText([/^8 янв\.\s*3,0$/, /^11 янв\.\s*4,5$/]);
+
+    const annaPage = await anna.openPage();
+    await annaPage.goto(`/o/${acme.slug}/p/TKT/sprints/1`);
+    await expect(digestOf(annaPage).getByText('Прошли чек-ин: 2 из 3')).toBeVisible();
+    await expect(digestOf(annaPage).getByText('Средняя уверенность: 4,5 из 5')).toBeVisible();
+    await expect(rowButton(annaPage, 'Анна')).toBeVisible();
+    await expect(rowButton(annaPage, 'Борис')).toBeVisible();
+    await expect(missingIn(annaPage)).toHaveText([/Вера$/]);
+    await expect(myCheckIn(annaPage).getByRole('definition')).toHaveText([
+      'Настроила CI',
+      'Описать API',
+      'Блокеров нет',
+      '😄 5 из 5',
+    ]);
+
+    const glebPage = await gleb.openPage();
+    await glebPage.goto(`/o/${acme.slug}/p/TKT/sprints/1`);
+    const seen = digestOf(glebPage);
+    await expect(seen.getByText('Прошли чек-ин: 2 из 3')).toBeVisible();
+    await expect(seen.getByText('Средняя уверенность: 4,5 из 5')).toBeVisible();
+    await expect(trendIn(glebPage)).toHaveText([/^8 янв\.\s*3,0$/, /^11 янв\.\s*4,5$/]);
+    await expect(myCheckIn(glebPage)).toHaveCount(0);
+
+    const borisRow = rowButton(glebPage, 'Борис');
+    const annaRow = rowButton(glebPage, 'Анна');
+    await expect(borisRow).toHaveAccessibleName(/4 из 5.*Есть блокеры/);
+    await expect(annaRow).toHaveAccessibleName(/5 из 5/);
+    await expect(annaRow).not.toHaveAccessibleName(/Есть блокеры/);
+    await expect(borisRow).toHaveAttribute('aria-expanded', 'false');
+    await expect(annaRow).toHaveAttribute('aria-expanded', 'false');
+    await expect(seen.getByRole('definition')).toHaveCount(0);
+
+    await borisRow.click();
+    await expect(borisRow).toHaveAttribute('aria-expanded', 'true');
+    await expect(annaRow).toHaveAttribute('aria-expanded', 'false');
+    // Only the open row has answers, so all of them are the answers of Boris.
+    await expect(seen.getByRole('definition')).toHaveText([
+      'Описывал API',
+      'Доделать API',
+      'Жду доступ к серверу',
+      'TKT-1 Форма входа',
+      '🙂 4 из 5',
+    ]);
+    await expect(seen.getByRole('link', { name: 'TKT-1 Форма входа' })).toHaveAttribute(
+      'href',
+      /\/issues\/TKT-1$/,
+    );
+
+    const read = await gleb.api.get(checkIns);
+    expect(read.status()).toBe(200);
+    expect(await read.json()).toMatchObject({
+      date: '2027-01-11',
+      checkIns: expect.arrayContaining([
+        expect.objectContaining({
+          author: expect.objectContaining({ name: 'Борис' }),
+          checkIn: expect.objectContaining({
+            doneText: 'Описывал API',
+            planText: 'Доделать API',
+            blockersText: 'Жду доступ к серверу',
+            confidence: 4,
+            linkedIssues: [{ id: login.id, key: login.key, title: 'Форма входа' }],
+          }),
+        }),
+      ]),
+    });
+  },
+);
+
+teamTest.describe('the digest on Sunday', () => {
+  // 12:00 in Moscow.
+  teamTest.use({ now: '2027-01-10T09:00:00Z' });
+
+  teamTest(
+    'Anna sees that the day is not a working one, and the trend with Friday',
+    async ({ team: { anna, boris, acme, takt, setup }, createIssue }) => {
+      const issue = await createIssue(setup, acme, takt, { type: 'task', title: 'Первая' });
+      const sprintId = await createSprint(setup, acme, takt, 'Спринт 1', SPRINT_DATES);
+      await moveIssue(setup, acme, takt, issue.id, sprintId);
+      await startSprint(setup, acme, takt, sprintId, { goal: 'Запустить', ...SPRINT_DATES });
+      const checkIns = checkInsUrl(acme, takt, sprintId);
+      await sendCheckIn(boris, checkIns, FRIDAY, { ...CHECK_IN, confidence: 4 });
+
+      const page = await anna.openPage();
+      await page.goto(`/o/${acme.slug}/p/TKT/sprints/1`);
+      const digest = digestOf(page);
+      await expect(digest.getByText('Сегодня нерабочий день')).toBeVisible();
+      await expect(trendIn(page)).toHaveText([/^8 янв\.\s*4,0$/]);
+      await expect(digest.getByText(/Прошли чек-ин/)).toHaveCount(0);
+      await expect(digest.getByText(/Средняя уверенность/)).toHaveCount(0);
+      await expect(digest.getByRole('list', { name: 'Ещё не прошли' })).toHaveCount(0);
+      // The trend is the only list, and there are no rows to open.
+      await expect(digest.getByRole('list')).toHaveCount(1);
+      await expect(digest.getByRole('button')).toHaveCount(0);
+
+      const read = await anna.api.get(checkIns);
+      expect(read.status()).toBe(200);
+      expect(await read.json()).toEqual({
+        date: '2027-01-10',
+        isWorkingDay: false,
+        checkIns: [],
+        missing: [],
+        averageConfidence: null,
+        trend: [{ date: '2027-01-08', averageConfidence: 4 }],
+      });
+    },
+  );
+});
