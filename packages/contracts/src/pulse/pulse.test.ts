@@ -367,6 +367,19 @@ describe('sprintPulseResponseSchema: cardiogram', () => {
     expect(parseCardiogram(undefined).success).toBe(false);
   });
 
+  it.each([
+    ['the cardiogram without today', { ...midSprint, today: undefined }],
+    ['the cardiogram without days', { ...midSprint, days: undefined }],
+    ['a day with a score without date', withFirstDay({ date: undefined })],
+    ['a day with a score without score', withFirstDay({ score: undefined })],
+    ['a day with a score without zone', withFirstDay({ zone: undefined })],
+    ['an empty day without date', withFirstDay({ ...emptyDay('2027-01-04'), date: undefined })],
+    ['an empty day without score', withFirstDay({ ...emptyDay('2027-01-04'), score: undefined })],
+    ['an empty day without zone', withFirstDay({ ...emptyDay('2027-01-04'), zone: undefined })],
+  ])('rejects %s', (_, cardiogram) => {
+    expect(parseCardiogram(cardiogram).success).toBe(false);
+  });
+
   it('rejects an empty list of days', () => {
     expect(parseCardiogram({ ...midSprint, days: [] }).success).toBe(false);
   });
