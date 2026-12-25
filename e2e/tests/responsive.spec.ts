@@ -519,20 +519,50 @@ test.describe('on a working day', () => {
       const dates = { startDate: '2027-01-04', endDate: '2027-01-17' };
       const sprintId = await createSprint(anna, acme, takt, 'Спринт 1', dates);
       await moveIssue(anna, acme, takt, issue.id, sprintId);
+      const longTitle = `Очень длинное название задачи ${'сверхдлинное'.repeat(12)} без пробелов в конце`;
+      const blocked = await createIssue(anna, acme, takt, { type: 'task', title: longTitle });
+      await moveIssue(anna, acme, takt, blocked.id, sprintId, issue.id);
       await startSprint(anna, acme, takt, sprintId, { goal: 'Запустить', ...dates });
-      // All work is done, so every part of the Pulse is at its best and the score is 100.
+      // The first issue is done and the second one is stuck, so only the flow lowers the score to 76.
       await updateIssue(anna, acme, takt, issue.key, { status: 'done' });
+      await updateIssue(anna, acme, takt, blocked.key, { status: 'in_progress' });
+      const block = await anna.api.put(
+        `${BACKEND_URL}/api/organizations/${acme.id}/projects/TKT/issues/${blocked.key}/blocker`,
+        {
+          headers: { Origin: 'http://localhost:3000' },
+          data: { reason: 'Жду доступ к серверу', blockingIssueId: null },
+        },
+      );
+      expect(block.status(), 'issue was not blocked').toBe(200);
 
       const page = await anna.openPage();
       await page.setViewportSize({ width, height: 800 });
       await page.goto(`/o/${acme.slug}/p/TKT/sprints/1`);
       const pulse = page.getByRole('region', { name: 'Пульс спринта' });
-      await expect(pulse.getByRole('paragraph')).toHaveText(['100 из 100', 'Ровный ритм']);
-      for (const part of await pulse.getByRole('paragraph').all()) {
+      const score = pulse
+        .getByRole('paragraph')
+        .filter({ hasText: /^(\d+ из 100|Ровный ритм|Сбивка|Аритмия)$/ });
+      await expect(score).toHaveText(['76 из 100', 'Сбивка']);
+      for (const part of await score.all()) {
         await expect(part).toBeInViewport({ ratio: 1 });
+      }
+
+      await pulse.getByRole('button', { name: 'Как считается пульс?' }).click();
+      const link = pulse
+        .getByRole('list', { name: 'Причины снижения' })
+        .getByRole('link', { name: `${blocked.key} ${longTitle}` });
+      const table = pulse.getByRole('table');
+      // The name row and the five components.
+      await expect(table.getByRole('row')).toHaveCount(6);
+      for (const part of [link, ...(await table.getByRole('row').all())]) {
+        await part.scrollIntoViewIfNeeded();
+        await expectInsideWidth(part, width);
       }
       await expectInsideWidth(pulse, width);
       await expectNoClippedContent(pulse);
+      // The card hides what overflows it, and the table would scroll on its own.
+      await expectNoClippedContent(pulse.locator('[data-slot="card"]'));
+      await expectNoInnerHorizontalScroll(pulse);
       await expectNoHorizontalScroll(page);
     });
   }
