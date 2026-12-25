@@ -64,6 +64,7 @@
     "blockers": "Has blockers",
     "trend": "Confidence by day",
     "noCheckIns": "No check-ins",
+    "noDayAverage": "—",
     "noTrend": "The trend will appear after the first check-in"
   }
 }

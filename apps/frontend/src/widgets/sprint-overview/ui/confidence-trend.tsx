@@ -32,7 +32,7 @@ export function ConfidenceTrend({ days }: { days: ConfidenceTrendDay[] }) {
               <span className="w-8 shrink-0 text-right tabular-nums">
                 {averageConfidence === null ? (
                   <>
-                    <span aria-hidden="true">—</span>
+                    <span aria-hidden="true">{t('digest.noDayAverage')}</span>
                     <span className="sr-only">{t('digest.noCheckIns')}</span>
                   </>
                 ) : (
