@@ -355,8 +355,28 @@ describe('checkInDigestResponseSchema', () => {
     },
   );
 
-  it('rejects a response without isWorkingDay', () => {
-    const { isWorkingDay: _, ...digest } = workingDayDigest;
+  it.each(['date', 'isWorkingDay', 'checkIns', 'missing', 'averageConfidence', 'trend'])(
+    'rejects a response without %s',
+    (field) => {
+      const digest: Record<string, unknown> = { ...workingDayDigest };
+      delete digest[field];
+      expect(checkInDigestResponseSchema.safeParse(digest).success).toBe(false);
+    },
+  );
+
+  it.each(['author', 'checkIn'])('rejects a digest entry without %s', (field) => {
+    const entry: Record<string, unknown> = {
+      ...digestEntry('0190a1b2-0000-7000-8000-000000000201', 'Борис', 5),
+    };
+    delete entry[field];
+    const digest = { ...workingDayDigest, checkIns: [entry] };
+    expect(checkInDigestResponseSchema.safeParse(digest).success).toBe(false);
+  });
+
+  it.each(['date', 'averageConfidence'])('rejects a trend day without %s', (field) => {
+    const day: Record<string, unknown> = { date: '2027-01-11', averageConfidence: 3 };
+    delete day[field];
+    const digest = { ...workingDayDigest, trend: [day] };
     expect(checkInDigestResponseSchema.safeParse(digest).success).toBe(false);
   });
 });
