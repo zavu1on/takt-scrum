@@ -9,7 +9,32 @@ const healthyComponents = [
   { kind: 'confidence', value: 1, weight: 0.15 },
 ];
 
-const healthy = { score: 100, zone: 'steady', components: healthyComponents, reasons: [] };
+const emptyDay = (date: string) => ({ date, score: null, zone: null });
+
+/** 11 January 2027 in a sprint from 4 to 15 January without weekends. */
+const midSprint = {
+  today: '2027-01-11',
+  days: [
+    { date: '2027-01-04', score: 100, zone: 'steady' },
+    { date: '2027-01-05', score: 92, zone: 'steady' },
+    { date: '2027-01-06', score: 84, zone: 'steady' },
+    emptyDay('2027-01-07'),
+    { date: '2027-01-08', score: 72, zone: 'skip' },
+    { date: '2027-01-11', score: 79, zone: 'skip' },
+    emptyDay('2027-01-12'),
+    emptyDay('2027-01-13'),
+    emptyDay('2027-01-14'),
+    emptyDay('2027-01-15'),
+  ],
+};
+
+const healthy = {
+  score: 100,
+  zone: 'steady',
+  components: healthyComponents,
+  reasons: [],
+  cardiogram: midSprint,
+};
 
 const withFirstComponent = (changes: object) => {
   const [first, ...rest] = healthyComponents;
@@ -322,5 +347,64 @@ describe('sprintPulseResponseSchema', () => {
     const response = { ...healthy, reasons: undefined };
 
     expect(sprintPulseResponseSchema.safeParse(response).success).toBe(false);
+  });
+});
+
+const parseCardiogram = (cardiogram: unknown) =>
+  sprintPulseResponseSchema.safeParse({ ...healthy, cardiogram });
+
+const withFirstDay = (changes: object) => {
+  const [first, ...rest] = midSprint.days;
+  return { ...midSprint, days: [{ ...first, ...changes }, ...rest] };
+};
+
+describe('sprintPulseResponseSchema: cardiogram', () => {
+  it('accepts the days of the middle of a sprint: with a score and empty', () => {
+    expect(parseCardiogram(midSprint).data?.cardiogram).toEqual(midSprint);
+  });
+
+  it('rejects a response without the cardiogram', () => {
+    expect(parseCardiogram(undefined).success).toBe(false);
+  });
+
+  it('rejects an empty list of days', () => {
+    expect(parseCardiogram({ ...midSprint, days: [] }).success).toBe(false);
+  });
+
+  it('rejects a day with an invalid date', () => {
+    expect(parseCardiogram(withFirstDay({ date: '2027-02-30' })).success).toBe(false);
+  });
+
+  it('rejects an invalid date of today', () => {
+    expect(parseCardiogram({ ...midSprint, today: '11.01.2027' }).success).toBe(false);
+  });
+
+  it('rejects a day with a score of 101', () => {
+    expect(parseCardiogram(withFirstDay({ score: 101 })).success).toBe(false);
+  });
+
+  it('rejects a day with an unknown zone', () => {
+    expect(parseCardiogram(withFirstDay({ zone: 'flatline' })).success).toBe(false);
+  });
+
+  it.each([
+    ['a score without a zone', { zone: null }],
+    ['a zone without a score', { score: null }],
+  ])('rejects a day with %s', (_, changes) => {
+    expect(parseCardiogram(withFirstDay(changes)).success).toBe(false);
+  });
+
+  it('accepts the first day of a sprint: only today has a score', () => {
+    const firstDay = {
+      today: '2027-01-04',
+      days: [
+        { date: '2027-01-04', score: 100, zone: 'steady' },
+        ...['05', '06', '07', '08', '11', '12', '13', '14', '15'].map((day) =>
+          emptyDay(`2027-01-${day}`),
+        ),
+      ],
+    };
+
+    expect(parseCardiogram(firstDay).data?.cardiogram).toEqual(firstDay);
   });
 });

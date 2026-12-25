@@ -109,12 +109,31 @@ export type PulseReason = z.infer<typeof pulseReasonSchema>;
 
 export const PULSE_REASONS_MAX = 3;
 
+const cardiogramDateSchema = z.iso.date();
+
+/** `score` and `zone` are both null for a day without a snapshot and for a future day. */
+export const pulseCardiogramDaySchema = z.union([
+  z.object({ date: cardiogramDateSchema, score: pulseScoreSchema, zone: pulseZoneSchema }),
+  z.object({ date: cardiogramDateSchema, score: z.null(), zone: z.null() }),
+]);
+
+export type PulseCardiogramDay = z.infer<typeof pulseCardiogramDaySchema>;
+
+/** `today` is the current day of the organization, so clients do not read their own clock. */
+export const pulseCardiogramSchema = z.object({
+  today: z.iso.date(),
+  days: z.array(pulseCardiogramDaySchema).min(1),
+});
+
+export type PulseCardiogram = z.infer<typeof pulseCardiogramSchema>;
+
 /** The server picks the zone, so clients do not repeat the zone borders. */
 export const sprintPulseResponseSchema = z.object({
   score: pulseScoreSchema,
   zone: pulseZoneSchema,
   components: z.array(pulseComponentSchema).length(PULSE_COMPONENTS.length),
   reasons: z.array(pulseReasonSchema).max(PULSE_REASONS_MAX),
+  cardiogram: pulseCardiogramSchema,
 });
 
 export type SprintPulseResponse = z.infer<typeof sprintPulseResponseSchema>;

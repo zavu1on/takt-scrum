@@ -2,7 +2,7 @@
 
 ## 1. [contracts] Кардиограмма в ответе Пульса
 
-- [ ] 1.1 [contracts] Добавить в ответ Пульса обязательное поле `cardiogram` по design D1: `today` и непустой список дней `{ date, score, zone }`, типы экспортированы из `src/index.ts`; тесты принимают дни с индексом и пустые дни и отклоняют ответ без поля, пустой список, неверную дату, индекс 101, неизвестную зону и день, у которого задано только одно из полей `score` и `zone` (covers pulse-cardiogram: Середина спринта, Первый день спринта). `verify: pnpm --filter @takt/contracts typecheck && pnpm --filter @takt/contracts test pulse && pnpm --filter @takt/contracts build`
+- [x] 1.1 [contracts] Добавить в ответ Пульса обязательное поле `cardiogram` по design D1: `today` и непустой список дней `{ date, score, zone }`, типы экспортированы из `src/index.ts`; тесты принимают дни с индексом и пустые дни и отклоняют ответ без поля, пустой список, неверную дату, индекс 101, неизвестную зону и день, у которого задано только одно из полей `score` и `zone` (covers pulse-cardiogram: Середина спринта, Первый день спринта). `verify: pnpm --filter @takt/contracts typecheck && pnpm --filter @takt/contracts test pulse && pnpm --filter @takt/contracts build`
 
 ## 2. [backend] Кардиограмма по снапшотам
 
