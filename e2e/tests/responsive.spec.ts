@@ -551,16 +551,31 @@ test.describe('on a working day', () => {
       const link = pulse
         .getByRole('list', { name: 'Причины снижения' })
         .getByRole('link', { name: `${blocked.key} ${longTitle}` });
-      const table = pulse.getByRole('table');
+      await pulse.getByRole('button', { name: 'Показать по дням' }).click();
+      const days = pulse.getByRole('table', { name: 'Индекс по дням' });
+      // The header row and the six working days from 4 to 11 January.
+      await expect(days.getByRole('row')).toHaveCount(7);
+      const breakdown = pulse
+        .getByRole('table')
+        .filter({ has: page.getByRole('row', { name: /^Темп / }) });
       // The name row and the five components.
-      await expect(table.getByRole('row')).toHaveCount(6);
-      for (const part of [link, ...(await table.getByRole('row').all())]) {
+      await expect(breakdown.getByRole('row')).toHaveCount(6);
+      const chart = pulse.getByRole('img', {
+        name: 'Кардиограмма: индекс по дням спринта, сегодня 76 из 100',
+      });
+      for (const part of [
+        chart,
+        link,
+        ...(await days.getByRole('row').all()),
+        ...(await breakdown.getByRole('row').all()),
+      ]) {
         await part.scrollIntoViewIfNeeded();
         await expectInsideWidth(part, width);
       }
+      await expectNoClippedContent(chart);
       await expectInsideWidth(pulse, width);
       await expectNoClippedContent(pulse);
-      // The card hides what overflows it, and the table would scroll on its own.
+      // The card hides what overflows it, and a table would scroll on its own.
       await expectNoClippedContent(pulse.locator('[data-slot="card"]'));
       await expectNoInnerHorizontalScroll(pulse);
       await expectNoHorizontalScroll(page);

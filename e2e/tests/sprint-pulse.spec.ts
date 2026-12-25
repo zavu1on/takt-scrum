@@ -18,14 +18,27 @@ test.use({ now: MONDAY });
 
 const pulseSection = (page: Page) => page.getByRole('region', { name: 'Пульс спринта' });
 
-/** The paragraphs of the score and the zone. The reasons and the breakdown have their own. */
+/** The paragraphs of the score and the zone. The reasons and the tables have their own. */
 const pulseScore = (page: Page) =>
   pulseSection(page)
     .getByRole('paragraph')
-    .filter({ hasText: /^(\d+ из 100|Ровный ритм|Сбивка|Аритмия)$/ });
+    .filter({ hasText: /^(\d+ из 100|Ровный ритм|Сбивка|Аритмия)$/ })
+    // The table of the days names the zone of each day.
+    .and(page.locator(':not(table *)'));
 
 const pulseReasons = (page: Page) =>
   pulseSection(page).getByRole('list', { name: 'Причины снижения' });
+
+const cardiogramChart = (page: Page, score: number) =>
+  pulseSection(page).getByRole('img', {
+    name: `Кардиограмма: индекс по дням спринта, сегодня ${score} из 100`,
+    exact: true,
+  });
+
+const daysTable = (page: Page) => pulseSection(page).getByRole('table', { name: 'Индекс по дням' });
+
+/** The row of today in the open table of the days. */
+const todayRow = (page: Page) => daysTable(page).getByRole('row', { name: /^11 янв\./ });
 
 /** The cells with the value and the weight of a component in the open breakdown. */
 const breakdownCells = (page: Page, component: string) =>
@@ -52,6 +65,16 @@ const blockedReason = (issue: { id: string; key: string }) => ({
   kind: 'flow',
   quietDays: 2,
   issues: [{ id: issue.id, key: issue.key, title: 'Описать API', state: 'blocked' }],
+});
+
+/** The cardiogram of the Pulse answer on Monday. No day has a snapshot, so only today has a score. */
+const cardiogram = (score: number, zone: string) => ({
+  today: '2027-01-11',
+  days: ['04', '05', '06', '07', '08', '11', '12', '13', '14', '15'].map((day) => ({
+    date: `2027-01-${day}`,
+    score: day === '11' ? score : null,
+    zone: day === '11' ? zone : null,
+  })),
 });
 
 /** The answer of the Pulse API for the account. */
@@ -155,7 +178,12 @@ test('Boris sees the Pulse drop after his check-in, and Viewer Gleb sees it afte
       component('confidence', null, null),
     ],
     reasons: [],
+    cardiogram: cardiogram(100, 'steady'),
   });
+  await expect(cardiogramChart(page, 100)).toBeVisible();
+  const daysButton = pulseSection(page).getByRole('button', { name: 'Показать по дням' });
+  await daysButton.click();
+  await expect(todayRow(page)).toHaveText(/^11 янв\.\s*сегодня\s*100\s*Ровный ритм$/);
   // A reload would drop this mark from the window.
   await page.evaluate(() => Object.assign(window, { notReloaded: true }));
 
@@ -197,6 +225,9 @@ test('Boris sees the Pulse drop after his check-in, and Viewer Gleb sees it afte
   await expect(breakdownCells(page, 'Самочувствие')).toHaveText(['15%', '15%']);
   await expect(breakdownCells(page, 'Темп')).toHaveText(['100%', '35%']);
   await expect(breakdownCells(page, 'Блокеры и застой')).toHaveText(['0%', '20%']);
+  await expect(daysButton).toHaveAttribute('aria-expanded', 'true');
+  await expect(todayRow(page)).toHaveText(/^11 янв\.\s*сегодня\s*67\s*Сбивка$/);
+  await expect(cardiogramChart(page, 67)).toBeVisible();
   expect(await page.evaluate(() => 'notReloaded' in window)).toBe(true);
   expect(await readPulse(anna, pulseUrl)).toEqual({
     score: 67,
@@ -209,6 +240,7 @@ test('Boris sees the Pulse drop after his check-in, and Viewer Gleb sees it afte
       component('confidence', 0.15, 0.15),
     ],
     reasons: [blockedReason(api), { kind: 'confidence', average: 1 }],
+    cardiogram: cardiogram(67, 'skip'),
   });
 
   const extra = await createIssue(anna, acme, takt, {
@@ -256,6 +288,7 @@ test('Boris sees the Pulse drop after his check-in, and Viewer Gleb sees it afte
       },
       blockedReason(api),
     ],
+    cardiogram: cardiogram(21, 'arrhythmia'),
   });
   expect(await readPulse(anna, pulseUrl)).toEqual(glebAnswer);
 
