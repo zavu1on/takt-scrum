@@ -1,46 +1,281 @@
 import { describe, expect, it } from 'vitest';
 import { sprintPulseResponseSchema } from './pulse.js';
 
+const healthyComponents = [
+  { kind: 'pace', value: 1, weight: 0.35 },
+  { kind: 'scope', value: 1, weight: 0.2 },
+  { kind: 'flow', value: 1, weight: 0.2 },
+  { kind: 'wip', value: 1, weight: 0.1 },
+  { kind: 'confidence', value: 1, weight: 0.15 },
+];
+
+const healthy = { score: 100, zone: 'steady', components: healthyComponents, reasons: [] };
+
+const withFirstComponent = (changes: object) => {
+  const [first, ...rest] = healthyComponents;
+  return { ...healthy, components: [{ ...first, ...changes }, ...rest] };
+};
+
+const pace = { kind: 'pace', unit: 'points', lag: 0.15, size: 3 };
+
+const scope = {
+  kind: 'scope',
+  unit: 'points',
+  added: { size: 3, share: 0.15 },
+  removed: { size: 5, share: 0.25 },
+};
+
+const flow = {
+  kind: 'flow',
+  quietDays: 2,
+  issues: [
+    { id: '0199a1b2-0000-7000-8000-000000000007', key: 'TKT-7', title: 'A', state: 'blocked' },
+    { id: '0199a1b2-0000-7000-8000-000000000002', key: 'TKT-2', title: 'B', state: 'stale' },
+    { id: '0199a1b2-0000-7000-8000-000000000010', key: 'TKT-10', title: 'C', state: 'stale' },
+  ],
+};
+
+const wip = { kind: 'wip', people: 1, limit: 2 };
+
+const confidence = { kind: 'confidence', average: 1 };
+
+const participation = { kind: 'participation', authors: 1, participants: 5, days: 2 };
+
 describe('sprintPulseResponseSchema', () => {
   it('accepts the pulse of a healthy sprint', () => {
-    const result = sprintPulseResponseSchema.safeParse({ score: 100, zone: 'steady' });
+    const result = sprintPulseResponseSchema.safeParse(healthy);
 
-    expect(result.data).toEqual({ score: 100, zone: 'steady' });
+    expect(result.data).toEqual(healthy);
   });
 
   it.each(['steady', 'skip', 'arrhythmia'])('accepts the %s zone', (zone) => {
-    expect(sprintPulseResponseSchema.safeParse({ score: 50, zone }).success).toBe(true);
+    expect(sprintPulseResponseSchema.safeParse({ ...healthy, score: 50, zone }).success).toBe(true);
   });
 
   it('rejects a score below 0', () => {
-    expect(sprintPulseResponseSchema.safeParse({ score: -1, zone: 'steady' }).success).toBe(false);
+    expect(
+      sprintPulseResponseSchema.safeParse({ ...healthy, score: -1, zone: 'steady' }).success,
+    ).toBe(false);
   });
 
   it('rejects a score above 100', () => {
-    expect(sprintPulseResponseSchema.safeParse({ score: 101, zone: 'steady' }).success).toBe(false);
+    expect(
+      sprintPulseResponseSchema.safeParse({ ...healthy, score: 101, zone: 'steady' }).success,
+    ).toBe(false);
   });
 
   it('rejects a score that is not a whole number', () => {
-    expect(sprintPulseResponseSchema.safeParse({ score: 79.5, zone: 'steady' }).success).toBe(
-      false,
-    );
+    expect(
+      sprintPulseResponseSchema.safeParse({ ...healthy, score: 79.5, zone: 'steady' }).success,
+    ).toBe(false);
   });
 
   it.each([0, 79])('accepts a score of %i', (score) => {
-    expect(sprintPulseResponseSchema.safeParse({ score, zone: 'skip' }).success).toBe(true);
+    expect(sprintPulseResponseSchema.safeParse({ ...healthy, score, zone: 'skip' }).success).toBe(
+      true,
+    );
   });
 
   it('rejects an unknown zone', () => {
-    expect(sprintPulseResponseSchema.safeParse({ score: 50, zone: 'flatline' }).success).toBe(
+    expect(
+      sprintPulseResponseSchema.safeParse({ ...healthy, score: 50, zone: 'flatline' }).success,
+    ).toBe(false);
+  });
+
+  it('rejects a response without a score', () => {
+    expect(sprintPulseResponseSchema.safeParse({ ...healthy, score: undefined }).success).toBe(
       false,
     );
   });
 
-  it('rejects a response without a score', () => {
-    expect(sprintPulseResponseSchema.safeParse({ zone: 'steady' }).success).toBe(false);
+  it('rejects a response without a zone', () => {
+    expect(sprintPulseResponseSchema.safeParse({ ...healthy, zone: undefined }).success).toBe(
+      false,
+    );
   });
 
-  it('rejects a response without a zone', () => {
-    expect(sprintPulseResponseSchema.safeParse({ score: 100 }).success).toBe(false);
+  it('accepts a component without data: value and weight are null', () => {
+    // 11 January, 13 SP of 20 remain and nobody has checked in.
+    const components = [
+      { kind: 'pace', value: 0.5, weight: 0.35 / 0.85 },
+      { kind: 'scope', value: 1, weight: 0.2 / 0.85 },
+      { kind: 'flow', value: 1, weight: 0.2 / 0.85 },
+      { kind: 'wip', value: 1, weight: 0.1 / 0.85 },
+      { kind: 'confidence', value: null, weight: null },
+    ];
+
+    const result = sprintPulseResponseSchema.safeParse({ ...healthy, components });
+
+    expect(result.data?.components).toEqual(components);
+  });
+
+  it('rejects an unknown component kind', () => {
+    const response = withFirstComponent({ kind: 'morale' });
+
+    expect(sprintPulseResponseSchema.safeParse(response).success).toBe(false);
+  });
+
+  it.each([{ value: -0.1 }, { value: 1.1 }, { weight: -0.1 }, { weight: 1.1 }])(
+    'rejects a component with %o',
+    (changes) => {
+      const response = withFirstComponent(changes);
+
+      expect(sprintPulseResponseSchema.safeParse(response).success).toBe(false);
+    },
+  );
+
+  it('rejects 4 components', () => {
+    const response = { ...healthy, components: healthyComponents.slice(0, 4) };
+
+    expect(sprintPulseResponseSchema.safeParse(response).success).toBe(false);
+  });
+
+  it('rejects a response without components', () => {
+    const response = { ...healthy, components: undefined };
+
+    expect(sprintPulseResponseSchema.safeParse(response).success).toBe(false);
+  });
+
+  it('accepts the pace reason: a lag of 15% and 3 SP', () => {
+    const result = sprintPulseResponseSchema.safeParse({ ...healthy, reasons: [pace] });
+
+    expect(result.data?.reasons).toEqual([pace]);
+  });
+
+  it('accepts the scope reason: 3 SP added and 5 SP removed', () => {
+    const result = sprintPulseResponseSchema.safeParse({ ...healthy, reasons: [scope] });
+
+    expect(result.data?.reasons).toEqual([scope]);
+  });
+
+  it('accepts the flow reason with blocked and stale issues', () => {
+    const result = sprintPulseResponseSchema.safeParse({ ...healthy, reasons: [flow] });
+
+    expect(result.data?.reasons).toEqual([flow]);
+  });
+
+  it('accepts the workload reason without naming the person', () => {
+    const result = sprintPulseResponseSchema.safeParse({ ...healthy, reasons: [wip] });
+
+    expect(result.data?.reasons).toEqual([wip]);
+  });
+
+  it('accepts the confidence reason with the average of 1', () => {
+    const result = sprintPulseResponseSchema.safeParse({ ...healthy, reasons: [confidence] });
+
+    expect(result.data?.reasons).toEqual([confidence]);
+  });
+
+  it('accepts the participation reason: 1 of 5 in the last 2 working days', () => {
+    const result = sprintPulseResponseSchema.safeParse({ ...healthy, reasons: [participation] });
+
+    expect(result.data?.reasons).toEqual([participation]);
+  });
+
+  it('accepts an empty list of reasons', () => {
+    expect(sprintPulseResponseSchema.safeParse(healthy).data?.reasons).toEqual([]);
+  });
+
+  it('accepts the three main reasons in the order of the server', () => {
+    const reasons = [pace, scope, flow];
+
+    const result = sprintPulseResponseSchema.safeParse({ ...healthy, reasons });
+
+    expect(result.data?.reasons).toEqual(reasons);
+  });
+
+  it('rejects an unknown reason kind', () => {
+    const response = { ...healthy, reasons: [{ kind: 'morale' }] };
+
+    expect(sprintPulseResponseSchema.safeParse(response).success).toBe(false);
+  });
+
+  it('rejects 4 reasons', () => {
+    const response = { ...healthy, reasons: [pace, scope, flow, wip] };
+
+    expect(sprintPulseResponseSchema.safeParse(response).success).toBe(false);
+  });
+
+  it.each([
+    ['an unknown unit of pace', { ...pace, unit: 'hours' }],
+    ['an unknown unit of scope', { ...scope, unit: 'hours' }],
+    ['an unknown issue state', { ...flow, issues: [{ ...flow.issues[0], state: 'done' }] }],
+  ])('rejects %s', (_, reason) => {
+    const response = { ...healthy, reasons: [reason] };
+
+    expect(sprintPulseResponseSchema.safeParse(response).success).toBe(false);
+  });
+
+  it.each([
+    ['a lag size of 0', { ...pace, size: 0 }],
+    ['a fractional lag size', { ...pace, size: 1.5 }],
+    ['a lag below 0', { ...pace, lag: -0.1 }],
+    ['a lag above 1', { ...pace, lag: 1.1 }],
+  ])('rejects %s', (_, reason) => {
+    const response = { ...healthy, reasons: [reason] };
+
+    expect(sprintPulseResponseSchema.safeParse(response).success).toBe(false);
+  });
+
+  it('accepts an added share above the whole commitment', () => {
+    const reason = { ...scope, added: { size: 30, share: 1.5 } };
+
+    const result = sprintPulseResponseSchema.safeParse({ ...healthy, reasons: [reason] });
+
+    expect(result.success).toBe(true);
+  });
+
+  it.each([
+    ['a negative added size', { ...scope, added: { size: -1, share: 0 } }],
+    ['a fractional removed size', { ...scope, removed: { size: 0.5, share: 0 } }],
+    ['a negative removed share', { ...scope, removed: { size: 0, share: -0.1 } }],
+  ])('rejects %s', (_, reason) => {
+    const response = { ...healthy, reasons: [reason] };
+
+    expect(sprintPulseResponseSchema.safeParse(response).success).toBe(false);
+  });
+
+  it.each([
+    ['an empty list of issues', { ...flow, issues: [] }],
+    ['a fractional stale limit', { ...flow, quietDays: 1.5 }],
+    ['an issue id that is not a UUID', { ...flow, issues: [{ ...flow.issues[0], id: '7' }] }],
+  ])('rejects %s', (_, reason) => {
+    const response = { ...healthy, reasons: [reason] };
+
+    expect(sprintPulseResponseSchema.safeParse(response).success).toBe(false);
+  });
+
+  it.each([
+    ['no overloaded people', { ...wip, people: 0 }],
+    ['a fractional limit', { ...wip, limit: 1.5 }],
+  ])('rejects %s', (_, reason) => {
+    const response = { ...healthy, reasons: [reason] };
+
+    expect(sprintPulseResponseSchema.safeParse(response).success).toBe(false);
+  });
+
+  it.each([
+    ['an average confidence of 5.1', { ...confidence, average: 5.1 }],
+    ['an average confidence below 1', { ...confidence, average: 0.9 }],
+  ])('rejects %s', (_, reason) => {
+    const response = { ...healthy, reasons: [reason] };
+
+    expect(sprintPulseResponseSchema.safeParse(response).success).toBe(false);
+  });
+
+  it.each([
+    ['no authors', { ...participation, authors: 0 }],
+    ['no participants', { ...participation, participants: 0 }],
+    ['a window of 0 days', { ...participation, days: 0 }],
+  ])('rejects %s', (_, reason) => {
+    const response = { ...healthy, reasons: [reason] };
+
+    expect(sprintPulseResponseSchema.safeParse(response).success).toBe(false);
+  });
+
+  it('rejects a response without reasons', () => {
+    const response = { ...healthy, reasons: undefined };
+
+    expect(sprintPulseResponseSchema.safeParse(response).success).toBe(false);
   });
 });
