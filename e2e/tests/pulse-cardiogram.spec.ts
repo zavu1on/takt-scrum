@@ -98,7 +98,10 @@ test('Anna sees the cardiogram with a day without data and the score of each day
   await expect(lines.first()).toHaveAttribute('points', '0.5,0 1.5,8 2.5,16');
   await expect(lines.last()).toHaveAttribute('points', '4.5,28 5.5,21');
   // The scale has all ten days, so the four future ones stay empty.
-  await expect(chart.locator('svg')).toHaveAttribute('viewBox', '0 0 10 100');
+  const drawing = chart
+    .locator('svg')
+    .filter({ has: page.locator('[data-slot="cardiogram-point"]') });
+  await expect(drawing).toHaveAttribute('viewBox', '0 0 10 100');
 
   const button = pulse.getByRole('button', { name: 'Показать по дням' });
   await expect(button).toHaveAttribute('aria-expanded', 'false');

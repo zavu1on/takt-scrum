@@ -186,6 +186,12 @@ test('Anna checks in from the home in one of her two sprints and sees her answer
   const taktButton = taktCard.getByRole('button', { name: 'Чек-ин: TKT, Спринт 1' });
   const webButton = webCard.getByRole('button', { name: 'Чек-ин: WEB, Спринт 1' });
   await expect(webButton).toBeVisible();
+  // Nothing is done on the sixth of the ten working days, and there is no check-in yet.
+  const lowPulse = 'Пульс: 59 из 100 · Сбивка';
+  await expect(taktCard.getByText(lowPulse, { exact: true })).toBeVisible();
+  await expect(webCard.getByText(lowPulse, { exact: true })).toBeVisible();
+  // A reload would drop this mark from the window.
+  await page.evaluate(() => Object.assign(window, { notReloaded: true }));
 
   await taktButton.click();
   const dialog = checkInDialog(page);
@@ -201,6 +207,9 @@ test('Anna checks in from the home in one of her two sprints and sees her answer
   await expect(taktButton).toHaveCount(0);
   await expect(webButton).toBeVisible();
   await expect(webCard.getByText('Чек-ин пройден')).toHaveCount(0);
+  await expect(taktCard.getByText('Пульс: 65 из 100 · Сбивка', { exact: true })).toBeVisible();
+  await expect(webCard.getByText(lowPulse, { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => 'notReloaded' in window)).toBe(true);
   await expect(page).toHaveURL(`/o/${acme.slug}`);
 
   const today = await anna.api.get(`${BACKEND_URL}/api/organizations/${acme.id}/check-ins/today`);

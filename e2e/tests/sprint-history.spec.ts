@@ -78,6 +78,7 @@ async function expectFirstSprintSummary(page: Page) {
   await expect(
     row.getByText('Коммит: 8 SP · Выполнено: 5 SP · 63%', { exact: true }),
   ).toBeVisible();
+  await expect(row.getByText('Пульс: 100 из 100 · Ровный ритм', { exact: true })).toBeVisible();
 }
 
 test('a project without completed sprints shows an empty history from the sprint tab', async ({

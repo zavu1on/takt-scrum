@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test, type Account, type OrganizationSummary } from '../fixtures';
-import { createSprint, moveIssue, startSprint } from '../support/sprint-board';
+import { createSprint, moveIssue, projectUrl, startSprint } from '../support/sprint-board';
 
 const BACKEND_URL = 'http://localhost:5000';
 const APP_ORIGIN = 'http://localhost:3000';
@@ -64,6 +64,12 @@ test('lead completes the sprint from the board and moves the open issue to the b
   await updateIssue(anna, acme, takt, done.key, { status: 'done' });
   await updateIssue(anna, acme, takt, added.key, { status: 'done' });
   await updateIssue(anna, acme, takt, open.key, { status: 'in_progress' });
+  // The only open issue is stuck, so the flow lowers the score to 76.
+  const block = await anna.api.put(`${projectUrl(acme, takt)}/issues/${open.key}/blocker`, {
+    headers: { Origin: APP_ORIGIN },
+    data: { reason: 'Жду доступ к серверу', blockingIssueId: null },
+  });
+  expect(block.status(), 'issue was not blocked').toBe(200);
 
   const page = await anna.openPage();
   await page.goto(`/o/${acme.slug}/p/TKT/board`);
@@ -76,6 +82,8 @@ test('lead completes the sprint from the board and moves the open issue to the b
   for (const text of ['TKT-2', 'Вторая', 'In Progress', '3 SP']) {
     await expect(openIssues).toContainText(text);
   }
+  const pulseLine = 'Пульс: 76 из 100 · Сбивка';
+  await expect(dialog.getByText(pulseLine, { exact: true })).toBeVisible();
   await expect(dialog.getByRole('radio', { name: 'В бэклог' })).toBeChecked();
   await dialog.getByRole('button', { name: 'Завершить спринт' }).click();
 
@@ -84,6 +92,9 @@ test('lead completes the sprint from the board and moves the open issue to the b
   await expect(page.getByRole('heading', { level: 2, name: 'Спринт 1' })).toBeVisible();
   await expect(page.getByText('Завершён', { exact: true })).toBeVisible();
   await expect(page.getByText('Коммит: 8 SP · Выполнено: 5 SP', { exact: true })).toBeVisible();
+  // The stored score was counted while the blocked issue was still in the sprint.
+  await expect(page.getByText(pulseLine, { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Пульс спринта' })).toHaveCount(0);
   const scope = page.getByRole('region', { name: 'Изменения скоупа' });
   await expect(scope.getByRole('listitem')).toHaveCount(1);
   await expect(scope.getByRole('listitem')).toContainText('Добавлена, без оценки');

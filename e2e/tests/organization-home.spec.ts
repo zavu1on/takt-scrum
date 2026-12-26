@@ -126,6 +126,18 @@ test('Anna sees her issues and the active sprints of two projects, closes an iss
   await expect(taktCard.getByText('Осталось 6 дн.')).toBeVisible();
   await expect(taktCard.getByText('Задачи: 1 из 3')).toBeVisible();
   await expect(taktCard.getByText('SP: 3 из 8')).toBeVisible();
+  const taktPulse = taktCard.getByText('Пульс: 83 из 100 · Ровный ритм', { exact: true });
+  await expect(taktPulse).toBeVisible();
+  const webCard = cards.filter({ has: page.getByRole('link', { name: 'WEB Спринт 1' }) });
+  const webPulse = webCard.getByText('Пульс: 59 из 100 · Сбивка', { exact: true });
+  await expect(webPulse).toBeVisible();
+  // The icons of the zones have no names, so their drawings are compared.
+  await expect(taktPulse.locator('svg')).toHaveCount(1);
+  await expect(webPulse.locator('svg')).toHaveCount(1);
+  expect(await taktPulse.locator('svg').innerHTML()).not.toBe(
+    await webPulse.locator('svg').innerHTML(),
+  );
+  await expect(activeSprints(page).locator('[data-slot="pulse-heart"]')).toHaveCount(0);
 
   await myIssues(page).getByRole('link', { name: 'WEB-1 Упал лендинг' }).click();
   await expect(page).toHaveURL(`/o/${acme.slug}/p/WEB/issues/WEB-1`);
@@ -146,6 +158,9 @@ test('Anna sees her issues and the active sprints of two projects, closes an iss
   await expect(rows).toHaveText([/WEB-1/]);
   await expect(taktCard.getByText('Задачи: 2 из 3')).toBeVisible();
   await expect(taktCard.getByText('SP: 8 из 8')).toBeVisible();
+  await expect(
+    taktCard.getByText('Пульс: 100 из 100 · Ровный ритм', { exact: true }),
+  ).toBeVisible();
 
   await activeSprints(page).getByRole('link', { name: 'WEB Спринт 1' }).click();
   await expect(page).toHaveURL(`/o/${acme.slug}/p/WEB/sprints/1`);

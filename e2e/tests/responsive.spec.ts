@@ -581,6 +581,89 @@ test.describe('on a working day', () => {
       await expectNoHorizontalScroll(page);
     });
   }
+
+  for (const width of WIDTHS) {
+    test(`pulse on the board, home, completion and history fits the window at ${width}px`, async ({
+      createAccount,
+      verifyEmail,
+      createOrganization,
+      createProject,
+      createIssue,
+      updateIssue,
+    }) => {
+      const anna = await createAccount('Анна');
+      await verifyEmail(anna);
+      const acme = await createOrganization(anna, 'Acme');
+      const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+      const issue = await createIssue(anna, acme, takt, { type: 'task', title: 'Форма входа' });
+      const longTitle = `Очень длинное название задачи ${'сверхдлинное'.repeat(12)} без пробелов в конце`;
+      const blocked = await createIssue(anna, acme, takt, { type: 'task', title: longTitle });
+      const dates = { startDate: '2027-01-04', endDate: '2027-01-17' };
+      const sprintId = await createSprint(anna, acme, takt, 'Спринт 1', dates);
+      await moveIssue(anna, acme, takt, issue.id, sprintId);
+      await moveIssue(anna, acme, takt, blocked.id, sprintId, issue.id);
+      const longGoal = `Цель ${'сверхдлинная'.repeat(12)} без пробелов в конце`;
+      await startSprint(anna, acme, takt, sprintId, { goal: longGoal, ...dates });
+      // The first issue is done and the second one is stuck, so the score is 76.
+      await updateIssue(anna, acme, takt, issue.key, { status: 'done' });
+      await updateIssue(anna, acme, takt, blocked.key, { status: 'in_progress' });
+      const block = await anna.api.put(
+        `${BACKEND_URL}/api/organizations/${acme.id}/projects/TKT/issues/${blocked.key}/blocker`,
+        {
+          headers: { Origin: 'http://localhost:3000' },
+          data: { reason: 'Жду доступ к серверу', blockingIssueId: null },
+        },
+      );
+      expect(block.status(), 'issue was not blocked').toBe(200);
+      const pulseLine = 'Пульс: 76 из 100 · Сбивка';
+
+      const page = await anna.openPage();
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`/o/${acme.slug}`);
+      const card = page.getByRole('region', { name: 'Активные спринты' }).getByRole('listitem');
+      const cardPulse = card.getByText(pulseLine, { exact: true });
+      await cardPulse.scrollIntoViewIfNeeded();
+      await expectInsideWidth(cardPulse, width);
+      await expectNoClippedContent(cardPulse);
+      await expectInsideWidth(card, width);
+      await expectNoHorizontalScroll(page);
+
+      await page.goto(`/o/${acme.slug}/p/TKT/board`);
+      const widget = page.getByRole('link', {
+        name: 'Пульс спринта: 76 из 100, Сбивка',
+        exact: true,
+      });
+      const complete = page.getByRole('button', { name: 'Завершить спринт' });
+      for (const part of [widget, complete]) {
+        await expect(part).toBeInViewport({ ratio: 1 });
+        await expectInsideWidth(part, width);
+        await expectNoClippedContent(part);
+      }
+      await expectNoHorizontalScroll(page);
+
+      await complete.click();
+      const dialog = page.getByRole('dialog', { name: 'Завершить «Спринт 1»' });
+      const summaryPulse = dialog.getByText(pulseLine, { exact: true });
+      await summaryPulse.scrollIntoViewIfNeeded();
+      await expectInsideWidth(dialog, width);
+      await expectInsideWidth(summaryPulse, width);
+      await expectNoClippedContent(summaryPulse);
+      await expectNoInnerHorizontalScroll(dialog);
+      await expectNoHorizontalScroll(page);
+      await dialog.getByRole('button', { name: 'Завершить спринт' }).click();
+      await expect(dialog).toBeHidden();
+
+      await page.goto(`/o/${acme.slug}/p/TKT/sprints`);
+      const row = page.getByRole('list', { name: 'История спринтов' }).getByRole('listitem');
+      const rowPulse = row.getByText(pulseLine, { exact: true });
+      await rowPulse.scrollIntoViewIfNeeded();
+      await expectInsideWidth(rowPulse, width);
+      await expectNoClippedContent(rowPulse);
+      await expectInsideWidth(row, width);
+      await expectNoClippedContent(row);
+      await expectNoHorizontalScroll(page);
+    });
+  }
 });
 
 test('new project dialog fits a phone and keeps the Create button visible', async ({
