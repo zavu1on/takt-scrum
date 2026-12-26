@@ -16,6 +16,8 @@ import { InMemoryPulseSnapshots } from '../../testing/in-memory-pulse-snapshots.
 import { InMemoryPulseSprints } from '../../testing/in-memory-pulse-sprints.js';
 import { aPulseIssue } from '../../testing/pulse.factory.js';
 import { SprintPulseMeter } from '../sprint-pulse-meter.js';
+import { ImmediateUnitOfWork } from '../../../issues/testing/immediate-unit-of-work.js';
+import { ArrhythmiaHandlers } from '../arrhythmia-handlers.js';
 import { SprintPulseRecorder } from '../sprint-pulse-recorder.js';
 import { GetSprintPulseUseCase, type SprintPulseResult } from './get-sprint-pulse.use-case.js';
 
@@ -57,7 +59,15 @@ function setUp() {
   const meter = new SprintPulseMeter(sprints, issues, checkIns, participants, config);
   const useCase = new GetSprintPulseUseCase(
     sprints,
-    new SprintPulseRecorder(sprints, meter, saved, config),
+    new SprintPulseRecorder(
+      sprints,
+      meter,
+      saved,
+      config,
+      new ImmediateUnitOfWork(),
+      new ArrhythmiaHandlers(),
+      new FixedClock(new Date('2027-01-11T09:00:00Z')),
+    ),
     new InMemoryOrganizationCalendar('Europe/Moscow', WorkingDays.default()),
     new InMemoryPulseSnapshots(),
     clock,

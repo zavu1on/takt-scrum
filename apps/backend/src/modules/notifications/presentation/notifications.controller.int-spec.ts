@@ -140,7 +140,9 @@ describe('notifications routes (integration)', () => {
       await w.change({ title: 'Настроить CI и CD' });
 
       const { notifications } = await w.list();
-      expect(notifications.map((item) => item.issue.title)).toEqual(['Настроить CI и CD']);
+      expect(notifications.map((item) => ('issue' in item ? item.issue.title : item.type))).toEqual(
+        ['Настроить CI и CD'],
+      );
     });
 
     it('returns the 50 newest of 60 notifications and counts all 60 as unread', async () => {
@@ -206,7 +208,9 @@ describe('notifications routes (integration)', () => {
 
       const { notifications, unreadCount } = await w.list();
 
-      expect(notifications.map((item) => item.issue.key)).toEqual(['TKT-1']);
+      expect(notifications.map((item) => ('issue' in item ? item.issue.key : item.type))).toEqual([
+        'TKT-1',
+      ]);
       expect(unreadCount).toBe(1);
     });
 
@@ -249,9 +253,9 @@ describe('notifications routes (integration)', () => {
       await kit.send('delete', `${w.projectUrl}/issues/TKT-1`, w.anna.cookie).expect(204);
 
       const { notifications, unreadCount } = await w.list();
-      expect(notifications.map((item) => [item.type, item.issue.key])).toEqual([
-        ['issue_assigned', 'TKT-2'],
-      ]);
+      expect(
+        notifications.map((item) => [item.type, 'issue' in item ? item.issue.key : null]),
+      ).toEqual([['issue_assigned', 'TKT-2']]);
       expect(unreadCount).toBe(1);
     });
 
@@ -345,7 +349,9 @@ describe('notifications routes (integration)', () => {
         expect(await w.list()).toEqual({ notifications: [], unreadCount: 0 });
         const res = await kit.send('get', `${betaUrl}/notifications`, w.vera.cookie).expect(200);
         const beta = notificationsResponseSchema.parse(res.body);
-        expect(beta.notifications.map((item) => item.issue.key)).toEqual(['BET-1']);
+        expect(
+          beta.notifications.map((item) => ('issue' in item ? item.issue.key : item.type)),
+        ).toEqual(['BET-1']);
         expect(beta.unreadCount).toBe(1);
       },
     );

@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma/client.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
-import { SprintRepository } from '../application/ports/sprint.repository.js';
+import {
+  type SprintNumberAndName,
+  SprintRepository,
+} from '../application/ports/sprint.repository.js';
 import { CalendarDate } from '../../../shared/domain/calendar-date.js';
 import type { SprintCommitment } from '../domain/sprint-commitment.js';
 import type { SprintCompletion } from '../domain/sprint-completion.js';
@@ -66,6 +69,13 @@ export class PrismaSprintRepository extends SprintRepository {
       where: { status: SprintStatuses.Active },
     });
     return rows.map((row) => sprintMapper.toDomain(row));
+  }
+
+  findRefs(organizationId: string, ids: readonly string[]): Promise<SprintNumberAndName[]> {
+    return this.prisma.db.sprint.findMany({
+      where: { organizationId, id: { in: [...ids] } },
+      select: { id: true, number: true, name: true },
+    });
   }
 
   async listCompleted(projectId: string): Promise<Sprint[]> {

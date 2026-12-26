@@ -541,20 +541,26 @@ model Notification {
   projectId      String    @map("project_id") @db.Uuid
   /// The user who receives the notification.
   userId         String    @map("user_id") @db.Uuid
-  actorId        String    @map("actor_id") @db.Uuid
-  /// `issue_assigned`, `comment_mention`, `issue_commented` or `issue_status_changed`.
+  /// Empty for a notification about a sprint, which tells about no action of a user.
+  actorId        String?   @map("actor_id") @db.Uuid
+  /// `issue_assigned`, `comment_mention`, `issue_commented`, `issue_status_changed` or
+  /// `sprint_arrhythmia`.
   type           String
+  /// `issue` or `sprint`. A CHECK ties `actor_id` and `day` to it.
   entityType     String    @map("entity_type")
   entityId       String    @map("entity_id") @db.Uuid
   commentId      String?   @map("comment_id") @db.Uuid
+  /// The day of the organization of a sprint notification: a user gets one of a kind a day.
+  day            DateTime? @db.Date
   payload        Json
   readAt         DateTime? @map("read_at") @db.Timestamptz()
   createdAt      DateTime  @map("created_at") @db.Timestamptz()
 
   project Project @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
   user    User    @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: NoAction)
-  actor   User    @relation("NotificationActor", fields: [actorId], references: [id], onDelete: NoAction)
+  actor   User?   @relation("NotificationActor", fields: [actorId], references: [id], onDelete: NoAction)
 
+  @@unique([userId, type, entityId, day])
   @@index([userId, organizationId, id])
   @@index([entityType, entityId])
   @@index([commentId])

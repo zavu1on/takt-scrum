@@ -5,12 +5,25 @@ import {
 } from '../application/ports/notification.repository.js';
 import type { Notification } from '../domain/notification.js';
 
+/** The unique key of the table. A notification without a day has no such limit. */
+function isSameOfDay(stored: Notification, added: Notification): boolean {
+  return (
+    added.day !== null &&
+    stored.userId === added.userId &&
+    stored.type === added.type &&
+    stored.entityId === added.entityId &&
+    stored.day?.toString() === added.day.toString()
+  );
+}
+
 /** Fake of the repository port for unit tests. */
 export class InMemoryNotificationRepository extends NotificationRepository {
   private readonly stored: Notification[] = [];
 
   add(notifications: readonly Notification[]): Promise<void> {
-    this.stored.push(...notifications);
+    for (const added of notifications) {
+      if (!this.stored.some((item) => isSameOfDay(item, added))) this.stored.push(added);
+    }
     return Promise.resolve();
   }
 

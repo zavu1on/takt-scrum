@@ -679,7 +679,9 @@ describe('tenant isolation (integration)', () => {
         .expect(200);
 
       const { notifications, unreadCount } = notificationsResponseSchema.parse(res.body);
-      expect(notifications.map((item) => item.issue.key)).toEqual(['TKT-1']);
+      expect(notifications.map((item) => ('issue' in item ? item.issue.key : item.type))).toEqual([
+        'TKT-1',
+      ]);
       expect(unreadCount).toBe(1);
     });
 

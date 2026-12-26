@@ -1,4 +1,8 @@
-import { type PulseCalculationToSave, SavedPulses } from '../application/ports/saved-pulses.js';
+import {
+  type PulseCalculationToSave,
+  type ReplacedPulse,
+  SavedPulses,
+} from '../application/ports/saved-pulses.js';
 import { type PulseCalculation, SavedPulse } from '../domain/saved-pulse.js';
 
 interface Row {
@@ -32,12 +36,15 @@ export class InMemorySavedPulses extends SavedPulses {
     return this.numbers;
   }
 
-  async save(saving: PulseCalculationToSave) {
+  async save(saving: PulseCalculationToSave): Promise<ReplacedPulse | null> {
     const { sprintId, day, score, breakdown, reasons, measuredNo } = saving;
     const calculation = { day, score, breakdown, reasons, measuredNo };
     const row = this.rows.get(sprintId) ?? { changedNo: 0, calculation: null };
-    if (row.calculation !== null && row.calculation.measuredNo >= calculation.measuredNo) return;
+    if (row.calculation !== null && row.calculation.measuredNo >= calculation.measuredNo) {
+      return null;
+    }
     this.rows.set(sprintId, { ...row, calculation: { ...calculation, ageMinutes: 0 } });
+    return { previousScore: row.calculation?.score ?? null };
   }
 
   async markChanged(_organizationId: string, sprintId: string): Promise<void> {

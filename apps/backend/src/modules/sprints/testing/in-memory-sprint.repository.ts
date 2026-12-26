@@ -1,4 +1,7 @@
-import { SprintRepository } from '../application/ports/sprint.repository.js';
+import {
+  type SprintNumberAndName,
+  SprintRepository,
+} from '../application/ports/sprint.repository.js';
 import type { CalendarDate } from '../../../shared/domain/calendar-date.js';
 import type { SprintCommitment, CommitmentEntry } from '../domain/sprint-commitment.js';
 import type { SprintCompletion } from '../domain/sprint-completion.js';
@@ -59,6 +62,14 @@ export class InMemorySprintRepository extends SprintRepository {
   listAllActive(): Promise<Sprint[]> {
     return Promise.resolve(
       this.sprints.filter((sprint) => sprint.status === SprintStatuses.Active),
+    );
+  }
+
+  findRefs(organizationId: string, ids: readonly string[]): Promise<SprintNumberAndName[]> {
+    return Promise.resolve(
+      this.sprints
+        .filter((sprint) => sprint.organizationId === organizationId && ids.includes(sprint.id))
+        .map((sprint) => ({ id: sprint.id, number: sprint.number, name: sprint.name.value })),
     );
   }
 

@@ -1,7 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { CalendarDate } from '../../../shared/domain/calendar-date.js';
-import { type PulseCalculationToSave, SavedPulses } from '../application/ports/saved-pulses.js';
+import {
+  type PulseCalculationToSave,
+  type ReplacedPulse,
+  SavedPulses,
+} from '../application/ports/saved-pulses.js';
 import type { PulseReason } from '../domain/pulse-reason.js';
 import { SavedPulse } from '../domain/saved-pulse.js';
 import type { PulseShare } from '../domain/sprint-pulse.js';
@@ -46,13 +50,18 @@ export class PrismaSavedPulses extends SavedPulses {
     return Number(row!.number);
   }
 
-  async save(calculation: PulseCalculationToSave): Promise<void> {
+  async save(calculation: PulseCalculationToSave): Promise<ReplacedPulse | null> {
     const { organizationId, sprintId, score, measuredNo } = calculation;
     const day = calculation.day.toString();
     const components = JSON.stringify(calculation.breakdown);
     const reasons = JSON.stringify(calculation.reasons);
-    // One command, so two writers cannot slip in between the check of the number and the write.
-    await this.prisma.db.$executeRaw`
+    // Two queries, because one command cannot return the score that it replaces: RETURNING gives
+    // only new values. The lock makes other writers wait, so they see the score written here.
+    const [previous] = await this.prisma.db.$queryRaw<{ score: number | null }[]>`
+      SELECT score FROM sprint_pulses WHERE sprint_id = ${sprintId}::uuid FOR UPDATE
+    `;
+    // The number is checked in the write itself: without a row there is nothing to lock.
+    const written = await this.prisma.db.$executeRaw`
       INSERT INTO sprint_pulses AS saved
         (sprint_id, organization_id, day, score, components, reasons, measured_no, measured_at)
       VALUES
@@ -67,6 +76,7 @@ export class PrismaSavedPulses extends SavedPulses {
         measured_at = excluded.measured_at
       WHERE saved.measured_no IS NULL OR saved.measured_no < excluded.measured_no
     `;
+    return written === 0 ? null : { previousScore: previous?.score ?? null };
   }
 
   async markChanged(organizationId: string, sprintId: string): Promise<void> {

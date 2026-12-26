@@ -3,6 +3,7 @@ import {
   type NotificationUser,
   NotificationUsers,
 } from '../application/ports/notification-users.js';
+import { type SprintRef, SprintRefs } from '../application/ports/sprint-refs.js';
 import { type VisibleProject, VisibleProjects } from '../application/ports/visible-projects.js';
 
 /** Fake of the projects port: every member sees the given projects. */
@@ -24,6 +25,17 @@ export class InMemoryIssueRefs extends IssueRefs {
 
   findByIds(_organizationId: string, ids: readonly string[]): Promise<IssueRef[]> {
     return Promise.resolve(this.issues.filter((issue) => ids.includes(issue.id)));
+  }
+}
+
+/** Fake of the sprints port. */
+export class InMemorySprintRefs extends SprintRefs {
+  constructor(private readonly sprints: SprintRef[]) {
+    super();
+  }
+
+  findByIds(_organizationId: string, ids: readonly string[]): Promise<SprintRef[]> {
+    return Promise.resolve(this.sprints.filter((sprint) => ids.includes(sprint.id)));
   }
 }
 

@@ -21,7 +21,10 @@ export type RemovedNotifications =
 
 /** Storage of notifications. */
 export abstract class NotificationRepository {
-  /** Saves new notifications. An empty list is allowed. */
+  /**
+   * Saves new notifications. An empty list is allowed. A notification with a day is skipped when
+   * its user already has one of this kind about this entity for that day.
+   */
   abstract add(notifications: readonly Notification[]): Promise<void>;
 
   /** @returns at most `limit` notifications, the newest first */

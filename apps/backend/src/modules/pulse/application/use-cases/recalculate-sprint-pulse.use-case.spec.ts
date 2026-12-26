@@ -10,6 +10,9 @@ import { InMemoryPulseProjects } from '../../testing/in-memory-pulse-projects.js
 import { InMemoryPulseSprints } from '../../testing/in-memory-pulse-sprints.js';
 import { InMemorySavedPulses } from '../../testing/in-memory-saved-pulses.js';
 import { SprintPulseMeter } from '../sprint-pulse-meter.js';
+import { ImmediateUnitOfWork } from '../../../issues/testing/immediate-unit-of-work.js';
+import { ArrhythmiaHandlers } from '../arrhythmia-handlers.js';
+import { FixedClock } from '../../testing/fixed-clock.js';
 import { SprintPulseRecorder } from '../sprint-pulse-recorder.js';
 import { RecalculateSprintPulseUseCase } from './recalculate-sprint-pulse.use-case.js';
 
@@ -45,7 +48,15 @@ function setUp({ isActive = true, archived = false } = {}) {
     sprints,
     projects,
     new InMemoryOrganizationCalendar('Europe/Moscow', WorkingDays.default()),
-    new SprintPulseRecorder(sprints, meter, saved, config),
+    new SprintPulseRecorder(
+      sprints,
+      meter,
+      saved,
+      config,
+      new ImmediateUnitOfWork(),
+      new ArrhythmiaHandlers(),
+      new FixedClock(new Date('2027-01-11T09:00:00Z')),
+    ),
   );
   const savedPulse = async () => (await saved.find([JOB.sprintId])).get(JOB.sprintId);
   return { useCase, savedPulse };

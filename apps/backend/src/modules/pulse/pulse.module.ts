@@ -9,6 +9,7 @@ import { OrganizationsModule } from '../organizations/organizations.module.js';
 import { ProjectsModule } from '../projects/projects.module.js';
 import { SprintPulseGateway } from '../sprints/application/sprint-pulse-gateway.js';
 import { SprintsModule } from '../sprints/sprints.module.js';
+import { ArrhythmiaHandlers } from './application/arrhythmia-handlers.js';
 import { Clock } from './application/ports/clock.js';
 import { OrganizationCalendar } from './application/ports/organization-calendar.js';
 import { PulseCheckIns } from './application/ports/pulse-check-ins.js';
@@ -47,8 +48,9 @@ import { SystemClock } from './infrastructure/system-clock.js';
 import { PulseController } from './presentation/pulse.controller.js';
 
 /**
- * Pulse bounded context: the health of an active sprint. No other context imports it; the sprints
- * context gets the Pulse through a gateway that this module binds.
+ * Pulse bounded context: the health of an active sprint. The sprints context does not import it: it
+ * gets the Pulse through a gateway that this module binds. Other contexts import it only to register
+ * in `ArrhythmiaHandlers`.
  */
 @Module({
   imports: [
@@ -73,6 +75,7 @@ import { PulseController } from './presentation/pulse.controller.js';
     { provide: PulseRecalculationQueue, useClass: PgBossPulseRecalculationQueue },
     { provide: PULSE_RECALCULATION_QUEUE_OPTIONS, useValue: {} },
     { provide: PulseConfig, useFactory: () => PulseConfig.default() },
+    ArrhythmiaHandlers,
     SprintPulseMeter,
     SprintPulseRecorder,
     GetSprintPulseUseCase,
@@ -85,6 +88,7 @@ import { PulseController } from './presentation/pulse.controller.js';
     RecalculateSprintPulseUseCase,
     PulseChangeListener,
   ],
+  exports: [ArrhythmiaHandlers],
 })
 export class PulseModule implements OnModuleInit {
   constructor(

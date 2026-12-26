@@ -4,6 +4,8 @@ import {
   type IssueAction,
 } from '../issues/application/issue-action-handlers.js';
 import { MemberDepartureHandlers } from '../organizations/application/member-departure-handlers.js';
+import { ArrhythmiaHandlers } from '../pulse/application/arrhythmia-handlers.js';
+import { RecordArrhythmiaUseCase } from './application/use-cases/record-arrhythmia.use-case.js';
 import { RecordNotificationsUseCase } from './application/use-cases/record-notifications.use-case.js';
 import { RemoveNotificationsUseCase } from './application/use-cases/remove-notifications.use-case.js';
 import { NotificationsModule } from './notifications.module.js';
@@ -29,6 +31,8 @@ describe('NotificationsModule', () => {
       new MemberDepartureHandlers(),
       new RecordNotificationsUseCase(notifications),
       new RemoveNotificationsUseCase(notifications),
+      new ArrhythmiaHandlers(),
+      new RecordArrhythmiaUseCase(notifications, { listForShare: () => Promise.resolve([]) }),
     ).onModuleInit();
   });
 

@@ -1,7 +1,9 @@
 import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp } from '../../../../test/create-test-app.js';
+import { holdUntilBlocking } from '../../../../test/lock-order.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
+import { UnitOfWork } from '../../../prisma/unit-of-work.js';
 import { CalendarDate } from '../../../shared/domain/calendar-date.js';
 import { newId } from '../../../shared/domain/id.js';
 import type { PulseCalculationToSave } from '../application/ports/saved-pulses.js';
@@ -16,6 +18,7 @@ describe('PrismaSavedPulses', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   let saved: PrismaSavedPulses;
+  let unitOfWork: UnitOfWork;
 
   const aScene = async () => {
     const organizationId = newId();
@@ -62,6 +65,10 @@ describe('PrismaSavedPulses', () => {
     ...state,
   });
 
+  /** `save` locks the row, so it runs inside a unit of work. */
+  const save = (calculation: PulseCalculationToSave) =>
+    unitOfWork.run(() => saved.save(calculation));
+
   const read = async (sprintId: string) => (await saved.find([sprintId])).get(sprintId);
   const isFresh = async (sprintId: string) =>
     (await read(sprintId))?.isFresh(MONDAY, PulseConfig.default());
@@ -70,6 +77,7 @@ describe('PrismaSavedPulses', () => {
     app = await createTestApp();
     prisma = app.get(PrismaService);
     saved = new PrismaSavedPulses(prisma);
+    unitOfWork = app.get(UnitOfWork);
   });
 
   afterAll(async () => {
@@ -88,7 +96,7 @@ describe('PrismaSavedPulses', () => {
       reasons: [new FlowReason(2, [stuck]), new PaceReason(PulseUnits.Points, 0.15, 3)],
     });
 
-    await saved.save(calculation);
+    await save(calculation);
 
     const found = await read(scene.sprintId);
     expect(found).toMatchObject({ sprintId: scene.sprintId, changedNo: 0 });
@@ -116,7 +124,7 @@ describe('PrismaSavedPulses', () => {
 
     await saved.markChanged(scene.organizationId, scene.sprintId);
     expect((await read(scene.sprintId))?.calculation).toBeNull();
-    await saved.save(calculation);
+    await save(calculation);
 
     expect((await read(scene.sprintId))?.calculation?.score).toBe(100);
     expect(await isFresh(scene.sprintId)).toBe(false);
@@ -124,12 +132,12 @@ describe('PrismaSavedPulses', () => {
 
   it('keeps a change that came between the number and the save of a calculation', async () => {
     const scene = await aScene();
-    await saved.save(await aCalculation(scene));
+    await save(await aCalculation(scene));
     expect(await isFresh(scene.sprintId)).toBe(true);
     const calculation = await aCalculation(scene);
 
     await saved.markChanged(scene.organizationId, scene.sprintId);
-    await saved.save(calculation);
+    await save(calculation);
 
     expect(await isFresh(scene.sprintId)).toBe(false);
   });
@@ -138,7 +146,7 @@ describe('PrismaSavedPulses', () => {
     const scene = await aScene();
     await saved.markChanged(scene.organizationId, scene.sprintId);
 
-    await saved.save(await aCalculation(scene, { score: 76 }));
+    await save(await aCalculation(scene, { score: 76 }));
 
     expect(await isFresh(scene.sprintId)).toBe(true);
   });
@@ -148,8 +156,8 @@ describe('PrismaSavedPulses', () => {
     const before = await aCalculation(scene, { score: 100 });
     const after = await aCalculation(scene, { score: 76 });
 
-    await saved.save(after);
-    await saved.save(before);
+    await save(after);
+    await save(before);
 
     expect((await read(scene.sprintId))?.calculation).toMatchObject({
       score: 76,
@@ -165,7 +173,7 @@ describe('PrismaSavedPulses', () => {
     }
 
     await Promise.all([
-      ...calculations.map((calculation) => saved.save(calculation)),
+      ...calculations.map((calculation) => save(calculation)),
       saved.markChanged(scene.organizationId, scene.sprintId),
       saved.markChanged(scene.organizationId, scene.sprintId),
     ]);
@@ -177,11 +185,50 @@ describe('PrismaSavedPulses', () => {
 
   it('counts the age by the clock of the database', async () => {
     const scene = await aScene();
-    await saved.save(await aCalculation(scene));
+    await save(await aCalculation(scene));
     await prisma.$executeRaw`
       UPDATE sprint_pulses SET measured_at = now() - interval '14 minutes'
       WHERE sprint_id = ${scene.sprintId}::uuid`;
 
     expect((await read(scene.sprintId))?.calculation?.ageMinutes).toBeCloseTo(14, 0);
+  });
+
+  it('gives the score that a calculation has replaced', async () => {
+    const scene = await aScene();
+
+    expect(await save(await aCalculation(scene, { score: 59 }))).toEqual({ previousScore: null });
+    expect(await save(await aCalculation(scene, { score: 35 }))).toEqual({ previousScore: 59 });
+  });
+
+  it('gives no previous score when the sprint has a change and no calculation yet', async () => {
+    const scene = await aScene();
+    await saved.markChanged(scene.organizationId, scene.sprintId);
+
+    expect(await save(await aCalculation(scene))).toEqual({ previousScore: null });
+  });
+
+  it('gives null for a calculation that is older than the saved one', async () => {
+    const scene = await aScene();
+    const before = await aCalculation(scene, { score: 100 });
+    await save(await aCalculation(scene, { score: 76 }));
+
+    expect(await save(before)).toBeNull();
+  });
+
+  it('gives a writer that had to wait the score of the writer before it', async () => {
+    const scene = await aScene();
+    await save(await aCalculation(scene, { score: 59 }));
+    const first = await aCalculation(scene, { score: 35 });
+    const second = await aCalculation(scene, { score: 20 });
+    // Holds the first transaction after its save until the second one waits for it.
+    const hold = holdUntilBlocking(prisma, saved, 'save');
+
+    const firstSave = save(first);
+    await hold.reached;
+    const results = await Promise.all([firstSave, save(second)]);
+    hold.restore();
+
+    expect(hold.blockedOther).toBe(true);
+    expect(results).toEqual([{ previousScore: 59 }, { previousScore: 35 }]);
   });
 });
