@@ -108,7 +108,8 @@ function ActiveSprintsSkeleton() {
   return (
     <div className="grid gap-3 lg:grid-cols-2">
       {[0, 1].map((card) => (
-        <Skeleton key={card} className="h-56 w-full rounded-lg" />
+        // The progress bars of a card stand in one column below `sm`, so it is higher there.
+        <Skeleton key={card} className="h-72 w-full rounded-lg sm:h-59" />
       ))}
     </div>
   );

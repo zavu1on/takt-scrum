@@ -13,11 +13,12 @@ function SprintHistorySkeleton() {
   return (
     <div aria-busy="true" className="flex flex-col gap-3">
       {[0, 1, 2].map((row) => (
-        <div key={row} className="flex flex-col gap-2 rounded-lg border p-4">
-          <Skeleton className="h-6 w-40" />
+        <div key={row} className="flex flex-col gap-1 rounded-lg border p-4">
+          <Skeleton className="h-5.5 w-40" />
           <Skeleton className="h-5 w-32" />
-          <Skeleton className="h-5 w-2/3" />
+          <Skeleton className="h-6 w-2/3" />
           <Skeleton className="h-5 w-3/4" />
+          <Skeleton className="h-5 w-1/2" />
         </div>
       ))}
     </div>

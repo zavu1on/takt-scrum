@@ -33,8 +33,9 @@ export function BoardPulse({ organizationId, projectKey, sprint }: BoardPulsePro
   }
   if (!pulse) {
     return (
-      <div aria-busy="true" className="mt-2">
-        <Skeleton className="h-14 w-72 max-w-full" />
+      <div aria-busy="true" className="@container mt-2">
+        {/* The widget wraps to two rows below this width. The longest zone name in Russian sets it. */}
+        <Skeleton className="h-20.5 w-72 max-w-full @min-[421px]:h-14" />
       </div>
     );
   }

@@ -166,7 +166,13 @@ describe('ProjectSprintHistoryPage', () => {
     );
     const { container } = open();
     await screen.findByRole('heading', { level: 2, name: 'История спринтов' });
-    expect(container.querySelector('[aria-busy="true"]')).toBeInTheDocument();
+    const busy = container.querySelector('[aria-busy="true"]');
+    expect(busy).toBeInTheDocument();
+    // The name, dates, goal, summary and Pulse of a row keep their place, so the page does not jump.
+    for (const row of busy!.children) {
+      expect(row.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(5);
+    }
+    expect(busy!.children).toHaveLength(3);
   });
 
   it.each([
