@@ -31,12 +31,20 @@ const statusChanged = {
   from: 'todo',
   to: 'review',
 };
+const arrhythmia = {
+  id: '0190a1b2-0000-7000-8000-000000000005',
+  type: 'sprint_arrhythmia',
+  createdAt: '2026-12-24T12:00:00.000Z',
+  readAt: null,
+  sprint: { projectKey: 'TKT', number: 1, name: 'Спринт 1' },
+  score: 35,
+};
 
 describe('notificationsResponseSchema', () => {
-  it('accepts all four kinds and keeps their order', () => {
+  it('accepts all five kinds and keeps their order', () => {
     const response = {
-      notifications: [statusChanged, commented, mention, assigned],
-      unreadCount: 3,
+      notifications: [arrhythmia, statusChanged, commented, mention, assigned],
+      unreadCount: 4,
     };
     expect(notificationsResponseSchema.safeParse(response).data).toEqual(response);
   });
@@ -73,6 +81,22 @@ describe('notificationsResponseSchema edge cases', () => {
   it('rejects a notification without an issue', () => {
     const { issue: _issue, ...notification } = assigned;
     expect(parseOne(notification).success).toBe(false);
+  });
+
+  it('rejects a pulse score of 101', () => {
+    expect(parseOne({ ...arrhythmia, score: 101 }).success).toBe(false);
+  });
+
+  it.each(['sprint', 'score'])('rejects an arrhythmia notification without %s', (field) => {
+    const notification: Record<string, unknown> = { ...arrhythmia };
+    delete notification[field];
+    expect(parseOne(notification).success).toBe(false);
+  });
+
+  it('drops an author and an issue from an arrhythmia notification', () => {
+    const { actor, issue } = assigned;
+    const result = parseOne({ ...arrhythmia, actor, issue });
+    expect(result.data?.notifications[0]).toStrictEqual(arrhythmia);
   });
 
   it('rejects a negative unread count', () => {

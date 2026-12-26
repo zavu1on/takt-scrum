@@ -1,5 +1,8 @@
 import { z } from 'zod';
 import { issueStatusSchema, issueUserSchema } from '../issues/issues.js';
+import { projectKeySchema } from '../projects/projects.js';
+import { pulseScoreSchema } from '../pulse/pulse-reading.js';
+import { sprintSchema } from '../sprints/sprints.js';
 
 /** How many of the newest notifications one list response carries. */
 export const NOTIFICATION_LIST_LIMIT = 50;
@@ -12,10 +15,22 @@ export const notificationIssueSchema = z.object({
 });
 export type NotificationIssue = z.infer<typeof notificationIssueSchema>;
 
+/** The sprint a notification is about. The name is the current one. */
+export const notificationSprintSchema = z.object({
+  projectKey: projectKeySchema,
+  number: sprintSchema.shape.number,
+  name: sprintSchema.shape.name,
+});
+export type NotificationSprint = z.infer<typeof notificationSprintSchema>;
+
 const notificationBase = {
   id: z.uuid(),
   createdAt: z.string(),
   readAt: z.string().nullable(),
+};
+
+const issueNotificationBase = {
+  ...notificationBase,
   /** Null when the author has deleted the account. */
   actor: issueUserSchema.nullable(),
   issue: notificationIssueSchema,
@@ -23,14 +38,21 @@ const notificationBase = {
 
 /** One notification. The text of a comment is never a part of it. */
 export const notificationSchema = z.discriminatedUnion('type', [
-  z.object({ ...notificationBase, type: z.literal('issue_assigned') }),
-  z.object({ ...notificationBase, type: z.literal('comment_mention') }),
-  z.object({ ...notificationBase, type: z.literal('issue_commented') }),
+  z.object({ ...issueNotificationBase, type: z.literal('issue_assigned') }),
+  z.object({ ...issueNotificationBase, type: z.literal('comment_mention') }),
+  z.object({ ...issueNotificationBase, type: z.literal('issue_commented') }),
   z.object({
-    ...notificationBase,
+    ...issueNotificationBase,
     type: z.literal('issue_status_changed'),
     from: issueStatusSchema,
     to: issueStatusSchema,
+  }),
+  /** Says how a sprint is doing, so it has no author and no issue. `score` is from the moment of the alert. */
+  z.object({
+    ...notificationBase,
+    type: z.literal('sprint_arrhythmia'),
+    sprint: notificationSprintSchema,
+    score: pulseScoreSchema,
   }),
 ]);
 export type Notification = z.infer<typeof notificationSchema>;

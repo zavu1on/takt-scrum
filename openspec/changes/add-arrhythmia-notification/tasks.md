@@ -2,7 +2,7 @@
 
 ## 1. [contracts] Уведомление о спринте
 
-- [ ] 1.1 [contracts] Добавить в `notificationSchema` вид `sprint_arrhythmia` со спринтом и индексом по design D6, не меняя прежние четыре вида; тесты проверяют разбор списка из всех пяти видов, отказ без спринта, без индекса и с индексом 101, отсутствие `actor` и `issue` в разобранном новом виде и прежний отказ уведомления о задаче без задачи (covers notifications: Уведомление об «Аритмии» в списке). `verify: pnpm --filter @takt/contracts typecheck && pnpm --filter @takt/contracts test && pnpm --filter @takt/contracts build`
+- [x] 1.1 [contracts] Добавить в `notificationSchema` вид `sprint_arrhythmia` со спринтом и индексом по design D6, не меняя прежние четыре вида; тесты проверяют разбор списка из всех пяти видов, отказ без спринта, без индекса и с индексом 101, отсутствие `actor` и `issue` в разобранном новом виде и прежний отказ уведомления о задаче без задачи (covers notifications: Уведомление об «Аритмии» в списке). `verify: pnpm --filter @takt/contracts typecheck && pnpm --filter @takt/contracts test && pnpm --filter @takt/contracts build`
 
 ## 2. [backend] Переход Пульса в «Аритмию»
 
