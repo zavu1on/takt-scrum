@@ -19,9 +19,8 @@ import type { RecordingPulseRecalculationQueue } from '../../pulse/testing/recor
 import { NotificationRepository } from '../application/ports/notification.repository.js';
 
 /*
- * The job of the snapshots reads the sprints of the whole database that the test files share, and
- * its own file runs it in 2038. These sprints are later, so for that job they have not started yet
- * and it cannot move them into the arrhythmia zone. A test counts only the rows of its own sprint.
+ * The job of the snapshots takes all active sprints of the database that the test files share,
+ * whatever their dates. So a test that runs it limits `PulseSprints.listActive` to its own sprint.
  */
 // 2049-01-04 is the Monday on which the sprint starts and 2049-01-11 is the next Monday. "Acme"
 // lives in Europe/Moscow (UTC+3).

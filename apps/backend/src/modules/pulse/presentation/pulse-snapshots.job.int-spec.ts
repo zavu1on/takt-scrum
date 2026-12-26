@@ -7,11 +7,12 @@ import { ServerClock } from '../../../clock/server-clock.js';
 import { JobScheduler } from '../../../jobs/job-scheduler.js';
 import type { ManualJobScheduler } from '../../../jobs/testing/manual-job-scheduler.js';
 import { PulseCheckIns } from '../application/ports/pulse-check-ins.js';
+import { PulseSprints } from '../application/ports/pulse-sprints.js';
 
 /*
- * The job reads the sprints of all organizations of the database that the test files share. The
- * year 2038 has the weekdays of 2027, so the snapshots that a run takes for the sprints of other
- * files are dated after every day those files look at.
+ * The job takes all active sprints of the database that the test files share, whatever their
+ * dates. A run would save a new Pulse for a sprint of another file in the middle of its test, and
+ * it could also write a notification there. So the runs of this file take only its own sprints.
  */
 // 2038-01-04 is the Monday on which the sprint starts and 2038-01-11 is the next Monday. "Acme"
 // lives in Europe/Moscow (UTC+3).
@@ -23,11 +24,19 @@ describe('the job pulse-snapshots (integration)', () => {
   let app: INestApplication;
   let kit: ReturnType<typeof organizationTestKit>;
   let scheduler: ManualJobScheduler;
+  /** The sprints that the runs of the job may take. */
+  const ownSprints = new Set<string>();
 
   beforeAll(async () => {
     app = await createTestApp({ e2eClock: true });
     kit = organizationTestKit(app);
     scheduler = app.get(JobScheduler) as ManualJobScheduler;
+    // Stays for the whole file, so no test may restore all mocks.
+    const sprints = app.get(PulseSprints, { strict: false });
+    const listActive = sprints.listActive.bind(sprints);
+    vi.spyOn(sprints, 'listActive').mockImplementation(async () =>
+      (await listActive()).filter(({ id }) => ownSprints.has(id)),
+    );
   });
 
   afterAll(async () => {
@@ -50,8 +59,9 @@ describe('the job pulse-snapshots (integration)', () => {
    * second Monday the Pulse is 79 because of the pace.
    * @param points the estimates of the issues of the sprint
    * @param done how many of the first issues are done
+   * @param options `own: false` makes a sprint that the runs of this file must not take
    */
-  const anAcme = async (points = [5, 2, 13], done = 2) => {
+  const anAcme = async (points = [5, 2, 13], done = 2, { own = true } = {}) => {
     const anna = await kit.signUp({ name: 'Анна' });
     const org = await kit.createOrganization(anna.cookie);
     const orgUrl = `/api/organizations/${org.id}`;
@@ -66,6 +76,7 @@ describe('the job pulse-snapshots (integration)', () => {
       .send({ name: 'Спринт', ...PERIOD })
       .expect(201);
     const sprintId = sprintRes.body.id as string;
+    if (own) ownSprints.add(sprintId);
     const issues: { id: string; key: string }[] = [];
     for (const storyPoints of points) {
       const res = await send('post', `${project}/issues`)
@@ -163,6 +174,18 @@ describe('the job pulse-snapshots (integration)', () => {
     expect(score).toBe(76);
     expect(cardiogram.days).toContainEqual({ date: '2038-01-11', score: 76, zone: 'skip' });
     expect(await datesAndScores(acme.sprintId)).toEqual([['2038-01-11', 100]]);
+  });
+
+  it('takes only the sprints of this file from the shared database', async () => {
+    const foreign = await anAcme([5, 5], 1, { own: false });
+    const mine = await anAcme();
+
+    await runAt(MONDAY_1800);
+
+    expect(await snapshotsOf(foreign.sprintId)).toEqual([]);
+    // The status change has left a row for the sprint, but nobody has measured its Pulse.
+    expect(await savedPulseOf(foreign.sprintId)).toEqual({ day: undefined, score: null });
+    expect(await datesAndScores(mine.sprintId)).toEqual([['2038-01-11', 79]]);
   });
 
   it('takes no snapshot on a Saturday', async () => {
