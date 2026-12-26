@@ -408,6 +408,8 @@ test.describe('on a working day', () => {
       await expect(confirm).toBeInViewport({ ratio: 1 });
       await confirm.click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
+      // The confirmation hides the form from the role query, so the check above does not wait for the POST.
+      await expect(page.getByText('Чек-ин пройден')).toBeVisible();
 
       await page.goto(`/o/${acme.slug}/p/${takt.key}/sprints/1`);
       const answers = page.getByRole('region', { name: 'Мой чек-ин' });
