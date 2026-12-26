@@ -28,6 +28,10 @@ const COMMON_PAIRS: Pair[] = [
   { fg: 'destructive', bg: 'card', min: TEXT },
   { fg: 'destructive-foreground', bg: 'destructive', min: TEXT },
   { fg: 'success-text', bg: 'card', min: TEXT },
+  // The Pulse of the board and of the home cards lies on the background (design D9).
+  { fg: 'success-text', bg: 'background', min: TEXT },
+  { fg: 'warning-text', bg: 'background', min: TEXT },
+  { fg: 'destructive', bg: 'background', min: TEXT },
   ...ISSUE_TYPES.map((type) => ({ fg: `issue-${type}`, bg: 'card', min: UI })),
   ...ISSUE_TYPES.map((type) => ({ fg: `issue-${type}`, bg: 'background', min: UI })),
   { fg: 'warning-text', bg: 'warning-soft', min: TEXT },

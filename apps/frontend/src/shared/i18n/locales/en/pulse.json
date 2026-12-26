@@ -8,6 +8,14 @@
     "skip": "Skipped beat",
     "arrhythmia": "Arrhythmia"
   },
+  "reading": {
+    "line": "Pulse: {{score}} out of 100 · {{zone}}",
+    "none": "Pulse: no data",
+    "failed": "Pulse: could not load"
+  },
+  "widget": {
+    "link": "Sprint pulse: {{score}} out of 100, {{zone}}"
+  },
   "cardiogram": {
     "description": "Cardiogram: the score by sprint day, today {{score}} out of 100"
   },

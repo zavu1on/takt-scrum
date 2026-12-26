@@ -82,6 +82,8 @@ superseded_by: null
 | Смена темы | `document.startViewTransition`, crossfade корня | panel |
 | Скелетон → содержимое, новый аватар | `animate-in fade-in` на элементе с новым `key` | micro |
 | Появление из `display: none` | `@starting-style` и `transition-behavior: allow-discrete` | micro |
+| Сердцебиение Пульса | keyframes `pulse-beat` меняют только `scale` сердца. Новый индекс создаёт элемент заново (`key`) | удар 1,2 / 0,8 / 0,48 с по зоне, 4 / 6 / 10 повторов, всего 4,8 с, `--ease-soft` |
+| Бегущая линия кардиограммы | копия линии поверх основной, `mask-image` с градиентом и keyframes `mask-position` (`pulse-sweep`). В покое копия не видна | проход 2,4 / 1,6 / 0,96 с по зоне, 2 / 3 / 5 повторов, всего 4,8 с, `linear`, чтобы подсветка шла с одной скоростью |
 
 Браузер без View Transitions меняет раздел и тему мгновенно, без ошибки. Высота анимируется приёмом с grid, а не `interpolate-size`, потому что `interpolate-size` пока работает не во всех браузерах.
 

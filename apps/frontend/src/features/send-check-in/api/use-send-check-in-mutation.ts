@@ -75,7 +75,6 @@ export function useSendCheckInMutation(
         for (const queryKey of [
           issueKeys.all(organizationId),
           issueHistoryKeys.all(organizationId),
-          sprintKeys.active(organizationId),
         ]) {
           void queryClient.invalidateQueries({ queryKey });
         }
@@ -93,6 +92,8 @@ export function useSendCheckInMutation(
             ),
           },
       );
+      // The confidence of any check-in moves the Pulse, which the cards of the home show.
+      void queryClient.invalidateQueries({ queryKey: sprintKeys.active(organizationId) });
       // Not awaited: the caller closes the form without waiting for the refetch.
       void queryClient.invalidateQueries({ queryKey: checkInKeys.all(organizationId) });
       void queryClient.invalidateQueries({ queryKey: pulseKeys.all(organizationId) });

@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { BoardResponse, ProjectAccess } from '@takt/contracts';
+import type { BoardResponse, ProjectAccess, SprintPulseResponse } from '@takt/contracts';
 import { delay, http, HttpResponse } from 'msw';
 import { createQueryClient } from '@/app/query-client';
 import { issueKeys } from '@/entities/issue';
@@ -43,6 +43,8 @@ import {
   projectsAre,
   projectVisitsAccepted,
 } from '@/test/projects';
+import { checkInIsAccepted, myCheckInIs } from '@/test/check-ins';
+import { makeSprintPulse, SPRINT_PULSE_PATH, sprintPulseFails, sprintPulseIs } from '@/test/pulse';
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
 import { makeUser, meAs, meHeld } from '@/test/users';
@@ -55,6 +57,8 @@ function signedIn(
   issues = [makeBoardIssue({ key: 'TKT-1', title: 'Форма входа', status: 'todo' })],
   access: ProjectAccess = LEAD_ACCESS,
 ) {
+  // One sprint for all reads of the board, so that a refetch keeps the key of its Pulse.
+  const sprint = makeSprint({ name: 'Спринт 1', number: 1, status: 'active' });
   server.use(
     meAs(makeUser()),
     organizationsAre([acme]),
@@ -64,10 +68,7 @@ function signedIn(
     projectDetailIs(tkt, access),
     projectVisitsAccepted(),
     http.get('*/api/organizations/:orgId/projects/:key/board', () =>
-      HttpResponse.json({
-        sprint: makeSprint({ name: 'Спринт 1', status: 'active' }),
-        issues,
-      }),
+      HttpResponse.json({ sprint, issues }),
     ),
     commentsAre([]),
     // The values of the board filters.
@@ -788,5 +789,268 @@ describe('ProjectBoardPage: the board loses the sprint while the dialog is open'
       expect(view.router.state.location.pathname).toBe('/o/acme/p/TKT/sprints/1'),
     );
     expect(toast()).not.toBeInTheDocument();
+  });
+});
+
+const widget = () => screen.findByRole('link', { name: /^Пульс спринта/ });
+
+/** The working days of the sprint from 4 to 15 January. Today is 11 January, 7 January is a gap. */
+const DAYS: SprintPulseResponse['cardiogram']['days'] = [
+  { date: '2027-01-04', score: 100, zone: 'steady' },
+  { date: '2027-01-05', score: 92, zone: 'steady' },
+  { date: '2027-01-06', score: 84, zone: 'steady' },
+  { date: '2027-01-07', score: null, zone: null },
+  { date: '2027-01-08', score: 72, zone: 'skip' },
+  { date: '2027-01-11', score: 79, zone: 'skip' },
+  { date: '2027-01-12', score: null, zone: null },
+  { date: '2027-01-13', score: null, zone: null },
+  { date: '2027-01-14', score: null, zone: null },
+  { date: '2027-01-15', score: null, zone: null },
+];
+
+/** Opens the board with this cardiogram and returns the elements of the mini chart. */
+async function openMiniChart(days = DAYS, today = '2027-01-11') {
+  signedIn();
+  server.use(sprintPulseIs({ score: 79, zone: 'skip', cardiogram: { today, days } }));
+  renderWithProviders('/o/acme/p/TKT/board');
+  const pulse = await widget();
+  const points = [...pulse.querySelectorAll('[data-slot="cardiogram-point"]')].map(
+    (point) => `${point.getAttribute('x1')},${point.getAttribute('y1')}`,
+  );
+  const lines = [...pulse.querySelectorAll('[data-slot="cardiogram-line"]')].map((line) =>
+    line.getAttribute('points')!.split(' '),
+  );
+  const [, , width] = pulse
+    .querySelector('svg[viewBox^="0 0 10 "], svg[viewBox^="0 0 2 "]')!
+    .getAttribute('viewBox')!
+    .split(' ')
+    .map(Number);
+  return { pulse, points, lines, width };
+}
+
+describe('ProjectBoardPage: Pulse widget', () => {
+  it.each([
+    ['Анна, the lead', LEAD_ACCESS],
+    ['a Viewer', VIEWER],
+  ])('shows the score and the zone to %s', async (_, access) => {
+    signedIn(undefined, access);
+    server.use(sprintPulseIs({ score: 79, zone: 'skip' }));
+    renderWithProviders('/o/acme/p/TKT/board');
+    const pulse = await widget();
+
+    expect(pulse).toHaveTextContent('79');
+    expect(within(pulse).getByText('Сбивка').querySelector('svg')).toBeInTheDocument();
+    expect(pulse.querySelector('[data-slot="pulse-heart"]')).toBeInTheDocument();
+    expect(pulse.querySelector('[data-slot="cardiogram-point"]')).toBeInTheDocument();
+  });
+});
+
+describe('ProjectBoardPage: mini cardiogram', () => {
+  it('draws five points, two lines around the gap and leaves the future days empty', async () => {
+    const { points, lines, width } = await openMiniChart();
+
+    expect(points).toHaveLength(5);
+    expect(lines).toEqual([points.slice(0, 3), points.slice(3)]);
+    // Ten days share the width, and the last point stands before the four future days.
+    expect(width).toBe(10);
+    expect(Number(points[4]!.split(',')[0])).toBeLessThan(6);
+  });
+
+  it('draws one point and no line on the first day of the sprint', async () => {
+    const { points, lines } = await openMiniChart(
+      [
+        { date: '2027-01-04', score: 79, zone: 'skip' },
+        { date: '2027-01-05', score: null, zone: null },
+      ],
+      '2027-01-04',
+    );
+
+    expect(points).toHaveLength(1);
+    expect(lines).toEqual([]);
+  });
+
+  it('has neither a scale nor dates', async () => {
+    const { pulse } = await openMiniChart();
+
+    expect(pulse.querySelector('time')).not.toBeInTheDocument();
+    expect(pulse).not.toHaveTextContent('100');
+    expect(within(pulse).queryByRole('img')).not.toBeInTheDocument();
+  });
+});
+
+describe('ProjectBoardPage: motion of the Pulse widget', () => {
+  it('beats more often in a worse zone and stops in 5 seconds', async () => {
+    const zones = [
+      { score: 86, zone: 'steady' },
+      { score: 72, zone: 'skip' },
+      { score: 35, zone: 'arrhythmia' },
+    ] as const;
+    signedIn();
+    const intervals: number[] = [];
+    for (const { score, zone } of zones) {
+      server.use(sprintPulseIs({ score, zone }));
+      const view = renderWithProviders('/o/acme/p/TKT/board');
+      const pulse = await widget();
+      expect(pulse).toHaveTextContent(String(score));
+      const heart = pulse.querySelector<HTMLElement>('[data-slot="pulse-heart"]')!;
+      const interval = Number.parseFloat(heart.style.animationDuration);
+      expect(interval * Number(heart.style.animationIterationCount)).toBeLessThanOrEqual(5);
+      intervals.push(interval);
+      view.unmount();
+    }
+    const [steady, skip, arrhythmia] = intervals;
+    expect(skip).toBeLessThan(steady!);
+    expect(arrhythmia).toBeLessThan(skip!);
+  });
+});
+
+describe('ProjectBoardPage: no Pulse widget', () => {
+  it('has none on a board without an active sprint', async () => {
+    signedIn();
+    server.use(
+      http.get('*/api/organizations/:orgId/projects/:key/board', () =>
+        HttpResponse.json({ sprint: null, issues: [] }),
+      ),
+    );
+    const { queryClient } = renderWithProviders('/o/acme/p/TKT/board');
+    await screen.findByRole('link', { name: 'Спланировать' });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+
+    expect(screen.queryByRole('link', { name: /^Пульс спринта/ })).not.toBeInTheDocument();
+    expect(document.querySelector('[data-slot="pulse-heart"]')).not.toBeInTheDocument();
+  });
+});
+
+describe('ProjectBoardPage: from the Pulse widget to the reasons', () => {
+  /** Opens the board with a Pulse of 79 and returns the widget. */
+  async function openAt79() {
+    signedIn();
+    server.use(sprintPulseIs({ score: 79, zone: 'skip' }), sprintOverviewIs(makeSprintOverview()));
+    const view = renderWithProviders('/o/acme/p/TKT/board');
+    return { ...view, pulse: await widget() };
+  }
+
+  const sprintPulse = () => screen.findByRole('region', { name: 'Пульс спринта' });
+
+  it('opens the page of the sprint by a click', async () => {
+    const { pulse, router } = await openAt79();
+    await userEvent.click(pulse);
+
+    expect(await sprintPulse()).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/o/acme/p/TKT/sprints/1');
+  });
+
+  it('is reached by Tab, is named with the score and the zone and opens by Enter', async () => {
+    const { pulse, router } = await openAt79();
+    expect(pulse).toHaveAccessibleName('Пульс спринта: 79 из 100, Сбивка');
+    const user = userEvent.setup();
+    for (let step = 0; step < 40 && document.activeElement !== pulse; step += 1) await user.tab();
+    expect(pulse).toHaveFocus();
+    await user.keyboard('{Enter}');
+
+    expect(await sprintPulse()).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/o/acme/p/TKT/sprints/1');
+  });
+});
+
+describe('ProjectBoardPage: loading of the Pulse widget', () => {
+  it('keeps the board working while the Pulse loads', async () => {
+    signedIn();
+    server.use(
+      http.get(SPRINT_PULSE_PATH, async () => {
+        await delay('infinite');
+        return HttpResponse.json({});
+      }),
+    );
+    const { container } = renderWithProviders('/o/acme/p/TKT/board');
+
+    expect(await card()).toBeInTheDocument();
+    expect(container.querySelector('header [aria-busy="true"]')).toBeInTheDocument();
+  });
+
+  it('says that the Pulse has not loaded next to the cards and loads it on a retry', async () => {
+    signedIn();
+    server.use(sprintPulseFails(500));
+    renderWithProviders('/o/acme/p/TKT/board');
+
+    expect(await screen.findByText('Не удалось загрузить пульс')).toBeInTheDocument();
+    expect(await card()).toBeInTheDocument();
+    server.use(sprintPulseIs({ score: 79, zone: 'skip' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+
+    expect(await widget()).toHaveTextContent('79');
+    expect(screen.queryByText('Не удалось загрузить пульс')).not.toBeInTheDocument();
+  });
+
+  it('keeps the old score when a later load fails', async () => {
+    signedIn();
+    server.use(sprintPulseIs({ score: 79, zone: 'skip' }));
+    const { queryClient } = renderWithProviders('/o/acme/p/TKT/board');
+    const pulse = await widget();
+    server.use(sprintPulseFails(500));
+
+    await act(() => queryClient.invalidateQueries());
+
+    expect(pulse).toBeInTheDocument();
+    expect(pulse).toHaveTextContent('79');
+    expect(screen.queryByText('Не удалось загрузить пульс')).not.toBeInTheDocument();
+  });
+});
+
+describe('ProjectBoardPage: freshness of the Pulse widget', () => {
+  it('shows 72 after a check-in on the sprint page and a return to the board', async () => {
+    let score = 79;
+    signedIn();
+    server.use(
+      sprintOverviewIs(makeSprintOverview()),
+      myCheckInIs({ canCheckIn: true }),
+      http.get(SPRINT_PULSE_PATH, () =>
+        HttpResponse.json(makeSprintPulse({ score, zone: 'skip' })),
+      ),
+      // The server counts the new score once it has stored the check-in.
+      ...checkInIsAccepted(() => {
+        score = 72;
+      }),
+    );
+    const { router } = renderWithProviders('/o/acme/p/TKT/board', {
+      queryClient: createQueryClient(),
+    });
+    const user = userEvent.setup();
+    await waitFor(async () => expect(await widget()).toHaveTextContent('79'));
+
+    await user.click(await widget());
+    await user.click(await screen.findByRole('button', { name: 'Чек-ин' }));
+    const form = within(await screen.findByRole('dialog'));
+    await user.type(form.getByRole('textbox', { name: 'Что сделал' }), 'Форма входа');
+    await user.type(form.getByRole('textbox', { name: 'Что планирую' }), 'Описать API');
+    await user.click(form.getByRole('radio', { name: '1 из 5' }));
+    await user.click(form.getByRole('button', { name: 'Отправить' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await user.click(screen.getByRole('link', { name: 'Доска' }));
+
+    expect(router.state.location.pathname).toBe('/o/acme/p/TKT/board');
+    await waitFor(async () => expect(await widget()).toHaveTextContent('72'));
+  });
+
+  it('asks for the score again on every opening of the board', async () => {
+    let score = 79;
+    signedIn();
+    server.use(
+      sprintOverviewIs(makeSprintOverview()),
+      http.get(SPRINT_PULSE_PATH, () =>
+        HttpResponse.json(makeSprintPulse({ score, zone: 'skip' })),
+      ),
+    );
+    const { router } = renderWithProviders('/o/acme/p/TKT/board', {
+      queryClient: createQueryClient(),
+    });
+    await waitFor(async () => expect(await widget()).toHaveTextContent('79'));
+    await act(() => router.navigate('/o/acme/p/TKT/sprints/1'));
+    await screen.findByRole('region', { name: 'Пульс спринта' });
+    // Someone else changes the sprint while this user is away.
+    score = 72;
+    await act(() => router.navigate('/o/acme/p/TKT/board'));
+
+    await waitFor(async () => expect(await widget()).toHaveTextContent('72'));
   });
 });

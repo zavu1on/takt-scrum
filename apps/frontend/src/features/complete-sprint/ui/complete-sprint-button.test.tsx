@@ -4,10 +4,12 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { issueKeys } from '@/entities/issue';
+import { pulseKeys } from '@/entities/pulse';
 import { sprintKeys } from '@/entities/sprint';
 import { ThemeProvider } from '@/shared/lib/theme';
 import { Toaster } from '@/shared/ui/sonner';
 import { makeBoardIssue, makeSprint, makeSprintSection } from '@/test/issues';
+import { makeSprintPulse, SPRINT_PULSE_PATH, sprintPulseFails, sprintPulseIs } from '@/test/pulse';
 import { server } from '@/test/server';
 import { sprintCompletionFails, sprintDefaultsAre, sprintIsCompleted } from '@/test/sprints';
 import { CompleteSprintButton } from '../index';
@@ -132,6 +134,8 @@ const CLOSING_WAYS: [
 ];
 
 describe('CompleteSprintButton', () => {
+  beforeEach(() => server.use(sprintPulseIs()));
+
   it('loads fresh data over an old cache and keeps the submit disabled until then', async () => {
     let release = false;
     server.use(
@@ -281,6 +285,72 @@ describe('CompleteSprintButton', () => {
 
     expect(await within(dialog).findByText('Не удалось загрузить сводку')).toBeInTheDocument();
     expect(dialog).not.toHaveTextContent('Коммит:');
+    expect(submit(dialog)).toBeDisabled();
+  });
+
+  it('shows the Pulse of the sprint in the summary', async () => {
+    serverHas(boardWith([done]));
+    server.use(sprintPulseIs({ score: 76, zone: 'skip' }));
+    const { user } = setup();
+    const dialog = await openDialog(user);
+
+    const line = await within(dialog).findByText('Пульс: 76 из 100 · Сбивка');
+    expect(line.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  const cachedPulse = (client: QueryClient) =>
+    client.setQueryData(pulseKeys.sprint(ORG_ID, 'TKT', sprint.id), makeSprintPulse());
+
+  it('waits for a fresh Pulse instead of the cached one, without holding the submit', async () => {
+    serverHas(boardWith([done]));
+    let release = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.get(SPRINT_PULSE_PATH, async () => {
+        await released;
+        return HttpResponse.json(makeSprintPulse({ score: 76, zone: 'skip' }));
+      }),
+    );
+    const { user } = setup(cachedPulse);
+    const dialog = await openReady(user);
+
+    expect(dialog.querySelector('[aria-busy="true"]')).not.toBeNull();
+    expect(dialog).not.toHaveTextContent('Пульс');
+    expect(submit(dialog)).toBeEnabled();
+
+    release();
+    expect(await within(dialog).findByText('Пульс: 76 из 100 · Сбивка')).toBeInTheDocument();
+    expect(dialog.querySelector('[aria-busy="true"]')).toBeNull();
+  });
+
+  it('says that the Pulse did not load and still completes the sprint', async () => {
+    serverHas();
+    server.use(sprintPulseFails(500), sprintDefaultsAre(DEFAULTS), sprintIsCompleted(sprint));
+    const { user, onCompleted } = setup(cachedPulse);
+    const dialog = await openReady(user);
+
+    expect(await within(dialog).findByText('Пульс: не удалось загрузить')).toBeInTheDocument();
+    expect(dialog).not.toHaveTextContent('из 100');
+    expect(dialog).toHaveTextContent('Коммит: 8 SP · Выполнено: 5 SP · 63%');
+    expect(dialog).toHaveTextContent('Незакрытые задачи: 1');
+    expect(dialog).not.toHaveTextContent('Не удалось загрузить сводку');
+    await user.click(submit(dialog));
+    await waitFor(() => expect(onCompleted).toHaveBeenCalledTimes(1));
+  });
+
+  it('shows the load error of the summary when the backlog does not load', async () => {
+    serverHas(boardWith([done]));
+    server.use(
+      http.get(BACKLOG, () =>
+        HttpResponse.json({ statusCode: 500, error: 'Error', message: 'Failed' }, { status: 500 }),
+      ),
+    );
+    const { user } = setup();
+    const dialog = await openDialog(user);
+
+    expect(await within(dialog).findByText('Не удалось загрузить сводку')).toBeInTheDocument();
     expect(submit(dialog)).toBeDisabled();
   });
 

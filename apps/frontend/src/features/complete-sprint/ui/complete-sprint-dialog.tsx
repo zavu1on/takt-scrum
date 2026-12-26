@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
+import { PulseReadingLine } from '@/entities/pulse';
 import { formatSprintDates, SprintCompletionLine } from '@/entities/sprint';
 import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
@@ -76,7 +77,11 @@ function CompleteSprintContent({
 }: CompleteSprintContentProps) {
   const { t, i18n } = useTranslation('sprints');
   const [destination, setDestination] = useState<Destination>('backlog');
-  const { data, failed, gone, retry } = useCompletionData(organizationId, projectKey, sprint.id);
+  const { data, failed, gone, retry, pulse, pulseFailed } = useCompletionData(
+    organizationId,
+    projectKey,
+    sprint.id,
+  );
   const invalidate = useInvalidateAfterCompletion(organizationId, projectKey);
 
   function nextSprintLabel({ planned, newSprint }: NonNullable<typeof data>) {
@@ -155,6 +160,15 @@ function CompleteSprintContent({
             committed={data.summary.committed}
             completed={data.summary.completed}
           />
+          {pulseFailed ? (
+            <p className="text-muted-foreground">{t('reading.failed', { ns: 'pulse' })}</p>
+          ) : pulse ? (
+            <PulseReadingLine reading={pulse} />
+          ) : (
+            <div aria-busy="true">
+              <Skeleton className="h-6 w-64 max-w-full" />
+            </div>
+          )}
           {data.summary.openIssues.length > 0 ? (
             <OpenIssueList issues={data.summary.openIssues} />
           ) : (

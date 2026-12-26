@@ -627,6 +627,32 @@ async function loadedCard({ queryClient }: ReturnType<typeof open>) {
   return within(card!);
 }
 
+describe('OrgHomePage: Pulse on the cards', () => {
+  it('shows the score and the zone of each sprint with its own icon and without motion', async () => {
+    const [tkt, web] = twoSprints();
+    signedIn({
+      sprints: [
+        { ...tkt, pulse: { score: 83, zone: 'steady' } },
+        { ...web, pulse: { score: 59, zone: 'skip' } },
+      ],
+    });
+    server.use(todayCheckInsAre([]));
+    open();
+    const cards = await sprintCards();
+
+    const lines = [
+      within(cards[0]!).getByText('Пульс: 83 из 100 · Ровный ритм'),
+      within(cards[1]!).getByText('Пульс: 59 из 100 · Сбивка'),
+    ];
+    const [steady, skip] = lines.map((line) => line.querySelector('svg'));
+    expect(steady).toHaveAttribute('aria-hidden', 'true');
+    expect(steady!.innerHTML).not.toBe(skip!.innerHTML);
+    for (const card of cards) {
+      expect(card.querySelector('[class*="animate-"], [style*="animation"]')).toBeNull();
+    }
+  });
+});
+
 describe('OrgHomePage: check-in on the cards', () => {
   it('marks the sent check-in of one sprint and offers the other', async () => {
     const [tkt, web] = twoSprints();
@@ -736,6 +762,38 @@ describe('OrgHomePage: sending a check-in', () => {
       expect(within(card!).getByRole('link', { name: 'TKT Спринт 1' })).toHaveFocus(),
     );
     expect(router.state.location.pathname).toBe('/o/acme');
+  });
+
+  it('reads the Pulse of the card again after a check-in without blocked issues', async () => {
+    canCheckIn();
+    const cardWith = (score: number) => makeActiveSprint({}, { pulse: { score, zone: 'skip' } });
+    server.use(activeSprintsAre([cardWith(59)]));
+    let release = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      ...checkInIsAccepted(() =>
+        server.use(
+          todayCheckInsAre([{ sprintId, state: 'sent' }]),
+          http.get('*/api/organizations/:orgId/active-sprints', async () => {
+            await released;
+            return HttpResponse.json({ sprints: [cardWith(65)] });
+          }),
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    open();
+    expect(await screen.findByText('Пульс: 59 из 100 · Сбивка')).toBeInTheDocument();
+
+    await send(user, await openForm(user));
+    expect(await screen.findByText('Чек-ин пройден')).toBeInTheDocument();
+    // The old score stays on the card while the new one loads.
+    expect(screen.getByText('Пульс: 59 из 100 · Сбивка')).toBeInTheDocument();
+    release();
+
+    expect(await screen.findByText('Пульс: 65 из 100 · Сбивка')).toBeInTheDocument();
   });
 
   it.each([

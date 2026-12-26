@@ -2,6 +2,7 @@ import type { Sprint } from '@takt/contracts';
 import { useNavigate } from 'react-router';
 import { SprintDaysLeftText } from '@/entities/sprint';
 import { CompleteSprintButton } from '@/features/complete-sprint';
+import { BoardPulse } from './board-pulse';
 
 interface SprintBoardHeaderProps {
   organizationId: string;
@@ -16,8 +17,8 @@ interface SprintBoardHeaderProps {
 }
 
 /**
- * The head of the board: the name and the goal of the sprint, the days that are left and the
- * button that completes the sprint.
+ * The head of the board: the name and the goal of the sprint, the days that are left, the button
+ * that completes the sprint and the Pulse.
  */
 export function SprintBoardHeader({
   organizationId,
@@ -50,6 +51,7 @@ export function SprintBoardHeader({
         </div>
       </div>
       {sprint.goal && <p className="wrap-anywhere text-muted-foreground">{sprint.goal}</p>}
+      <BoardPulse organizationId={organizationId} projectKey={projectKey} sprint={sprint} />
     </header>
   );
 }

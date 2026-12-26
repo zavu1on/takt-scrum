@@ -1,6 +1,8 @@
 import type { PulseCardiogram as Cardiogram, PulseCardiogramDay } from '@takt/contracts';
 import { useTranslation } from 'react-i18next';
 import { formatCalendarDay } from '@/shared/lib/format-date';
+import { cn } from '@/shared/lib/utils';
+import { sweepMotion } from '../model/zone-motion';
 
 interface Point {
   x: number;
@@ -20,34 +22,39 @@ function toRuns(days: PulseCardiogramDay[]): Point[][] {
   return runs.filter((run) => run.length > 0);
 }
 
-/** The chart of the score by the days of the sprint. The future days stay empty. */
-export function PulseCardiogram({ cardiogram }: { cardiogram: Cardiogram }) {
+const toPoints = (run: Point[]) => run.map(({ x, y }) => `${x},${y}`).join(' ');
+
+/**
+ * The chart of the score by the days of the sprint. The future days stay empty.
+ *
+ * The `compact` variant has no scale and no dates. It is hidden from screen readers, so its owner
+ * names the score.
+ */
+export function PulseCardiogram({
+  cardiogram,
+  variant = 'full',
+}: {
+  cardiogram: Cardiogram;
+  variant?: 'full' | 'compact';
+}) {
   const { t, i18n } = useTranslation('pulse');
   const { today, days } = cardiogram;
+  const full = variant === 'full';
   const runs = toRuns(days);
+  const lines = runs.filter((run) => run.length > 1);
+  const current = days.find((day) => day.date === today);
   // A dot takes at most 80% of its day, so that the dots of a long sprint do not overlap.
-  const dotWidth = `min(0.5rem, ${80 / days.length}cqw)`;
-  return (
-    <div
-      role="img"
-      aria-label={t('cardiogram.description', {
-        score: days.find((day) => day.date === today)?.score,
-      })}
-      className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-2 text-xs text-muted-foreground"
-    >
-      {/* The labels are centered on the top and the bottom line of the scale. */}
-      <div aria-hidden="true" className="-my-2 flex flex-col items-end justify-between">
-        <span>{100}</span>
-        <span>{0}</span>
-      </div>
-      <div className="@container h-24">
-        <svg
-          aria-hidden="true"
-          viewBox={`0 0 ${days.length} 100`}
-          preserveAspectRatio="none"
-          className="size-full overflow-visible fill-none"
-        >
-          {[0, 100].map((y) => (
+  const dotWidth = `min(${full ? '0.5rem' : '0.25rem'}, ${80 / days.length}cqw)`;
+  const plot = (
+    <div className={cn('@container relative', full ? 'h-24' : 'h-8 w-36')}>
+      <svg
+        aria-hidden="true"
+        viewBox={`0 0 ${days.length} 100`}
+        preserveAspectRatio="none"
+        className="size-full overflow-visible fill-none"
+      >
+        {full &&
+          [0, 100].map((y) => (
             <line
               key={y}
               x1={0}
@@ -58,33 +65,72 @@ export function PulseCardiogram({ cardiogram }: { cardiogram: Cardiogram }) {
               vectorEffect="non-scaling-stroke"
             />
           ))}
-          {runs.map((run) =>
-            run.length > 1 ? (
+        {lines.map((run) => (
+          <polyline
+            key={run[0]!.x}
+            data-slot="cardiogram-line"
+            points={toPoints(run)}
+            className="stroke-pulse stroke-2 [stroke-linejoin:round]"
+            vectorEffect="non-scaling-stroke"
+          />
+        ))}
+        {/* A line of no length with round ends is a dot that stays round when stretched. */}
+        {runs.flat().map(({ x, y }) => (
+          <line
+            key={x}
+            data-slot="cardiogram-point"
+            x1={x}
+            x2={x}
+            y1={y}
+            y2={y}
+            className="stroke-foreground [stroke-linecap:round]"
+            style={{ strokeWidth: dotWidth }}
+            vectorEffect="non-scaling-stroke"
+          />
+        ))}
+      </svg>
+      {/* A copy of the line over it. A moving mask shows a part of it at a time. */}
+      {current?.zone && lines.length > 0 && (
+        <div
+          // A new score makes a new element, so the light runs again.
+          key={current.score}
+          data-slot="cardiogram-sweep"
+          aria-hidden="true"
+          // The room around the chart keeps the mask from cutting the line at its edges.
+          className="pulse-sweep pointer-events-none absolute -inset-1 p-1"
+          style={sweepMotion(current.zone)}
+        >
+          <svg
+            viewBox={`0 0 ${days.length} 100`}
+            preserveAspectRatio="none"
+            className="size-full overflow-visible fill-none"
+          >
+            {lines.map((run) => (
               <polyline
                 key={run[0]!.x}
-                data-slot="cardiogram-line"
-                points={run.map(({ x, y }) => `${x},${y}`).join(' ')}
-                className="stroke-pulse stroke-2 [stroke-linejoin:round]"
+                points={toPoints(run)}
+                className="stroke-foreground stroke-[3px] [stroke-linecap:round] [stroke-linejoin:round]"
                 vectorEffect="non-scaling-stroke"
               />
-            ) : null,
-          )}
-          {/* A line of no length with round ends is a dot that stays round when stretched. */}
-          {runs.flat().map(({ x, y }) => (
-            <line
-              key={x}
-              data-slot="cardiogram-point"
-              x1={x}
-              x2={x}
-              y1={y}
-              y2={y}
-              className="stroke-foreground [stroke-linecap:round]"
-              style={{ strokeWidth: dotWidth }}
-              vectorEffect="non-scaling-stroke"
-            />
-          ))}
-        </svg>
+            ))}
+          </svg>
+        </div>
+      )}
+    </div>
+  );
+  if (!full) return <div aria-hidden="true">{plot}</div>;
+  return (
+    <div
+      role="img"
+      aria-label={t('cardiogram.description', { score: current?.score })}
+      className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-2 text-xs text-muted-foreground"
+    >
+      {/* The labels are centered on the top and the bottom line of the scale. */}
+      <div aria-hidden="true" className="-my-2 flex flex-col items-end justify-between">
+        <span>{100}</span>
+        <span>{0}</span>
       </div>
+      {plot}
       <div aria-hidden="true" className="col-start-2 flex justify-between gap-2">
         {[days[0]!, days.at(-1)!].map(({ date }, index) => (
           <time key={index} dateTime={date}>

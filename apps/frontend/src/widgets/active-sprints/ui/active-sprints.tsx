@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { todayCheckInsQuery } from '@/entities/check-in';
 import { ProjectKeyBadge } from '@/entities/project';
+import { PulseReadingLine } from '@/entities/pulse';
 import { activeSprintsQuery, SprintDaysLeftText, SprintProgressBars } from '@/entities/sprint';
 import { CheckInButton } from '@/features/send-check-in';
 import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
@@ -38,7 +39,7 @@ function SprintCard({
   onCheckInOpenChange,
 }: SprintCardProps) {
   const { t } = useTranslation('checkIns');
-  const { project, sprint, progress } = card;
+  const { project, sprint, progress, pulse } = card;
   // A refetch can forbid the check-in while the form is open. The button holds the dialog, so it
   // stays until the dialog closes, or the typed answers would disappear.
   const showButton = checkingIn || checkIn === 'available';
@@ -94,7 +95,8 @@ function SprintCard({
           </p>
         )}
       </div>
-      <div className="mt-auto">
+      <div className="mt-auto flex flex-col gap-3">
+        <PulseReadingLine reading={pulse} className="text-sm" />
         <SprintProgressBars progress={progress} />
       </div>
     </li>

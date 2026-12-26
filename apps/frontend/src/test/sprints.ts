@@ -117,6 +117,7 @@ export function makeSprintOverview(
     completedPoints: null,
     progress: { issues: 0, doneIssues: 0, points: 0, donePoints: 0, unestimatedIssues: 0 },
     velocity: null,
+    finalPulse: null,
     scopeChanges: [],
     ...overrides,
   };
@@ -156,6 +157,7 @@ export const sprintOverviewFails = (status = 500, code?: string) =>
 export function makeSprintHistoryItem(
   sprint: Partial<Sprint> = {},
   completedPoints: number | null = 5,
+  finalPulse: SprintHistoryItem['finalPulse'] = null,
 ): SprintHistoryItem {
   const number = sprint.number ?? 1;
   return {
@@ -171,6 +173,7 @@ export function makeSprintHistoryItem(
       ...sprint,
     },
     completedPoints,
+    finalPulse,
   };
 }
 
@@ -194,6 +197,7 @@ export function makeActiveSprint(
     project: { key: 'TKT', name: 'Takt', ...project },
     sprint,
     progress: progress!,
+    pulse: { score: 100, zone: 'steady' },
     ...overrides,
   };
 }

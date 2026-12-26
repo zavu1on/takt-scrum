@@ -100,6 +100,45 @@
   line-height: 1rem;
 }
 
+/*
+ * The motion of the Pulse widget (ADR 04). The component sets the duration and the count by the
+ * zone. At rest the heart has its normal size and the light on the line is not seen.
+ */
+@keyframes pulse-beat {
+  0%,
+  40%,
+  100% {
+    scale: 1;
+  }
+  20% {
+    scale: 1.25;
+  }
+}
+
+@keyframes pulse-sweep {
+  from {
+    mask-position: -66.7% 0;
+  }
+  to {
+    mask-position: 166.7% 0;
+  }
+}
+
+@utility pulse-beat {
+  animation-name: pulse-beat;
+  animation-timing-function: var(--ease-soft);
+}
+
+@utility pulse-sweep {
+  animation-name: pulse-sweep;
+  /* The light runs at one speed: an eased curve would cross most of the line in a flash. */
+  animation-timing-function: linear;
+  mask-image: linear-gradient(90deg, transparent, black, transparent);
+  mask-size: 40% 100%;
+  mask-repeat: no-repeat;
+  mask-position: -66.7% 0;
+}
+
 /* Tokens are hex on purpose: theme-contrast.test.ts reads them without color conversion. */
 :root {
   --background: #f6f5f1;

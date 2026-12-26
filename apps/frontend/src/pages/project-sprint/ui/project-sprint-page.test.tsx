@@ -450,6 +450,22 @@ describe('ProjectSprintPage', () => {
     expect(screen.queryByRole('link', { name: 'Открыть доску' })).not.toBeInTheDocument();
   });
 
+  it('shows the final Pulse, without the Pulse section, to a user who cannot check in', async () => {
+    signedIn({ ...completedOverview(5), finalPulse: { score: 76, zone: 'skip' } }, VIEWER);
+    open();
+    await title();
+    const line = screen.getByText('Пульс: 76 из 100 · Сбивка');
+    expect(line.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.queryByRole('region', { name: 'Пульс спринта' })).not.toBeInTheDocument();
+  });
+
+  it('says that a completed sprint has no final Pulse', async () => {
+    signedIn(completedOverview(5));
+    open();
+    await title();
+    expect(screen.getByText('Пульс: нет данных')).toBeInTheDocument();
+  });
+
   it('shows no completed points as 0', async () => {
     signedIn(completedOverview(null));
     open();
@@ -2519,5 +2535,132 @@ describe('ProjectSprintPage: cardiogram after the own check-in', () => {
     await waitFor(() => expect(dayRows(section)).toEqual([['11 янв.сегодня', '67', 'Сбивка']]));
     expect(showDays(section)).toHaveAttribute('aria-expanded', 'true');
     expect(chart).toHaveAccessibleName('Кардиограмма: индекс по дням спринта, сегодня 67 из 100');
+  });
+});
+
+const heartOf = (section: HTMLElement) => section.querySelector('[data-slot="pulse-heart"]');
+
+describe('ProjectSprintPage: the Pulse widget', () => {
+  it('shows the score once, with a heart next to it and one chart', async () => {
+    signedIn();
+    server.use(sprintPulseIs({ score: 79, zone: 'skip', cardiogram: WEEK_AND_A_HALF }));
+    open();
+    const section = await pulse();
+    await within(section).findByRole('img', { name: /^Кардиограмма/ });
+
+    expect(document.body.textContent!.match(/79\s*из 100/g)).toHaveLength(1);
+    expect(screen.getAllByRole('img', { name: /^Кардиограмма/ })).toHaveLength(1);
+    const hearts = document.querySelectorAll('[data-slot="pulse-heart"]');
+    expect(hearts).toHaveLength(1);
+    expect(hearts[0]).toHaveAttribute('aria-hidden', 'true');
+  });
+});
+
+const beatOf = (section: HTMLElement) => heartOf(section) as HTMLElement;
+const sweepOf = (section: HTMLElement) =>
+  section.querySelector<HTMLElement>('[data-slot="cardiogram-sweep"]');
+
+/** The whole time of the motion of an element in seconds. */
+const motionSeconds = (element: HTMLElement) =>
+  Number.parseFloat(element.style.animationDuration) *
+  Number(element.style.animationIterationCount);
+
+describe('ProjectSprintPage: motion of the Pulse widget', () => {
+  it.each([
+    ['steady', 86],
+    ['skip', 72],
+    ['arrhythmia', 35],
+  ] as const)('stops the heart and the line in 5 seconds in the %s zone', async (zone, score) => {
+    const { days } = WEEK_AND_A_HALF;
+    const cardiogram = {
+      today: '2027-01-11',
+      days: days.map((day) => (day.date === '2027-01-11' ? { ...day, score, zone } : day)),
+    };
+    signedIn();
+    server.use(sprintPulseIs({ score, zone, cardiogram }));
+    open();
+    const section = await pulse();
+    await within(section).findByRole('img', { name: /^Кардиограмма/ });
+
+    for (const element of [beatOf(section), sweepOf(section)!]) {
+      expect(motionSeconds(element)).toBeGreaterThan(0);
+      expect(motionSeconds(element)).toBeLessThanOrEqual(5);
+    }
+  });
+});
+
+describe('ProjectSprintPage: motion of the Pulse widget after a change', () => {
+  /** The Pulse of the second day of the chart, so that the chart has a line. */
+  const withLine = (score: number) =>
+    makeSprintPulse({
+      score,
+      zone: 'skip',
+      cardiogram: {
+        today: '2027-01-11',
+        days: [
+          { date: '2027-01-08', score: 84, zone: 'steady' },
+          { date: '2027-01-11', score, zone: 'skip' },
+        ],
+      },
+    });
+
+  it('starts again when the score goes from 79 to 72 after a check-in', async () => {
+    let current = withLine(79);
+    const { form } = await openForm(
+      http.get(SPRINT_PULSE_PATH, () => HttpResponse.json(current)),
+      // The server counts the new score once it has stored the check-in.
+      ...checkInIsAccepted(() => {
+        current = withLine(72);
+      }),
+    );
+    const section = await screen.findByRole('region', { name: 'Пульс спринта', hidden: true });
+    await waitFor(() => expect(section).toHaveTextContent('79 из 100'));
+    const heart = heartOf(section);
+    const sweep = sweepOf(section);
+    expect(sweep).toBeInTheDocument();
+
+    await userEvent.type(form.getByRole('textbox', { name: 'Что сделал' }), 'Форма входа');
+    await userEvent.type(form.getByRole('textbox', { name: 'Что планирую' }), 'Описать API');
+    await userEvent.click(form.getByRole('radio', { name: '1 из 5' }));
+    await submit(form);
+
+    await waitFor(() => expect(section).toHaveTextContent('72 из 100'));
+    expect(heartOf(section)).not.toBe(heart);
+    expect(sweepOf(section)).not.toBe(sweep);
+  });
+
+  it('keeps the elements after a background refetch with the same score', async () => {
+    let reads = 0;
+    signedIn();
+    server.use(
+      http.get(SPRINT_PULSE_PATH, () => {
+        reads += 1;
+        return HttpResponse.json(withLine(79));
+      }),
+    );
+    const { queryClient } = open();
+    const section = await pulse();
+    await within(section).findByRole('img', { name: /^Кардиограмма/ });
+    const heart = heartOf(section);
+    const sweep = sweepOf(section);
+
+    await act(() => queryClient.invalidateQueries());
+
+    expect(reads).toBe(2);
+    expect(heartOf(section)).toBe(heart);
+    expect(sweepOf(section)).toBe(sweep);
+  });
+
+  it('moves only the heart on the first day, when the chart has no line', async () => {
+    await openCardiogram({
+      today: '2027-01-04',
+      days: [
+        { date: '2027-01-04', score: 79, zone: 'skip' },
+        { date: '2027-01-05', score: null, zone: null },
+      ],
+    });
+    const section = await pulse();
+    expect(heartOf(section)).toBeInTheDocument();
+    expect(sweepOf(section)).not.toBeInTheDocument();
   });
 });

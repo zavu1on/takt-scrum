@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { MyCheckIn, myCheckInQuery } from '@/entities/check-in';
+import { PulseReadingLine } from '@/entities/pulse';
 import { SprintHistoryLink, SprintProgressBars } from '@/entities/sprint';
 import { CompleteSprintButton } from '@/features/complete-sprint';
 import { CheckInButton } from '@/features/send-check-in';
@@ -67,12 +68,15 @@ export function SprintOverview({
         <SprintOverviewHeader sprint={sprint} timeZone={timeZone} />
       </div>
       {sprint.status === 'completed' && (
-        <p className="font-medium">
-          {t('overview.result', {
-            committed: sprint.committedPoints ?? 0,
-            completed: overview.completedPoints ?? 0,
-          })}
-        </p>
+        <div className="flex flex-col gap-2">
+          <p className="font-medium">
+            {t('overview.result', {
+              committed: sprint.committedPoints ?? 0,
+              completed: overview.completedPoints ?? 0,
+            })}
+          </p>
+          <PulseReadingLine reading={overview.finalPulse} />
+        </div>
       )}
       {sprint.status === 'active' && (
         <SprintPulse
