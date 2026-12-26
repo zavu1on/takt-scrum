@@ -30,7 +30,7 @@ export const pulseSnapshotMapper = {
 };
 
 /** The column holds only the fields, so the class of the reason is built again. */
-function toReason(reason: PulseReason): PulseReason {
+export function toReason(reason: PulseReason): PulseReason {
   switch (reason.kind) {
     case PulseReasonKinds.Pace:
       return new PaceReason(reason.unit, reason.lag, reason.size);

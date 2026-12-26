@@ -153,7 +153,7 @@ export class UpdateIssueUseCase {
     });
   }
 
-  /** Tells the other contexts about a new assignee or status. Other changes are not reported. */
+  /** Tells the other contexts about a new status, assignee, estimate or title. */
   private async reportAction(
     command: UpdateIssueCommand,
     issue: Issue,
@@ -168,7 +168,12 @@ export class UpdateIssueUseCase {
     const status = changeOf(IssueFields.Status);
     const assignee = changeOf(IssueFields.Assignee);
     const assigned = assignee !== undefined && assignee.to !== null;
-    if (!assigned && status === undefined) return;
+    const reportable =
+      status !== undefined ||
+      assignee !== undefined ||
+      changeOf(IssueFields.StoryPoints) !== undefined ||
+      changeOf(IssueFields.Title) !== undefined;
+    if (!reportable) return;
     await this.actions.notify({
       kind: 'issueChanged',
       organizationId: issue.organizationId,
@@ -176,6 +181,7 @@ export class UpdateIssueUseCase {
       issueId: issue.id,
       actorUserId: command.actorUserId,
       occurredAt,
+      sprintId: issue.sprintId,
       assigneeId: issue.assigneeId,
       assigned,
       statusChange:

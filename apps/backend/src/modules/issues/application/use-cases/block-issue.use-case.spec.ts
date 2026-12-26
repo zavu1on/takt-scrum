@@ -12,6 +12,7 @@ import { ImmediateUnitOfWork } from '../../testing/immediate-unit-of-work.js';
 import { InMemoryIssueActivityLog } from '../../testing/in-memory-issue-activity.log.js';
 import { InMemoryIssueRepository } from '../../testing/in-memory-issue.repository.js';
 import { anIssue } from '../../testing/issue.factory.js';
+import { IssueActionHandlers, type IssueAction } from '../issue-action-handlers.js';
 import { BlockIssueUseCase } from './block-issue.use-case.js';
 
 describe('BlockIssueUseCase', () => {
@@ -20,17 +21,25 @@ describe('BlockIssueUseCase', () => {
   const now = new Date('2026-12-15T10:00:00Z');
   let projects: FakeProjectLock;
   let blockIssue: BlockIssueUseCase;
+  let reported: IssueAction[];
 
   beforeEach(() => {
     issues = new InMemoryIssueRepository();
     activity = new InMemoryIssueActivityLog();
     projects = new FakeProjectLock();
+    reported = [];
+    const actions = new IssueActionHandlers();
+    actions.register((action) => {
+      reported.push(action);
+      return Promise.resolve();
+    });
     blockIssue = new BlockIssueUseCase(
       issues,
       projects,
       new ImmediateUnitOfWork(),
       activity,
       new FixedClock(now),
+      actions,
     );
   });
 
@@ -133,6 +142,46 @@ describe('BlockIssueUseCase', () => {
     await block('Ждём');
 
     expect(activity.all()).toEqual([]);
+  });
+
+  const blockChanged = {
+    kind: 'issueBlockChanged',
+    organizationId: 'org-1',
+    projectId: 'project-1',
+    issueId: 'issue-1',
+    actorUserId: 'user-anna',
+    occurredAt: now,
+    sprintId: 'sprint-1',
+  };
+
+  it('reports the block of an issue with its sprint', async () => {
+    await issues.add(anIssue({ number: 1, sprintId: 'sprint-1' }));
+
+    await block('Ждём');
+
+    expect(reported).toEqual([blockChanged]);
+  });
+
+  it('reports a new reason of a blocked issue', async () => {
+    await issues.add(
+      anIssue({
+        number: 1,
+        sprintId: 'sprint-1',
+        blocker: { reason: 'Старая', blockingIssueId: null },
+      }),
+    );
+
+    await block('Новая');
+
+    expect(reported).toEqual([blockChanged]);
+  });
+
+  it('reports nothing when the same block is set again', async () => {
+    await issues.add(anIssue({ number: 1, blocker: { reason: 'Ждём', blockingIssueId: null } }));
+
+    await block('Ждём');
+
+    expect(reported).toEqual([]);
   });
 
   it('rejects an empty reason', async () => {

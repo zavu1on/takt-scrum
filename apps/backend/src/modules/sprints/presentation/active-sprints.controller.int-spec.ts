@@ -1,8 +1,9 @@
 import type { INestApplication } from '@nestjs/common';
 import { activeSprintsResponseSchema } from '@takt/contracts';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createTestApp } from '../../../../test/create-test-app.js';
 import { organizationTestKit } from '../../../../test/organization-test-helpers.js';
+import { SprintPulseMeter } from '../../pulse/application/sprint-pulse-meter.js';
 
 describe('active sprints of an organization (integration)', () => {
   let app: INestApplication;
@@ -148,6 +149,56 @@ describe('active sprints of an organization (integration)', () => {
         .expect(200);
       expect(page.body).toMatchObject(pulse);
     }
+  });
+
+  it('shows the saved Pulse of each sprint without measuring them again', async () => {
+    const w = await world('TKT', 'WEB');
+    const now = '2027-01-11T09:00:00Z';
+    /** An active sprint of two issues of 5 SP, the first one done. */
+    const halfDone = async (key: string) => {
+      const sprintId = await w.plan(key, 'Спринт 1');
+      const issues = [await w.addIssue(key, sprintId, 5), await w.addIssue(key, sprintId, 5)];
+      await w.start(key, sprintId, 'Цель');
+      const move = (issue: string, status: string) =>
+        kit
+          .send('put', `${w.base}/projects/${key}/issues/${issue}/board-status`, w.anna.cookie)
+          .send({ status })
+          .expect(204);
+      await move(issues[0]!, 'done');
+      return { sprintId, issues, move };
+    };
+    const tkt = await halfDone('TKT');
+    const web = await halfDone('WEB');
+    await tkt.move(tkt.issues[1]!, 'in_progress');
+    await kit
+      .send('put', `${w.base}/projects/TKT/issues/${tkt.issues[1]}/blocker`, w.anna.cookie)
+      .send({ reason: 'Жду доступ', blockingIssueId: null })
+      .expect(200);
+    const page = async (key: string, sprintId: string) => {
+      const res = await kit
+        .send('get', `${w.base}/projects/${key}/sprints/${sprintId}/pulse`, w.anna.cookie)
+        .set('X-Takt-Now', now)
+        .expect(200);
+      return res.body as { score: number; zone: string };
+    };
+    const pages = [await page('TKT', tkt.sprintId), await page('WEB', web.sprintId)];
+    const measure = vi.spyOn(app.get(SprintPulseMeter), 'measure');
+
+    const res = await kit
+      .send('get', `${w.base}/active-sprints`, w.anna.cookie)
+      .set('X-Takt-Now', now)
+      .expect(200);
+    const measurements = measure.mock.calls.length;
+    measure.mockRestore();
+
+    const { sprints } = activeSprintsResponseSchema.parse(res.body);
+    const cards = Object.fromEntries(sprints.map((item) => [item.project.key, item.pulse]));
+    expect(cards).toEqual({
+      TKT: { score: 76, zone: 'skip' },
+      WEB: { score: 100, zone: 'steady' },
+    });
+    expect(pages).toMatchObject([cards.TKT, cards.WEB]);
+    expect(measurements).toBe(0);
   });
 
   it('returns an empty list when a project has only a completed and a planned sprint', async () => {

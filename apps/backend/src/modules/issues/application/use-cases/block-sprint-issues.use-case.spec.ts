@@ -9,6 +9,7 @@ import { ImmediateUnitOfWork } from '../../testing/immediate-unit-of-work.js';
 import { InMemoryIssueActivityLog } from '../../testing/in-memory-issue-activity.log.js';
 import { InMemoryIssueRepository } from '../../testing/in-memory-issue.repository.js';
 import { anIssue } from '../../testing/issue.factory.js';
+import { IssueActionHandlers, type IssueAction } from '../issue-action-handlers.js';
 import { BlockSprintIssuesUseCase } from './block-sprint-issues.use-case.js';
 
 describe('BlockSprintIssuesUseCase', () => {
@@ -17,17 +18,25 @@ describe('BlockSprintIssuesUseCase', () => {
   let activity: InMemoryIssueActivityLog;
   let projects: FakeProjectLock;
   let blockSprintIssues: BlockSprintIssuesUseCase;
+  let reported: IssueAction[];
 
   beforeEach(() => {
     issues = new InMemoryIssueRepository();
     activity = new InMemoryIssueActivityLog();
     projects = new FakeProjectLock();
+    reported = [];
+    const actions = new IssueActionHandlers();
+    actions.register((action) => {
+      reported.push(action);
+      return Promise.resolve();
+    });
     blockSprintIssues = new BlockSprintIssuesUseCase(
       issues,
       projects,
       new ImmediateUnitOfWork(),
       activity,
       new FixedClock(now),
+      actions,
     );
   });
 
@@ -111,6 +120,26 @@ describe('BlockSprintIssuesUseCase', () => {
     expect((await storedIssue(2)).blocker?.reason.value).toBe('Жду доступ');
     expect(activity.all()).toMatchObject([{ issueId: id(2) }]);
     expect(activity.all()).toHaveLength(1);
+  });
+
+  it('reports each issue that it blocks, and no issue that was blocked before', async () => {
+    await anIssueOfTheSprint(1, { blocker: { reason: 'Нужны ключи', blockingIssueId: null } });
+    await anIssueOfTheSprint(2);
+    await anIssueOfTheSprint(3);
+
+    await block(id(1), id(2), id(3));
+
+    expect(reported).toEqual(
+      [2, 3].map((number) => ({
+        kind: 'issueBlockChanged',
+        organizationId: 'org-1',
+        projectId: 'project-1',
+        issueId: id(number),
+        actorUserId: 'user-boris',
+        occurredAt: now,
+        sprintId: 'sprint-1',
+      })),
+    );
   });
 
   it('locks the project, then the backlog, then the issue rows', async () => {

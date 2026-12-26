@@ -16,4 +16,8 @@ export class RollingBackUnitOfWork extends UnitOfWork {
       throw error;
     }
   }
+
+  afterCommit(_key: string, work: () => Promise<void>): Promise<void> {
+    return work();
+  }
 }

@@ -17,6 +17,9 @@ import {
   SprintNotActiveError,
 } from '../../../sprints/domain/sprints.errors.js';
 import { IssueActionHandlers } from '../issue-action-handlers.js';
+import { PulseRecalculationQueue } from '../../../pulse/application/ports/pulse-recalculation-queue.js';
+import { SavedPulses } from '../../../pulse/application/ports/saved-pulses.js';
+import type { RecordingPulseRecalculationQueue } from '../../../pulse/testing/recording-pulse-recalculation-queue.js';
 import { ProjectRepository } from '../../../projects/application/ports/project.repository.js';
 import { MarkAllNotificationsReadUseCase } from '../../../notifications/application/use-cases/mark-all-notifications-read.use-case.js';
 import { RemoveProjectMemberUseCase } from '../../../projects/application/use-cases/remove-project-member.use-case.js';
@@ -223,6 +226,7 @@ describe('lock order of the issue use cases', () => {
       unitOfWork,
       activity,
       clock,
+      new IssueActionHandlers(),
     );
     const remove = new DeleteIssueUseCase(
       pausedAfterFirstLock(real, rendezvous),
@@ -369,6 +373,7 @@ describe('lock order of the issue use cases', () => {
       unitOfWork,
       activity,
       new FixedClock(new Date('2027-01-05T10:00:00Z')),
+      new IssueActionHandlers(),
     );
 
     const errors = await settle(
@@ -440,6 +445,65 @@ describe('lock order of the issue use cases', () => {
     for (const spy of spies) spy.mockRestore();
 
     expect(errors).toEqual([null, null]);
+    const row = await prisma.issue.findUniqueOrThrow({ where: { id: issueId } });
+    expect(row.status).toBe('in_progress');
+    expect(row.assigneeId).toBeNull();
+  });
+
+  it('recalculates the Pulse only after a board move and the removal of its assignee have committed', async () => {
+    const project = await aProject();
+    const lead = await aMember(project, 'lead');
+    const assignee = await aMember(project, 'member');
+    const sprintId = newId();
+    await prisma.sprint.create({
+      data: {
+        id: sprintId,
+        ...project,
+        number: 1,
+        name: 'Sprint 1',
+        status: 'active',
+        startDate: new Date('2027-01-04'),
+        endDate: new Date('2027-01-17'),
+      },
+    });
+    const issueId = await anIssueRow(prisma, project, 1, { sprintId });
+    await prisma.issue.update({ where: { id: issueId }, data: { assigneeId: assignee.userId } });
+    const savedPulses = app.get(SavedPulses);
+    const markChanged = savedPulses.markChanged.bind(savedPulses);
+    const seenByOthers: string[] = [];
+    const spy = vi.spyOn(savedPulses, 'markChanged').mockImplementation(async (...args) => {
+      // The root client, not the transaction: it sees the new status only after the commit.
+      const [row] = await prisma.$queryRaw<{ status: string }[]>`
+        SELECT status::text AS status FROM issues WHERE id = ${issueId}::uuid`;
+      seenByOthers.push(row!.status);
+      await markChanged(...args);
+    });
+    // Holds the move with its locks until the removal waits for one of them.
+    const hold = holdUntilBlocking(prisma, app.get(IssueRepository), 'findByRefForUpdate');
+
+    const move = app.get(MoveIssueOnBoardUseCase).execute({
+      ...command(project),
+      ref: 'TKT-1',
+      status: IssueStatuses.InProgress,
+    });
+    await hold.reached;
+    const removal = app.get(RemoveProjectMemberUseCase).execute({
+      organizationId: project.organizationId,
+      actorMembershipId: lead.membershipId,
+      actorUserId: lead.userId,
+      key: 'TKT',
+      membershipId: assignee.membershipId,
+    });
+    const errors = await settle(move, removal);
+    hold.restore();
+    spy.mockRestore();
+
+    expect(hold.blockedOther).toBe(true);
+    expect(errors).toEqual([null, null]);
+    // One recalculation for each of the two actions, and none inside a transaction of theirs.
+    expect(seenByOthers).toEqual(['in_progress', 'in_progress']);
+    const queue = app.get(PulseRecalculationQueue) as RecordingPulseRecalculationQueue;
+    expect(queue.take(sprintId)).toHaveLength(2);
     const row = await prisma.issue.findUniqueOrThrow({ where: { id: issueId } });
     expect(row.status).toBe('in_progress');
     expect(row.assigneeId).toBeNull();

@@ -40,6 +40,9 @@ export class PulseConfig {
   /** The daily snapshot is taken when the organization reaches this hour of a working day. */
   readonly snapshotHour: number = 18;
 
+  /** An older saved Pulse is measured again, so changes without an event get into it. */
+  readonly savedMaxAgeMinutes: number = 15;
+
   static default(): PulseConfig {
     return new PulseConfig();
   }

@@ -11,8 +11,10 @@ import { InMemoryPulseParticipants } from '../../testing/in-memory-pulse-partici
 import { InMemoryPulseProjects } from '../../testing/in-memory-pulse-projects.js';
 import { InMemoryPulseSnapshots } from '../../testing/in-memory-pulse-snapshots.js';
 import { InMemoryPulseSprints } from '../../testing/in-memory-pulse-sprints.js';
+import { InMemorySavedPulses } from '../../testing/in-memory-saved-pulses.js';
 import { aPulseIssue } from '../../testing/pulse.factory.js';
 import { SprintPulseMeter } from '../sprint-pulse-meter.js';
+import { SprintPulseRecorder } from '../sprint-pulse-recorder.js';
 import { TakePulseSnapshotsUseCase } from './take-pulse-snapshots.use-case.js';
 
 const day = (text: string) => CalendarDate.parse(text);
@@ -30,12 +32,20 @@ function setUp() {
   const snapshots = new InMemoryPulseSnapshots();
   const clock = new FixedClock(new Date(MOSCOW_1800));
   const config = PulseConfig.default();
+  const saved = new InMemorySavedPulses();
+  const meter = new SprintPulseMeter(
+    sprints,
+    issues,
+    new InMemoryPulseCheckIns(),
+    participants,
+    config,
+  );
   const useCase = new TakePulseSnapshotsUseCase(
     sprints,
     projects,
     calendars,
     snapshots,
-    new SprintPulseMeter(sprints, issues, new InMemoryPulseCheckIns(), participants, config),
+    new SprintPulseRecorder(sprints, meter, saved, config),
     clock,
     config,
   );
@@ -68,7 +78,20 @@ function setUp() {
   const taken = async (sprintId: string) =>
     (await snapshots.listBySprint(sprintId)).map(({ date, score }) => [date.toString(), score]);
 
-  return { sprints, issues, participants, projects, calendars, addSprint, runAt, taken };
+  const savedScore = async (sprintId: string) =>
+    (await saved.find([sprintId])).get(sprintId)?.calculation?.score;
+
+  return {
+    sprints,
+    issues,
+    participants,
+    projects,
+    calendars,
+    addSprint,
+    runAt,
+    taken,
+    savedScore,
+  };
 }
 
 describe('TakePulseSnapshotsUseCase', () => {
@@ -186,5 +209,21 @@ describe('TakePulseSnapshotsUseCase', () => {
 
     expect(result.taken).toEqual(['sprint-acme']);
     expect(await taken('sprint-archived')).toEqual([]);
+  });
+
+  it('measures the sprint although its saved Pulse is fresh, and saves the new one', async () => {
+    const { issues, addSprint, runAt, taken, savedScore } = setUp();
+    addSprint('sprint-acme', 'org-1', 'TKT');
+    await runAt(MOSCOW_1800);
+    // A change without an event, before the snapshot of the next day of work.
+    issues.put('sprint-acme', [aPulseIssue({ storyPoints: 20 })]);
+
+    await runAt('2027-01-12T15:00:00Z');
+
+    expect(await taken('sprint-acme')).toEqual([
+      ['2027-01-11', 100],
+      ['2027-01-12', 59],
+    ]);
+    expect(await savedScore('sprint-acme')).toBe(59);
   });
 });

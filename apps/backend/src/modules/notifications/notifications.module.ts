@@ -63,11 +63,16 @@ export class NotificationsModule implements OnModuleInit {
 
   private onIssueAction(action: IssueAction): Promise<void> {
     switch (action.kind) {
+      case 'issueSprintChanged':
+      case 'issueBlockChanged':
+        return Promise.resolve();
       case 'issueDeleted':
         return this.remove.execute({ issueId: action.issueId });
       case 'commentDeleted':
         return this.remove.execute({ commentId: action.commentId });
       case 'issueChanged':
+        // Other changes tell nobody anything, and the transaction of the issue gets no new query.
+        if (!action.assigned && action.statusChange === null) return Promise.resolve();
         return this.record.execute(IssueChanged.of(action));
       case 'commentAdded':
         return this.record.execute(CommentAdded.of(action));

@@ -17,6 +17,7 @@ import { ImmediateUnitOfWork } from '../../testing/immediate-unit-of-work.js';
 import { FakeBacklogSprints } from '../../testing/fake-backlog-sprints.js';
 import { InMemoryBacklogQuery } from '../../testing/in-memory-backlog.query.js';
 import { InMemoryIssueRepository } from '../../testing/in-memory-issue.repository.js';
+import { IssueActionHandlers, type IssueAction } from '../issue-action-handlers.js';
 import { CreateIssueUseCase } from './create-issue.use-case.js';
 import { GetBacklogUseCase } from './get-backlog.use-case.js';
 import { MoveIssueInBacklogUseCase } from './move-issue-in-backlog.use-case.js';
@@ -29,6 +30,7 @@ describe('MoveIssueInBacklogUseCase', () => {
   let sprints: FakeBacklogSprints;
   let scope: FakeSprintScope;
   let activity: InMemoryIssueActivityLog;
+  let reported: IssueAction[];
   const ids = new Map<string, string>();
 
   beforeEach(() => {
@@ -45,6 +47,12 @@ describe('MoveIssueInBacklogUseCase', () => {
     getBacklog = new GetBacklogUseCase(new InMemoryBacklogQuery(issues), sprints);
     scope = new FakeSprintScope();
     activity = new InMemoryIssueActivityLog();
+    reported = [];
+    const actions = new IssueActionHandlers();
+    actions.register((action) => {
+      reported.push(action);
+      return Promise.resolve();
+    });
     moveIssue = new MoveIssueInBacklogUseCase(
       issues,
       sprints,
@@ -52,6 +60,7 @@ describe('MoveIssueInBacklogUseCase', () => {
       new ImmediateUnitOfWork(),
       activity,
       new FixedClock(new Date('2026-12-16T09:30:00Z')),
+      actions,
     );
   });
 
@@ -439,6 +448,48 @@ describe('MoveIssueInBacklogUseCase', () => {
         await expect(intoSprint('TKT-1', null, 's1')).rejects.toThrow(SprintNotPlannedError);
         expect(scope.added).toEqual([]);
         expect(events()).toEqual([]);
+      });
+    });
+
+    describe('reported action', () => {
+      const moved = (fromSprintId: string | null, toSprintId: string | null) => ({
+        kind: 'issueSprintChanged',
+        organizationId: 'org-1',
+        projectId: 'project-tkt',
+        issueId: ids.get('TKT-1'),
+        actorUserId: 'user-vera',
+        occurredAt: new Date('2026-12-16T09:30:00Z'),
+        fromSprintId,
+        toSprintId,
+      });
+
+      it.each([
+        ['from the backlog into a sprint', null, 's1'],
+        ['from a sprint into the backlog', 's1', null],
+        ['from one sprint into another', 's1', 's2'],
+      ])('names both sprints of a move %s', async (_name, from, to) => {
+        await seed(1);
+        addSprint('s1', 'active');
+        addSprint('s2');
+        if (from !== null) await intoSprint('TKT-1', null, from);
+        reported.length = 0;
+
+        await move('TKT-1', null, 'project-tkt', to);
+
+        expect(reported).toEqual([moved(from, to)]);
+      });
+
+      it('reports nothing when the issue is reordered inside its section', async () => {
+        await seed(3);
+        addSprint('s1', 'active');
+        await intoSprint('TKT-1', null, 's1');
+        await intoSprint('TKT-2', null, 's1');
+        reported.length = 0;
+
+        await intoSprint('TKT-1', null, 's1');
+        await move('TKT-3', null);
+
+        expect(reported).toEqual([]);
       });
     });
 

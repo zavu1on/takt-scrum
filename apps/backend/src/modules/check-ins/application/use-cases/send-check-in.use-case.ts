@@ -6,6 +6,7 @@ import { CheckIn } from '../../domain/check-in.js';
 import { CheckInSprintNotFoundError } from '../../domain/check-ins.errors.js';
 import { Confidence } from '../../domain/confidence.js';
 import { LinkedIssues } from '../../domain/linked-issues.js';
+import { CheckInSentHandlers } from '../check-in-sent-handlers.js';
 import { CheckInIssues, type LinkedIssueRef } from '../ports/check-in-issues.js';
 import { CheckInSprints } from '../ports/check-in-sprints.js';
 import { CheckInRepository } from '../ports/check-in.repository.js';
@@ -45,6 +46,7 @@ export class SendCheckInUseCase {
     private readonly clock: Clock,
     private readonly issues: CheckInIssues,
     private readonly unitOfWork: UnitOfWork,
+    private readonly sentHandlers: CheckInSentHandlers,
   ) {}
 
   /**
@@ -57,10 +59,13 @@ export class SendCheckInUseCase {
    * @throws CheckInIssuesUnavailableError when a named issue cannot be blocked
    */
   async execute(command: SendCheckInCommand): Promise<SentCheckIn> {
-    const checkIn =
-      command.linkedIssueIds.length === 0
-        ? await this.save(command)
-        : await this.saveAndBlock(command);
+    let checkIn: CheckIn;
+    if (command.linkedIssueIds.length === 0) {
+      checkIn = await this.save(command);
+      await this.report(checkIn, command.projectId);
+    } else {
+      checkIn = await this.saveAndBlock(command);
+    }
     const linkedIssues = await this.issues.refs({
       organizationId: command.organizationId,
       projectKey: command.projectKey,
@@ -88,7 +93,17 @@ export class SendCheckInUseCase {
         actorUserId: command.userId,
         reason: checkIn.blockersText!.value,
       });
+      // Inside the transaction, so the work that the block defers runs once for both.
+      await this.report(checkIn, projectId);
       return checkIn;
+    });
+  }
+
+  private report(checkIn: CheckIn, projectId: string): Promise<void> {
+    return this.sentHandlers.notify({
+      organizationId: checkIn.organizationId,
+      projectId,
+      sprintId: checkIn.sprintId,
     });
   }
 

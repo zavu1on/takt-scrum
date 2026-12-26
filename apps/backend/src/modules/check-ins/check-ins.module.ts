@@ -3,6 +3,7 @@ import { IssuesModule } from '../issues/issues.module.js';
 import { OrganizationsModule } from '../organizations/organizations.module.js';
 import { ProjectsModule } from '../projects/projects.module.js';
 import { SprintsModule } from '../sprints/sprints.module.js';
+import { CheckInSentHandlers } from './application/check-in-sent-handlers.js';
 import { CheckInIssues } from './application/ports/check-in-issues.js';
 import { IssuesCheckInIssues } from './infrastructure/issues-check-in-issues.js';
 import { CheckInProjects } from './application/ports/check-in-projects.js';
@@ -30,7 +31,7 @@ import { CheckInsController } from './presentation/check-ins.controller.js';
 
 /**
  * Check-ins bounded context. Another context reads the confidence of a sprint through the exported
- * use case; nothing else of this module is public.
+ * use case and learns about a sent check-in from `CheckInSentHandlers`; nothing else is public.
  */
 @Module({
   imports: [OrganizationsModule, ProjectsModule, SprintsModule, IssuesModule],
@@ -44,6 +45,7 @@ import { CheckInsController } from './presentation/check-ins.controller.js';
     { provide: CheckInIssues, useClass: IssuesCheckInIssues },
     { provide: CheckInProjects, useClass: ProjectsCheckInProjects },
     { provide: CheckInUsers, useClass: AuthCheckInUsers },
+    CheckInSentHandlers,
     SendCheckInUseCase,
     GetCheckInDigestUseCase,
     ListTodayCheckInsUseCase,
@@ -51,6 +53,6 @@ import { CheckInsController } from './presentation/check-ins.controller.js';
     GetMyCheckInUseCase,
     ListSprintConfidenceUseCase,
   ],
-  exports: [ListSprintConfidenceUseCase],
+  exports: [CheckInSentHandlers, ListSprintConfidenceUseCase],
 })
 export class CheckInsModule {}

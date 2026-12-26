@@ -1,10 +1,9 @@
 import type { SprintPulseResponse } from '@takt/contracts';
-import type { PulseCardiogram } from '../domain/pulse-cardiogram.js';
 import { type PulseReason, PulseReasonKinds } from '../domain/pulse-reason.js';
-import type { SprintPulse } from '../domain/sprint-pulse.js';
+import type { SprintPulseResult } from '../application/use-cases/get-sprint-pulse.use-case.js';
 
 export function toPulseResponse(
-  { pulse, cardiogram }: { pulse: SprintPulse; cardiogram: PulseCardiogram },
+  { pulse, cardiogram }: SprintPulseResult,
   projectKey: string,
 ): SprintPulseResponse {
   return {

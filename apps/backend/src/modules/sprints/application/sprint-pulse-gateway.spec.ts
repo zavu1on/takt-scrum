@@ -26,4 +26,15 @@ describe('SprintPulseGateway', () => {
     expect(pulses.get('sprint-1')).toMatchObject({ score: 76, zone: 'skip' });
     expect(source.requests).toEqual([request]);
   });
+
+  it('passes a read of the current Pulse to the bound source', async () => {
+    const source = new FakeSprintPulse();
+    const gateway = new SprintPulseGateway();
+    gateway.bind(source);
+
+    await gateway.current(request);
+
+    expect(source.currentRequests).toEqual([request]);
+    expect(source.requests).toEqual([]);
+  });
 });

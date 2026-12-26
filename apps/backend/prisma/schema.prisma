@@ -466,6 +466,7 @@ model Sprint {
   changes        SprintScopeChange[]
   checkIns       CheckIn[]
   pulseSnapshots PulseSnapshot[]
+  savedPulse     SprintPulse?
 
   @@unique([projectId, number])
   @@unique([projectId, id])
@@ -600,4 +601,25 @@ model PulseSnapshot {
 
   @@unique([sprintId, date])
   @@map("pulse_snapshots")
+}
+
+/// The last calculated Pulse of a sprint and the number of its last change. The numbers come from
+/// the sequence `sprint_pulse_numbers`, which only the migration declares. The calculation columns
+/// are null together until the first calculation; a CHECK in the migration keeps that.
+model SprintPulse {
+  sprintId       String    @id @map("sprint_id") @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  /// The day in the organization time zone.
+  day            DateTime? @db.Date
+  /// From 0 to 100; a CHECK in the migration keeps the range.
+  score          Int?      @db.SmallInt
+  components     Json?
+  reasons        Json?
+  measuredNo     BigInt?   @map("measured_no")
+  measuredAt     DateTime? @map("measured_at") @db.Timestamptz()
+  changedNo      BigInt    @default(0) @map("changed_no")
+
+  sprint Sprint @relation(fields: [sprintId], references: [id], onDelete: Cascade)
+
+  @@map("sprint_pulses")
 }

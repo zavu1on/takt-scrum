@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { newId } from '../../../../shared/domain/id.js';
 import { IssueFields, IssueValueChange } from '../../domain/issue-change.js';
 import { IssueUpdatedEvent } from '../../domain/issue-event.js';
+import { IssueActionHandlers } from '../issue-action-handlers.js';
 import { Clock } from '../ports/clock.js';
 import { IssueActivityLog } from '../ports/issue-activity-log.js';
 import { IssueRepository } from '../ports/issue.repository.js';
@@ -25,6 +26,7 @@ export class ReleaseAssigneesUseCase {
     private readonly issues: IssueRepository,
     private readonly activity: IssueActivityLog,
     private readonly clock: Clock,
+    private readonly actions: IssueActionHandlers,
   ) {}
 
   async execute(command: ReleaseAssigneesCommand): Promise<void> {
@@ -51,5 +53,19 @@ export class ReleaseAssigneesUseCase {
         ),
       ),
     );
+    for (const assignment of released) {
+      await this.actions.notify({
+        kind: 'issueChanged',
+        organizationId: command.organizationId,
+        projectId: assignment.projectId,
+        issueId: assignment.issueId,
+        actorUserId: command.actorUserId,
+        occurredAt,
+        sprintId: assignment.sprintId,
+        assigneeId: null,
+        assigned: false,
+        statusChange: null,
+      });
+    }
   }
 }

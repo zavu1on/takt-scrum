@@ -6,6 +6,7 @@ import { IssueBlocker } from '../../domain/issue-blocker.js';
 import { IssueBlockedEvent, type BlockingIssueSnapshot } from '../../domain/issue-event.js';
 import { IssueRef } from '../../domain/issue-ref.js';
 import { BlockingIssueNotFoundError, IssueNotFoundError } from '../../domain/issues.errors.js';
+import { IssueActionHandlers } from '../issue-action-handlers.js';
 import { Clock } from '../ports/clock.js';
 import { IssueActivityLog } from '../ports/issue-activity-log.js';
 import { IssueRepository } from '../ports/issue.repository.js';
@@ -32,6 +33,7 @@ export class BlockIssueUseCase {
     private readonly unitOfWork: UnitOfWork,
     private readonly activity: IssueActivityLog,
     private readonly clock: Clock,
+    private readonly actions: IssueActionHandlers,
   ) {}
 
   /**
@@ -75,6 +77,7 @@ export class BlockIssueUseCase {
       const changed = issue.block(IssueBlocker.of(reason, command.blockingIssueId));
       if (!changed) return;
       await this.issues.save(issue);
+      const occurredAt = this.clock.now();
       await this.activity.append([
         IssueBlockedEvent.of(
           {
@@ -83,12 +86,21 @@ export class BlockIssueUseCase {
             projectId: issue.projectId,
             issueId: issue.id,
             actorId: command.actorUserId,
-            occurredAt: this.clock.now(),
+            occurredAt,
           },
           reason.value,
           snapshot,
         ),
       ]);
+      await this.actions.notify({
+        kind: 'issueBlockChanged',
+        organizationId: issue.organizationId,
+        projectId: issue.projectId,
+        issueId: issue.id,
+        actorUserId: command.actorUserId,
+        occurredAt,
+        sprintId: issue.sprintId,
+      });
     });
   }
 }

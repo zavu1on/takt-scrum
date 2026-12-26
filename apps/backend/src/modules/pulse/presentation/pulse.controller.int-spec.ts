@@ -5,12 +5,13 @@ import {
   type SprintPulseResponse,
   sprintPulseResponseSchema,
 } from '@takt/contracts';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createTestApp } from '../../../../test/create-test-app.js';
 import { organizationTestKit } from '../../../../test/organization-test-helpers.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { CalendarDate } from '../../../shared/domain/calendar-date.js';
 import { newId } from '../../../shared/domain/id.js';
+import { SprintPulseMeter } from '../application/sprint-pulse-meter.js';
 import { PulseSnapshot } from '../domain/pulse-snapshot.js';
 import { PrismaPulseSnapshots } from '../infrastructure/prisma-pulse-snapshots.js';
 
@@ -22,12 +23,16 @@ const THURSDAY = '2027-01-07T07:00:00Z';
 const FRIDAY = '2027-01-08T07:00:00Z';
 const MONDAY = '2027-01-11T07:00:00Z';
 const PERIOD = { startDate: '2027-01-04', endDate: '2027-01-17' };
+const NEXT_WEDNESDAY = '2027-01-13T07:00:00Z';
 
 const ANSWERS = { doneText: 'Сделал', planText: 'Сделаю', blockersText: null };
 
 const codeOf = (body: unknown) => apiErrorSchema.parse(body).code;
 /** The stuck issues that the Pulse names, or nothing when blockers are not a reason. */
 const flowOf = (body: SprintPulseResponse) => body.reasons.find(({ kind }) => kind === 'flow');
+
+const componentOf = (body: SprintPulseResponse, kind: string) =>
+  body.components.find((component) => component.kind === kind);
 
 interface PlannedIssue {
   points: number | null;
@@ -161,12 +166,25 @@ describe('GET /sprints/:sprintId/pulse (integration)', () => {
         .set('X-Takt-Now', MONDAY)
         .send({ openIssuesTo: 'backlog' })
         .expect(200);
-    const checkIn = (cookie: string[], sprintId: string, confidence: number, at = MONDAY) =>
-      kit
+    const checkIn = (
+      cookie: string[],
+      sprintId: string,
+      confidence: number,
+      at = MONDAY,
+      blockedIssueIds: string[] = [],
+    ) => {
+      const blockers = blockedIssueIds.length > 0 ? { blockersText: 'Жду доступ' } : {};
+      return kit
         .send('post', `${project('TKT')}/sprints/${sprintId}/check-ins`, cookie)
         .set('X-Takt-Now', at)
-        .send({ ...ANSWERS, confidence })
+        .send({ ...ANSWERS, ...blockers, confidence, linkedIssueIds: blockedIssueIds })
         .expect(201);
+    };
+    const remove = (ref: string) =>
+      kit
+        .send('delete', `${project('TKT')}/issues/${ref}`, anna!.cookie)
+        .set('X-Takt-Now', MONDAY)
+        .expect(204);
 
     const request = (cookie: string[], sprintId: string, at = MONDAY) =>
       kit.send('get', `${project('TKT')}/sprints/${sprintId}/pulse`, cookie).set('X-Takt-Now', at);
@@ -214,12 +232,19 @@ describe('GET /sprints/:sprintId/pulse (integration)', () => {
       activeSprint,
       completeSprint,
       checkIn,
+      remove,
       digest,
       request,
       takeSnapshot,
       pulse,
     };
   };
+
+  /** Moves the saving of the Pulse into the past; the database counts the age by its own clock. */
+  const ageSavedPulse = (sprintId: string, minutes: number) =>
+    app.get(PrismaService).$executeRaw`
+      UPDATE sprint_pulses SET measured_at = now() - make_interval(mins => ${minutes}::int)
+      WHERE sprint_id = ${sprintId}::uuid`;
 
   it('scores a healthy sprint 100 in the steady zone', async () => {
     const w = await world();
@@ -632,5 +657,167 @@ describe('GET /sprints/:sprintId/pulse (integration)', () => {
     const res = await w.request(w.anna.cookie, sprintId).expect(404);
 
     expect(codeOf(res.body)).toBe('SPRINT_NOT_FOUND');
+  });
+
+  /**
+   * Anna and Boris may check in. `TKT-1` of 5 SP is done, `TKT-2` of 5 SP is in progress with
+   * Boris. Anna has read the Pulse of 100, so it is saved.
+   */
+  const aSavedSprint = async () => {
+    const w = await world();
+    await w.removeFromProject(w.vera.email);
+    const sprint = await w.activeSprint([
+      { points: 5, status: 'done' },
+      { points: 5, status: 'in_progress', at: FRIDAY },
+    ]);
+    const boris = await kit.prisma.user.findUniqueOrThrow({ where: { email: w.boris.email } });
+    await w.change(sprint.issues[1]!.key, { assigneeId: boris.id }, FRIDAY);
+    expect((await w.pulse(sprint.sprintId)).score).toBe(100);
+    return { ...w, ...sprint };
+  };
+
+  it('counts a block on the next read and measures it only once', async () => {
+    const w = await aSavedSprint();
+    await w.block(w.issues[1]!.key, MONDAY);
+    const measure = vi.spyOn(app.get(SprintPulseMeter), 'measure');
+
+    const first = await w.request(w.boris.cookie, w.sprintId).expect(200);
+    const second = await w.pulse(w.sprintId);
+    const measurements = measure.mock.calls.length;
+    measure.mockRestore();
+
+    expect(first.body).toMatchObject({ score: 76, zone: 'skip' });
+    expect(second.score).toBe(76);
+    expect(measurements).toBe(1);
+  });
+
+  it('counts an issue that went back to To Do', async () => {
+    const w = await aSavedSprint();
+
+    await w.change(w.issues[0]!.key, { status: 'todo' }, MONDAY);
+
+    expect((await w.pulse(w.sprintId)).score).toBe(59);
+  });
+
+  it('counts a new estimate', async () => {
+    const w = await aSavedSprint();
+
+    await w.change(w.issues[1]!.key, { storyPoints: 8 }, MONDAY);
+
+    expect((await w.pulse(w.sprintId)).score).toBe(61);
+  });
+
+  it('counts an issue that was added to the sprint', async () => {
+    const w = await aSavedSprint();
+    const added = await w.createIssue(5);
+
+    await w.place(added.id, w.sprintId, 'TKT', MONDAY);
+
+    expect((await w.pulse(w.sprintId)).score).toBe(54);
+  });
+
+  it('counts a deleted issue', async () => {
+    const w = await aSavedSprint();
+
+    await w.remove(w.issues[1]!.key);
+
+    expect((await w.pulse(w.sprintId)).score).toBe(76);
+  });
+
+  /** `TKT-1` is done, Boris has `TKT-2` and `TKT-3` in progress and Vera has `TKT-4`. */
+  const aLoadedSprint = async (borisIssues: number) => {
+    const w = await world();
+    const [boris, vera] = await Promise.all(
+      [w.boris, w.vera].map(({ email }) => kit.prisma.user.findUniqueOrThrow({ where: { email } })),
+    );
+    const sprint = await w.activeSprint([
+      { points: 5, status: 'done' },
+      { points: 5 },
+      { points: 5 },
+      { points: 5 },
+    ]);
+    for (const [index, { key }] of sprint.issues.slice(1).entries()) {
+      const assigneeId = index < borisIssues ? boris!.id : vera!.id;
+      await w.change(key, { assigneeId, status: 'in_progress' }, FRIDAY);
+    }
+    return { ...w, ...sprint, borisId: boris!.id };
+  };
+
+  it('counts the load of a new assignee', async () => {
+    const w = await aLoadedSprint(2);
+    expect(componentOf(await w.pulse(w.sprintId), 'wip')?.value).toBe(1);
+
+    await w.change(w.issues[3]!.key, { assigneeId: w.borisId }, MONDAY);
+
+    expect(componentOf(await w.pulse(w.sprintId), 'wip')?.value).toBeLessThan(1);
+  });
+
+  it('counts the load without an assignee who has left the project', async () => {
+    const w = await aLoadedSprint(3);
+    expect(componentOf(await w.pulse(w.sprintId), 'wip')?.value).toBeLessThan(1);
+
+    await w.removeFromProject(w.boris.email);
+
+    expect(componentOf(await w.pulse(w.sprintId), 'wip')?.value).toBe(1);
+  });
+
+  it('counts a check-in with a low confidence', async () => {
+    const w = await aSavedSprint();
+
+    await w.checkIn(w.boris.cookie, w.sprintId, 1);
+
+    const pulse = await w.pulse(w.sprintId);
+    expect(pulse.score).toBe(87);
+    expect(componentOf(pulse, 'confidence')).toEqual({
+      kind: 'confidence',
+      value: expect.closeTo(0.15),
+      weight: expect.closeTo(0.15),
+    });
+  });
+
+  it('counts both the confidence and the block of a check-in', async () => {
+    const w = await aSavedSprint();
+
+    await w.checkIn(w.boris.cookie, w.sprintId, 1, MONDAY, [w.issues[1]!.id]);
+
+    expect((await w.pulse(w.sprintId)).score).toBe(67);
+  });
+
+  it('measures the pace of Wednesday when nothing has happened since Monday', async () => {
+    const w = await aSavedSprint();
+
+    const pulse = await w.pulse(w.sprintId, NEXT_WEDNESDAY);
+
+    expect(componentOf(pulse, 'pace')?.value).toBeLessThan(1);
+  });
+
+  it('counts a new member once the saved Pulse is older than 15 minutes', async () => {
+    const w = await aSavedSprint();
+    await w.checkIn(w.boris.cookie, w.sprintId, 5);
+    // 1 of 2 participants and the highest level.
+    const confidence = async () =>
+      componentOf(await w.pulse(w.sprintId), 'confidence')?.value ?? null;
+    expect(await confidence()).toBeCloseTo(0.85);
+    await w.addToProject(w.vera.email, 'member');
+
+    await ageSavedPulse(w.sprintId, 14);
+    expect(await confidence()).toBeCloseTo(0.85);
+    await ageSavedPulse(w.sprintId, 16);
+
+    // 1 of 3.
+    expect(await confidence()).toBeCloseTo(0.8);
+  });
+
+  it('saves nothing for the issues of a planned sprint and of the backlog', async () => {
+    const w = await world();
+    const sprintId = await w.planSprint();
+    const planned = await w.createIssue(5);
+    await w.place(planned.id, sprintId);
+    const backlog = await w.createIssue(5);
+
+    await w.change(planned.key, { storyPoints: 8 });
+    await w.change(backlog.key, { storyPoints: 8 });
+
+    expect(await kit.prisma.sprintPulse.count({ where: { sprintId } })).toBe(0);
   });
 });

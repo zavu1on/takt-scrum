@@ -5,7 +5,9 @@ import {
   CheckInIssuesUnavailableError,
   CheckInSprintNotActiveError,
   CheckInSprintNotFoundError,
+  NotWorkingDayError,
 } from '../../domain/check-ins.errors.js';
+import { CheckInSentHandlers, type CheckInSent } from '../check-in-sent-handlers.js';
 import { FixedClock } from '../../testing/fixed-clock.js';
 import { InMemoryCheckInIssues } from '../../testing/in-memory-check-in-issues.js';
 import { InMemoryCheckInRepository } from '../../testing/in-memory-check-in.repository.js';
@@ -25,6 +27,7 @@ describe('SendCheckInUseCase', () => {
   let issues: InMemoryCheckInIssues;
   let sprints: InMemoryCheckInSprints;
   let sendCheckIn: SendCheckInUseCase;
+  let reported: CheckInSent[];
 
   beforeEach(() => {
     checkIns = new InMemoryCheckInRepository();
@@ -37,6 +40,12 @@ describe('SendCheckInUseCase', () => {
     issues = new InMemoryCheckInIssues();
     issues.add(FIRST);
     issues.add(SECOND);
+    reported = [];
+    const handlers = new CheckInSentHandlers();
+    handlers.register((event) => {
+      reported.push(event);
+      return Promise.resolve();
+    });
     sendCheckIn = new SendCheckInUseCase(
       checkIns,
       sprints,
@@ -44,6 +53,7 @@ describe('SendCheckInUseCase', () => {
       clock,
       issues,
       new RollingBackUnitOfWork(checkIns),
+      handlers,
     );
   });
 
@@ -192,6 +202,56 @@ describe('SendCheckInUseCase', () => {
       await expect(
         send({ ...blocked, sprintId: 'sprint-done', linkedIssueIds: ['deleted-issue'] }),
       ).rejects.toThrow(CheckInSprintNotActiveError);
+    });
+  });
+
+  describe('the report of a sent check-in', () => {
+    const sent = { organizationId: 'org-1', projectId: 'project-tkt', sprintId: 'sprint-tkt' };
+    const blocking = { blockersText: 'Жду доступ', linkedIssueIds: ['issue-1', 'issue-2'] };
+
+    it.each([
+      ['without linked issues', {}],
+      ['with linked issues', blocking],
+    ])('is made once for a check-in %s', async (_name, command) => {
+      await send(command);
+
+      expect(reported).toEqual([sent]);
+    });
+
+    it('comes after the issues are blocked', async () => {
+      const block = vi.spyOn(issues, 'block').mockRejectedValue(new Error('the block fails'));
+
+      await expect(send(blocking)).rejects.toThrow('the block fails');
+
+      expect(block).toHaveBeenCalled();
+      expect(reported).toEqual([]);
+    });
+
+    it('is not made on a day that is not a working day', async () => {
+      clock.set(new Date('2027-01-16T07:00:00Z'));
+
+      await expect(send()).rejects.toThrow(NotWorkingDayError);
+      await expect(send(blocking)).rejects.toThrow(NotWorkingDayError);
+
+      expect(reported).toEqual([]);
+    });
+
+    it('is not made for a second check-in of the day', async () => {
+      await send();
+      reported.length = 0;
+
+      await expect(send()).rejects.toThrow(CheckInAlreadySentError);
+      await expect(send(blocking)).rejects.toThrow(CheckInAlreadySentError);
+
+      expect(reported).toEqual([]);
+    });
+
+    it('is not made when a linked issue is not available', async () => {
+      await expect(send({ ...blocking, linkedIssueIds: ['deleted-issue'] })).rejects.toThrow(
+        CheckInIssuesUnavailableError,
+      );
+
+      expect(reported).toEqual([]);
     });
   });
 });

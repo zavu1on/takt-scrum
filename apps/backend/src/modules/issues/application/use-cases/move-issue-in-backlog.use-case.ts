@@ -16,6 +16,7 @@ import {
   IssueNotFoundError,
   SprintNotFoundError,
 } from '../../domain/issues.errors.js';
+import { IssueActionHandlers } from '../issue-action-handlers.js';
 import { BacklogSprints } from '../ports/backlog-sprints.js';
 import { Clock } from '../ports/clock.js';
 import { IssueActivityLog } from '../ports/issue-activity-log.js';
@@ -47,6 +48,7 @@ export class MoveIssueInBacklogUseCase {
     private readonly unitOfWork: UnitOfWork,
     private readonly activity: IssueActivityLog,
     private readonly clock: Clock,
+    private readonly actions: IssueActionHandlers,
   ) {}
 
   /**
@@ -101,6 +103,7 @@ export class MoveIssueInBacklogUseCase {
       const isBeforeUpper = upper === null || issue.rank.compareTo(upper) < 0;
       if (issue.sprintId === command.sprintId && isAfterLower && isBeforeUpper) return;
 
+      const fromSprintId = issue.sprintId;
       issue.placeIn(command.sprintId, BacklogRank.between(lower, upper));
       await this.issues.updatePlacement(issue);
 
@@ -139,6 +142,17 @@ export class MoveIssueInBacklogUseCase {
         );
       }
       if (events.length > 0) await this.activity.append(events);
+      if (fromSprintId === issue.sprintId) return;
+      await this.actions.notify({
+        kind: 'issueSprintChanged',
+        organizationId: command.organizationId,
+        projectId: command.projectId,
+        issueId: issue.id,
+        actorUserId: command.actorUserId,
+        occurredAt: at,
+        fromSprintId,
+        toSprintId: issue.sprintId,
+      });
     });
   }
 }

@@ -46,10 +46,12 @@ describe('the job pulse-snapshots (integration)', () => {
   };
 
   /**
-   * "Acme" of Anna with an active "Sprint 1" of `TKT` in which 13 of 20 SP are left: on the second
-   * Monday the Pulse is 79 because of the pace.
+   * "Acme" of Anna with an active "Sprint 1" of `TKT`. By default 13 of 20 SP are left: on the
+   * second Monday the Pulse is 79 because of the pace.
+   * @param points the estimates of the issues of the sprint
+   * @param done how many of the first issues are done
    */
-  const anAcme = async () => {
+  const anAcme = async (points = [5, 2, 13], done = 2) => {
     const anna = await kit.signUp({ name: 'Анна' });
     const org = await kit.createOrganization(anna.cookie);
     const orgUrl = `/api/organizations/${org.id}`;
@@ -65,7 +67,7 @@ describe('the job pulse-snapshots (integration)', () => {
       .expect(201);
     const sprintId = sprintRes.body.id as string;
     const issues: { id: string; key: string }[] = [];
-    for (const storyPoints of [5, 2, 13]) {
+    for (const storyPoints of points) {
       const res = await send('post', `${project}/issues`)
         .send({ type: 'task', title: 'Задача', storyPoints })
         .expect(201);
@@ -80,9 +82,16 @@ describe('the job pulse-snapshots (integration)', () => {
       .expect(200);
     const setStatus = (index: number, status: 'todo' | 'done', at = START) =>
       send('patch', `${project}/issues/${issues[index]!.key}`, at).send({ status }).expect(200);
-    await setStatus(0, 'done');
-    await setStatus(1, 'done');
+    for (let index = 0; index < done; index += 1) await setStatus(index, 'done');
 
+    const block = async (index: number, at: string) => {
+      await send('patch', `${project}/issues/${issues[index]!.key}`, at)
+        .send({ status: 'in_progress' })
+        .expect(200);
+      await send('put', `${project}/issues/${issues[index]!.key}/blocker`, at)
+        .send({ reason: 'Жду доступ', blockingIssueId: null })
+        .expect(200);
+    };
     const pulse = async (at: string) => {
       const res = await send('get', `${project}/sprints/${sprintId}/pulse`, at).expect(200);
       return sprintPulseResponseSchema.parse(res.body);
@@ -99,6 +108,7 @@ describe('the job pulse-snapshots (integration)', () => {
       projectId: projectRes.body.id as string,
       sprintId,
       setStatus,
+      block,
       pulse,
       complete,
       setTimeZone,
@@ -126,6 +136,34 @@ describe('the job pulse-snapshots (integration)', () => {
 
   const datesAndScores = async (sprintId: string) =>
     (await snapshotsOf(sprintId)).map(({ date, score }) => [date, score]);
+
+  /** The score of the saved Pulse and the day for which it was measured. */
+  const savedPulseOf = async (sprintId: string) => {
+    const row = await kit.prisma.sprintPulse.findUnique({ where: { sprintId } });
+    return row && { day: row.day?.toISOString().slice(0, 10), score: row.score };
+  };
+
+  it('saves the Pulse of the snapshot for a sprint that nobody has opened', async () => {
+    // Half of the work is done in the middle of the sprint.
+    const acme = await anAcme([5, 5], 1);
+
+    await runAt(MONDAY_1800);
+
+    expect(await savedPulseOf(acme.sprintId)).toEqual({ day: '2038-01-11', score: 100 });
+  });
+
+  it('keeps the snapshot after a later event and shows the new score on the page', async () => {
+    const acme = await anAcme([5, 5], 1);
+    await runAt(MONDAY_1800);
+
+    // 18:10 in Moscow.
+    await acme.block(1, '2038-01-11T15:10:00Z');
+
+    const { score, cardiogram } = await acme.pulse('2038-01-11T15:10:00Z');
+    expect(score).toBe(76);
+    expect(cardiogram.days).toContainEqual({ date: '2038-01-11', score: 76, zone: 'skip' });
+    expect(await datesAndScores(acme.sprintId)).toEqual([['2038-01-11', 100]]);
+  });
 
   it('takes no snapshot on a Saturday', async () => {
     const acme = await anAcme();

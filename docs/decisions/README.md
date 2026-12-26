@@ -120,3 +120,4 @@ superseded_by: null
 | 05  | [i18n на react-i18next](05-i18n-with-react-i18next.md)                                | accepted | 2026-12-12 |
 | 06  | [Объектное хранилище на RustFS и модуль storage](06-object-storage.md)                | accepted | 2026-12-11 |
 | 07  | [Общий экземпляр pg-boss и планировщик задач](07-shared-pg-boss-and-daily-job-scheduler.md) | accepted | 2026-12-26 |
+| 08  | [Действия после фиксации транзакции](08-run-effects-after-transaction-commit.md)      | proposed | 2026-12-26 |

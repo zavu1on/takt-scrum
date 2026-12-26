@@ -13,6 +13,7 @@ import { InMemoryCheckInUsers } from '../../testing/in-memory-check-in-users.js'
 import { InMemoryOrganizationCalendar } from '../../testing/in-memory-organization-calendar.js';
 import { RollingBackUnitOfWork } from '../../testing/rolling-back-unit-of-work.js';
 import { GetCheckInDigestUseCase } from './get-check-in-digest.use-case.js';
+import { CheckInSentHandlers } from '../check-in-sent-handlers.js';
 import { SendCheckInUseCase } from './send-check-in.use-case.js';
 
 // 2027-01-08 is a Friday, 2027-01-10 is a Sunday and 2027-01-11 is a Monday.
@@ -53,6 +54,7 @@ describe('GetCheckInDigestUseCase', () => {
       clock,
       issues,
       new RollingBackUnitOfWork(checkIns),
+      new CheckInSentHandlers(),
     );
     getDigest = new GetCheckInDigestUseCase(
       checkIns,

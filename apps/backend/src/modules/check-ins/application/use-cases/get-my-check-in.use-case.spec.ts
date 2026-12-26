@@ -8,6 +8,7 @@ import { InMemoryCheckInSprints } from '../../testing/in-memory-check-in-sprints
 import { InMemoryOrganizationCalendar } from '../../testing/in-memory-organization-calendar.js';
 import { RollingBackUnitOfWork } from '../../testing/rolling-back-unit-of-work.js';
 import { GetMyCheckInUseCase, type GetMyCheckInCommand } from './get-my-check-in.use-case.js';
+import { CheckInSentHandlers } from '../check-in-sent-handlers.js';
 import { SendCheckInUseCase } from './send-check-in.use-case.js';
 
 const SUNDAY = '2027-01-10T07:00:00Z';
@@ -36,6 +37,7 @@ describe('GetMyCheckInUseCase', () => {
       clock,
       issues,
       new RollingBackUnitOfWork(checkIns),
+      new CheckInSentHandlers(),
     );
     getMyCheckIn = new GetMyCheckInUseCase(checkIns, sprints, calendars, clock, issues);
   });

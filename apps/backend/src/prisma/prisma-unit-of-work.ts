@@ -12,4 +12,8 @@ export class PrismaUnitOfWork extends UnitOfWork {
   override run<T>(work: () => Promise<T>): Promise<T> {
     return this.prisma.atomically(work);
   }
+
+  override afterCommit(key: string, work: () => Promise<void>): Promise<void> {
+    return this.prisma.afterCommit(key, work);
+  }
 }

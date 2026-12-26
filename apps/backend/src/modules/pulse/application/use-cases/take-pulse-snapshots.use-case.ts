@@ -8,7 +8,7 @@ import { OrganizationCalendar } from '../ports/organization-calendar.js';
 import { PulseProjects } from '../ports/pulse-projects.js';
 import { PulseSnapshots } from '../ports/pulse-snapshots.js';
 import { PulseSprints } from '../ports/pulse-sprints.js';
-import { SprintPulseMeter } from '../sprint-pulse-meter.js';
+import { SprintPulseRecorder } from '../sprint-pulse-recorder.js';
 
 export interface TakePulseSnapshotsResult {
   /** The sprints that got a snapshot in this run. */
@@ -17,7 +17,10 @@ export interface TakePulseSnapshotsResult {
   failures: { sprintId: string; error: unknown }[];
 }
 
-/** Takes the daily snapshots of the Pulse of all active sprints that are due now. */
+/**
+ * Takes the daily snapshots of the Pulse of all active sprints that are due now. A snapshot is
+ * always a new measurement, and it also becomes the saved Pulse.
+ */
 @Injectable()
 export class TakePulseSnapshotsUseCase {
   constructor(
@@ -25,7 +28,7 @@ export class TakePulseSnapshotsUseCase {
     private readonly projects: PulseProjects,
     private readonly calendars: OrganizationCalendar,
     private readonly snapshots: PulseSnapshots,
-    private readonly meter: SprintPulseMeter,
+    private readonly recorder: SprintPulseRecorder,
     private readonly clock: Clock,
     private readonly config: PulseConfig,
   ) {}
@@ -49,7 +52,7 @@ export class TakePulseSnapshotsUseCase {
       if (done.has(sprint.id)) continue;
       try {
         const { organizationId, projectId } = sprint;
-        const pulse = await this.meter.measure({
+        const recorded = await this.recorder.record({
           organizationId,
           projectId,
           projectKey,
@@ -57,10 +60,8 @@ export class TakePulseSnapshotsUseCase {
           calendar,
           today,
         });
-        // A completion moves the open issues out and changes the status in one transaction. So a
-        // sprint that is still active after the measurement was measured before any completion.
-        const current = await this.sprints.find(projectId, sprint.id);
-        if (!current?.isActive) continue;
+        // The sprint was completed while it was measured.
+        if (recorded === null) continue;
         await this.snapshots.add(
           PulseSnapshot.take({
             id: newId(),
@@ -68,7 +69,7 @@ export class TakePulseSnapshotsUseCase {
             sprintId: sprint.id,
             date: today,
             createdAt: now,
-            pulse,
+            pulse: recorded.calculation,
           }),
         );
         result.taken.push(sprint.id);

@@ -40,7 +40,7 @@ export class GetActiveSprintCardsUseCase {
       const sprint = sprints.get(id);
       return sprint === undefined ? [] : [{ project: { key, name }, sprint }];
     });
-    const pulses = await this.pulses.measure({
+    const pulses = await this.pulses.current({
       organizationId: command.organizationId,
       sprints: listed.map(({ project, sprint }) => ({
         sprintId: sprint.id,

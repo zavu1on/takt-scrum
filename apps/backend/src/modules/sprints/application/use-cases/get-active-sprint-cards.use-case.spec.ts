@@ -89,7 +89,7 @@ describe('GetActiveSprintCardsUseCase', () => {
     expect((await s.cards()).map((card) => card.project.key)).toEqual(['TKT']);
   });
 
-  it('takes the Pulse of all cards with one call', async () => {
+  it('takes the saved Pulse of all cards with one call', async () => {
     const s = setup();
     s.projects.setList('org-1', 'anna', [project('TKT'), project('WEB')]);
     await s.sprints.add(activeSprint('TKT'));
@@ -102,7 +102,8 @@ describe('GetActiveSprintCardsUseCase', () => {
       [79, 'skip'],
       [100, 'steady'],
     ]);
-    expect(s.pulse.requests).toEqual([
+    expect(s.pulse.requests).toEqual([]);
+    expect(s.pulse.currentRequests).toEqual([
       {
         organizationId: 'org-1',
         sprints: [

@@ -9,6 +9,8 @@ import { configureApp } from '../src/configure-app.js';
 import { JobScheduler } from '../src/jobs/job-scheduler.js';
 import { ManualJobScheduler } from '../src/jobs/testing/manual-job-scheduler.js';
 import { MailQueue } from '../src/mail/application/ports/mail-queue.js';
+import { PulseRecalculationQueue } from '../src/modules/pulse/application/ports/pulse-recalculation-queue.js';
+import { RecordingPulseRecalculationQueue } from '../src/modules/pulse/testing/recording-pulse-recalculation-queue.js';
 import { ObjectStorage } from '../src/storage/application/ports/object-storage.js';
 import { InMemoryObjectStorage } from '../src/storage/testing/in-memory-object-storage.js';
 import { RecordingMailQueue } from '../src/mail/testing/recording-mail-queue.js';
@@ -25,11 +27,13 @@ export interface TestAppOptions {
 }
 
 export async function createTestApp(options: TestAppOptions = {}): Promise<INestApplication> {
-  // Tests read mails from the recording queue and run scheduled jobs by hand, so pg-boss
-  // does not start.
+  // Tests read mails and recalculations from the recording queues and run scheduled jobs by hand,
+  // so pg-boss does not start.
   const builder = Test.createTestingModule({ imports: [AppModule, ...(options.imports ?? [])] })
     .overrideProvider(MailQueue)
     .useValue(new RecordingMailQueue())
+    .overrideProvider(PulseRecalculationQueue)
+    .useValue(new RecordingPulseRecalculationQueue())
     .overrideProvider(JobScheduler)
     .useValue(new ManualJobScheduler())
     // A real S3 server is needed only by the S3 adapter test.

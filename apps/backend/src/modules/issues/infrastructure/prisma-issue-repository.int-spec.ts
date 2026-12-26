@@ -409,6 +409,22 @@ describe('PrismaIssueRepository', () => {
       expect(row.sprintId).toBe(sprintId);
     });
 
+    it('tells the sprint of each released assignment', async () => {
+      const project = await aProject('TKT');
+      const sprintId = await aSprint(project);
+      const leaver = await aUser();
+      const inSprint = await store(project, { number: 1, assigneeId: leaver });
+      const inBacklog = await store(project, { number: 2, assigneeId: leaver });
+      await putInSprint(inSprint.id, sprintId);
+
+      const released = await issues.releaseAssignees(project.organizationId, null, [leaver]);
+
+      expect(released.map(({ issueId, sprintId: from }) => ({ issueId, from }))).toEqual([
+        { issueId: inSprint.id, from: sprintId },
+        { issueId: inBacklog.id, from: null },
+      ]);
+    });
+
     describe('listSprintIssues', () => {
       it('lists the issues of the sprint in rank order with their estimates and done flags', async () => {
         const project = await aProject('TKT');

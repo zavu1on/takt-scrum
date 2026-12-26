@@ -2,9 +2,9 @@ import { Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
 import { PgBoss } from 'pg-boss';
 import { AppConfig } from '../config/app-config.service.js';
 
-// 10 mail workers, 2 daily jobs and 3 connections to send jobs and to maintain the queues.
-// A change that adds workers must raise this number.
-const POOL_SIZE = 15;
+// 10 mail workers, 2 daily jobs, 2 Pulse workers and 3 connections to send jobs and to maintain
+// the queues. A change that adds workers must raise this number.
+const POOL_SIZE = 17;
 
 /** Owns the single pg-boss instance of the application. Its tables are in the `pgboss` schema. */
 @Injectable()

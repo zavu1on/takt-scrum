@@ -11,6 +11,7 @@ import {
   ListTodayCheckInsUseCase,
   type ListTodayCheckInsCommand,
 } from './list-today-check-ins.use-case.js';
+import { CheckInSentHandlers } from '../check-in-sent-handlers.js';
 import { SendCheckInUseCase } from './send-check-in.use-case.js';
 
 const SUNDAY = '2027-01-10T07:00:00Z';
@@ -43,6 +44,7 @@ describe('ListTodayCheckInsUseCase', () => {
       clock,
       new InMemoryCheckInIssues(),
       new RollingBackUnitOfWork(checkIns),
+      new CheckInSentHandlers(),
     );
     listToday = new ListTodayCheckInsUseCase(checkIns, projects, sprints, calendars, clock);
   });

@@ -132,6 +132,32 @@ describe('creation of notifications (integration)', () => {
       expect(await w.rows()).toEqual([]);
     });
 
+    it.each([
+      ['estimate', { storyPoints: 8 }],
+      ['title', { title: 'Описать API входа' }],
+    ])('notifies nobody about a new %s of an assigned issue', async (_name, body) => {
+      const w = await world();
+      await w.given({ assigneeId: w.ids.vera });
+
+      await w.change(body).expect(200);
+
+      expect(await w.rows()).toEqual([]);
+    });
+
+    it('notifies nobody when the removal from the project clears the assignee', async () => {
+      const w = await world();
+      await w.given({ assigneeId: w.ids.vera });
+      const membershipId = await kit.membershipIdOf(w.org.id, w.vera.email);
+
+      await kit
+        .send('delete', `${w.projectUrl}/members/${membershipId}`, w.anna.cookie)
+        .expect(204);
+
+      const issue = await kit.prisma.issue.findUniqueOrThrow({ where: { id: w.issueId } });
+      expect(issue.assigneeId).toBeNull();
+      expect(await w.rows()).toEqual([]);
+    });
+
     it('notifies the assignee about the old and the new status', async () => {
       const w = await world();
       await w.given({ assigneeId: w.ids.vera, status: 'todo' });
