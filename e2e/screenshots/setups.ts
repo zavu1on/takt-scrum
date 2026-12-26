@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, request, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { extractLink, waitForInvitation, waitForMail } from '../support/mailpit';
+import { insertPulseSnapshots } from '../support/pulse-snapshots';
 
 const BACKEND_URL = 'http://localhost:5000';
 const APP_ORIGIN = 'http://localhost:3000';
@@ -630,6 +631,8 @@ async function seedM4Project(
   });
   return {
     ids,
+    sprintId,
+    base,
     checkIns: `${base}/sprints/${sprintId}/check-ins`,
     change: (number: number, at: string, data: unknown) =>
       sendAt(page.request, at, 'PATCH', `${base}/issues/${project.key}-${number}`, data),
@@ -666,9 +669,10 @@ function checkIn(
 /**
  * Two active sprints on the second Tuesday. TKT goes well and the signed-in user has checked in
  * with a blocked issue. MOB has nothing done and the user has not checked in there.
- * The browser gets the same time as the server.
+ * The browser gets the same time as the server. Both sprints have daily snapshots of the past
+ * working days, except 7 January.
  */
-async function seedM4(page: Page): Promise<Created> {
+async function seedM4(page: Page) {
   const org = await ownOrganization(page);
   const timezone = await page.request.patch(`${BACKEND_URL}/api/organizations/${org.id}`, {
     headers: { Origin: APP_ORIGIN },
@@ -762,14 +766,34 @@ async function seedM4(page: Page): Promise<Created> {
   }
   await Promise.all([boris, vera, dmitry].map((member) => member.api.dispose()));
 
+  // No API creates snapshots of past days: the backend takes one only at 18:00 of the real time.
+  const days = ['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-08', '2027-01-11'];
+  for (const [sprintId, scores] of [
+    [takt.sprintId, [100, 94, 86, 81, 90]],
+    [mobile.sprintId, [100, 82, 68, 51, 40]],
+  ] as const) {
+    await insertPulseSnapshots(
+      { organizationId: org.id, sprintId },
+      days.map((date, index) => ({ date, score: scores[index]! })),
+    );
+  }
+
   await page.setExtraHTTPHeaders({ 'X-Takt-Now': M4_NOW });
   await page.clock.setFixedTime(new Date(M4_NOW));
-  return org;
+  return { org, takt };
+}
+
+/** Completes a sprint of TKT at `M4_NOW`, so the server keeps its final Pulse. */
+async function completeM4Sprint(page: Page, base: string, sprintId: string) {
+  await sendAt(page.request, M4_NOW, 'POST', `${base}/sprints/${sprintId}/complete`, {
+    openIssuesTo: 'next_sprint',
+    newSprintName: 'Спринт 3',
+  });
 }
 
 /** Opens a sprint page of M4 and waits for the Pulse in the expected zone and the digest. */
 async function openM4Sprint(page: Page, path: string, zone: string) {
-  const org = await seedM4(page);
+  const { org } = await seedM4(page);
   const resolved = path.replace(':orgSlug', org.slug);
   await page.goto(resolved);
   await expect(page.getByRole('region', { name: 'Пульс спринта' }).getByText(zone)).toBeVisible();
@@ -1170,7 +1194,7 @@ export const screenshotSetups: Record<string, ScreenshotSetup> = {
 
   /** Home with one sprint checked in and one with the check-in button; the path uses `:orgSlug`. */
   'm4-home': async (page, path) => {
-    const org = await seedM4(page);
+    const { org } = await seedM4(page);
     const resolved = path.replace(':orgSlug', org.slug);
     await page.goto(resolved);
     await expect(page.getByText('Чек-ин пройден')).toBeVisible();
@@ -1183,4 +1207,50 @@ export const screenshotSetups: Record<string, ScreenshotSetup> = {
 
   /** Sprint behind the plan, before the check-in of the user; the path uses `:orgSlug`. */
   'm4-sprint-arrhythmia': (page, path) => openM4Sprint(page, path, 'Аритмия'),
+
+  /** Board of the healthy sprint with the Pulse widget in its head; the path uses `:orgSlug`. */
+  'm4-board': async (page, path) => {
+    const { org } = await seedM4(page);
+    return openLoaded(
+      page,
+      path.replace(':orgSlug', org.slug),
+      page.getByRole('link', { name: /^Пульс спринта/ }),
+    );
+  },
+
+  /** Page of the completed "Спринт 1" with its final Pulse; the path uses `:orgSlug`. */
+  'm4-sprint-completed': async (page, path) => {
+    const { org, takt } = await seedM4(page);
+    await completeM4Sprint(page, takt.base, takt.sprintId);
+    return openLoaded(
+      page,
+      path.replace(':orgSlug', org.slug),
+      page.getByRole('main').getByText(/Пульс: \d+ из 100/),
+    );
+  },
+
+  /** History with two completed sprints and their final Pulses; the path uses `:orgSlug`. */
+  'm4-history': async (page, path) => {
+    const { org, takt } = await seedM4(page);
+    await completeM4Sprint(page, takt.base, takt.sprintId);
+    const backlog = await page.request.get(`${BACKEND_URL}/api${takt.base}/backlog`);
+    const { sections } = (await backlog.json()) as {
+      sections: Array<{ sprint?: { id: string; name: string } }>;
+    };
+    // The first completion has created this sprint for the open issues.
+    const secondId = sections.find((section) => section.sprint?.name === 'Спринт 3')!.sprint!.id;
+    await sendAt(page.request, M4_NOW, 'POST', `${takt.base}/sprints/${secondId}/start`, {
+      goal: 'Довести уведомления до релиза',
+      startDate: '2027-01-18',
+      endDate: '2027-01-31',
+    });
+    await sendAt(page.request, M4_NOW, 'POST', `${takt.base}/sprints/${secondId}/complete`, {
+      openIssuesTo: 'backlog',
+    });
+    return openLoaded(
+      page,
+      path.replace(':orgSlug', org.slug),
+      page.getByRole('main').getByText(/Пульс: \d+ из 100/),
+    );
+  },
 };
