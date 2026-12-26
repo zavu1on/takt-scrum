@@ -93,6 +93,17 @@ describe('notificationsResponseSchema edge cases', () => {
     expect(parseOne(notification).success).toBe(false);
   });
 
+  it.each([
+    ['a project key in lower case', { projectKey: 'tkt' }],
+    ['the number 0', { number: 0 }],
+    ['no project key', { projectKey: undefined }],
+    ['no number', { number: undefined }],
+    ['no name', { name: undefined }],
+  ])('rejects an arrhythmia notification about a sprint with %s', (_case, change) => {
+    const sprint = { ...arrhythmia.sprint, ...change };
+    expect(parseOne({ ...arrhythmia, sprint }).success).toBe(false);
+  });
+
   it('drops an author and an issue from an arrhythmia notification', () => {
     const { actor, issue } = assigned;
     const result = parseOne({ ...arrhythmia, actor, issue });
