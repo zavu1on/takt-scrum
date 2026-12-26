@@ -30,7 +30,8 @@ export function SprintPulse({ organizationId, projectKey, sprintId, issueHref }:
           <h3 id={headingId} className="font-display text-lg leading-tight font-bold">
             {t('title')}
           </h3>
-          {/* A failed refetch keeps the loaded score on the screen. */}
+          {/* A failed refetch keeps the loaded score on the screen. Without data, a new poll clears
+              the error of the query, so the time of the last error keeps the block in place. */}
           {pulse.data ? (
             <>
               <PulseScore pulse={pulse.data} />
@@ -39,7 +40,7 @@ export function SprintPulse({ organizationId, projectKey, sprintId, issueHref }:
               <PulseReasons reasons={pulse.data.reasons} issueHref={issueHref} />
               <PulseBreakdown components={pulse.data.components} />
             </>
-          ) : pulse.error ? (
+          ) : pulse.errorUpdatedAt ? (
             <Alert variant="destructive">
               <AlertTitle>{t('failed')}</AlertTitle>
               <AlertDescription>

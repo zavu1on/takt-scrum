@@ -1,5 +1,10 @@
 import type { SprintPulseResponse } from '@takt/contracts';
+import { QueryObserver, type QueryClient } from '@tanstack/react-query';
+import { waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
+import { expect } from 'vitest';
+import { sprintPulseQuery } from '@/entities/pulse';
+import { server } from './server';
 
 export const SPRINT_PULSE_PATH = '*/api/organizations/:orgId/projects/:key/sprints/:sprintId/pulse';
 
@@ -34,3 +39,22 @@ export const sprintPulseFails = (status = 500) =>
   http.get(SPRINT_PULSE_PATH, () =>
     HttpResponse.json({ statusCode: status, error: 'Error', message: 'Failed' }, { status }),
   );
+
+/**
+ * Keeps the Pulse of a sprint mounted, as the open board does, and counts its requests. It returns
+ * after the first read.
+ */
+export async function watchSprintPulse(queryClient: QueryClient, organizationId = 'org-1') {
+  const pulse = { reads: 0 };
+  server.use(
+    http.get(SPRINT_PULSE_PATH, () => {
+      pulse.reads += 1;
+      return HttpResponse.json(makeSprintPulse());
+    }),
+  );
+  new QueryObserver(queryClient, sprintPulseQuery(organizationId, 'TKT', 'sprint-1')).subscribe(
+    () => undefined,
+  );
+  await waitFor(() => expect(pulse.reads).toBe(1));
+  return pulse;
+}

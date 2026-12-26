@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { issueKeys } from '@/entities/issue';
 import { issueHistoryKeys } from '@/entities/issue-history';
 import { projectKeys } from '@/entities/project';
+import { pulseKeys } from '@/entities/pulse';
 import { sprintKeys } from '@/entities/sprint';
 import { ApiRequestError, apiFetch } from '@/shared/api/http';
 
@@ -112,6 +113,8 @@ export function useMoveIssueOnBoardMutation(organizationId: string, projectKey: 
       // This mutation is still counted. A refetch while other moves are queued would show the
       // order of the server without them.
       if (queryClient.isMutating({ mutationKey }) <= 1) {
+        // Not awaited: the next move of the queue must not wait for the Pulse.
+        void queryClient.invalidateQueries({ queryKey: pulseKeys.all(organizationId) });
         return Promise.all([
           queryClient.invalidateQueries({ queryKey: boardKey }),
           queryClient.invalidateQueries({ queryKey: issueKeys.mine(organizationId) }),

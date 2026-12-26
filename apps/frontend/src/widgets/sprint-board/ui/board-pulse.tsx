@@ -17,11 +17,12 @@ export function BoardPulse({ organizationId, projectKey, sprint }: BoardPulsePro
   const { t } = useTranslation('pulse');
   const {
     data: pulse,
-    error,
+    errorUpdatedAt,
     refetch,
   } = useQuery(sprintPulseQuery(organizationId, projectKey, sprint.id));
-  // A failed refetch keeps the loaded score on the screen.
-  if (!pulse && error) {
+  // A failed refetch keeps the loaded score on the screen. Without data, a new poll clears the
+  // error of the query, so the time of the last error keeps the message and its button in place.
+  if (!pulse && errorUpdatedAt) {
     return (
       <div role="alert" className="mt-2 flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2">
         <p className="text-destructive">{t('failed')}</p>

@@ -10,6 +10,8 @@ import {
   backlogSectionsAre,
   issueDetailIs,
   issueIsMoved,
+  issueIsMovedOnBoard,
+  issueMoveOnBoardFails,
   issueIsBlocked,
   issueIsDeleted,
   issueUpdates,
@@ -1052,5 +1054,139 @@ describe('ProjectBoardPage: freshness of the Pulse widget', () => {
     await act(() => router.navigate('/o/acme/p/TKT/board'));
 
     await waitFor(async () => expect(await widget()).toHaveTextContent('72'));
+  });
+});
+
+describe('ProjectBoardPage: live Pulse widget', () => {
+  beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+  afterEach(() => vi.useRealTimers());
+
+  const nextPoll = () => act(() => vi.advanceTimersByTimeAsync(20_000));
+
+  it('shows 76 after a block by another person, without an action of the user', async () => {
+    let current = makeSprintPulse();
+    signedIn();
+    server.use(http.get(SPRINT_PULSE_PATH, () => HttpResponse.json(current)));
+    renderWithProviders('/o/acme/p/TKT/board');
+    const pulse = await widget();
+    expect(pulse).toHaveTextContent('100');
+    current = makeSprintPulse({ score: 76, zone: 'skip' });
+
+    await nextPoll();
+
+    await waitFor(() => expect(pulse).toHaveTextContent('76'));
+    expect(pulse).toHaveTextContent('Сбивка');
+  });
+
+  it('keeps the error and its focused button while a poll after a failed first load runs', async () => {
+    let release = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let reads = 0;
+    signedIn();
+    server.use(
+      http.get(SPRINT_PULSE_PATH, async () => {
+        reads += 1;
+        if (reads === 1) {
+          return HttpResponse.json(
+            { statusCode: 500, error: 'Error', message: 'Failed' },
+            { status: 500 },
+          );
+        }
+        await released;
+        return HttpResponse.json(makeSprintPulse({ score: 76, zone: 'skip' }));
+      }),
+    );
+    renderWithProviders('/o/acme/p/TKT/board');
+    const retry = await screen.findByRole('button', { name: 'Повторить' });
+    retry.focus();
+
+    await nextPoll();
+    await waitFor(() => expect(reads).toBe(2));
+
+    expect(screen.getByText('Не удалось загрузить пульс')).toBeInTheDocument();
+    expect(retry).toBeInTheDocument();
+    expect(retry).toHaveFocus();
+
+    release();
+    await waitFor(async () => expect(await widget()).toHaveTextContent('76'));
+    expect(screen.queryByText('Не удалось загрузить пульс')).not.toBeInTheDocument();
+  });
+});
+
+describe('ProjectBoardPage: Pulse after the own action', () => {
+  const inReview = () =>
+    makeBoardIssue({
+      key: 'TKT-2',
+      title: 'Описать API',
+      status: 'review',
+      blocker: { reason: 'Ждём доступ', blockingIssue: null },
+    });
+
+  /** Presses Shift+ArrowRight on the card of TKT-2, which moves it from Review to Done. */
+  async function moveToDone() {
+    const review = await screen.findByRole('region', { name: /^Review/ });
+    (await within(review).findByRole('button', { name: /Описать API/ })).focus();
+    await userEvent.keyboard('{Shift>}{ArrowRight}{/Shift}');
+  }
+
+  it('shows 100 right after the blocked card is moved to Done', async () => {
+    let current = makeSprintPulse({ score: 76, zone: 'skip' });
+    signedIn([inReview()]);
+    server.use(
+      http.get(SPRINT_PULSE_PATH, () => HttpResponse.json(current)),
+      // The server counts the new score once it has stored the move.
+      issueIsMovedOnBoard(() => {
+        current = makeSprintPulse();
+      }),
+    );
+    renderWithProviders('/o/acme/p/TKT/board');
+    const pulse = await widget();
+    expect(pulse).toHaveTextContent('76');
+
+    await moveToDone();
+
+    await waitFor(() => expect(pulse).toHaveTextContent('100'));
+    expect(pulse).toHaveTextContent('Ровный ритм');
+  });
+
+  it('keeps 100 when the server rejects the move', async () => {
+    signedIn([inReview()]);
+    server.use(issueMoveOnBoardFails(500));
+    const { queryClient } = renderWithProviders('/o/acme/p/TKT/board');
+    const pulse = await widget();
+    expect(pulse).toHaveTextContent('100');
+
+    await moveToDone();
+
+    expect(await screen.findByText('Не удалось переместить задачу')).toBeInTheDocument();
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(pulse).toHaveTextContent('100');
+  });
+
+  it('shows 76 right after the issue is blocked from its card', async () => {
+    const detail = makeIssueDetail({ key: 'TKT-2', title: 'Описать API' });
+    let current = makeSprintPulse();
+    signedIn([{ ...inReview(), blocker: null }]);
+    server.use(
+      http.get(SPRINT_PULSE_PATH, () => HttpResponse.json(current)),
+      issueDetailIs(detail),
+      issueIsBlocked(detail, [], () => {
+        current = makeSprintPulse({ score: 76, zone: 'skip' });
+      }),
+    );
+    renderWithProviders('/o/acme/p/TKT/board/issues/TKT-2');
+    const panel = await screen.findByRole('dialog', { name: /TKT-2/ });
+    await within(panel).findByRole('heading', { level: 2, name: 'Описать API' });
+    const pulse = await widget();
+    expect(pulse).toHaveTextContent('100');
+    const user = userEvent.setup();
+
+    await user.click(within(panel).getByRole('button', { name: 'Заблокировать' }));
+    await user.type(await screen.findByRole('textbox', { name: 'Причина' }), 'Ждём доступ');
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+
+    await waitFor(() => expect(pulse).toHaveTextContent('76'));
   });
 });

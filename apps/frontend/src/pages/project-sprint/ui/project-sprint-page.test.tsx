@@ -7,6 +7,7 @@ import type {
   SprintOverviewResponse,
   SprintPulseResponse,
 } from '@takt/contracts';
+import { focusManager } from '@tanstack/react-query';
 import { delay, http, HttpResponse } from 'msw';
 import { onTestFinished } from 'vitest';
 import {
@@ -2662,5 +2663,175 @@ describe('ProjectSprintPage: motion of the Pulse widget after a change', () => {
     const section = await pulse();
     expect(heartOf(section)).toBeInTheDocument();
     expect(sweepOf(section)).not.toBeInTheDocument();
+  });
+});
+
+describe('ProjectSprintPage: live Pulse', () => {
+  beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+  afterEach(() => vi.useRealTimers());
+
+  const nextPoll = () => act(() => vi.advanceTimersByTimeAsync(20_000));
+
+  const blocked = makeSprintPulse({
+    score: 76,
+    zone: 'skip',
+    reasons: [
+      {
+        kind: 'flow',
+        quietDays: 2,
+        issues: [
+          {
+            id: '6d2e3f63-7b1b-4b4c-8e72-000000000902',
+            key: 'TKT-2',
+            title: 'Описать API',
+            state: 'blocked',
+          },
+        ],
+      },
+    ],
+  });
+
+  it('shows 76 with the blocked issue after a block by another person', async () => {
+    let current = makeSprintPulse();
+    signedIn();
+    server.use(http.get(SPRINT_PULSE_PATH, () => HttpResponse.json(current)));
+    open();
+    const section = await pulse();
+    await userEvent
+      .setup({ advanceTimers: vi.advanceTimersByTime })
+      .click(await within(section).findByRole('button', { name: 'Как считается пульс?' }));
+    expect(section).toHaveTextContent('100 из 100');
+    current = blocked;
+
+    await nextPoll();
+
+    await waitFor(() => expect(section).toHaveTextContent('76 из 100'));
+    expect(section).toHaveTextContent('Сбивка');
+    expect(section).toHaveTextContent('Блокеры и застой');
+    expect(within(section).getByRole('link', { name: 'TKT-2 Описать API' })).toBeInTheDocument();
+    // The breakdown stays open over the new data.
+    expect(within(section).getByRole('table')).toBeInTheDocument();
+  });
+
+  it('keeps 100 after a failed refetch and shows 76 after the next one', async () => {
+    let answer = () => HttpResponse.json(makeSprintPulse());
+    let reads = 0;
+    signedIn();
+    server.use(
+      http.get(SPRINT_PULSE_PATH, () => {
+        reads += 1;
+        return answer();
+      }),
+    );
+    open();
+    const section = await pulse();
+    await waitFor(() => expect(section).toHaveTextContent('100 из 100'));
+    answer = () =>
+      HttpResponse.json(
+        { statusCode: 500, error: 'Error', message: 'Failed' },
+        { status: 500 },
+      ) as never;
+
+    await nextPoll();
+    await waitFor(() => expect(reads).toBe(2));
+    // Time for the answer to reach the screen.
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+
+    expect(section).toHaveTextContent('100 из 100');
+    expect(section).not.toHaveTextContent('Не удалось загрузить пульс');
+
+    answer = () => HttpResponse.json(blocked);
+    await nextPoll();
+
+    await waitFor(() => expect(section).toHaveTextContent('76 из 100'));
+  });
+
+  it('does not ask while the tab is hidden and asks on the return', async () => {
+    let reads = 0;
+    signedIn();
+    server.use(
+      http.get(SPRINT_PULSE_PATH, () => {
+        reads += 1;
+        return HttpResponse.json(reads === 1 ? makeSprintPulse() : blocked);
+      }),
+    );
+    open();
+    const section = await pulse();
+    await waitFor(() => expect(section).toHaveTextContent('100 из 100'));
+    onTestFinished(() => focusManager.setFocused(undefined));
+    act(() => focusManager.setFocused(false));
+
+    await nextPoll();
+    await nextPoll();
+    expect(reads).toBe(1);
+
+    act(() => focusManager.setFocused(true));
+    await waitFor(() => expect(section).toHaveTextContent('76 из 100'));
+  });
+
+  it('keeps 76 and stops asking after the sprint was completed elsewhere', async () => {
+    let completed = false;
+    let reads = 0;
+    signedIn();
+    server.use(
+      http.get(SPRINT_PULSE_PATH, () => {
+        reads += 1;
+        return completed
+          ? HttpResponse.json(
+              { statusCode: 409, error: 'Conflict', message: 'Done', code: 'SPRINT_NOT_ACTIVE' },
+              { status: 409 },
+            )
+          : HttpResponse.json(blocked);
+      }),
+    );
+    open();
+    const section = await pulse();
+    await waitFor(() => expect(section).toHaveTextContent('76 из 100'));
+    completed = true;
+
+    await nextPoll();
+    await waitFor(() => expect(reads).toBe(2));
+    await nextPoll();
+    await nextPoll();
+
+    expect(reads).toBe(2);
+    expect(section).toHaveTextContent('76 из 100');
+  });
+
+  it('keeps the error and its focused button while a poll after a failed first load runs', async () => {
+    let release = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let reads = 0;
+    signedIn();
+    server.use(
+      http.get(SPRINT_PULSE_PATH, async () => {
+        reads += 1;
+        if (reads === 1) {
+          return HttpResponse.json(
+            { statusCode: 500, error: 'Error', message: 'Failed' },
+            { status: 500 },
+          );
+        }
+        await released;
+        return HttpResponse.json(makeSprintPulse({ score: 76, zone: 'skip' }));
+      }),
+    );
+    open();
+    const section = await pulse();
+    const retry = await within(section).findByRole('button', { name: 'Повторить' });
+    retry.focus();
+
+    await nextPoll();
+    await waitFor(() => expect(reads).toBe(2));
+
+    expect(screen.getByText('Не удалось загрузить пульс')).toBeInTheDocument();
+    expect(retry).toBeInTheDocument();
+    expect(retry).toHaveFocus();
+
+    release();
+    await waitFor(() => expect(section).toHaveTextContent('76 из 100'));
+    expect(screen.queryByText('Не удалось загрузить пульс')).not.toBeInTheDocument();
   });
 });

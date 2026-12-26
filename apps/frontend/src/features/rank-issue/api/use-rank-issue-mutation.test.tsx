@@ -17,6 +17,7 @@ import {
 import { HttpResponse } from 'msw';
 import { makeHistoryEntry } from '@/test/history';
 import { watchHomeQueries } from '@/test/home';
+import { watchSprintPulse } from '@/test/pulse';
 import { server } from '@/test/server';
 import { useRankIssueMutation } from './use-rank-issue-mutation';
 
@@ -129,6 +130,33 @@ describe('useRankIssueMutation between sections', () => {
     );
 
     await waitFor(() => expect(reads).toEqual({ myIssues: 2, activeSprints: 2 }));
+  });
+
+  it('reads the Pulse again after a move to another section', async () => {
+    server.use(issueIsMoved());
+    const { queryClient, issue, sprint, result } = setup();
+    const pulse = await watchSprintPulse(queryClient);
+
+    await act(() =>
+      result.current.mutateAsync({ issueId: issue.id, sprintId: sprint.id, afterIssueId: null }),
+    );
+
+    await waitFor(() => expect(pulse.reads).toBe(2));
+  });
+
+  it('does not read the Pulse after a reorder inside a section', async () => {
+    server.use(issueIsMoved());
+    const { queryClient, issue, result } = setup();
+    const pulse = await watchSprintPulse(queryClient);
+    const reads = await watchHomeQueries(queryClient);
+
+    await act(() =>
+      result.current.mutateAsync({ issueId: issue.id, sprintId: null, afterIssueId: null }),
+    );
+
+    // The other reads of the move have arrived, so a read of the Pulse would have arrived too.
+    await waitFor(() => expect(reads).toEqual({ myIssues: 2, activeSprints: 2 }));
+    expect(pulse.reads).toBe(1);
   });
 
   it('refetches the card of the moved issue after the move', async () => {

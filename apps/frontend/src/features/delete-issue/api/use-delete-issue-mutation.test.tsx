@@ -14,6 +14,7 @@ import {
   makeSprint,
   makeSprintSection,
 } from '@/test/issues';
+import { watchSprintPulse } from '@/test/pulse';
 import { server } from '@/test/server';
 import { useDeleteIssueMutation } from './use-delete-issue-mutation';
 
@@ -126,5 +127,26 @@ describe('useDeleteIssueMutation and the notifications', () => {
 
     await waitFor(() => expect(reads).toBe(2));
     unsubscribe();
+  });
+});
+
+describe('useDeleteIssueMutation and the Pulse', () => {
+  it.each([
+    ['the issue is deleted', issueIsDeleted()],
+    ['the issue is already gone', deletionFails(404, 'ISSUE_NOT_FOUND')],
+  ])('reads the Pulse again when %s', async (_when, answer) => {
+    server.use(answer);
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(() => useDeleteIssueMutation('org-1', 'TKT', 'TKT-1'), {
+      wrapper,
+    });
+    const pulse = await watchSprintPulse(queryClient);
+
+    await act(() => result.current.mutateAsync().catch(() => undefined));
+
+    await waitFor(() => expect(pulse.reads).toBe(2));
   });
 });
