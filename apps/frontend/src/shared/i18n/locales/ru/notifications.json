@@ -6,7 +6,8 @@
     "assigned": "{{name}} назначает вам задачу",
     "mentioned": "{{name}} упоминает вас в комментарии",
     "commented": "{{name}} комментирует вашу задачу",
-    "statusChanged": "{{name}} меняет статус: {{from}} → {{to}}"
+    "statusChanged": "{{name}} меняет статус: {{from}} → {{to}}",
+    "sprintArrhythmia": "Пульс спринта в зоне «Аритмия»: {{score}} из 100"
   },
   "unread": "Не прочитано",
   "empty": "Уведомлений пока нет",
