@@ -82,6 +82,7 @@ describe('sprintOverviewResponseSchema', () => {
     ['a score of 101', { score: 101, zone: 'steady' }],
     ['an unknown zone', { score: 50, zone: 'flatline' }],
     ['a score without a zone', { score: 50 }],
+    ['a zone without a score', { zone: 'skip' }],
   ])('rejects a final pulse with %s', (_, finalPulse) => {
     const response = { ...active, finalPulse };
     expect(sprintOverviewResponseSchema.safeParse(response).success).toBe(false);

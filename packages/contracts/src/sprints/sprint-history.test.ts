@@ -36,6 +36,7 @@ describe('sprintHistoryResponseSchema', () => {
     ['a score of 101', { score: 101, zone: 'steady' }],
     ['an unknown zone', { score: 50, zone: 'flatline' }],
     ['a score without a zone', { score: 50 }],
+    ['a zone without a score', { zone: 'skip' }],
   ])('rejects a final pulse with %s', (_, invalid) => {
     const response = { sprints: [{ sprint, completedPoints: 5, finalPulse: invalid }] };
     expect(sprintHistoryResponseSchema.safeParse(response).success).toBe(false);

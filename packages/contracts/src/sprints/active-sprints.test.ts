@@ -61,6 +61,7 @@ describe('activeSprintsResponseSchema', () => {
     ['a score of 101', { score: 101, zone: 'steady' }],
     ['an unknown zone', { score: 50, zone: 'flatline' }],
     ['a score without a zone', { score: 50 }],
+    ['a zone without a score', { zone: 'skip' }],
   ])('rejects %s', (_, pulse) => {
     const response = { sprints: [{ ...takt, pulse }] };
     expect(activeSprintsResponseSchema.safeParse(response).success).toBe(false);
