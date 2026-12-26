@@ -7,12 +7,13 @@ import {
   sprintOverviewResponseSchema,
   sprintSchema,
 } from '@takt/contracts';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PASSWORD } from '../../../../test/auth-helpers.js';
 import { createTestApp } from '../../../../test/create-test-app.js';
 import { organizationTestKit } from '../../../../test/organization-test-helpers.js';
 import { newId } from '../../../shared/domain/id.js';
 import { anIssueRow } from '../../issues/testing/issue-row.js';
+import { PulseSprintReadings } from '../../pulse/infrastructure/pulse-sprint-readings.js';
 
 const errorOf = (body: unknown) => apiErrorSchema.parse(body);
 
@@ -700,6 +701,74 @@ describe('sprints (integration)', () => {
       expect(board.body).toEqual({ sprint: null, issues: [] });
     });
 
+    const finalPulseOf = async (w: World) =>
+      sprintOverviewResponseSchema.parse(
+        (await kit.send('get', `${w.base()}/1`, w.anna.cookie).expect(200)).body,
+      ).finalPulse;
+
+    /** `TKT-1` of 5 SP in `done` and the blocked `TKT-2` of 3 SP in `in_progress`. */
+    const blockedSprint = async (w: World) => {
+      const sprint = await activeSprint(w, [5, 'done'], [3, 'in_progress']);
+      await kit
+        .send('put', `${projectUrl(w)}/issues/${sprint.ids[1]}/blocker`, w.anna.cookie)
+        .send({ reason: 'Жду доступ', blockingIssueId: null })
+        .expect(200);
+      return sprint;
+    };
+
+    it('keeps the Pulse from before the open issues left the sprint', async () => {
+      const w = await world();
+      const { sprintId } = await blockedSprint(w);
+
+      await complete(w, sprintId).expect(200);
+
+      expect(await finalPulseOf(w)).toEqual({ score: 76, zone: 'skip' });
+    });
+
+    it('keeps 60 for a sprint whose issues have all left it', async () => {
+      const w = await world();
+      const { sprintId, ids } = await activeSprint(w, [5, 'todo'], [5, 'todo']);
+      for (const id of ids) {
+        await kit
+          .send('put', `${projectUrl(w)}/issues/${id}/backlog-position`, w.anna.cookie)
+          .send({ sprintId: null, afterIssueId: null })
+          .expect(204);
+      }
+
+      await complete(w, sprintId).expect(200);
+
+      expect(await finalPulseOf(w)).toEqual({ score: 60, zone: 'skip' });
+    });
+
+    it('keeps the final Pulse when a done issue goes back to work', async () => {
+      const w = await world();
+      const { sprintId, ids } = await blockedSprint(w);
+      await complete(w, sprintId).expect(200);
+
+      await kit
+        .send('patch', `${projectUrl(w)}/issues/${ids[0]}`, w.boris.cookie)
+        .send({ status: 'in_progress' })
+        .expect(200);
+      await complete(w, sprintId).expect(409);
+
+      expect(await finalPulseOf(w)).toEqual({ score: 76, zone: 'skip' });
+    });
+
+    it('rejects the completion and changes nothing when the Pulse cannot be measured', async () => {
+      const w = await world();
+      const { sprintId } = await blockedSprint(w);
+      const before = await stored(w);
+      const source = vi
+        .spyOn(app.get(PulseSprintReadings), 'measure')
+        .mockRejectedValueOnce(new Error('No Pulse'));
+
+      await complete(w, sprintId, NEXT).expect(500);
+      source.mockRestore();
+
+      expect((await sprintRow(sprintId)).status).toBe('active');
+      expect(await stored(w)).toEqual(before);
+    });
+
     it('lets the next sprint start after the completion', async () => {
       const w = await world();
       const { sprintId } = await activeSprint(w, [5, 'done']);
@@ -998,6 +1067,7 @@ describe('sprints (integration)', () => {
           endDate: '2027-01-17',
         },
         completedPoints: null,
+        finalPulse: null,
         progress: { issues: 3, doneIssues: 1, points: 8, donePoints: 5, unestimatedIssues: 1 },
         velocity: null,
         scopeChanges: [],
@@ -1064,10 +1134,22 @@ describe('sprints (integration)', () => {
       expect(body).toMatchObject({
         sprint: { id: second, status: 'planned', goal: null, committedPoints: null },
         completedPoints: null,
+        finalPulse: null,
         progress: { issues: 0, doneIssues: 0, points: 0, donePoints: 0, unestimatedIssues: 0 },
         velocity: 21,
         scopeChanges: [],
       });
+    });
+
+    it('returns a completed sprint with its final Pulse', async () => {
+      const w = await world();
+      const { id } = await completedSprint(w, 1, 5, 8);
+      await kit.prisma.sprint.update({
+        where: { id },
+        data: { finalPulseScore: 76, finalPulseZone: 'skip' },
+      });
+
+      expect((await overviewOf(w, 1)).finalPulse).toEqual({ score: 76, zone: 'skip' });
     });
 
     it('returns a completed sprint with its commitment and completed points and no progress', async () => {
@@ -1083,6 +1165,7 @@ describe('sprints (integration)', () => {
       expect(body).toMatchObject({
         sprint: { status: 'completed', committedPoints: 8 },
         completedPoints: 5,
+        finalPulse: null,
         progress: null,
       });
     });
@@ -1314,9 +1397,31 @@ describe('sprints (integration)', () => {
               endDate: '2027-01-17',
             },
             completedPoints: 5,
+            finalPulse: null,
           },
         ],
       });
+    });
+
+    it('returns the final Pulse of each sprint, empty for a sprint without one', async () => {
+      const w = await world();
+      await stored(w, 1, 'completed', '2027-01-03T12:00:00Z');
+      const second = await stored(w, 2, 'completed', '2027-01-17T12:00:00Z');
+      await kit.prisma.sprint.update({
+        where: { id: second },
+        data: { finalPulseScore: 76, finalPulseZone: 'skip' },
+      });
+
+      const res = await history(w).expect(200);
+
+      expect(
+        sprintHistoryResponseSchema
+          .parse(res.body)
+          .sprints.map((item) => [item.sprint.name, item.finalPulse]),
+      ).toEqual([
+        ['Спринт 2', { score: 76, zone: 'skip' }],
+        ['Спринт 1', null],
+      ]);
     });
 
     it('leaves out the active and the planned sprints', async () => {

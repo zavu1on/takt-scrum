@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { SprintPulseReading, SprintPulseZones } from '../../domain/sprint-pulse-reading.js';
 import { SprintStatuses } from '../../domain/sprint-statuses.js';
 import { FakeSprintIssues } from '../../testing/fake-sprint-issues.js';
+import { FakeSprintPulse } from '../../testing/fake-sprint-pulse.js';
 import { InMemorySprintRepository } from '../../testing/in-memory-sprint.repository.js';
 import { InMemoryVisibleProjects } from '../../testing/in-memory-visible-projects.js';
 import { aSprint } from '../../testing/sprint.factory.js';
 import { SprintIssuesGateway } from '../sprint-issues-gateway.js';
+import { SprintPulseGateway } from '../sprint-pulse-gateway.js';
 import { GetActiveSprintCardsUseCase } from './get-active-sprint-cards.use-case.js';
 
 const setup = () => {
@@ -13,9 +16,12 @@ const setup = () => {
   const issues = new FakeSprintIssues();
   const gateway = new SprintIssuesGateway();
   gateway.bind(issues);
-  const useCase = new GetActiveSprintCardsUseCase(projects, sprints, gateway);
+  const pulse = new FakeSprintPulse();
+  const pulseGateway = new SprintPulseGateway();
+  pulseGateway.bind(pulse);
+  const useCase = new GetActiveSprintCardsUseCase(projects, sprints, gateway, pulseGateway);
   const cards = () => useCase.execute({ organizationId: 'org-1', membershipId: 'anna' });
-  return { projects, sprints, issues, cards };
+  return { projects, sprints, issues, pulse, cards };
 };
 
 const project = (key: string) => ({ id: key, key, name: `Project ${key}` });
@@ -81,6 +87,40 @@ describe('GetActiveSprintCardsUseCase', () => {
     await s.sprints.add(activeSprint('OLD'));
 
     expect((await s.cards()).map((card) => card.project.key)).toEqual(['TKT']);
+  });
+
+  it('takes the Pulse of all cards with one call', async () => {
+    const s = setup();
+    s.projects.setList('org-1', 'anna', [project('TKT'), project('WEB')]);
+    await s.sprints.add(activeSprint('TKT'));
+    await s.sprints.add(activeSprint('WEB', 4));
+    s.pulse.readingOf('TKT-1', SprintPulseReading.of(79, SprintPulseZones.Skip));
+
+    const cards = await s.cards();
+
+    expect(cards.map((card) => [card.pulse.score, card.pulse.zone])).toEqual([
+      [79, 'skip'],
+      [100, 'steady'],
+    ]);
+    expect(s.pulse.requests).toEqual([
+      {
+        organizationId: 'org-1',
+        sprints: [
+          { sprintId: 'TKT-1', projectId: 'TKT', projectKey: 'TKT' },
+          { sprintId: 'WEB-4', projectId: 'WEB', projectKey: 'WEB' },
+        ],
+      },
+    ]);
+  });
+
+  it('has no card for a sprint that was completed between the reads', async () => {
+    const s = setup();
+    s.projects.setList('org-1', 'anna', [project('TKT'), project('WEB')]);
+    await s.sprints.add(activeSprint('TKT'));
+    await s.sprints.add(activeSprint('WEB', 4));
+    s.pulse.readingOf('TKT-1', null);
+
+    expect((await s.cards()).map((card) => card.project.key)).toEqual(['WEB']);
   });
 
   it('returns nothing for an organization without projects', async () => {

@@ -9,7 +9,7 @@ describe('active sprints of an organization (integration)', () => {
   let kit: ReturnType<typeof organizationTestKit>;
 
   beforeAll(async () => {
-    app = await createTestApp();
+    app = await createTestApp({ e2eClock: true });
     kit = organizationTestKit(app);
   });
 
@@ -104,6 +104,50 @@ describe('active sprints of an organization (integration)', () => {
       project: { key: 'WEB', name: 'Проект WEB' },
       sprint: { name: 'Спринт 4', status: 'active' },
     });
+  });
+
+  it('gives a Member outside the projects the Pulse of each sprint, as the sprint page does', async () => {
+    const w = await world('TKT', 'WEB');
+    // Monday 11 January, the middle of the sprint.
+    const now = '2027-01-11T09:00:00Z';
+    const tkt = await w.plan('TKT', 'Спринт 1');
+    const done = [await w.addIssue('TKT', tkt, 5), await w.addIssue('TKT', tkt, 2)];
+    await w.addIssue('TKT', tkt, 13);
+    await w.start('TKT', tkt, 'Цель');
+    for (const key of done) {
+      await kit
+        .send('put', `${w.base}/projects/TKT/issues/${key}/board-status`, w.anna.cookie)
+        .send({ status: 'done' })
+        .expect(204);
+    }
+    const web = await w.plan('WEB', 'Спринт 4');
+    const half = await w.addIssue('WEB', web, 8);
+    await w.addIssue('WEB', web, 8);
+    await w.start('WEB', web, 'Цель');
+    await kit
+      .send('put', `${w.base}/projects/WEB/issues/${half}/board-status`, w.anna.cookie)
+      .send({ status: 'done' })
+      .expect(204);
+    const gleb = await kit.signUp({ name: 'Глеб' });
+    await kit.addMember(w.org.id, gleb.email, 'member');
+
+    const res = await kit
+      .send('get', `${w.base}/active-sprints`, gleb.cookie)
+      .set('X-Takt-Now', now)
+      .expect(200);
+    const sprints = activeSprintsResponseSchema.parse(res.body).sprints;
+
+    expect(Object.fromEntries(sprints.map((item) => [item.project.key, item.pulse]))).toEqual({
+      TKT: { score: 79, zone: 'skip' },
+      WEB: { score: 100, zone: 'steady' },
+    });
+    for (const { project, sprint, pulse } of sprints) {
+      const page = await kit
+        .send('get', `${w.base}/projects/${project.key}/sprints/${sprint.id}/pulse`, gleb.cookie)
+        .set('X-Takt-Now', now)
+        .expect(200);
+      expect(page.body).toMatchObject(pulse);
+    }
   });
 
   it('returns an empty list when a project has only a completed and a planned sprint', async () => {

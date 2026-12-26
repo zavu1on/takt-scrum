@@ -3,6 +3,7 @@ import { CalendarDate } from '../../../shared/domain/calendar-date.js';
 import { SprintGoal } from '../domain/sprint-goal.js';
 import { SprintName } from '../domain/sprint-name.js';
 import { SprintPeriod } from '../domain/sprint-period.js';
+import { SprintPulseReading, type SprintPulseZones } from '../domain/sprint-pulse-reading.js';
 import type { SprintStatuses } from '../domain/sprint-statuses.js';
 import { Sprint } from '../domain/sprint.js';
 
@@ -23,6 +24,11 @@ export const sprintMapper = {
       committedPoints: row.committedPoints,
       completedPoints: row.completedPoints,
       completedAt: row.completedAt,
+      // The database keeps both columns set or both empty.
+      finalPulse:
+        row.finalPulseScore === null
+          ? null
+          : SprintPulseReading.restore(row.finalPulseScore, row.finalPulseZone as SprintPulseZones),
     });
   },
 
@@ -45,6 +51,8 @@ export const sprintMapper = {
       status: sprint.status,
       completedAt: sprint.completedAt,
       completedPoints: sprint.completedPoints,
+      finalPulseScore: sprint.finalPulse?.score ?? null,
+      finalPulseZone: sprint.finalPulse?.zone ?? null,
     };
   },
 

@@ -4,6 +4,7 @@ import { CalendarDate } from '../../../shared/domain/calendar-date.js';
 import { SprintGoal } from './sprint-goal.js';
 import { SprintName } from './sprint-name.js';
 import { SprintPeriod } from './sprint-period.js';
+import { SprintPulseReading, SprintPulseZones } from './sprint-pulse-reading.js';
 import { SprintStatuses } from './sprint-statuses.js';
 import { Sprint } from './sprint.js';
 import {
@@ -109,6 +110,7 @@ describe('Sprint', () => {
 
   describe('complete', () => {
     const at = new Date('2027-01-11T09:30:00.000Z');
+    const pulse = SprintPulseReading.of(76, SprintPulseZones.Skip);
     const anActiveSprint = () =>
       aSprint({ status: SprintStatuses.Active, goal: 'Ship the board', committedPoints: 8 });
     const anIssue = (issueId: string, storyPoints: number | null, done: boolean) => ({
@@ -119,7 +121,7 @@ describe('Sprint', () => {
 
     it('becomes completed at the given time and keeps its dates, goal and commitment', () => {
       const sprint = anActiveSprint();
-      sprint.complete({ issues: [anIssue('a', 8, true)], at });
+      sprint.complete({ issues: [anIssue('a', 8, true)], pulse, at });
       expect(sprint.status).toBe(SprintStatuses.Completed);
       expect(sprint.completedAt).toEqual(at);
       expect(sprint.period.start.toString()).toBe('2027-01-04');
@@ -128,10 +130,18 @@ describe('Sprint', () => {
       expect(sprint.committedPoints).toBe(8);
     });
 
+    it('keeps the Pulse of the moment of the completion', () => {
+      const sprint = anActiveSprint();
+      expect(sprint.finalPulse).toBeNull();
+      sprint.complete({ issues: [anIssue('a', 5, true)], pulse, at });
+      expect(sprint.finalPulse).toMatchObject({ score: 76, zone: 'skip' });
+    });
+
     it('counts the points of the done issues only', () => {
       const sprint = anActiveSprint();
       const completion = sprint.complete({
         issues: [anIssue('a', 5, true), anIssue('b', 3, false)],
+        pulse,
         at,
       });
       expect(completion.points).toBe(5);
@@ -146,6 +156,7 @@ describe('Sprint', () => {
           anIssue('b', 3, false),
           anIssue('d', 2, true),
         ],
+        pulse,
         at,
       });
       expect(completion.doneIssueIds).toEqual(['a', 'd']);
@@ -154,20 +165,20 @@ describe('Sprint', () => {
 
     it('counts an issue that was added after the start, above the commitment', () => {
       const sprint = aSprint({ status: SprintStatuses.Active, committedPoints: 5 });
-      sprint.complete({ issues: [anIssue('a', 5, true), anIssue('b', 3, true)], at });
+      sprint.complete({ issues: [anIssue('a', 5, true), anIssue('b', 3, true)], pulse, at });
       expect(sprint.completedPoints).toBe(8);
       expect(sprint.committedPoints).toBe(5);
     });
 
     it('counts a done issue without an estimate as 0 points', () => {
       const sprint = anActiveSprint();
-      sprint.complete({ issues: [anIssue('a', 5, true), anIssue('b', null, true)], at });
+      sprint.complete({ issues: [anIssue('a', 5, true), anIssue('b', null, true)], pulse, at });
       expect(sprint.completedPoints).toBe(5);
     });
 
     it('completes a sprint without issues with 0 points', () => {
       const sprint = anActiveSprint();
-      const completion = sprint.complete({ issues: [], at });
+      const completion = sprint.complete({ issues: [], pulse, at });
       expect(sprint.status).toBe(SprintStatuses.Completed);
       expect(sprint.completedPoints).toBe(0);
       expect(completion.doneIssueIds).toEqual([]);
@@ -176,12 +187,13 @@ describe('Sprint', () => {
 
     it('does not complete a planned sprint', () => {
       const sprint = aSprint({ status: SprintStatuses.Planned });
-      expect(() => sprint.complete({ issues: [anIssue('a', 5, true)], at })).toThrow(
+      expect(() => sprint.complete({ issues: [anIssue('a', 5, true)], pulse, at })).toThrow(
         SprintNotActiveError,
       );
       expect(sprint.status).toBe(SprintStatuses.Planned);
       expect(sprint.completedPoints).toBeNull();
       expect(sprint.completedAt).toBeNull();
+      expect(sprint.finalPulse).toBeNull();
     });
 
     it('does not complete a completed sprint again', () => {
@@ -190,12 +202,14 @@ describe('Sprint', () => {
         status: SprintStatuses.Completed,
         completedPoints: 5,
         completedAt,
+        finalPulse: SprintPulseReading.of(100, SprintPulseZones.Steady),
       });
-      expect(() => sprint.complete({ issues: [anIssue('a', 8, true)], at })).toThrow(
+      expect(() => sprint.complete({ issues: [anIssue('a', 8, true)], pulse, at })).toThrow(
         SprintNotActiveError,
       );
       expect(sprint.completedPoints).toBe(5);
       expect(sprint.completedAt).toEqual(completedAt);
+      expect(sprint.finalPulse).toMatchObject({ score: 100 });
     });
   });
 

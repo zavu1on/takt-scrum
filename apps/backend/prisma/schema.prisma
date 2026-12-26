@@ -423,6 +423,15 @@ enum SprintStatus {
   @@map("sprint_status")
 }
 
+/// The zone of a Pulse score.
+enum PulseZone {
+  steady
+  skip
+  arrhythmia
+
+  @@map("pulse_zone")
+}
+
 enum SprintIssueOutcome {
   done
   carried_over
@@ -445,6 +454,9 @@ model Sprint {
   completedAt     DateTime?    @map("completed_at") @db.Timestamptz()
   committedPoints Int?         @map("committed_points")
   completedPoints Int?         @map("completed_points")
+  /// The Pulse at the completion. A CHECK keeps the score in 0..100 and both columns set together.
+  finalPulseScore Int?         @map("final_pulse_score") @db.SmallInt
+  finalPulseZone  PulseZone?   @map("final_pulse_zone")
   createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz()
 

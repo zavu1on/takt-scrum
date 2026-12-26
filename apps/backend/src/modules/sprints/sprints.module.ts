@@ -13,6 +13,7 @@ import { ProjectsProjectLock } from './infrastructure/projects-project-lock.js';
 import { OrganizationTimeZone } from './application/ports/organization-time-zone.js';
 import { SprintNumberSequence } from './application/ports/sprint-number-sequence.js';
 import { SprintIssuesGateway } from './application/sprint-issues-gateway.js';
+import { SprintPulseGateway } from './application/sprint-pulse-gateway.js';
 import { SprintRepository } from './application/ports/sprint.repository.js';
 import { SprintScopeRepository } from './application/ports/sprint-scope.repository.js';
 import { SprintUserDirectory } from './application/ports/sprint-user-directory.js';
@@ -67,6 +68,7 @@ import { SprintsController } from './presentation/sprints.controller.js';
     RemoveIssueFromSprintScopeUseCase,
     RecordSprintEstimateChangeUseCase,
     SprintIssuesGateway,
+    SprintPulseGateway,
   ],
   exports: [
     ListActiveSprintsUseCase,
@@ -79,6 +81,7 @@ import { SprintsController } from './presentation/sprints.controller.js';
     RemoveIssueFromSprintScopeUseCase,
     RecordSprintEstimateChangeUseCase,
     SprintIssuesGateway,
+    SprintPulseGateway,
   ],
 })
 export class SprintsModule {}

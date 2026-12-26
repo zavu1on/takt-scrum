@@ -5,6 +5,7 @@ import { expectNoDeadlock, holdUntilBlocking, settle } from '../../../../../test
 import { IssueNotFoundError, IssueNotOnBoardError } from '../../domain/issues.errors.js';
 import { PrismaUnitOfWork } from '../../../../prisma/prisma-unit-of-work.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
+import { ServerClock } from '../../../../clock/server-clock.js';
 import { newId } from '../../../../shared/domain/id.js';
 import { IssueStatuses, IssueTypes } from '../../domain/issue-enums.js';
 import { SprintRepository } from '../../../sprints/application/ports/sprint.repository.js';
@@ -798,6 +799,7 @@ describe('lock order of the issue use cases', () => {
     ) =>
       app.get(CompleteSprintUseCase).execute({
         ...project,
+        projectKey: 'TKT',
         membershipId: actorMembershipId,
         sprintLengthDays: 14,
         sprintId,
@@ -940,6 +942,76 @@ describe('lock order of the issue use cases', () => {
       expect((await sprintRow(sprintId)).completedPoints).toBe(5);
       expect(await estimateLog(sprintId)).toEqual([]);
       expect((await issueRow(ids[0]!)).storyPoints).toBe(8);
+    });
+
+    describe('while a blocked card moves to done', () => {
+      // Monday, the middle of the sprint: the Pulse depends on what is left.
+      const at = new Date('2027-01-11T09:00:00Z');
+      const onMonday = <T>(work: () => T) => app.get(ServerClock).runAt(at, work);
+
+      /** `TKT-1` of 5 SP in `done` and the blocked `TKT-2` of 3 SP in `review`. */
+      const aBlockedSprint = async () => {
+        const sprint = await anActiveSprint(
+          project,
+          { storyPoints: 5, status: IssueStatuses.Done },
+          { storyPoints: 3, status: IssueStatuses.Review },
+        );
+        await app.get(BlockIssueUseCase).execute({
+          ...project,
+          projectKey: 'TKT',
+          actorUserId,
+          ref: 'TKT-2',
+          reason: 'No access',
+          blockingIssueId: null,
+        });
+        return sprint;
+      };
+
+      const moveBlockedToDone = () =>
+        app.get(MoveIssueOnBoardUseCase).execute({
+          ...project,
+          projectKey: 'TKT',
+          actorUserId,
+          ref: 'TKT-2',
+          status: IssueStatuses.Done,
+        });
+
+      const resultOf = async (sprintId: string) => {
+        const { completedPoints, finalPulseScore } = await sprintRow(sprintId);
+        return { completedPoints, finalPulseScore };
+      };
+
+      it('counts the card in the points and in the Pulse when the move is first', async () => {
+        const { sprintId } = await aBlockedSprint();
+        const hold = holdUntilBlocking(prisma, app.get(IssueRepository), 'findByRefForUpdate');
+
+        const move = onMonday(moveBlockedToDone);
+        await hold.reached;
+        const errors = await settle(
+          move,
+          onMonday(() => complete(project, sprintId, 'backlog')),
+        );
+        hold.restore();
+
+        expect(hold.blockedOther).toBe(true);
+        expect(errors).toEqual([null, null]);
+        expect(await resultOf(sprintId)).toEqual({ completedPoints: 8, finalPulseScore: 100 });
+      });
+
+      it('counts the card in neither when the completion is first', async () => {
+        const { sprintId } = await aBlockedSprint();
+        const hold = holdUntilBlocking(prisma, app.get(IssueRepository), 'listSprintIssues');
+
+        const completion = onMonday(() => complete(project, sprintId, 'backlog'));
+        await hold.reached;
+        const errors = await settle(completion, onMonday(moveBlockedToDone));
+        hold.restore();
+
+        expect(hold.blockedOther).toBe(true);
+        expect(errors[0]).toBeNull();
+        expect(errors[1]).toBeInstanceOf(IssueNotOnBoardError);
+        expect(await resultOf(sprintId)).toEqual({ completedPoints: 5, finalPulseScore: 76 });
+      });
     });
 
     const assignedSprint = async () => {

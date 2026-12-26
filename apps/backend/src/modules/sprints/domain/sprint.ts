@@ -3,6 +3,7 @@ import { SprintCommitment } from './sprint-commitment.js';
 import { SprintCompletion, type CompletionIssue } from './sprint-completion.js';
 import type { SprintName } from './sprint-name.js';
 import type { SprintPeriod } from './sprint-period.js';
+import type { SprintPulseReading } from './sprint-pulse-reading.js';
 import { SprintStatuses } from './sprint-statuses.js';
 import {
   ActiveSprintExistsError,
@@ -25,11 +26,15 @@ export interface SprintState {
   /** Points of the done issues at the completion; null until the sprint is completed. */
   completedPoints: number | null;
   completedAt: Date | null;
+  /** The Pulse at the completion; null before it and for sprints completed without one. */
+  finalPulse: SprintPulseReading | null;
 }
 
 export interface CompleteSprintInput {
   /** The issues that are in the sprint now, in rank order. */
   issues: readonly CompletionIssue[];
+  /** The Pulse of the sprint with these issues, before the open ones leave it. */
+  pulse: SprintPulseReading;
   at: Date;
 }
 
@@ -64,6 +69,7 @@ export class Sprint {
       committedPoints: null,
       completedPoints: null,
       completedAt: null,
+      finalPulse: null,
     });
   }
 
@@ -99,18 +105,27 @@ export class Sprint {
   }
 
   /**
+   * Lets a caller check the rule of the completion before it prepares the input.
+   * @throws SprintNotActiveError when the sprint is not active
+   */
+  assertCompletable(): void {
+    if (this.state.status !== SprintStatuses.Active) {
+      throw new SprintNotActiveError('Only an active sprint can be completed');
+    }
+  }
+
+  /**
    * Completes the sprint and takes its result. The dates, the goal and the commitment stay.
    * The state does not change when the rule fails.
    * @throws SprintNotActiveError when the sprint is not active
    */
   complete(input: CompleteSprintInput): SprintCompletion {
-    if (this.state.status !== SprintStatuses.Active) {
-      throw new SprintNotActiveError('Only an active sprint can be completed');
-    }
+    this.assertCompletable();
     const completion = SprintCompletion.of(input.issues);
     this.state.status = SprintStatuses.Completed;
     this.state.completedAt = input.at;
     this.state.completedPoints = completion.points;
+    this.state.finalPulse = input.pulse;
     return completion;
   }
 
@@ -159,5 +174,8 @@ export class Sprint {
   }
   get completedAt(): Date | null {
     return this.state.completedAt;
+  }
+  get finalPulse(): SprintPulseReading | null {
+    return this.state.finalPulse;
   }
 }

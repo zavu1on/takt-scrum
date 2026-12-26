@@ -2,6 +2,7 @@ import { CalendarDate } from '../../../shared/domain/calendar-date.js';
 import { SprintGoal } from '../domain/sprint-goal.js';
 import { SprintName } from '../domain/sprint-name.js';
 import { SprintPeriod } from '../domain/sprint-period.js';
+import type { SprintPulseReading } from '../domain/sprint-pulse-reading.js';
 import { SprintStatuses } from '../domain/sprint-statuses.js';
 import { Sprint } from '../domain/sprint.js';
 
@@ -19,6 +20,7 @@ export interface ASprintOptions {
   committedPoints?: number | null;
   completedPoints?: number | null;
   completedAt?: Date | null;
+  finalPulse?: SprintPulseReading | null;
 }
 
 /** Builds a stored sprint. Only the fields that matter to a test are set. */
@@ -41,5 +43,6 @@ export function aSprint(options: ASprintOptions = {}): Sprint {
     committedPoints: options.committedPoints ?? null,
     completedPoints: options.completedPoints ?? null,
     completedAt: options.completedAt ?? null,
+    finalPulse: options.finalPulse ?? null,
   });
 }

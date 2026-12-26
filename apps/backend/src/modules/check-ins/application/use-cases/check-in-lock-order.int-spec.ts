@@ -115,6 +115,7 @@ describe('lock order of a check-in with issues', () => {
 
     const completion = app.get(CompleteSprintUseCase).execute({
       ...project,
+      projectKey: 'TKT',
       membershipId: anna.membershipId,
       sprintLengthDays: 14,
       sprintId,
