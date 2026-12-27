@@ -51,6 +51,7 @@
     },
     "notes": {
       "notEstimated": "Issues are not estimated, so the burndown counts issues",
+      "noIssuesLeft": "No issues are left in the sprint, so the burndown counts issues",
       "unestimated": "Issues without an estimate: {{count}}. They count as 0 SP in the remaining work"
     }
   }

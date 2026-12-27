@@ -663,6 +663,7 @@ describe('ProjectReportsPage', () => {
   });
   describe('estimate notes', () => {
     const NOT_ESTIMATED = 'Задачи не оценены, поэтому burndown построен по числу задач';
+    const NO_ISSUES_LEFT = 'В спринте не осталось задач, поэтому burndown построен по числу задач';
     const unestimated = () => screen.queryByText(/^Задач без оценки/);
 
     it('says that a sprint without estimates is counted by issues', async () => {
@@ -698,6 +699,31 @@ describe('ProjectReportsPage', () => {
       await chart();
       expect(screen.queryByText(NOT_ESTIMATED)).not.toBeInTheDocument();
       expect(unestimated()).not.toBeInTheDocument();
+      expect(screen.getByText(NO_ISSUES_LEFT)).toBeInTheDocument();
+    });
+
+    it('explains the count of issues after all issues have left the sprint', async () => {
+      withBurndown(
+        makeBurndown({
+          unit: 'issues',
+          committed: 3,
+          unestimatedIssues: 0,
+          start: { date: '2027-01-04', remaining: 3 },
+          days: makeBurndownDays([3, 1, 0]),
+        }),
+      );
+      open();
+      expect(await screen.findByText(NO_ISSUES_LEFT)).toBeInTheDocument();
+      expect(screen.queryByText(NOT_ESTIMATED)).not.toBeInTheDocument();
+    });
+
+    it('writes no note when every issue of a sprint in SP is estimated', async () => {
+      withBurndown(makeBurndown({ unit: 'points', unestimatedIssues: 0 }));
+      open();
+      await chart();
+      expect(screen.queryByText(NOT_ESTIMATED)).not.toBeInTheDocument();
+      expect(screen.queryByText(NO_ISSUES_LEFT)).not.toBeInTheDocument();
+      expect(unestimated()).not.toBeInTheDocument();
     });
 
     it('counts the issues without an estimate as 0 SP', async () => {
@@ -710,13 +736,17 @@ describe('ProjectReportsPage', () => {
     });
 
     it.each([
-      ['issues', 'Issues are not estimated, so the burndown counts issues'],
-      ['points', 'Issues without an estimate: 2. They count as 0 SP in the remaining work'],
-    ] as const)('writes the note in English for the unit %s', async (unit, note) => {
-      withBurndown(makeBurndown({ unit, unestimatedIssues: 2 }));
-      server.use(meAs(makeUser({ locale: 'en' })));
-      renderWithProviders('/o/acme/p/TKT/reports', { locale: 'en' });
-      expect(await screen.findByText(note)).toBeInTheDocument();
-    });
+      ['issues', 2, 'Issues are not estimated, so the burndown counts issues'],
+      ['issues', 0, 'No issues are left in the sprint, so the burndown counts issues'],
+      ['points', 2, 'Issues without an estimate: 2. They count as 0 SP in the remaining work'],
+    ] as const)(
+      'writes the note in English for %s with %i unestimated',
+      async (unit, count, note) => {
+        withBurndown(makeBurndown({ unit, unestimatedIssues: count }));
+        server.use(meAs(makeUser({ locale: 'en' })));
+        renderWithProviders('/o/acme/p/TKT/reports', { locale: 'en' });
+        expect(await screen.findByText(note)).toBeInTheDocument();
+      },
+    );
   });
 });
