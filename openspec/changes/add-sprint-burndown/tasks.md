@@ -2,7 +2,7 @@
 
 ## 1. [contracts] Начатые спринты и burndown
 
-- [ ] 1.1 [contracts] Добавить `startedSprintsResponseSchema`, `sprintBurndownResponseSchema`, `BURNDOWN_UNITS` и коды `SPRINT_NOT_STARTED` и `SPRINT_TOO_LONG` по design D2, экспортировать всё из `src/index.ts`; тесты принимают burndown активного и завершённого спринта, дробный идеал и пустой остаток и отклоняют пустой список дней, неверную дату, отрицательный остаток, дробный остаток и неизвестную единицу (covers sprint-burndown: Неделя работы, Спринт завершён раньше срока; reports: Активный и завершённые спринты). `verify: pnpm --filter @takt/contracts typecheck && pnpm --filter @takt/contracts test sprints && pnpm --filter @takt/contracts build`
+- [x] 1.1 [contracts] Добавить `startedSprintsResponseSchema`, `sprintBurndownResponseSchema`, `BURNDOWN_UNITS` и коды `SPRINT_NOT_STARTED` и `SPRINT_TOO_LONG` по design D2, экспортировать всё из `src/index.ts`; тесты принимают burndown активного и завершённого спринта, дробный идеал и пустой остаток и отклоняют пустой список дней, неверную дату, отрицательный остаток, дробный остаток и неизвестную единицу (covers sprint-burndown: Неделя работы, Спринт завершён раньше срока; reports: Активный и завершённые спринты). `verify: pnpm --filter @takt/contracts typecheck && pnpm --filter @takt/contracts test sprints && pnpm --filter @takt/contracts build`
 
 ## 2. [backend] Расчёт burndown в домене
 
