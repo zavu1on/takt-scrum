@@ -6,6 +6,8 @@ import type { SprintScopeItem } from '../domain/sprint-scope-item.js';
 export class InMemorySprintScopeRepository extends SprintScopeRepository {
   readonly items: SprintScopeItem[] = [];
   readonly changes: SprintScopeChange[] = [];
+  /** The reads of a whole sprint in order, for tests that check what a use case reads. */
+  readonly reads: string[] = [];
 
   find(sprintId: string, issueId: string): Promise<SprintScopeItem | null> {
     return Promise.resolve(
@@ -25,7 +27,13 @@ export class InMemorySprintScopeRepository extends SprintScopeRepository {
     return Promise.resolve();
   }
 
+  listItems(sprintId: string): Promise<SprintScopeItem[]> {
+    this.reads.push('listItems');
+    return Promise.resolve(this.items.filter((item) => item.sprintId === sprintId));
+  }
+
   listChanges(sprintId: string): Promise<SprintScopeChange[]> {
+    this.reads.push('listChanges');
     const found = this.changes.filter((change) => change.sprintId === sprintId);
     found.sort(
       (a, b) => b.occurredAt.getTime() - a.occurredAt.getTime() || b.id.localeCompare(a.id),

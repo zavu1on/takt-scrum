@@ -13,6 +13,7 @@ import { InMemorySprintScopeRepository } from '../../testing/in-memory-sprint-sc
 import { InMemorySprintRepository } from '../../testing/in-memory-sprint.repository.js';
 import { aSprint } from '../../testing/sprint.factory.js';
 import { SprintIssuesGateway } from '../sprint-issues-gateway.js';
+import { SprintScopeLogReader } from '../sprint-scope-log-reader.js';
 import { GetProjectVelocityUseCase } from './get-project-velocity.use-case.js';
 import { GetSprintOverviewUseCase } from './get-sprint-overview.use-case.js';
 
@@ -30,8 +31,7 @@ const setup = () => {
     sprints,
     new GetProjectVelocityUseCase(sprints),
     gateway,
-    scope,
-    users,
+    new SprintScopeLogReader(scope, gateway, users),
   );
   const overview = (number: number) => useCase.execute({ projectId: 'project-1', number });
   return { sprints, issues, scope, overview };

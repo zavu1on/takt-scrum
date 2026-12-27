@@ -2,14 +2,21 @@ import {
   type SprintIssueRefView,
   type SprintProgressView,
   SprintIssuesQuery,
+  type SprintStatusHistoryView,
   type SprintWorkView,
 } from '../application/ports/sprint-issues.query.js';
+import { IssueFields } from '../domain/issue-change.js';
 import { IssueStatuses } from '../domain/issue-enums.js';
+import { IssueEventValueChange, IssueUpdatedEvent } from '../domain/issue-event.js';
+import { InMemoryIssueActivityLog } from './in-memory-issue-activity.log.js';
 import type { InMemoryIssueRepository } from './in-memory-issue.repository.js';
 
 /** Fake of the sprint issues read model over the fake repository. */
 export class InMemorySprintIssuesQuery extends SprintIssuesQuery {
-  constructor(private readonly issues: InMemoryIssueRepository) {
+  constructor(
+    private readonly issues: InMemoryIssueRepository,
+    private readonly activity = new InMemoryIssueActivityLog(),
+  ) {
     super();
   }
 
@@ -50,6 +57,37 @@ export class InMemorySprintIssuesQuery extends SprintIssuesQuery {
           deleted: false,
         })),
     );
+  }
+
+  statusHistories(
+    projectId: string,
+    issueIds: readonly string[],
+  ): Promise<SprintStatusHistoryView[]> {
+    return Promise.resolve(
+      this.issues
+        .allInProject(projectId)
+        .filter((issue) => issueIds.includes(issue.id))
+        .map((issue) => ({
+          issueId: issue.id,
+          done: issue.status === IssueStatuses.Done,
+          changes: this.statusChangesOf(issue.id),
+        })),
+    );
+  }
+
+  private statusChangesOf(issueId: string): SprintStatusHistoryView['changes'] {
+    return this.activity.all().flatMap((event) => {
+      if (event.issueId !== issueId || !(event instanceof IssueUpdatedEvent)) return [];
+      const { change } = event;
+      if (!(change instanceof IssueEventValueChange) || change.field !== IssueFields.Status) {
+        return [];
+      }
+      return {
+        at: event.occurredAt,
+        wasDone: change.from === IssueStatuses.Done,
+        isDone: change.to === IssueStatuses.Done,
+      };
+    });
   }
 
   private inSprint(projectId: string, sprintId: string) {

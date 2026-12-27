@@ -9,6 +9,7 @@ import {
   type SprintIssueRefView,
   type SprintProgressView,
   SprintIssuesQuery,
+  type SprintStatusHistoryView,
 } from '../application/ports/sprint-issues.query.js';
 
 /** Gives the sprints context the backlog lock and the issues of its sprints, and moves them. */
@@ -42,5 +43,12 @@ export class IssuesSprintIssuesSource implements SprintIssuesSource {
 
   issueRefs(projectId: string, issueIds: readonly string[]): Promise<SprintIssueRefView[]> {
     return this.query.issueRefs(projectId, issueIds);
+  }
+
+  statusHistories(
+    projectId: string,
+    issueIds: readonly string[],
+  ): Promise<SprintStatusHistoryView[]> {
+    return this.query.statusHistories(projectId, issueIds);
   }
 }

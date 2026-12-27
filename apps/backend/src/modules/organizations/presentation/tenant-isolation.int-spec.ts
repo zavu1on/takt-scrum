@@ -165,6 +165,11 @@ const ROUTES: {
   },
   {
     method: 'get',
+    path: '/api/organizations/:orgId/projects/:projectKey/sprints/started',
+    adminOnly: false,
+  },
+  {
+    method: 'get',
     path: '/api/organizations/:orgId/projects/:projectKey/sprints',
     adminOnly: false,
   },
@@ -212,6 +217,11 @@ const ROUTES: {
   {
     method: 'get',
     path: '/api/organizations/:orgId/projects/:projectKey/sprints/:sprintNumber',
+    adminOnly: false,
+  },
+  {
+    method: 'get',
+    path: '/api/organizations/:orgId/projects/:projectKey/sprints/:sprintNumber/burndown',
     adminOnly: false,
   },
   {

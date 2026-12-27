@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { DoneChange } from '../domain/sprint-burndown.js';
 import type { ProgressIssue } from '../domain/sprint-progress.js';
 
 /** An issue of a sprint as the start and the completion need it. */
@@ -17,6 +18,15 @@ export interface SprintIssueRef {
   deleted: boolean;
 }
 
+/** When an issue was done, as the burndown needs it. */
+export interface SprintIssueStatusHistory {
+  issueId: string;
+  /** The issue has the status done now. */
+  done: boolean;
+  /** The changes of the status, from the oldest to the newest. */
+  changes: DoneChange[];
+}
+
 /** What the sprints context needs from the issues context. */
 export interface SprintIssuesSource {
   /** Waits in the queue of the backlog of the project until the end of the transaction. */
@@ -29,6 +39,11 @@ export interface SprintIssuesSource {
   progressIssues(projectId: string, sprintId: string): Promise<ProgressIssue[]>;
   /** @returns the issues of the project with the ids, deleted ones too, with their current title */
   issueRefs(projectId: string, issueIds: readonly string[]): Promise<SprintIssueRef[]>;
+  /** @returns the status histories of the issues of the project with the ids, deleted ones too */
+  statusHistories(
+    projectId: string,
+    issueIds: readonly string[],
+  ): Promise<SprintIssueStatusHistory[]>;
 }
 
 /**
@@ -65,6 +80,13 @@ export class SprintIssuesGateway implements SprintIssuesSource {
 
   async issueRefs(projectId: string, issueIds: readonly string[]): Promise<SprintIssueRef[]> {
     return this.bound().issueRefs(projectId, issueIds);
+  }
+
+  async statusHistories(
+    projectId: string,
+    issueIds: readonly string[],
+  ): Promise<SprintIssueStatusHistory[]> {
+    return this.bound().statusHistories(projectId, issueIds);
   }
 
   private bound(): SprintIssuesSource {

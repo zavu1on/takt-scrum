@@ -26,7 +26,15 @@ export interface SprintIssueRefView {
   deleted: boolean;
 }
 
-/** Read model of issues for the page of a sprint. Takes no locks. */
+/** The status of an issue over time, seen as done or not done. */
+export interface SprintStatusHistoryView {
+  issueId: string;
+  done: boolean;
+  /** From the oldest to the newest. */
+  changes: { at: Date; wasDone: boolean; isDone: boolean }[];
+}
+
+/** Read model of issues for the page and the reports of a sprint. Takes no locks. */
 export abstract class SprintIssuesQuery {
   /** @returns the issues that are in the sprint now and are not deleted, in no particular order */
   abstract progressIssues(projectId: string, sprintId: string): Promise<SprintProgressView[]>;
@@ -36,4 +44,10 @@ export abstract class SprintIssuesQuery {
 
   /** @returns the issues of the project with the ids, deleted ones too, in no particular order */
   abstract issueRefs(projectId: string, issueIds: readonly string[]): Promise<SprintIssueRefView[]>;
+
+  /** @returns the issues of the project with the ids, deleted ones too, in no particular order */
+  abstract statusHistories(
+    projectId: string,
+    issueIds: readonly string[],
+  ): Promise<SprintStatusHistoryView[]>;
 }

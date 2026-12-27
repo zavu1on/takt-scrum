@@ -4,17 +4,21 @@ import {
   type CompleteSprintRequest,
   type CreateSprintRequest,
   type Sprint,
+  type SprintBurndownResponse,
   type SprintDefaultsResponse,
   type SprintHistoryResponse,
   type SprintOverviewResponse,
   type StartSprintRequest,
+  type StartedSprintsResponse,
   completeSprintRequestSchema,
   createSprintRequestSchema,
+  sprintBurndownResponseSchema,
   sprintDefaultsResponseSchema,
   sprintHistoryResponseSchema,
   sprintOverviewResponseSchema,
   sprintSchema,
   startSprintRequestSchema,
+  startedSprintsResponseSchema,
 } from '@takt/contracts';
 import type { ActiveMembership } from '../../organizations/application/ports/membership-lookup.js';
 import { CurrentMembership } from '../../organizations/presentation/organization-access.decorators.js';
@@ -26,17 +30,21 @@ import {
   RequireProjectPermission,
 } from '../../projects/presentation/project-access.decorators.js';
 import { CompleteSprintUseCase } from '../application/use-cases/complete-sprint.use-case.js';
+import { GetSprintBurndownUseCase } from '../application/use-cases/get-sprint-burndown.use-case.js';
 import { GetSprintDefaultsUseCase } from '../application/use-cases/get-sprint-defaults.use-case.js';
 import { GetSprintOverviewUseCase } from '../application/use-cases/get-sprint-overview.use-case.js';
 import { ListCompletedSprintsUseCase } from '../application/use-cases/list-completed-sprints.use-case.js';
+import { ListStartedSprintsUseCase } from '../application/use-cases/list-started-sprints.use-case.js';
 import { StartSprintUseCase } from '../application/use-cases/start-sprint.use-case.js';
 import { PlanSprintUseCase } from '../application/use-cases/plan-sprint.use-case.js';
 import { parseSprintNumberParam } from './sprint-number-param.js';
 import {
   toSprintBody,
+  toSprintBurndownBody,
   toSprintDefaultsBody,
   toSprintHistoryBody,
   toSprintOverviewBody,
+  toStartedSprintsBody,
 } from './sprint.mapper.js';
 
 @ApiTags('sprints')
@@ -50,6 +58,8 @@ export class SprintsController {
     private readonly getOverview: GetSprintOverviewUseCase,
     private readonly completeSprint: CompleteSprintUseCase,
     private readonly listCompleted: ListCompletedSprintsUseCase,
+    private readonly listStarted: ListStartedSprintsUseCase,
+    private readonly getBurndown: GetSprintBurndownUseCase,
   ) {}
 
   @Get()
@@ -77,7 +87,16 @@ export class SprintsController {
     return toSprintDefaultsBody(defaults);
   }
 
-  // Declared after `defaults`, so that the static segment wins over the number.
+  @Get('started')
+  @ApiOkResponse({ standardSchema: startedSprintsResponseSchema })
+  async started(
+    @CurrentProjectAccess() { project }: ResolvedProjectAccess,
+  ): Promise<StartedSprintsResponse> {
+    const sprints = await this.listStarted.execute({ projectId: project.id });
+    return toStartedSprintsBody(sprints);
+  }
+
+  // Declared after `defaults` and `started`, so that the static segments win over the number.
   @Get(':sprintNumber')
   @ApiOkResponse({ standardSchema: sprintOverviewResponseSchema })
   async overview(
@@ -89,6 +108,22 @@ export class SprintsController {
       number: parseSprintNumberParam(sprintNumber),
     });
     return toSprintOverviewBody(overview, project.key.value);
+  }
+
+  @Get(':sprintNumber/burndown')
+  @ApiOkResponse({ standardSchema: sprintBurndownResponseSchema })
+  async burndown(
+    @CurrentMembership() actor: ActiveMembership,
+    @CurrentProjectAccess() { project }: ResolvedProjectAccess,
+    @Param('sprintNumber') sprintNumber: string,
+  ): Promise<SprintBurndownResponse> {
+    const report = await this.getBurndown.execute({
+      organizationId: project.organizationId,
+      membershipId: actor.membershipId,
+      projectId: project.id,
+      number: parseSprintNumberParam(sprintNumber),
+    });
+    return toSprintBurndownBody(report, project.key.value);
   }
 
   @Post()

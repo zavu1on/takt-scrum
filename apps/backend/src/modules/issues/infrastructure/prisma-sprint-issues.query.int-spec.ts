@@ -195,4 +195,105 @@ describe('PrismaSprintIssuesQuery', () => {
       expect(await query.issueRefs(project.projectId, [foreign])).toEqual([]);
     });
   });
+
+  describe('statusHistories', () => {
+    /** Writes an event of the history of the issue; the reporter of the issue is its author. */
+    const event = async (
+      project: Awaited<ReturnType<typeof aProject>>,
+      issueId: string,
+      at: string,
+      payload: Record<string, string | null>,
+      type = 'issue_updated',
+    ) => {
+      const { reporterId } = await prisma.issue.findUniqueOrThrow({ where: { id: issueId } });
+      await prisma.activityEvent.create({
+        data: {
+          id: newId(),
+          ...project,
+          issueId,
+          actorId: reporterId,
+          type,
+          payload,
+          createdAt: new Date(at),
+        },
+      });
+    };
+
+    const status = (from: string, to: string) => ({ field: 'status', from, to });
+
+    it('reads the changes of the status from the oldest to the newest and the status now', async () => {
+      const project = await aProject();
+      const id = await anIssueRow(prisma, project, 1);
+      await event(project, id, '2027-01-08T10:00:00Z', status('done', 'in_progress'));
+      await event(project, id, '2027-01-05T10:00:00Z', status('review', 'done'));
+      await event(project, id, '2027-01-04T10:00:00Z', status('todo', 'review'));
+
+      const histories = await query.statusHistories(project.projectId, [id]);
+
+      expect(histories).toEqual([
+        {
+          issueId: id,
+          done: false,
+          changes: [
+            { at: new Date('2027-01-04T10:00:00Z'), wasDone: false, isDone: false },
+            { at: new Date('2027-01-05T10:00:00Z'), wasDone: false, isDone: true },
+            { at: new Date('2027-01-08T10:00:00Z'), wasDone: true, isDone: false },
+          ],
+        },
+      ]);
+    });
+
+    it('gives an issue without records its status now and no changes', async () => {
+      const project = await aProject();
+      const id = await anIssueRow(prisma, project, 1);
+      await prisma.issue.update({
+        where: { id },
+        data: { status: 'done', completedAt: new Date('2027-01-05T10:00:00Z') },
+      });
+
+      const histories = await query.statusHistories(project.projectId, [id]);
+
+      expect(histories).toEqual([{ issueId: id, done: true, changes: [] }]);
+    });
+
+    it('reads a deleted issue with its changes', async () => {
+      const project = await aProject();
+      const id = await anIssueRow(prisma, project, 1, { deleted: true });
+      await event(project, id, '2027-01-05T10:00:00Z', status('todo', 'done'));
+
+      const histories = await query.statusHistories(project.projectId, [id]);
+
+      expect(histories).toEqual([
+        {
+          issueId: id,
+          done: false,
+          changes: [{ at: new Date('2027-01-05T10:00:00Z'), wasDone: false, isDone: true }],
+        },
+      ]);
+    });
+
+    it('leaves out the events of other fields and other types', async () => {
+      const project = await aProject();
+      const id = await anIssueRow(prisma, project, 1);
+      await event(project, id, '2027-01-05T10:00:00Z', {
+        field: 'title',
+        from: 'Старое',
+        to: 'done',
+      });
+      await event(project, id, '2027-01-06T10:00:00Z', {}, 'issue_unblocked');
+
+      const histories = await query.statusHistories(project.projectId, [id]);
+
+      expect(histories).toEqual([{ issueId: id, done: false, changes: [] }]);
+    });
+
+    it('does not read an issue of another project', async () => {
+      const project = await aProject();
+      const other = await aProject('WEB');
+      const foreign = await anIssueRow(prisma, other, 1);
+      await event(other, foreign, '2027-01-05T10:00:00Z', status('todo', 'done'));
+
+      expect(await query.statusHistories(project.projectId, [foreign])).toEqual([]);
+    });
+  });
 });

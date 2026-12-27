@@ -178,7 +178,7 @@ export class InMemoryIssueRepository extends IssueRepository {
   }
 
   /** Issues of the project with the deleted ones: their ranks and numbers stay taken. */
-  private allInProject(projectId: string): Issue[] {
+  allInProject(projectId: string): Issue[] {
     return this.stored
       .filter((issue) => issue.projectId === projectId)
       .toSorted((a, b) => a.rank.compareTo(b.rank) || a.number - b.number);
