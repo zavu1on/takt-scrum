@@ -668,6 +668,81 @@ test.describe('on a working day', () => {
   }
 });
 
+test.describe('on a day when an issue is stuck', () => {
+  // Tuesday, 10:00 in Moscow.
+  test.use({ now: '2049-02-23T07:00:00Z' });
+
+  for (const width of WIDTHS) {
+    test(`board card with the blocked and aging marks fits the window at ${width}px`, async ({
+      createAccount,
+      verifyEmail,
+      createOrganization,
+      createProject,
+      createIssue,
+    }) => {
+      const anna = await createAccount('Анна');
+      await verifyEmail(anna);
+      const acme = await createOrganization(anna, 'Acme');
+      const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+      const origin = { Origin: 'http://localhost:3000' };
+      const projectUrl = `${BACKEND_URL}/api/organizations/${acme.id}/projects/TKT`;
+      await createIssue(anna, acme, takt, { type: 'task', title: 'Форма входа' });
+      const longTitle = 'сверхдлинное'.repeat(12);
+      const issue = await createIssue(anna, acme, takt, {
+        type: 'task',
+        title: longTitle,
+        storyPoints: 8,
+      });
+      const dates = { startDate: '2049-02-15', endDate: '2049-02-28' };
+      const sprintId = await createSprint(anna, acme, takt, 'Спринт 1', dates);
+      await moveIssue(anna, acme, takt, issue.id, sprintId);
+      await startSprint(anna, acme, takt, sprintId, { goal: 'Запустить', ...dates });
+      const members = await anna.api.get(`${projectUrl}/members`);
+      const annaMember = ((await members.json()) as Array<{ userId: string; name: string }>).find(
+        (member) => member.name === 'Анна',
+      );
+      expect(annaMember, 'Anna is not a project member').toBeDefined();
+      const assigned = await anna.api.patch(`${projectUrl}/issues/${issue.key}`, {
+        headers: origin,
+        data: { assigneeId: annaMember!.userId },
+      });
+      expect(assigned.status(), 'issue was not assigned').toBe(200);
+      // In work since Tuesday the 16th, so it has stood for five working days.
+      const started = await anna.api.patch(`${projectUrl}/issues/${issue.key}`, {
+        headers: { ...origin, 'X-Takt-Now': '2049-02-16T09:00:00Z' },
+        data: { status: 'in_progress' },
+      });
+      expect(started.status(), 'status was not changed').toBe(200);
+      const block = await anna.api.put(`${projectUrl}/issues/${issue.key}/blocker`, {
+        headers: origin,
+        data: { reason: 'Жду доступ к серверу', blockingIssueId: null },
+      });
+      expect(block.status(), 'issue was not blocked').toBe(200);
+
+      const page = await anna.openPage();
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`/o/${acme.slug}/p/TKT/board`);
+      const card = page.getByRole('button', { name: new RegExp(issue.key) });
+      await expect(card).toContainText(longTitle);
+      await expect(card.getByLabel('Оценка: 8')).toBeVisible();
+      await expect(card.getByRole('img', { name: 'Анна' })).toBeVisible();
+      await card.scrollIntoViewIfNeeded();
+      await expectInsideWidth(card, width);
+      for (const text of ['Заблокировано', 'Застой 5 дн.']) {
+        const mark = card.getByText(text, { exact: true });
+        await expect(mark).toBeInViewport({ ratio: 1 });
+        await expectNoClippedContent(mark);
+        const [markBox, cardBox] = [await mark.boundingBox(), await card.boundingBox()];
+        expect(markBox!.x).toBeGreaterThanOrEqual(cardBox!.x);
+        expect(markBox!.y).toBeGreaterThanOrEqual(cardBox!.y);
+        expect(markBox!.x + markBox!.width).toBeLessThanOrEqual(cardBox!.x + cardBox!.width);
+        expect(markBox!.y + markBox!.height).toBeLessThanOrEqual(cardBox!.y + cardBox!.height);
+      }
+      await expectNoHorizontalScroll(page);
+    });
+  }
+});
+
 test('new project dialog fits a phone and keeps the Create button visible', async ({
   createAccount,
   verifyEmail,
