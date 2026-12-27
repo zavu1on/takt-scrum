@@ -1,0 +1,57 @@
+{
+  "title": "Reports",
+  "empty": "Reports will appear after the first sprint",
+  "error": {
+    "title": "Could not load the reports",
+    "retry": "Retry"
+  },
+  "burndown": {
+    "title": "Burndown",
+    "description": {
+      "today": {
+        "points": "Burndown of “{{name}}”, today: {{remaining}} SP left, ideal line at the end of the day: {{ideal}} SP",
+        "issues": "Burndown of “{{name}}”, today: {{remaining}} left, ideal line at the end of the day: {{ideal}}"
+      },
+      "completed": {
+        "points": "Burndown of “{{name}}”, at completion: {{remaining}} SP left, ideal line at the end of the day: {{ideal}} SP",
+        "issues": "Burndown of “{{name}}”, at completion: {{remaining}} left, ideal line at the end of the day: {{ideal}}"
+      }
+    },
+    "legend": {
+      "label": "Legend",
+      "ideal": "Ideal line",
+      "remaining": "Remaining",
+      "scopeChange": "Scope change",
+      "offDay": "Non-working day"
+    },
+    "issueCount_one": "{{value}} issue",
+    "issueCount_other": "{{value}} issues",
+    "sprint": "Sprint",
+    "choose": "Choose a sprint",
+    "notFound": "Sprint not found",
+    "tooLong": "Burndown is not built for a sprint longer than 366 days",
+    "error": {
+      "title": "Could not load the burndown",
+      "retry": "Retry"
+    },
+    "scopeChanges": {
+      "title": "Scope changes",
+      "empty": "The scope has not changed"
+    },
+    "days": {
+      "button": "Show by day",
+      "table": "Burndown by day",
+      "day": "Day",
+      "ideal": "Ideal",
+      "remaining": "Remaining",
+      "start": "Start",
+      "offDay": "non-working day",
+      "today": "today",
+      "noData": "no data"
+    },
+    "notes": {
+      "notEstimated": "Issues are not estimated, so the burndown counts issues",
+      "unestimated": "Issues without an estimate: {{count}}. They count as 0 SP in the remaining work"
+    }
+  }
+}

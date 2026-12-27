@@ -1,8 +1,10 @@
 import type {
   ActiveSprint,
+  BurndownDay,
   CompleteSprintRequest,
   CreateSprintRequest,
   Sprint,
+  SprintBurndownResponse,
   SprintDefaultsResponse,
   SprintHistoryItem,
   SprintOverviewResponse,
@@ -212,4 +214,68 @@ export const activeSprintsAre = (sprints: ActiveSprint[]) =>
 export const activeSprintsFail = (status = 500) =>
   http.get(ACTIVE_SPRINTS_PATH, () =>
     HttpResponse.json({ statusCode: status, error: 'Error', message: 'Failed' }, { status }),
+  );
+
+const STARTED_PATH = '*/api/organizations/:orgId/projects/:key/sprints/started';
+
+/** Answers `GET .../sprints/started` with the sprints, the active one first. */
+export const startedSprintsAre = (sprints: Sprint[]) =>
+  http.get(STARTED_PATH, () => HttpResponse.json({ sprints }));
+
+/** Answers `GET .../sprints/started` with an API error. */
+export const startedSprintsFail = (status = 500) =>
+  http.get(STARTED_PATH, () =>
+    HttpResponse.json({ statusCode: status, error: 'Error', message: 'Failed' }, { status }),
+  );
+
+const WEEK_IDEAL = [18, 16, 14, 12, 10, 10, 10, 8, 6, 4, 2, 0, 0, 0];
+const WEEK_REMAINING = [20, 15, 15, 18, 23, 21, 21, 21];
+
+/** The days of «Спринт 1», 4–17 January 2027, in the example «неделя работы» of the spec. */
+export function makeBurndownDays(
+  remaining: (number | null)[] = WEEK_REMAINING,
+): SprintBurndownResponse['days'] {
+  return WEEK_IDEAL.map((ideal, index): BurndownDay => ({
+    date: `2027-01-${String(4 + index).padStart(2, '0')}`,
+    working: index % 7 < 5,
+    ideal,
+    remaining: remaining[index] ?? null,
+  })) as SprintBurndownResponse['days'];
+}
+
+/** The burndown of «неделя работы» on 11 January: `TKT-4` was added on 7 January. */
+export function makeBurndown(
+  overrides: Partial<SprintBurndownResponse> = {},
+): SprintBurndownResponse {
+  return {
+    sprint: { ...makeSprintOverview().sprint, committedPoints: 20 },
+    unit: 'points',
+    committed: 20,
+    unestimatedIssues: 0,
+    start: { date: '2027-01-04', remaining: 20 },
+    today: '2027-01-11',
+    days: makeBurndownDays(),
+    scopeChanges: [{ ...makeScopeChange(), date: '2027-01-07' }],
+    ...overrides,
+  };
+}
+
+const BURNDOWN_PATH = '*/api/organizations/:orgId/projects/:key/sprints/:sprintNumber/burndown';
+
+/** Answers `GET .../sprints/:sprintNumber/burndown` with the burndown of the asked sprint. */
+export const burndownIs = (...burndowns: SprintBurndownResponse[]) =>
+  http.get(BURNDOWN_PATH, ({ params }) => {
+    const found = burndowns.find(
+      (burndown) => String(burndown.sprint.number) === params.sprintNumber,
+    );
+    return found ? HttpResponse.json(found) : new HttpResponse(null, { status: 404 });
+  });
+
+/** Answers `GET .../sprints/:sprintNumber/burndown` with an API error and an optional error code. */
+export const burndownFails = (status = 500, code?: string) =>
+  http.get(BURNDOWN_PATH, () =>
+    HttpResponse.json(
+      { statusCode: status, error: 'Error', message: code ?? 'Failed', code },
+      { status },
+    ),
   );

@@ -1,8 +1,7 @@
 import type { SprintOverviewResponse } from '@takt/contracts';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { compareSprintScope, SprintScopeLine } from '@/entities/sprint';
-import { ScopeChangeItem } from './scope-change-item';
+import { compareSprintScope, ScopeChangeItem, SprintScopeLine } from '@/entities/sprint';
 
 /** The section of the scope log. An active sprint also shows its scope now above the log. */
 export function SprintScopeChanges({ overview }: { overview: SprintOverviewResponse }) {

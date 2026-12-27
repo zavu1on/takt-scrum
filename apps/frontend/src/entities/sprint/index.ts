@@ -4,6 +4,8 @@ export {
   sprintHistoryQuery,
   sprintKeys,
   sprintOverviewQuery,
+  sprintBurndownQuery,
+  startedSprintsQuery,
 } from './api/sprint-queries';
 export { formatSprintDates } from './model/format-sprint-dates';
 export { displayVelocity, isSprintOverloaded } from './model/velocity';
@@ -29,3 +31,5 @@ export {
   sprintCompletionSummary,
   type SprintCompletionSummary,
 } from './model/sprint-completion';
+export { SprintBurndownChart } from './ui/sprint-burndown-chart';
+export { ScopeChangeItem } from './ui/scope-change-item';

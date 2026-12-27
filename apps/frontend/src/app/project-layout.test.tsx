@@ -27,7 +27,12 @@ import {
 } from '@/test/projects';
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
-import { makeSprintOverview, sprintHistoryIs, sprintOverviewIs } from '@/test/sprints';
+import {
+  makeSprintOverview,
+  sprintHistoryIs,
+  sprintOverviewIs,
+  startedSprintsAre,
+} from '@/test/sprints';
 import { makeUser, meAs } from '@/test/users';
 import { setViewportWidth } from '@/test/viewport';
 
@@ -119,7 +124,7 @@ describe('ProjectLayout', () => {
     expect(screen.getByRole('link', { name: 'Бэклог' })).not.toHaveAttribute('aria-current');
   });
 
-  it('shows the tabs «Бэклог», «Доска», «Спринт» and «Настройки» in this order to a viewer', async () => {
+  it('shows the tabs «Бэклог», «Доска», «Спринт», «Отчёты» and «Настройки» in this order to a viewer', async () => {
     signedIn();
     server.use(projectDetailIs(tkt, { role: 'viewer', scrumRole: null, permissions: ['view'] }));
     renderWithProviders('/o/acme/p/TKT/backlog');
@@ -128,7 +133,18 @@ describe('ProjectLayout', () => {
       within(nav)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Бэклог', 'Доска', 'Спринт', 'Настройки']);
+    ).toEqual(['Бэклог', 'Доска', 'Спринт', 'Отчёты', 'Настройки']);
+  });
+
+  it('opens the reports from the «Отчёты» tab and marks the tab as current', async () => {
+    signedIn();
+    server.use(startedSprintsAre([]));
+    const { router } = renderWithProviders('/o/acme/p/TKT/backlog');
+    await userEvent.click(await screen.findByRole('link', { name: 'Отчёты' }));
+    expect(router.state.location.pathname).toBe('/o/acme/p/TKT/reports');
+    expect(screen.getByRole('link', { name: 'Отчёты' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Бэклог' })).not.toHaveAttribute('aria-current');
+    expect(await screen.findByRole('heading', { level: 2, name: 'Отчёты' })).toBeInTheDocument();
   });
 
   it('opens the board from the «Доска» tab and marks the tab as current', async () => {

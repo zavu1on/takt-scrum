@@ -16,6 +16,7 @@ import { OrgSettingsMembersPage } from '@/pages/org-settings-members';
 import { ProjectActiveSprintPage } from '@/pages/project-active-sprint';
 import { ProjectBacklogPage } from '@/pages/project-backlog';
 import { ProjectBoardPage } from '@/pages/project-board';
+import { ProjectReportsPage } from '@/pages/project-reports';
 import { ProjectSettingsPage } from '@/pages/project-settings';
 import { ProjectSprintPage } from '@/pages/project-sprint';
 import { ProjectSprintHistoryPage } from '@/pages/project-sprint-history';
@@ -92,6 +93,7 @@ export function createRoutes(queryClient: QueryClient): RouteObject[] {
                     { path: 'sprints', Component: ProjectSprintHistoryPage },
                     { path: 'sprints/active', Component: ProjectActiveSprintPage },
                     { path: 'sprints/:sprintNumber', Component: ProjectSprintPage },
+                    { path: 'reports', Component: ProjectReportsPage },
                     { path: 'settings', Component: ProjectSettingsPage },
                   ],
                 },

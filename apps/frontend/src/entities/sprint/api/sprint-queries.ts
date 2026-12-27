@@ -3,6 +3,8 @@ import {
   sprintDefaultsResponseSchema,
   sprintHistoryResponseSchema,
   sprintOverviewResponseSchema,
+  sprintBurndownResponseSchema,
+  startedSprintsResponseSchema,
 } from '@takt/contracts';
 import { queryOptions } from '@tanstack/react-query';
 import { apiFetch } from '@/shared/api/http';
@@ -16,6 +18,10 @@ export const sprintKeys = {
   active: (orgId: string) => [...sprintKeys.all(orgId), 'active'] as const,
   history: (orgId: string, projectKey: string) =>
     [...sprintKeys.all(orgId), 'history', projectKey] as const,
+  started: (orgId: string, projectKey: string) =>
+    [...sprintKeys.all(orgId), 'started', projectKey] as const,
+  burndown: (orgId: string, projectKey: string, sprintNumber: number) =>
+    [...sprintKeys.all(orgId), 'burndown', projectKey, sprintNumber] as const,
 };
 
 /** Loads the number and the dates that the dialog of a new sprint starts with. */
@@ -68,5 +74,37 @@ export const activeSprintsQuery = (orgId: string) =>
     queryKey: sprintKeys.active(orgId),
     queryFn: () =>
       apiFetch(`/organizations/${orgId}/active-sprints`, { schema: activeSprintsResponseSchema }),
+    staleTime: 0,
+  });
+
+/**
+ * Loads the started sprints of the project, the active one first. It is never fresh: another member
+ * may have started or completed a sprint.
+ */
+export const startedSprintsQuery = (orgId: string, projectKey: string) =>
+  queryOptions({
+    queryKey: sprintKeys.started(orgId, projectKey),
+    queryFn: () =>
+      apiFetch(
+        `/organizations/${orgId}/projects/${encodeURIComponent(projectKey)}/sprints/started`,
+        {
+          schema: startedSprintsResponseSchema,
+        },
+      ),
+    staleTime: 0,
+  });
+
+/**
+ * Loads the burndown of a started sprint. It is never fresh: issues change it, and their mutations do
+ * not know about its key.
+ */
+export const sprintBurndownQuery = (orgId: string, projectKey: string, sprintNumber: number) =>
+  queryOptions({
+    queryKey: sprintKeys.burndown(orgId, projectKey, sprintNumber),
+    queryFn: () =>
+      apiFetch(
+        `/organizations/${orgId}/projects/${encodeURIComponent(projectKey)}/sprints/${sprintNumber}/burndown`,
+        { schema: sprintBurndownResponseSchema },
+      ),
     staleTime: 0,
   });

@@ -6,7 +6,7 @@ import { FavoriteToggle } from '@/features/toggle-project-favorite';
 import { cn } from '@/shared/lib/utils';
 import { Skeleton } from '@/shared/ui/skeleton';
 
-const TABS = ['backlog', 'board', 'sprint', 'settings'] as const;
+const TABS = ['backlog', 'board', 'sprint', 'reports', 'settings'] as const;
 
 const tabClassName = (isActive: boolean) =>
   cn(
@@ -39,7 +39,7 @@ export function ProjectHeader({ organization, project }: ProjectHeaderProps) {
         </h1>
         <FavoriteToggle organizationId={organization.id} project={project} />
       </div>
-      <nav aria-label={t('project.tabsLabel')} className="-mb-px flex gap-4">
+      <nav aria-label={t('project.tabsLabel')} className="-mb-px flex gap-2 sm:gap-4">
         {TABS.map((tab) =>
           tab === 'sprint' ? (
             // Not a `NavLink`: it would compare only the address of the link.

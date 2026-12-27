@@ -1,0 +1,59 @@
+{
+  "title": "Отчёты",
+  "empty": "Отчёты появятся после первого спринта",
+  "error": {
+    "title": "Не удалось загрузить отчёты",
+    "retry": "Повторить"
+  },
+  "burndown": {
+    "title": "Burndown",
+    "description": {
+      "today": {
+        "points": "Burndown «{{name}}»: сегодня осталось {{remaining}} SP, по идеальной линии на конец дня {{ideal}} SP",
+        "issues": "Burndown «{{name}}»: сегодня в остатке {{remaining}}, по идеальной линии на конец дня {{ideal}}"
+      },
+      "completed": {
+        "points": "Burndown «{{name}}»: на завершении осталось {{remaining}} SP, по идеальной линии на конец дня {{ideal}} SP",
+        "issues": "Burndown «{{name}}»: на завершении в остатке {{remaining}}, по идеальной линии на конец дня {{ideal}}"
+      }
+    },
+    "legend": {
+      "label": "Легенда",
+      "ideal": "Идеальная линия",
+      "remaining": "Остаток",
+      "scopeChange": "Изменение скоупа",
+      "offDay": "Нерабочий день"
+    },
+    "issueCount_one": "{{value}} задача",
+    "issueCount_few": "{{value}} задачи",
+    "issueCount_many": "{{value}} задач",
+    "issueCount_other": "{{value}} задачи",
+    "sprint": "Спринт",
+    "choose": "Выберите спринт",
+    "notFound": "Спринт не найден",
+    "tooLong": "Burndown не строится для спринта длиннее 366 дней",
+    "error": {
+      "title": "Не удалось загрузить burndown",
+      "retry": "Повторить"
+    },
+    "scopeChanges": {
+      "title": "Изменения скоупа",
+      "empty": "Скоуп не менялся"
+    },
+    "days": {
+      "button": "Показать по дням",
+      "table": "Burndown по дням",
+      "day": "День",
+      "ideal": "Идеал",
+      "remaining": "Остаток",
+      "start": "Старт",
+      "offDay": "нерабочий день",
+      "today": "сегодня",
+      "noData": "нет данных"
+    },
+    "notes": {
+      "notEstimated": "Задачи не оценены, поэтому burndown построен по числу задач",
+      "unestimated": "Задач без оценки: {{count}}. В остатке они считаются за 0 SP"
+    }
+  }
+}

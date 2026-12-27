@@ -65,6 +65,7 @@
       "backlog": "Backlog",
       "board": "Board",
       "sprint": "Sprint",
+      "reports": "Reports",
       "settings": "Settings"
     },
     "error": {

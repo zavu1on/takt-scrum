@@ -12,6 +12,7 @@ import enOrganizations from './locales/en/organizations.json';
 import enProfile from './locales/en/profile.json';
 import enProjects from './locales/en/projects.json';
 import enPulse from './locales/en/pulse.json';
+import enReports from './locales/en/reports.json';
 import enSecurity from './locales/en/security.json';
 import enSprints from './locales/en/sprints.json';
 import ruAccount from './locales/ru/account.json';
@@ -28,6 +29,7 @@ import ruOrganizations from './locales/ru/organizations.json';
 import ruProfile from './locales/ru/profile.json';
 import ruProjects from './locales/ru/projects.json';
 import ruPulse from './locales/ru/pulse.json';
+import ruReports from './locales/ru/reports.json';
 import ruSecurity from './locales/ru/security.json';
 import ruSprints from './locales/ru/sprints.json';
 
@@ -50,6 +52,7 @@ export const resources = {
     sprints: ruSprints,
     checkIns: ruCheckIns,
     pulse: ruPulse,
+    reports: ruReports,
   },
   en: {
     common: enCommon,
@@ -68,5 +71,6 @@ export const resources = {
     sprints: enSprints,
     checkIns: enCheckIns,
     pulse: enPulse,
+    reports: enReports,
   },
 } as const;
