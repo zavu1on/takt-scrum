@@ -16,6 +16,9 @@ const sprint = {
   endDate: '2027-01-17',
 };
 
+const without = (object: object, field: string) =>
+  Object.fromEntries(Object.entries(object).filter(([key]) => key !== field));
+
 describe('startedSprintsResponseSchema', () => {
   it('accepts the active sprint followed by completed sprints', () => {
     const response = {
@@ -26,6 +29,13 @@ describe('startedSprintsResponseSchema', () => {
       ],
     };
     expect(startedSprintsResponseSchema.safeParse(response).data).toEqual(response);
+  });
+
+  it.each([
+    ['a response without sprints', {}],
+    ['an invalid sprint in the list', { sprints: [sprint, without(sprint, 'name')] }],
+  ])('rejects %s', (_, response) => {
+    expect(startedSprintsResponseSchema.safeParse(response).success).toBe(false);
   });
 });
 
@@ -93,6 +103,39 @@ describe('sprintBurndownResponseSchema', () => {
       days: [{ date: '2027-01-04', working: true, ideal: 11.7, remaining: 13 }],
     };
     expect(sprintBurndownResponseSchema.safeParse(response).data).toEqual(response);
+  });
+
+  it.each([
+    'sprint',
+    'unit',
+    'committed',
+    'unestimatedIssues',
+    'start',
+    'today',
+    'days',
+    'scopeChanges',
+  ])('rejects a response without %s', (field) => {
+    expect(sprintBurndownResponseSchema.safeParse(without(week, field)).success).toBe(false);
+  });
+
+  it.each(['date', 'remaining'])('rejects a start without %s', (field) => {
+    const response = { ...week, start: without(week.start, field) };
+    expect(sprintBurndownResponseSchema.safeParse(response).success).toBe(false);
+  });
+
+  it.each(['date', 'working', 'ideal', 'remaining'])('rejects a day without %s', (field) => {
+    const response = { ...week, days: [without(week.days[0]!, field)] };
+    expect(sprintBurndownResponseSchema.safeParse(response).success).toBe(false);
+  });
+
+  it('rejects a scope change without date', () => {
+    const response = { ...week, scopeChanges: [without(week.scopeChanges[0]!, 'date')] };
+    expect(sprintBurndownResponseSchema.safeParse(response).success).toBe(false);
+  });
+
+  it('rejects a working flag that is not a boolean', () => {
+    const response = { ...week, days: [{ ...week.days[0], working: 'yes' }] };
+    expect(sprintBurndownResponseSchema.safeParse(response).success).toBe(false);
   });
 
   it('rejects an empty list of days', () => {
