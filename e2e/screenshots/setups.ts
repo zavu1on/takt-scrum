@@ -1218,6 +1218,74 @@ export const screenshotSetups: Record<string, ScreenshotSetup> = {
     );
   },
 
+  /**
+   * Board where the cards stand in work for 3, 4 and 5 working days, and the oldest one is also
+   * blocked; the path uses `:orgSlug`.
+   */
+  'm4-board-aging': async (page, path) => {
+    const org = await ownOrganization(page);
+    const takt = await seedM4Project(
+      page,
+      org,
+      { name: 'Takt', key: 'TKT' },
+      [],
+      [
+        { type: 'story', title: 'Форма входа', storyPoints: 5 },
+        { type: 'story', title: 'Участники проекта', storyPoints: 8 },
+        { type: 'task', title: 'Настроить CI', storyPoints: 3 },
+        { type: 'bug', title: 'Падает экспорт', storyPoints: 2 },
+        { type: 'task', title: 'Обновить README', storyPoints: 1 },
+      ],
+    );
+    // On Tuesday the 12th these are 5, 4, 3 and 1 working days without a status change.
+    await takt.change(1, '2027-01-05T09:00:00Z', { status: 'in_progress' });
+    await takt.change(2, '2027-01-06T09:00:00Z', { status: 'in_progress' });
+    await takt.change(3, '2027-01-07T09:00:00Z', { status: 'review' });
+    await takt.change(4, MONDAY, { status: 'in_progress' });
+    await sendAt(page.request, MONDAY, 'PUT', `${takt.base}/issues/TKT-1/blocker`, {
+      reason: 'Нет ключей от хостинга',
+      blockingIssueId: null,
+    });
+    await page.setExtraHTTPHeaders({ 'X-Takt-Now': M4_NOW });
+    await page.clock.setFixedTime(new Date(M4_NOW));
+
+    const resolved = path.replace(':orgSlug', org.slug);
+    await page.goto(resolved);
+    for (const days of [3, 4, 5]) {
+      await expect(page.getByText(`Застой ${days} дн.`)).toBeVisible();
+    }
+    return `${resolved}#shot`;
+  },
+
+  /**
+   * Home with the notification center open on the arrhythmia of the MOB sprint; the path uses
+   * `:orgSlug`.
+   */
+  'm4-home-arrhythmia': async (page, path) => {
+    const { org } = await seedM4(page);
+    // The first read of the sprint page saves the Pulse, and that creates the notification.
+    await page.goto(`/o/${org.slug}/p/MOB/sprints/1`);
+    await expect(
+      page.getByRole('region', { name: 'Пульс спринта' }).getByText('Аритмия'),
+    ).toBeVisible();
+
+    const resolved = path.replace(':orgSlug', org.slug);
+    await page.goto(resolved);
+    await expect(page.getByText('Чек-ин пройден')).toBeVisible();
+    await page
+      .getByRole('banner')
+      .getByRole('button', { name: /^Уведомления/ })
+      .click();
+    await expect(page.getByRole('dialog').getByText(/в зоне «Аритмия»/)).toBeVisible();
+    // A modal center hides the main landmark that the capture spec waits for.
+    await page.evaluate(() => {
+      for (let node = document.querySelector('main'); node; node = node.parentElement) {
+        node.removeAttribute('aria-hidden');
+      }
+    });
+    return `${resolved}#shot`;
+  },
+
   /** Page of the completed "Спринт 1" with its final Pulse; the path uses `:orgSlug`. */
   'm4-sprint-completed': async (page, path) => {
     const { org, takt } = await seedM4(page);
