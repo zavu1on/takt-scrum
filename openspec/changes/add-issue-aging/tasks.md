@@ -2,7 +2,7 @@
 
 ## 1. [contracts] Застой в ответе доски
 
-- [ ] 1.1 [contracts] Добавить в карточку доски обязательное поле `aging` с числом дней и ступенью или `null` по design D1; тесты проверяют разбор трёх ступеней и `null`, отказ без поля, с нулём дней, с дробным числом и с неизвестной ступенью (covers sprint-board: Третий рабочий день, Ступени растут по дням). `verify: pnpm --filter @takt/contracts typecheck && pnpm --filter @takt/contracts test && pnpm --filter @takt/contracts build`
+- [x] 1.1 [contracts] Добавить в карточку доски обязательное поле `aging` с числом дней и ступенью или `null` по design D1; тесты проверяют разбор трёх ступеней и `null`, отказ без поля, с нулём дней, с дробным числом и с неизвестной ступенью (covers sprint-board: Третий рабочий день, Ступени растут по дням). `verify: pnpm --filter @takt/contracts typecheck && pnpm --filter @takt/contracts test && pnpm --filter @takt/contracts build`
 
 ## 2. [backend] Застой задач на доске
 
