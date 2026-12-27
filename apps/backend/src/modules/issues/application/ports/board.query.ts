@@ -20,6 +20,7 @@ export interface BoardIssueView {
   blocker: IssueBlockerView | null;
   assigneeId: string | null;
   epicId: string | null;
+  statusChangedAt: Date;
   /** Ordered by name without regard to case. */
   labels: BoardLabelView[];
 }

@@ -147,6 +147,7 @@ describe('PrismaBoardQuery', () => {
     const [view] = await query.sprintIssues(project.projectId, sprintId);
 
     expect(view).toEqual({
+      statusChangedAt: issue.statusChangedAt,
       id: issue.id,
       number: 1,
       type: 'story',

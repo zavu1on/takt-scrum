@@ -12,6 +12,9 @@ const calendar = new WorkingCalendar('UTC', WorkingDays.default());
 const issueSince = (day: string, status = IssueStatuses.InProgress) =>
   anIssue({ status, statusChangedAt: new Date(`${day}T12:00:00Z`) });
 
+const agingOf = (issue: ReturnType<typeof anIssue>, today: string, on = calendar) =>
+  new StaleIssueRule().agingOf(issue, on, CalendarDate.parse(today));
+
 const isStale = (issue: ReturnType<typeof anIssue>, today: string) =>
   new StaleIssueRule().isStale(issue, calendar, CalendarDate.parse(today));
 
@@ -79,5 +82,66 @@ describe('Stale issue', () => {
     expect(new StaleIssueRule().isStale(issue, moscow, CalendarDate.parse('2027-01-07'))).toBe(
       false,
     );
+  });
+});
+
+describe('Issue aging', () => {
+  it('appears on the third working day after the change', () => {
+    const issue = issueSince('2027-01-04'); // Monday
+
+    expect(agingOf(issue, '2027-01-06')).toBeNull();
+    expect(agingOf(issue, '2027-01-07')).toEqual({ days: 3, level: 'low' });
+  });
+
+  it('grows stronger with each day above the threshold and stays at the top level', () => {
+    const issue = issueSince('2027-01-04'); // Monday
+
+    expect(agingOf(issue, '2027-01-07')).toEqual({ days: 3, level: 'low' });
+    expect(agingOf(issue, '2027-01-08')).toEqual({ days: 4, level: 'medium' });
+    expect(agingOf(issue, '2027-01-11')).toEqual({ days: 5, level: 'high' });
+    expect(agingOf(issue, '2027-01-12')).toEqual({ days: 6, level: 'high' });
+  });
+
+  it('does not grow on the weekend', () => {
+    const issue = issueSince('2027-01-05', IssueStatuses.Review); // Tuesday
+
+    expect(agingOf(issue, '2027-01-08')?.days).toBe(3);
+    expect(agingOf(issue, '2027-01-09')?.days).toBe(3);
+    expect(agingOf(issue, '2027-01-11')?.days).toBe(4);
+  });
+
+  it('counts Saturday in a week from Monday to Saturday', () => {
+    const sixDays = new WorkingCalendar('UTC', WorkingDays.fromDays([1, 2, 3, 4, 5, 6]));
+    const issue = issueSince('2027-01-07'); // Thursday
+
+    expect(agingOf(issue, '2027-01-11', sixDays)?.days).toBe(3);
+  });
+
+  it('takes today in the time zone of the organization', () => {
+    const moscow = new WorkingCalendar('Europe/Moscow', WorkingDays.default());
+    const issue = issueSince('2027-01-04');
+    // Still Wednesday in UTC, already Thursday 00:30 in Moscow.
+    const today = moscow.dayOf(new Date('2027-01-06T21:30:00Z'));
+
+    expect(new StaleIssueRule().agingOf(issue, moscow, today)?.days).toBe(3);
+  });
+
+  it.each([IssueStatuses.Backlog, IssueStatuses.Todo, IssueStatuses.Done])(
+    'never marks an issue in %s',
+    (status) => {
+      expect(agingOf(issueSince('2027-01-04', status), '2027-01-11')).toBeNull();
+    },
+  );
+
+  it('disappears after a status change and stays after an edit', () => {
+    const moved = issueSince('2027-01-04');
+    const edited = issueSince('2027-01-04', IssueStatuses.InProgress);
+    const change = { hasChildren: false, now: new Date('2027-01-11T12:00:00Z') };
+
+    moved.apply({ status: IssueStatuses.Review }, change);
+    edited.apply({ priority: IssuePriorities.High }, change);
+
+    expect(agingOf(moved, '2027-01-11')).toBeNull();
+    expect(agingOf(edited, '2027-01-11')?.days).toBe(5);
   });
 });

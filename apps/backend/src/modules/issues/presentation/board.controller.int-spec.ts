@@ -3,13 +3,14 @@ import { apiErrorSchema, boardResponseSchema, issueHistoryResponseSchema } from 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp } from '../../../../test/create-test-app.js';
 import { organizationTestKit } from '../../../../test/organization-test-helpers.js';
+import { WorkingDays } from '../../../shared/domain/working-days.js';
 
 describe('sprint board (integration)', () => {
   let app: INestApplication;
   let kit: ReturnType<typeof organizationTestKit>;
 
   beforeAll(async () => {
-    app = await createTestApp();
+    app = await createTestApp({ e2eClock: true });
     kit = organizationTestKit(app);
   });
 
@@ -246,6 +247,131 @@ describe('sprint board (integration)', () => {
       const res = await w.board(outsider.cookie).expect(404);
 
       expect(apiErrorSchema.parse(res.body).code).toBe('ORGANIZATION_NOT_FOUND');
+    });
+  });
+
+  describe('GET /board: issues without movement', () => {
+    const MONDAY = '2027-01-04T10:00:00Z';
+
+    /**
+     * "Acme" with the given time zone and working days. `TKT-1` to `TKT-5` are in the active
+     * sprint in `todo`, and `TKT-7` is in it with the status `backlog`.
+     */
+    const agingWorld = async (timezone = 'UTC', workingDays = [1, 2, 3, 4, 5]) => {
+      const w = await world();
+      await kit.prisma.organization.update({
+        where: { id: w.org.id },
+        data: { timezone, workingDays: WorkingDays.fromDays(workingDays).toMask() },
+      });
+      await w.createIssues('TKT', 7);
+      await w.plan('TKT', 'Спринт 1', true, 1, 2, 3, 4, 5, 7);
+      for (const number of [1, 2, 3, 4, 5]) await w.setStatus('TKT', number, 'todo');
+      const moveAt = (ref: string, status: string, at: string) =>
+        w.move(w.boris.cookie, ref, { status }).set('X-Takt-Now', at).expect(204);
+      /** The aging of the issues by key, as the reader sees it at the moment. */
+      const agingAt = async (at: string, cookie = w.anna.cookie) => {
+        const res = await w.board(cookie).set('X-Takt-Now', at).expect(200);
+        const { issues } = boardResponseSchema.parse(res.body);
+        return Object.fromEntries(issues.map((issue) => [issue.key, issue.aging]));
+      };
+      return { ...w, moveAt, agingAt };
+    };
+
+    it('marks an issue from the third working day and makes the mark stronger each day', async () => {
+      const w = await agingWorld();
+      await w.moveAt('TKT-1', 'in_progress', MONDAY);
+
+      const days = ['06', '07', '08', '11', '12'];
+      const marks = [];
+      for (const day of days) marks.push((await w.agingAt(`2027-01-${day}T10:00:00Z`))['TKT-1']);
+
+      expect(marks).toEqual([
+        null,
+        { days: 3, level: 'low' },
+        { days: 4, level: 'medium' },
+        { days: 5, level: 'high' },
+        { days: 6, level: 'high' },
+      ]);
+    });
+
+    it('does not count the weekend', async () => {
+      const w = await agingWorld();
+      await w.moveAt('TKT-2', 'review', '2027-01-05T10:00:00Z');
+
+      expect((await w.agingAt('2027-01-08T10:00:00Z'))['TKT-2']?.days).toBe(3);
+      expect((await w.agingAt('2027-01-09T10:00:00Z'))['TKT-2']?.days).toBe(3);
+      expect((await w.agingAt('2027-01-11T10:00:00Z'))['TKT-2']?.days).toBe(4);
+    });
+
+    it('counts Saturday in an organization that works from Monday to Saturday', async () => {
+      const w = await agingWorld('UTC', [1, 2, 3, 4, 5, 6]);
+      await w.moveAt('TKT-1', 'in_progress', '2027-01-07T10:00:00Z');
+
+      expect((await w.agingAt('2027-01-11T10:00:00Z'))['TKT-1']?.days).toBe(3);
+    });
+
+    it('takes today in the time zone of the organization', async () => {
+      const w = await agingWorld('Europe/Moscow');
+      await w.moveAt('TKT-1', 'in_progress', MONDAY);
+
+      // 7 January 00:30 in Moscow.
+      expect((await w.agingAt('2027-01-06T21:30:00Z'))['TKT-1']?.days).toBe(3);
+    });
+
+    it('does not mark an issue that is not in work', async () => {
+      const w = await agingWorld();
+      for (const [number, status] of [
+        [3, 'todo'],
+        [4, 'done'],
+        [7, 'backlog'],
+      ] as const) {
+        await kit.prisma.issue.updateMany({
+          where: { organizationId: w.org.id, project: { key: 'TKT' }, number },
+          data: {
+            status,
+            statusChangedAt: new Date(MONDAY),
+            completedAt: status === 'done' ? new Date(MONDAY) : null,
+          },
+        });
+      }
+
+      const aging = await w.agingAt('2027-01-11T10:00:00Z');
+
+      expect(aging).toMatchObject({ 'TKT-3': null, 'TKT-4': null, 'TKT-7': null });
+    });
+
+    it('counts anew after a move and keeps the days after an edit and a block', async () => {
+      const w = await agingWorld();
+      await w.moveAt('TKT-1', 'in_progress', MONDAY);
+      await w.moveAt('TKT-2', 'in_progress', MONDAY);
+      const monday = '2027-01-11T10:00:00Z';
+      const before = await w.agingAt(monday);
+
+      await w.moveAt('TKT-1', 'review', monday);
+      await kit
+        .send('patch', `${w.url()}/issues/TKT-2`, w.boris.cookie)
+        .set('X-Takt-Now', monday)
+        .send({ priority: 'urgent' })
+        .expect(200);
+      await kit
+        .send('put', `${w.url()}/issues/TKT-2/blocker`, w.boris.cookie)
+        .set('X-Takt-Now', monday)
+        .send({ reason: 'Ждём API', blockingIssueId: null })
+        .expect(200);
+      const after = await w.agingAt(monday);
+
+      expect([before['TKT-1']?.days, before['TKT-2']?.days]).toEqual([5, 5]);
+      expect(after['TKT-1']).toBeNull();
+      expect(after['TKT-2']).toEqual({ days: 5, level: 'high' });
+    });
+
+    it('shows the mark to a Viewer', async () => {
+      const w = await agingWorld();
+      await w.moveAt('TKT-1', 'in_progress', MONDAY);
+
+      const aging = await w.agingAt('2027-01-07T10:00:00Z', w.gleb.cookie);
+
+      expect(aging['TKT-1']).toEqual({ days: 3, level: 'low' });
     });
   });
 

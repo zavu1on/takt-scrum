@@ -7,6 +7,8 @@ import {
   moveIssueOnBoardRequestSchema,
 } from '@takt/contracts';
 import { type AuthenticatedUser, CurrentUser } from '../../../auth/current-user.decorator.js';
+import type { ActiveMembership } from '../../organizations/application/ports/membership-lookup.js';
+import { CurrentMembership } from '../../organizations/presentation/organization-access.decorators.js';
 import type { ResolvedProjectAccess } from '../../projects/application/use-cases/resolve-project-access.use-case.js';
 import { ProjectPermissions } from '../../projects/domain/project-access.js';
 import {
@@ -30,8 +32,15 @@ export class BoardController {
 
   @Get('board')
   @ApiOkResponse({ standardSchema: boardResponseSchema })
-  async board(@CurrentProjectAccess() { project }: ResolvedProjectAccess): Promise<BoardResponse> {
-    const board = await this.getBoard.execute({ projectId: project.id });
+  async board(
+    @CurrentMembership() actor: ActiveMembership,
+    @CurrentProjectAccess() { project }: ResolvedProjectAccess,
+  ): Promise<BoardResponse> {
+    const board = await this.getBoard.execute({
+      projectId: project.id,
+      organizationId: project.organizationId,
+      membershipId: actor.membershipId,
+    });
     return toBoardResponse(board, project.key.value);
   }
 

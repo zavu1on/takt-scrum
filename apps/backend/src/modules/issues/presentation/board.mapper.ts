@@ -19,6 +19,7 @@ export function toBoardResponse({ sprint, issues }: Board, projectKey: string): 
       assignee: issue.assignee,
       epicId: issue.epicId,
       labels: issue.labels,
+      aging: issue.aging,
     })),
   });
 }

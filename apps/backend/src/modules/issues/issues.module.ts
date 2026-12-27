@@ -16,6 +16,8 @@ import { PrismaSprintIssuesQuery } from './infrastructure/prisma-sprint-issues.q
 import { IssuesSprintIssuesSource } from './infrastructure/issues-sprint-issues-source.js';
 import { SprintsBacklogSprints } from './infrastructure/sprints-backlog-sprints.js';
 import { SprintsSprintScope } from './infrastructure/sprints-sprint-scope.js';
+import { OrganizationCalendar } from './application/ports/organization-calendar.js';
+import { OrganizationsCalendar } from './infrastructure/organizations-calendar.js';
 import { BoardQuery } from './application/ports/board.query.js';
 import { GetBoardUseCase } from './application/use-cases/get-board.use-case.js';
 import { MoveIssueOnBoardUseCase } from './application/use-cases/move-issue-on-board.use-case.js';
@@ -105,6 +107,7 @@ import { MyIssuesController } from './presentation/my-issues.controller.js';
     { provide: IssueNumberSequence, useClass: PrismaIssueNumberSequence },
     { provide: BacklogQuery, useClass: PrismaBacklogQuery },
     { provide: BoardQuery, useClass: PrismaBoardQuery },
+    { provide: OrganizationCalendar, useClass: OrganizationsCalendar },
     { provide: BacklogSprints, useClass: SprintsBacklogSprints },
     { provide: SprintScope, useClass: SprintsSprintScope },
     { provide: SprintIssuesQuery, useClass: PrismaSprintIssuesQuery },

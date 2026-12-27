@@ -28,6 +28,7 @@ export class InMemoryBoardQuery extends BoardQuery {
         blocker: blockerView(inProject, issue.blocker),
         assigneeId: issue.assigneeId,
         epicId: issue.epicId,
+        statusChangedAt: issue.statusChangedAt,
         labels: labels
           .filter((label) => issue.labelIds.ids.includes(label.id))
           .map((label) => ({ id: label.id, name: label.name.value, color: label.color })),
