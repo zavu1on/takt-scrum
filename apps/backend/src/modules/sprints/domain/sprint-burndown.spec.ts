@@ -308,6 +308,18 @@ describe('SprintBurndown', () => {
     expect(burndown.today).toBeNull();
   });
 
+  it('keeps the remaining work of an overdue active sprint up to today', () => {
+    const burndown = aBurndown({ now: '2027-01-19T12:00' });
+
+    expect(burndown.days.at(-1)?.date.toString()).toBe('2027-01-19');
+    expect(burndown.days.at(-1)?.remaining).toBe(20);
+    expect(burndown.today?.toString()).toBe('2027-01-19');
+    expect(burndown.days.slice(-2).map((day) => [day.date.toString(), day.ideal])).toEqual([
+      ['2027-01-18', 0],
+      ['2027-01-19', 0],
+    ]);
+  });
+
   it('does not change when issues change after the completion, even on the completion day', () => {
     const burndown = aBurndown({
       issues: [
