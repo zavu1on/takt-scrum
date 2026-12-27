@@ -666,6 +666,71 @@ test.describe('on a working day', () => {
       await expectNoHorizontalScroll(page);
     });
   }
+
+  for (const width of WIDTHS) {
+    test(`reports with the project tabs fit the window at ${width}px`, async ({
+      createAccount,
+      verifyEmail,
+      createOrganization,
+      createProject,
+      createIssue,
+    }) => {
+      const anna = await createAccount('Анна');
+      await verifyEmail(anna);
+      const acme = await createOrganization(anna, 'Acme');
+      const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+      const issue = await createIssue(anna, acme, takt, {
+        type: 'task',
+        title: 'Форма входа',
+        storyPoints: 5,
+      });
+      const longTitle = `Очень длинное название задачи ${'сверхдлинное'.repeat(12)} без пробелов в конце`;
+      const added = await createIssue(anna, acme, takt, {
+        type: 'task',
+        title: longTitle,
+        storyPoints: 8,
+      });
+      const dates = { startDate: '2027-01-04', endDate: '2027-01-17' };
+      const sprintId = await createSprint(anna, acme, takt, 'Спринт 1', dates);
+      await moveIssue(anna, acme, takt, issue.id, sprintId);
+      await startSprint(anna, acme, takt, sprintId, { goal: 'Запустить', ...dates });
+      // Added after the start, so the chart has a diamond and the scope list has the long title.
+      await moveIssue(anna, acme, takt, added.id, sprintId, issue.id);
+
+      const page = await anna.openPage();
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`/o/${acme.slug}/p/TKT/reports`);
+      const burndown = page.getByRole('region', { name: 'Burndown', exact: true });
+      const chart = burndown.getByRole('img', { name: /^Burndown «Спринт 1»/ });
+      await expect(chart).toBeVisible();
+      await burndown.getByRole('button', { name: 'Показать по дням' }).click();
+      const rows = burndown.getByRole('table', { name: 'Burndown по дням' }).getByRole('row');
+      // The header row, the start row and the eight days from 4 to 11 January.
+      await expect(rows).toHaveCount(10);
+      const entry = page
+        .getByRole('region', { name: 'Изменения скоупа' })
+        .getByRole('listitem')
+        .filter({ hasText: longTitle });
+      await expect(entry).toBeVisible();
+
+      const tabs = page.getByRole('navigation', { name: 'Разделы проекта' });
+      for (const name of ['Бэклог', 'Доска', 'Спринт', 'Отчёты', 'Настройки']) {
+        const tab = tabs.getByRole('link', { name, exact: true });
+        await expect(tab).toBeInViewport({ ratio: 1 });
+        await expectInsideWidth(tab, width);
+      }
+      for (const part of [chart, ...(await rows.all()), entry]) {
+        await part.scrollIntoViewIfNeeded();
+        await expectInsideWidth(part, width);
+      }
+      await expectNoClippedContent(chart);
+      await expectNoClippedContent(entry);
+      await expectNoClippedContent(burndown);
+      // A table would scroll on its own.
+      await expectNoInnerHorizontalScroll(burndown);
+      await expectNoHorizontalScroll(page);
+    });
+  }
 });
 
 test.describe('on a day when an issue is stuck', () => {
