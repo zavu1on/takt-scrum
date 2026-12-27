@@ -89,6 +89,7 @@ describe('boardQuery', () => {
               labels: [
                 { id: '8c3e4f74-8c2a-4c5d-9f83-000000000001', name: 'frontend', color: 'blue' },
               ],
+              aging: { days: 3, level: 'low' },
             },
           ],
         }),

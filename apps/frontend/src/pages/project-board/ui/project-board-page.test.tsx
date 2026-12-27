@@ -134,13 +134,21 @@ describe('ProjectBoardPage', () => {
   });
 
   it('moves the card to Review after the status is changed in the panel', async () => {
-    const issues = [makeBoardIssue({ key: 'TKT-1', title: 'Форма входа', status: 'todo' })];
+    const issues = [
+      makeBoardIssue({
+        key: 'TKT-1',
+        title: 'Форма входа',
+        status: 'todo',
+        aging: { days: 5, level: 'high' },
+      }),
+    ];
     const detail = makeIssueDetail({ key: 'TKT-1', title: 'Форма входа', status: 'todo' });
     signedIn(issues);
     server.use(
       issueDetailIs(detail),
       issueUpdates(detail, (request) => {
-        issues[0] = { ...issues[0]!, status: request.status ?? 'todo' };
+        // A new status starts the count of the server again.
+        issues[0] = { ...issues[0]!, status: request.status ?? 'todo', aging: null };
       }),
     );
     renderWithProviders('/o/acme/p/TKT/board/issues/TKT-1');
@@ -152,6 +160,7 @@ describe('ProjectBoardPage', () => {
     await userEvent.click(await screen.findByRole('option', { name: 'Review' }));
     const review = await screen.findByRole('region', { name: /^Review/ });
     await waitFor(() => expect(within(review).getByText('Форма входа')).toBeInTheDocument());
+    expect(within(review).queryByText(/Застой/)).not.toBeInTheDocument();
   });
 
   it('opens the backlog from the empty state', async () => {
@@ -231,6 +240,225 @@ describe('ProjectBoardPage', () => {
     await user.click(within(panel).getByRole('button', { name: 'Снять блокировку' }));
 
     await waitFor(async () => expect(await card()).not.toHaveTextContent('Заблокировано'));
+  });
+});
+
+describe('ProjectBoardPage: aging marks', () => {
+  const stale = makeBoardIssue({
+    key: 'TKT-1',
+    title: 'Форма входа',
+    status: 'todo',
+    aging: { days: 3, level: 'low' },
+  });
+
+  it('puts the aging mark into the accessible name of the card', async () => {
+    signedIn([stale]);
+    renderWithProviders('/o/acme/p/TKT/board');
+
+    expect(await card()).toHaveAccessibleName(/Застой 3 дн\./);
+  });
+
+  it('shows the mark again when the server rejects a move by the keys', async () => {
+    const issue = makeBoardIssue({
+      ...stale,
+      status: 'in_progress',
+      aging: { days: 5, level: 'high' },
+    });
+    signedIn([issue]);
+    let reads = 0;
+    let answer = () => {};
+    server.use(
+      // Only the first read works, so the rollback alone decides what the card shows.
+      http.get('*/api/organizations/:orgId/projects/:key/board', () => {
+        reads += 1;
+        return reads === 1
+          ? HttpResponse.json({ sprint: makeSprint({ status: 'active' }), issues: [issue] })
+          : HttpResponse.json(
+              { statusCode: 500, error: 'Error', message: 'Failed' },
+              { status: 500 },
+            );
+      }),
+      http.put(
+        '*/api/organizations/:orgId/projects/:key/issues/:issueRef/board-status',
+        async () => {
+          await new Promise<void>((resolve) => (answer = resolve));
+          return HttpResponse.json(
+            { statusCode: 500, error: 'Error', message: 'Failed' },
+            { status: 500 },
+          );
+        },
+      ),
+    );
+    renderWithProviders('/o/acme/p/TKT/board');
+    const cardIn = async (column: RegExp) =>
+      within(await screen.findByRole('region', { name: column })).findByRole('button', {
+        name: /Форма входа/,
+      });
+    (await cardIn(/^In Progress/)).focus();
+
+    await userEvent.keyboard('{Shift>}{ArrowRight}{/Shift}');
+
+    await waitFor(async () => expect(await cardIn(/^Review/)).not.toHaveTextContent('Застой'));
+    answer();
+    await waitFor(async () =>
+      expect(await cardIn(/^In Progress/)).toHaveTextContent('Застой 5 дн.'),
+    );
+  });
+
+  it('keeps only the aging mark after the issue is unblocked in the panel', async () => {
+    const issues = [
+      makeBoardIssue({
+        ...stale,
+        blocker: { reason: 'Ждём API', blockingIssue: null },
+        aging: { days: 4, level: 'medium' },
+      }),
+    ];
+    const detail = makeIssueDetail({
+      key: 'TKT-1',
+      title: 'Форма входа',
+      blocker: { reason: 'Ждём API', blockingIssue: null },
+    });
+    signedIn(issues);
+    server.use(
+      issueDetailIs(detail),
+      http.delete('*/api/organizations/:orgId/projects/:key/issues/:issueRef/blocker', () => {
+        issues[0] = { ...issues[0]!, blocker: null };
+        return HttpResponse.json({ ...detail, blocker: null });
+      }),
+    );
+    renderWithProviders('/o/acme/p/TKT/board/issues/TKT-1');
+    const panel = await screen.findByRole('dialog', { name: /TKT-1/ });
+    await within(panel).findByRole('heading', { level: 2, name: 'Форма входа' });
+    await waitFor(async () => expect(await card()).toHaveTextContent('Заблокировано'));
+
+    await userEvent.click(within(panel).getByRole('button', { name: 'Снять блокировку' }));
+
+    await waitFor(async () => expect(await card()).not.toHaveTextContent('Заблокировано'));
+    expect(await card()).toHaveTextContent('Застой 4 дн.');
+  });
+});
+
+describe('ProjectBoardPage: a new day of the organization', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  const MINUTE = 60_000;
+
+  const sprint = makeSprint({ status: 'active' });
+  const issue = makeBoardIssue({ key: 'TKT-1', title: 'Форма входа' });
+  const quiet = {
+    3: { ...issue, aging: { days: 3, level: 'low' } },
+    4: { ...issue, aging: { days: 4, level: 'medium' } },
+  } as const;
+
+  /**
+   * Opens the board of an organization in Moscow at the given moment. The test changes what the
+   * server answers and counts the reads of the board.
+   */
+  async function openAt(now: string) {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(now) });
+    const api = { days: 3 as 3 | 4, fails: false, reads: 0 };
+    signedIn();
+    server.use(
+      organizationDetailIs({ ...makeOrganizationDetail(acme), timezone: 'Europe/Moscow' }),
+      http.get('*/api/organizations/:orgId/projects/:key/board', () => {
+        api.reads += 1;
+        return api.fails
+          ? HttpResponse.json(
+              { statusCode: 500, error: 'Error', message: 'Failed' },
+              { status: 500 },
+            )
+          : HttpResponse.json({ sprint, issues: [quiet[api.days]] });
+      }),
+    );
+    renderWithProviders('/o/acme/p/TKT/board');
+    await waitFor(async () => expect(await card()).toHaveTextContent('Застой 3 дн.'));
+    return api;
+  }
+
+  // Thursday 7 January 2027, 23:59 in Moscow.
+  const BEFORE_MIDNIGHT = '2027-01-07T20:59:00Z';
+
+  it('reads the board once after midnight and shows the marks of the new day', async () => {
+    const api = await openAt(BEFORE_MIDNIGHT);
+    api.days = 4;
+
+    await pass(2 * MINUTE);
+
+    await waitFor(async () => expect(await card()).toHaveTextContent('Застой 4 дн.'));
+    expect((await card()).querySelector('svg.lucide-clock-alert')).toBeInTheDocument();
+    await pass(10 * MINUTE);
+    expect(api.reads).toBe(2);
+  });
+
+  it('does not read the board again during the same day', async () => {
+    // 10:00 in Moscow.
+    const api = await openAt('2027-01-07T07:00:00Z');
+
+    await pass(60 * MINUTE);
+
+    expect(api.reads).toBe(1);
+  });
+
+  it('keeps the cards after a failed read and tries again a minute later', async () => {
+    const api = await openAt(BEFORE_MIDNIGHT);
+    api.days = 4;
+    api.fails = true;
+
+    await pass(2 * MINUTE);
+
+    expect(api.reads).toBeGreaterThan(1);
+    expect(await card()).toHaveTextContent('Застой 3 дн.');
+    expect(screen.queryByText('Не удалось загрузить доску')).not.toBeInTheDocument();
+
+    api.fails = false;
+    await pass(MINUTE);
+
+    await waitFor(async () => expect(await card()).toHaveTextContent('Застой 4 дн.'));
+  });
+
+  it('asks nothing while the tab is hidden and reads the board on the return', async () => {
+    // Thursday 18:00 in Moscow.
+    const api = await openAt('2027-01-07T15:00:00Z');
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const changeVisibility = () =>
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+      });
+    changeVisibility();
+    api.days = 4;
+
+    // Friday 09:00 in Moscow.
+    await pass(15 * 60 * MINUTE);
+    expect(api.reads).toBe(1);
+
+    visibility.mockReturnValue('visible');
+    changeVisibility();
+
+    await waitFor(async () => expect(await card()).toHaveTextContent('Застой 4 дн.'));
+    expect(api.reads).toBe(2);
+  });
+
+  it('still reads the new day after a rejected move wrote to the cached board', async () => {
+    const api = await openAt(BEFORE_MIDNIGHT);
+    server.use(issueMoveOnBoardFails(500));
+    api.fails = true;
+    // Just after midnight, before the next check of the day.
+    vi.setSystemTime(new Date('2027-01-07T21:00:01Z'));
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    (await card()).focus();
+    await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
+    await waitFor(() => expect(api.reads).toBe(2));
+    await waitFor(async () => expect(await card()).toHaveTextContent('Застой 3 дн.'));
+
+    api.days = 4;
+    api.fails = false;
+    await pass(MINUTE);
+
+    await waitFor(async () => expect(await card()).toHaveTextContent('Застой 4 дн.'));
   });
 });
 

@@ -43,6 +43,7 @@ superseded_by: null
 | `--pulse` | `#22C79A` | `#2EE0AE` | только заливки и графика |
 | `--success` / `--success-text` | `#22C79A` / **`#167A52`** | `#2EE0AE` / `#2EE0AE` | `#1FA971` как текст даёт 3.0:1 |
 | `--warning` / `--warning-text` / `--warning-soft` | `#F5A524` / **`#8A5A00`** / `#FEF3DC` | `#F5A524` / `#F5C46B` / `#2A2214` | баннер подтверждения |
+| `--warning-foreground` | `#14141B` | `#14141B` | текст на заливке `warning`, контраст 8.98 |
 | `--avatar-1…8` | `#4F3FE6 #7C3AED #0F766E #0369A1 #BE123C #B45309 #15803D #4A4A52` | те же | фон инициалов под белый текст |
 
 Жирным отмечены значения, которых нет в PRD. Это **текстовые оттенки**: затемнённые варианты токенов PRD, которые нужны там, где цвет служит цветом текста или границы. Исходные токены PRD остаются заливками и графикой. Оттенки перечислены в разделе 15.2 PRD.
@@ -57,7 +58,7 @@ superseded_by: null
 - `muted-foreground/background`, `muted-foreground/card`, `muted-foreground/muted`;
 - `primary-foreground/primary`, `primary/card` (ссылки);
 - `destructive/card`, `destructive-foreground/destructive`;
-- `success-text/card`, `warning-text/warning-soft`;
+- `success-text/card`, `warning-text/warning-soft`, `warning-foreground/warning`;
 - `white/avatar-1…8`;
 - UI-пары с порогом 3:1: `ring/background`, `border-strong/card`.
 
