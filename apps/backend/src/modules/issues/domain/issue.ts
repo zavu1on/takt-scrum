@@ -1,6 +1,7 @@
 import { AcceptanceCriteria } from './acceptance-criteria.js';
 import type { BacklogRank } from './backlog-rank.js';
-import type { IssueBlocker } from './issue-blocker.js';
+import { IssueBlocker } from './issue-blocker.js';
+import type { BlockReason } from './block-reason.js';
 import {
   IssueContentChange,
   IssueFields,
@@ -44,6 +45,7 @@ export interface IssueState {
   blocker: IssueBlocker | null;
   deletedAt: Date | null;
   completedAt: Date | null;
+  statusChangedAt: Date;
 }
 
 export type CreateIssueInput = Omit<
@@ -59,7 +61,11 @@ export type CreateIssueInput = Omit<
   | 'sprintId'
   | 'deletedAt'
   | 'completedAt'
->;
+  | 'statusChangedAt'
+> & {
+  /** The creation time, which the use case reads from the clock. */
+  createdAt: Date;
+};
 
 /** An issue found by the use case as the epic of another issue. */
 export interface EpicRef {
@@ -86,7 +92,7 @@ export class Issue {
   private constructor(private readonly state: IssueState) {}
 
   /** @throws EpicCannotBeEstimatedError when an epic comes with an estimate */
-  static create(input: CreateIssueInput): Issue {
+  static create({ createdAt, ...input }: CreateIssueInput): Issue {
     if (input.type === IssueTypes.Epic && input.storyPoints !== null) {
       throw new EpicCannotBeEstimatedError('An epic cannot be estimated');
     }
@@ -103,6 +109,7 @@ export class Issue {
       sprintId: null,
       deletedAt: null,
       completedAt: null,
+      statusChangedAt: createdAt,
     });
   }
 
@@ -143,6 +150,20 @@ export class Issue {
     return true;
   }
 
+  /**
+   * Blocks a free issue without a blocking issue. A blocked issue keeps its block.
+   * @returns false when the issue was already blocked
+   */
+  blockIfFree(reason: BlockReason): boolean {
+    if (this.state.blocker !== null) return false;
+    return this.block(IssueBlocker.of(reason, null));
+  }
+
+  /** @returns whether the issue is in the sprint and its work is not finished */
+  isOpenInSprint(sprintId: string): boolean {
+    return this.state.sprintId === sprintId && this.state.status !== IssueStatuses.Done;
+  }
+
   /** Marks the issue as deleted. Adapters do not return deleted issues, so this runs once. */
   delete(at: Date): void {
     this.state.deletedAt = at;
@@ -160,7 +181,7 @@ export class Issue {
    * When a rule fails, the issue stays as it was.
    * @returns one change for each field whose value is new, in the fixed order of fields
    * @param context.hasChildren whether the issue is the epic of other issues; needed only when the type changes
-   * @param context.now the time of the change; it becomes the completion time when the status changes to done
+   * @param context.now the time of the change; a new status records it, and done also takes it as the completion time
    * @throws EpicNotFoundError when `changes.epic` is not an epic
    * @throws EpicCannotBeInSprintError when the final state is an epic in a sprint; checked before the other epic rules
    * @throws EpicCannotBeEstimatedError when the final state is an epic with an estimate
@@ -186,6 +207,7 @@ export class Issue {
     if (changes.labels !== undefined) next.labelIds = changes.labels;
     if (next.status !== this.state.status) {
       next.completedAt = next.status === IssueStatuses.Done ? context.now : null;
+      next.statusChangedAt = context.now;
     }
 
     if (
@@ -343,5 +365,9 @@ export class Issue {
   /** The time the issue last entered done; null while it is in another status. */
   get completedAt(): Date | null {
     return this.state.completedAt;
+  }
+  /** The time of the last status change; the creation time of an issue that never changed it. */
+  get statusChangedAt(): Date {
+    return this.state.statusChangedAt;
   }
 }

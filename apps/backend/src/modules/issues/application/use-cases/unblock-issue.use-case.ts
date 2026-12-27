@@ -4,6 +4,7 @@ import { newId } from '../../../../shared/domain/id.js';
 import { IssueUnblockedEvent } from '../../domain/issue-event.js';
 import { IssueRef } from '../../domain/issue-ref.js';
 import { IssueNotFoundError } from '../../domain/issues.errors.js';
+import { IssueActionHandlers } from '../issue-action-handlers.js';
 import { Clock } from '../ports/clock.js';
 import { IssueActivityLog } from '../ports/issue-activity-log.js';
 import { IssueRepository } from '../ports/issue.repository.js';
@@ -26,6 +27,7 @@ export class UnblockIssueUseCase {
     private readonly unitOfWork: UnitOfWork,
     private readonly activity: IssueActivityLog,
     private readonly clock: Clock,
+    private readonly actions: IssueActionHandlers,
   ) {}
 
   /** @throws IssueNotFoundError when the project has no issue with this reference */
@@ -36,6 +38,7 @@ export class UnblockIssueUseCase {
       if (issue === null) throw new IssueNotFoundError('The issue is not found in the project');
       if (!issue.unblock()) return;
       await this.issues.save(issue);
+      const occurredAt = this.clock.now();
       await this.activity.append([
         IssueUnblockedEvent.of({
           id: newId(),
@@ -43,9 +46,18 @@ export class UnblockIssueUseCase {
           projectId: issue.projectId,
           issueId: issue.id,
           actorId: command.actorUserId,
-          occurredAt: this.clock.now(),
+          occurredAt,
         }),
       ]);
+      await this.actions.notify({
+        kind: 'issueBlockChanged',
+        organizationId: issue.organizationId,
+        projectId: issue.projectId,
+        issueId: issue.id,
+        actorUserId: command.actorUserId,
+        occurredAt,
+        sprintId: issue.sprintId,
+      });
     });
   }
 }

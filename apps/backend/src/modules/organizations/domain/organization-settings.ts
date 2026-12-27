@@ -1,4 +1,4 @@
-import { WorkingDays } from './working-days.js';
+import { WorkingDays } from '../../../shared/domain/working-days.js';
 
 /** Settings that the team works by. */
 export class OrganizationSettings {

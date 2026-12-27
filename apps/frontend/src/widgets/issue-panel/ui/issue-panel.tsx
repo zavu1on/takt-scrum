@@ -69,9 +69,18 @@ export function IssuePanel({
   const hasCard = Boolean(card);
 
   // The focus goes to the title when a card is shown, otherwise to the panel itself.
+  const focusPanel = () => (titleRef.current ?? contentRef.current)?.focus();
+  // Upper case, because `tkt-1` in the address is replaced by `TKT-1` and names the same issue.
+  const issue = issueKey.toUpperCase();
+  const focusedIssueRef = useRef(issue);
   useEffect(() => {
-    (titleRef.current ?? contentRef.current)?.focus();
-  }, [issueKey, hasCard]);
+    const issueChanged = focusedIssueRef.current !== issue;
+    focusedIssueRef.current = issue;
+    const active = document.activeElement;
+    // A card can arrive late, when the user already types in a field outside the panel.
+    if (!issueChanged && active !== document.body && !contentRef.current?.contains(active)) return;
+    focusPanel();
+  }, [issue, hasCard]);
 
   const cardKey = card?.key;
   useEffect(() => {
@@ -128,7 +137,11 @@ export function IssuePanel({
         aria-busy={isPending}
         // The `data-[side=right]` copies beat the default width of the sheet, which has the same variant.
         className="w-full gap-0 overflow-hidden md:w-[560px] data-[side=right]:w-full data-[side=right]:sm:max-w-none data-[side=right]:md:w-[560px]"
-        onOpenAutoFocus={(event) => event.preventDefault()}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          // The portal mounts the content after the first run of the effect above.
+          focusPanel();
+        }}
         onCloseAutoFocus={(event) => event.preventDefault()}
         onInteractOutside={(event) => event.preventDefault()}
         onEscapeKeyDown={(event) => {

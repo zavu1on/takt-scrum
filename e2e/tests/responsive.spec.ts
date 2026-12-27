@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '../fixtures';
 import { waitForInvitation } from '../support/mailpit';
@@ -15,6 +15,37 @@ async function expectNoHorizontalScroll(page: Page) {
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,
   );
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+/** No horizontal scroll inside an element that scrolls on its own, such as a dialog. */
+async function expectNoInnerHorizontalScroll(container: Locator) {
+  const overflow = await container.evaluate((root) =>
+    Math.max(
+      ...[root, ...root.querySelectorAll('*')]
+        .filter(
+          (element) =>
+            element === root || ['auto', 'scroll'].includes(getComputedStyle(element).overflowX),
+        )
+        .map((element) => element.scrollWidth - element.clientWidth),
+    ),
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+}
+
+/** The element rests inside the window. Waits, because dialogs and popovers zoom in. */
+async function expectInsideWidth(locator: Locator, width: number) {
+  await expect
+    .poll(async () => {
+      const box = await locator.boundingBox();
+      return box !== null && box.x >= 0 && box.x + box.width <= width;
+    })
+    .toBe(true);
+}
+
+/** The content of the element is not wider than the element, so nothing of it is cut off. */
+async function expectNoClippedContent(locator: Locator) {
+  const overflow = await locator.evaluate((element) => element.scrollWidth - element.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
@@ -295,21 +326,422 @@ for (const width of WIDTHS) {
       })
       .toBe(true);
     // The list scrolls inside the center, so its overflow never reaches the width of the page.
-    const overflow = await center.evaluate((dialog) =>
-      Math.max(
-        ...[dialog, ...dialog.querySelectorAll('*')]
-          .filter(
-            (element) =>
-              element === dialog ||
-              ['auto', 'scroll'].includes(getComputedStyle(element).overflowX),
-          )
-          .map((element) => element.scrollWidth - element.clientWidth),
-      ),
-    );
-    expect(overflow).toBeLessThanOrEqual(0);
+    await expectNoInnerHorizontalScroll(center);
     await expectNoHorizontalScroll(page);
   });
 }
+
+test.describe('on a working day', () => {
+  // Monday, 10:00 in Moscow.
+  test.use({ now: '2027-01-11T07:00:00Z' });
+
+  for (const width of WIDTHS) {
+    test(`check-in button, form and answers fit the window at ${width}px`, async ({
+      createAccount,
+      verifyEmail,
+      createOrganization,
+      createProject,
+      createIssue,
+    }) => {
+      const anna = await createAccount('Анна');
+      await verifyEmail(anna);
+      const acme = await createOrganization(anna, 'Acme');
+      const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+      const longTitle = `Очень длинное название задачи ${'сверхдлинное'.repeat(12)} без пробелов в конце`;
+      const issue = await createIssue(anna, acme, takt, { type: 'task', title: longTitle });
+      const issueName = `${issue.key} ${longTitle}`;
+      const dates = { startDate: '2027-01-04', endDate: '2027-01-17' };
+      const sprintId = await createSprint(anna, acme, takt, 'Спринт 1', dates);
+      await moveIssue(anna, acme, takt, issue.id, sprintId);
+      await startSprint(anna, acme, takt, sprintId, { goal: 'Запустить', ...dates });
+
+      const page = await anna.openPage();
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`/o/${acme.slug}`);
+      const button = page.getByRole('button', { name: 'Чек-ин: TKT, Спринт 1' });
+      await expect(button).toBeInViewport();
+      await expectNoHorizontalScroll(page);
+
+      await button.click();
+      const dialog = page.getByRole('dialog', { name: 'Чек-ин' });
+      const longWord = 'сверхдлинное'.repeat(30);
+      await dialog.getByRole('textbox', { name: 'Что сделал' }).fill(longWord);
+      await dialog.getByRole('textbox', { name: 'Что планирую' }).fill(longWord);
+      await dialog.getByRole('textbox', { name: 'Блокеры' }).fill(longWord);
+      await dialog.getByRole('radio', { name: '4 из 5' }).check();
+      await expectInsideWidth(dialog, width);
+      await expectNoInnerHorizontalScroll(dialog);
+      await expectNoHorizontalScroll(page);
+
+      await dialog.getByRole('combobox', { name: 'Заблокированные задачи' }).click();
+      const list = page.getByRole('listbox', { name: 'Заблокированные задачи' });
+      const option = list.getByRole('option', { name: issueName });
+      // The popover is the only dialog in the accessibility tree while it is open.
+      const popover = page.getByRole('dialog').filter({ has: list });
+      await expectInsideWidth(popover, width);
+      await expect(option).toBeInViewport({ ratio: 1 });
+      await expectNoClippedContent(option);
+      await expectNoInnerHorizontalScroll(popover);
+      await expectNoHorizontalScroll(page);
+      await option.click();
+      await page.keyboard.press('Escape');
+      await expect(list).toHaveCount(0);
+
+      const remove = dialog.getByRole('button', { name: `Убрать ${issue.key}` });
+      await remove.scrollIntoViewIfNeeded();
+      await expect(remove).toBeInViewport({ ratio: 1 });
+      await expectNoInnerHorizontalScroll(dialog);
+      await expectNoHorizontalScroll(page);
+
+      const submit = dialog.getByRole('button', { name: 'Отправить' });
+      await submit.scrollIntoViewIfNeeded();
+      await expect(submit).toBeInViewport({ ratio: 1 });
+      await submit.click();
+      const confirmation = page.getByRole('alertdialog', { name: 'Заблокировать задачи?' });
+      await expect(confirmation.getByRole('listitem')).toHaveText([issueName]);
+      await expectInsideWidth(confirmation, width);
+      await expectNoInnerHorizontalScroll(confirmation);
+      await expectNoClippedContent(confirmation);
+      await expectNoHorizontalScroll(page);
+      const confirm = confirmation.getByRole('button', { name: 'Заблокировать и отправить' });
+      await confirm.scrollIntoViewIfNeeded();
+      await expect(confirm).toBeInViewport({ ratio: 1 });
+      await confirm.click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      // The confirmation hides the form from the role query, so the check above does not wait for the POST.
+      await expect(page.getByText('Чек-ин пройден')).toBeVisible();
+
+      await page.goto(`/o/${acme.slug}/p/${takt.key}/sprints/1`);
+      const answers = page.getByRole('region', { name: 'Мой чек-ин' });
+      await expect(answers.getByText(longWord)).toHaveCount(3);
+      const link = answers.getByRole('link', { name: issueName });
+      await link.scrollIntoViewIfNeeded();
+      await expectInsideWidth(link, width);
+      await expectNoHorizontalScroll(page);
+    });
+  }
+
+  for (const width of WIDTHS) {
+    test(`team digest with open answers fits the window at ${width}px`, async ({
+      createAccount,
+      verifyEmail,
+      createOrganization,
+      inviteMembers,
+      createProject,
+      addProjectMember,
+      createIssue,
+    }) => {
+      // The longest name that sign-up accepts, without a place to break it.
+      const authorName = 'Константинопольская'.repeat(4).slice(0, 64);
+      const missingName = 'Достопримечательность'.repeat(4).slice(0, 64);
+      const anna = await createAccount(authorName);
+      await verifyEmail(anna);
+      const acme = await createOrganization(anna, 'Acme');
+      const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+      const vera = await createAccount(missingName);
+      await verifyEmail(vera);
+      await joinOrganization(vera, acme, (emails) => inviteMembers(anna, acme, emails));
+      await addProjectMember(anna, acme, takt, {
+        membershipId: await membershipIdOf(anna, acme, vera),
+        role: 'member',
+      });
+      const longTitle = `Очень длинное название задачи ${'сверхдлинное'.repeat(12)} без пробелов в конце`;
+      const issue = await createIssue(anna, acme, takt, { type: 'task', title: longTitle });
+      const dates = { startDate: '2027-01-04', endDate: '2027-01-17' };
+      const sprintId = await createSprint(anna, acme, takt, 'Спринт 1', dates);
+      await moveIssue(anna, acme, takt, issue.id, sprintId);
+      await startSprint(anna, acme, takt, sprintId, { goal: 'Запустить', ...dates });
+
+      const longWord = 'сверхдлинное'.repeat(30);
+      const checkIns = `${BACKEND_URL}/api/organizations/${acme.id}/projects/TKT/sprints/${sprintId}/check-ins`;
+      // Friday for the trend, then today with blockers and an issue.
+      for (const [at, linkedIssueIds] of [
+        ['2027-01-08T09:00:00Z', []],
+        ['2027-01-11T07:00:00Z', [issue.id]],
+      ] as const) {
+        const sent = await anna.api.post(checkIns, {
+          headers: { Origin: 'http://localhost:3000', 'X-Takt-Now': at },
+          data: {
+            doneText: longWord,
+            planText: longWord,
+            blockersText: longWord,
+            confidence: 4,
+            linkedIssueIds,
+          },
+        });
+        expect(sent.status(), 'check-in was not sent').toBe(201);
+      }
+
+      const page = await anna.openPage();
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`/o/${acme.slug}/p/TKT/sprints/1`);
+      const digest = page.getByRole('region', { name: 'Дайджест команды' });
+      const row = digest.getByRole('button', { name: new RegExp(`^${authorName} `) });
+      await expect(row).toHaveAccessibleName(/Есть блокеры/);
+      await row.click();
+      await expect(digest.getByRole('definition').getByText(longWord)).toHaveCount(3);
+      const missing = digest
+        .getByRole('list', { name: 'Ещё не прошли' })
+        .getByText(missingName, { exact: true });
+      const trend = digest.getByRole('list', { name: 'Уверенность по дням' }).getByRole('listitem');
+      await expect(trend).toHaveText([/^8 янв\.\s*4,0$/, /^11 янв\.\s*4,0$/]);
+
+      const link = digest.getByRole('link', { name: `${issue.key} ${longTitle}` });
+      for (const part of [
+        row,
+        row.getByText('Есть блокеры'),
+        link,
+        missing,
+        trend.first(),
+        trend.last(),
+      ]) {
+        await part.scrollIntoViewIfNeeded();
+        await expectInsideWidth(part, width);
+      }
+      // Nothing inside the section is wider than it, even where the page would not scroll.
+      await expectNoClippedContent(digest);
+      await expectNoHorizontalScroll(page);
+    });
+  }
+
+  for (const width of WIDTHS) {
+    test(`sprint pulse fits the window at ${width}px`, async ({
+      createAccount,
+      verifyEmail,
+      createOrganization,
+      createProject,
+      createIssue,
+      updateIssue,
+    }) => {
+      const anna = await createAccount('Анна');
+      await verifyEmail(anna);
+      const acme = await createOrganization(anna, 'Acme');
+      const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+      const issue = await createIssue(anna, acme, takt, { type: 'task', title: 'Форма входа' });
+      const dates = { startDate: '2027-01-04', endDate: '2027-01-17' };
+      const sprintId = await createSprint(anna, acme, takt, 'Спринт 1', dates);
+      await moveIssue(anna, acme, takt, issue.id, sprintId);
+      const longTitle = `Очень длинное название задачи ${'сверхдлинное'.repeat(12)} без пробелов в конце`;
+      const blocked = await createIssue(anna, acme, takt, { type: 'task', title: longTitle });
+      await moveIssue(anna, acme, takt, blocked.id, sprintId, issue.id);
+      await startSprint(anna, acme, takt, sprintId, { goal: 'Запустить', ...dates });
+      // The first issue is done and the second one is stuck, so only the flow lowers the score to 76.
+      await updateIssue(anna, acme, takt, issue.key, { status: 'done' });
+      await updateIssue(anna, acme, takt, blocked.key, { status: 'in_progress' });
+      const block = await anna.api.put(
+        `${BACKEND_URL}/api/organizations/${acme.id}/projects/TKT/issues/${blocked.key}/blocker`,
+        {
+          headers: { Origin: 'http://localhost:3000' },
+          data: { reason: 'Жду доступ к серверу', blockingIssueId: null },
+        },
+      );
+      expect(block.status(), 'issue was not blocked').toBe(200);
+
+      const page = await anna.openPage();
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`/o/${acme.slug}/p/TKT/sprints/1`);
+      const pulse = page.getByRole('region', { name: 'Пульс спринта' });
+      const score = pulse
+        .getByRole('paragraph')
+        .filter({ hasText: /^(\d+ из 100|Ровный ритм|Сбивка|Аритмия)$/ });
+      await expect(score).toHaveText(['76 из 100', 'Сбивка']);
+      for (const part of await score.all()) {
+        await expect(part).toBeInViewport({ ratio: 1 });
+      }
+
+      await pulse.getByRole('button', { name: 'Как считается пульс?' }).click();
+      const link = pulse
+        .getByRole('list', { name: 'Причины снижения' })
+        .getByRole('link', { name: `${blocked.key} ${longTitle}` });
+      await pulse.getByRole('button', { name: 'Показать по дням' }).click();
+      const days = pulse.getByRole('table', { name: 'Индекс по дням' });
+      // The header row and the six working days from 4 to 11 January.
+      await expect(days.getByRole('row')).toHaveCount(7);
+      const breakdown = pulse
+        .getByRole('table')
+        .filter({ has: page.getByRole('row', { name: /^Темп / }) });
+      // The name row and the five components.
+      await expect(breakdown.getByRole('row')).toHaveCount(6);
+      const chart = pulse.getByRole('img', {
+        name: 'Кардиограмма: индекс по дням спринта, сегодня 76 из 100',
+      });
+      for (const part of [
+        chart,
+        link,
+        ...(await days.getByRole('row').all()),
+        ...(await breakdown.getByRole('row').all()),
+      ]) {
+        await part.scrollIntoViewIfNeeded();
+        await expectInsideWidth(part, width);
+      }
+      await expectNoClippedContent(chart);
+      await expectInsideWidth(pulse, width);
+      await expectNoClippedContent(pulse);
+      // The card hides what overflows it, and a table would scroll on its own.
+      await expectNoClippedContent(pulse.locator('[data-slot="card"]'));
+      await expectNoInnerHorizontalScroll(pulse);
+      await expectNoHorizontalScroll(page);
+    });
+  }
+
+  for (const width of WIDTHS) {
+    test(`pulse on the board, home, completion and history fits the window at ${width}px`, async ({
+      createAccount,
+      verifyEmail,
+      createOrganization,
+      createProject,
+      createIssue,
+      updateIssue,
+    }) => {
+      const anna = await createAccount('Анна');
+      await verifyEmail(anna);
+      const acme = await createOrganization(anna, 'Acme');
+      const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+      const issue = await createIssue(anna, acme, takt, { type: 'task', title: 'Форма входа' });
+      const longTitle = `Очень длинное название задачи ${'сверхдлинное'.repeat(12)} без пробелов в конце`;
+      const blocked = await createIssue(anna, acme, takt, { type: 'task', title: longTitle });
+      const dates = { startDate: '2027-01-04', endDate: '2027-01-17' };
+      const sprintId = await createSprint(anna, acme, takt, 'Спринт 1', dates);
+      await moveIssue(anna, acme, takt, issue.id, sprintId);
+      await moveIssue(anna, acme, takt, blocked.id, sprintId, issue.id);
+      const longGoal = `Цель ${'сверхдлинная'.repeat(12)} без пробелов в конце`;
+      await startSprint(anna, acme, takt, sprintId, { goal: longGoal, ...dates });
+      // The first issue is done and the second one is stuck, so the score is 76.
+      await updateIssue(anna, acme, takt, issue.key, { status: 'done' });
+      await updateIssue(anna, acme, takt, blocked.key, { status: 'in_progress' });
+      const block = await anna.api.put(
+        `${BACKEND_URL}/api/organizations/${acme.id}/projects/TKT/issues/${blocked.key}/blocker`,
+        {
+          headers: { Origin: 'http://localhost:3000' },
+          data: { reason: 'Жду доступ к серверу', blockingIssueId: null },
+        },
+      );
+      expect(block.status(), 'issue was not blocked').toBe(200);
+      const pulseLine = 'Пульс: 76 из 100 · Сбивка';
+
+      const page = await anna.openPage();
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`/o/${acme.slug}`);
+      const card = page.getByRole('region', { name: 'Активные спринты' }).getByRole('listitem');
+      const cardPulse = card.getByText(pulseLine, { exact: true });
+      await cardPulse.scrollIntoViewIfNeeded();
+      await expectInsideWidth(cardPulse, width);
+      await expectNoClippedContent(cardPulse);
+      await expectInsideWidth(card, width);
+      await expectNoHorizontalScroll(page);
+
+      await page.goto(`/o/${acme.slug}/p/TKT/board`);
+      const widget = page.getByRole('link', {
+        name: 'Пульс спринта: 76 из 100, Сбивка',
+        exact: true,
+      });
+      const complete = page.getByRole('button', { name: 'Завершить спринт' });
+      for (const part of [widget, complete]) {
+        await expect(part).toBeInViewport({ ratio: 1 });
+        await expectInsideWidth(part, width);
+        await expectNoClippedContent(part);
+      }
+      await expectNoHorizontalScroll(page);
+
+      await complete.click();
+      const dialog = page.getByRole('dialog', { name: 'Завершить «Спринт 1»' });
+      const summaryPulse = dialog.getByText(pulseLine, { exact: true });
+      await summaryPulse.scrollIntoViewIfNeeded();
+      await expectInsideWidth(dialog, width);
+      await expectInsideWidth(summaryPulse, width);
+      await expectNoClippedContent(summaryPulse);
+      await expectNoInnerHorizontalScroll(dialog);
+      await expectNoHorizontalScroll(page);
+      await dialog.getByRole('button', { name: 'Завершить спринт' }).click();
+      await expect(dialog).toBeHidden();
+
+      await page.goto(`/o/${acme.slug}/p/TKT/sprints`);
+      const row = page.getByRole('list', { name: 'История спринтов' }).getByRole('listitem');
+      const rowPulse = row.getByText(pulseLine, { exact: true });
+      await rowPulse.scrollIntoViewIfNeeded();
+      await expectInsideWidth(rowPulse, width);
+      await expectNoClippedContent(rowPulse);
+      await expectInsideWidth(row, width);
+      await expectNoClippedContent(row);
+      await expectNoHorizontalScroll(page);
+    });
+  }
+});
+
+test.describe('on a day when an issue is stuck', () => {
+  // Tuesday, 10:00 in Moscow.
+  test.use({ now: '2049-02-23T07:00:00Z' });
+
+  for (const width of WIDTHS) {
+    test(`board card with the blocked and aging marks fits the window at ${width}px`, async ({
+      createAccount,
+      verifyEmail,
+      createOrganization,
+      createProject,
+      createIssue,
+    }) => {
+      const anna = await createAccount('Анна');
+      await verifyEmail(anna);
+      const acme = await createOrganization(anna, 'Acme');
+      const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+      const origin = { Origin: 'http://localhost:3000' };
+      const projectUrl = `${BACKEND_URL}/api/organizations/${acme.id}/projects/TKT`;
+      await createIssue(anna, acme, takt, { type: 'task', title: 'Форма входа' });
+      const longTitle = 'сверхдлинное'.repeat(12);
+      const issue = await createIssue(anna, acme, takt, {
+        type: 'task',
+        title: longTitle,
+        storyPoints: 8,
+      });
+      const dates = { startDate: '2049-02-15', endDate: '2049-02-28' };
+      const sprintId = await createSprint(anna, acme, takt, 'Спринт 1', dates);
+      await moveIssue(anna, acme, takt, issue.id, sprintId);
+      await startSprint(anna, acme, takt, sprintId, { goal: 'Запустить', ...dates });
+      const members = await anna.api.get(`${projectUrl}/members`);
+      const annaMember = ((await members.json()) as Array<{ userId: string; name: string }>).find(
+        (member) => member.name === 'Анна',
+      );
+      expect(annaMember, 'Anna is not a project member').toBeDefined();
+      const assigned = await anna.api.patch(`${projectUrl}/issues/${issue.key}`, {
+        headers: origin,
+        data: { assigneeId: annaMember!.userId },
+      });
+      expect(assigned.status(), 'issue was not assigned').toBe(200);
+      // In work since Tuesday the 16th, so it has stood for five working days.
+      const started = await anna.api.patch(`${projectUrl}/issues/${issue.key}`, {
+        headers: { ...origin, 'X-Takt-Now': '2049-02-16T09:00:00Z' },
+        data: { status: 'in_progress' },
+      });
+      expect(started.status(), 'status was not changed').toBe(200);
+      const block = await anna.api.put(`${projectUrl}/issues/${issue.key}/blocker`, {
+        headers: origin,
+        data: { reason: 'Жду доступ к серверу', blockingIssueId: null },
+      });
+      expect(block.status(), 'issue was not blocked').toBe(200);
+
+      const page = await anna.openPage();
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`/o/${acme.slug}/p/TKT/board`);
+      const card = page.getByRole('button', { name: new RegExp(issue.key) });
+      await expect(card).toContainText(longTitle);
+      await expect(card.getByLabel('Оценка: 8')).toBeVisible();
+      await expect(card.getByRole('img', { name: 'Анна' })).toBeVisible();
+      await card.scrollIntoViewIfNeeded();
+      await expectInsideWidth(card, width);
+      for (const text of ['Заблокировано', 'Застой 5 дн.']) {
+        const mark = card.getByText(text, { exact: true });
+        await expect(mark).toBeInViewport({ ratio: 1 });
+        await expectNoClippedContent(mark);
+        const [markBox, cardBox] = [await mark.boundingBox(), await card.boundingBox()];
+        expect(markBox!.x).toBeGreaterThanOrEqual(cardBox!.x);
+        expect(markBox!.y).toBeGreaterThanOrEqual(cardBox!.y);
+        expect(markBox!.x + markBox!.width).toBeLessThanOrEqual(cardBox!.x + cardBox!.width);
+        expect(markBox!.y + markBox!.height).toBeLessThanOrEqual(cardBox!.y + cardBox!.height);
+      }
+      await expectNoHorizontalScroll(page);
+    });
+  }
+});
 
 test('new project dialog fits a phone and keeps the Create button visible', async ({
   createAccount,

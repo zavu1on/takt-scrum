@@ -108,6 +108,7 @@ export class DeleteIssueUseCase {
         issueId: issue.id,
         actorUserId: command.actorUserId,
         occurredAt,
+        sprintId: issue.sprintId,
       });
     });
   }

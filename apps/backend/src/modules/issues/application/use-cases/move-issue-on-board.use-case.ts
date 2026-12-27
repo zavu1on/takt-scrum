@@ -92,6 +92,7 @@ export class MoveIssueOnBoardUseCase {
         issueId: issue.id,
         actorUserId: command.actorUserId,
         occurredAt,
+        sprintId: issue.sprintId,
         assigneeId: issue.assigneeId,
         assigned: false,
         statusChange: { from: status.from as IssueStatuses, to: status.to as IssueStatuses },

@@ -9,9 +9,6 @@ export class InvalidSlugError extends DomainError {}
 /** Another organization, deleted or not, already uses the slug. */
 export class SlugTakenError extends DomainError {}
 
-/** The working days are empty, repeated or not ISO weekdays. */
-export class InvalidWorkingDaysError extends DomainError {}
-
 /** An organization must have exactly one active Owner. */
 export class SingleOwnerViolationError extends DomainError {}
 

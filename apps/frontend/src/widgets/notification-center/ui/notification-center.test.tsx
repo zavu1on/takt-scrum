@@ -6,8 +6,14 @@ import { onTestFinished } from 'vitest';
 import { createQueryClient } from '@/app/query-client';
 import { historyIs, makeHistoryEntry } from '@/test/history';
 import { incomingInvitationsAre, makeIncomingInvitation } from '@/test/invitations';
+import { checkInDigestIs, myCheckInIs } from '@/test/check-ins';
 import { commentsAre, makeComment, textDoc } from '@/test/comments';
-import { makeNotification, notificationServer, notificationsAre } from '@/test/notifications';
+import {
+  makeArrhythmiaNotification,
+  makeNotification,
+  notificationServer,
+  notificationsAre,
+} from '@/test/notifications';
 import {
   makeOrganizationDetail,
   makeOrganizationItem,
@@ -22,7 +28,8 @@ import {
   projectsAre,
   projectVisitsAccepted,
 } from '@/test/projects';
-import { activeSprintsAre } from '@/test/sprints';
+import { sprintPulseIs } from '@/test/pulse';
+import { activeSprintsAre, makeSprintOverview, sprintOverviewIs } from '@/test/sprints';
 import { backlogIs, issueDetailIs, labelsAre, makeIssueDetail, myIssuesAre } from '@/test/issues';
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
@@ -157,6 +164,64 @@ describe('NotificationCenter list', () => {
       expect(time).toHaveAttribute('dateTime', '2027-01-11T09:00:00.000Z');
       expect(time).toHaveTextContent('2027');
     });
+  });
+});
+
+describe('NotificationCenter row of an arrhythmia', () => {
+  it('shows the zone, the score, the sprint and the time without an author', async () => {
+    signedIn({ notifications: [makeArrhythmiaNotification()] });
+    open();
+    const center = await openCenter();
+
+    await within(center).findByRole('list', { name: 'Список уведомлений' });
+    const [row] = rowsOf(center);
+    expect(within(row!).getByText('Пульс спринта в зоне «Аритмия»: 35 из 100')).toBeInTheDocument();
+    expect(within(row!).getByText('TKT')).toBeInTheDocument();
+    expect(within(row!).getByText('Спринт 1')).toBeInTheDocument();
+    const time = row!.querySelector('time')!;
+    expect(time).toHaveAttribute('dateTime', '2027-01-11T09:00:00.000Z');
+    expect(time).toHaveTextContent('2027');
+    expect(within(row!).getByText('Не прочитано')).toBeInTheDocument();
+    // The text names the zone, so the icon is hidden from screen readers.
+    const icon = row!.querySelector('svg.lucide-heart-crack')!;
+    expect(icon.closest('[aria-hidden="true"]')).toBeInTheDocument();
+    expect(row).not.toHaveTextContent('Анна');
+    expect(row).not.toHaveTextContent('Удалённый пользователь');
+    expect(row!.querySelector('[data-slot="avatar"]')).not.toBeInTheDocument();
+  });
+});
+
+describe('NotificationCenter row of an arrhythmia in English and after reading', () => {
+  it('tells the zone and the score in English', async () => {
+    signedIn({ notifications: [makeArrhythmiaNotification()] });
+    server.use(meAs(makeUser({ name: 'Vera', emailVerified: true, locale: 'en' })));
+    renderWithProviders('/o/acme', { locale: 'en' });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /^Notifications/ }));
+    const center = await screen.findByRole('dialog', { name: 'Notifications' });
+
+    expect(
+      await within(center).findByText('Sprint Pulse is in the “Arrhythmia” zone: 35 of 100'),
+    ).toBeInTheDocument();
+  });
+
+  it('has no unread mark when it is read', async () => {
+    signedIn({
+      notifications: [
+        makeArrhythmiaNotification(),
+        makeArrhythmiaNotification({ readAt: '2027-01-11T09:05:00.000Z' }),
+      ],
+    });
+    open();
+    const center = await openCenter();
+
+    await within(center).findByRole('list', { name: 'Список уведомлений' });
+    const [unread, read] = rowsOf(center);
+    expect(within(unread!).getByText('Не прочитано')).toBeInTheDocument();
+    expect(within(read!).queryByText('Не прочитано')).not.toBeInTheDocument();
+    expect(
+      within(read!).queryByRole('button', { name: 'Отметить прочитанным' }),
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -354,6 +419,94 @@ describe('NotificationCenter opening an issue', () => {
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
     expect(api.marked).toEqual([]);
     expect(screen.getByRole('button', { name: 'Уведомления: 1' })).toBeInTheDocument();
+  });
+});
+
+const SPRINT_PATH = '/o/acme/p/TKT/sprints/1';
+
+/** The handlers of the page of «Спринт 1» of `TKT`. */
+function sprintPageExists(overview = makeSprintOverview(), score = 100) {
+  server.use(
+    projectDetailIs(makeProject({ key: 'TKT' })),
+    projectVisitsAccepted(),
+    projectMembersAre([]),
+    sprintOverviewIs(overview),
+    sprintPulseIs({ score, zone: score < 50 ? 'arrhythmia' : 'steady' }),
+    myCheckInIs(),
+    checkInDigestIs(),
+  );
+}
+
+const pulseSection = () => screen.findByRole('region', { name: 'Пульс спринта' });
+
+async function clickTheArrhythmia(user: ReturnType<typeof userEvent.setup>) {
+  const center = await openCenter(user);
+  await user.click(await within(center).findByRole('link', { name: /Аритмия/ }));
+}
+
+describe('NotificationCenter opening a sprint', () => {
+  it.each(['click', 'Enter'])(
+    'opens the sprint page on %s, closes the center and marks the notification read',
+    async (how) => {
+      const notification = makeArrhythmiaNotification();
+      signedIn();
+      const api = notificationServer([notification]);
+      server.use(...api.handlers);
+      sprintPageExists(makeSprintOverview(), 35);
+      const release = api.hold(notification.id);
+      const { router } = open();
+      const user = userEvent.setup();
+      const center = await openCenter(user);
+      const link = await within(center).findByRole('link', { name: /Аритмия/ });
+      expect(link).toHaveAttribute('href', SPRINT_PATH);
+
+      if (how === 'click') await user.click(link);
+      else {
+        link.focus();
+        await user.keyboard('{Enter}');
+      }
+
+      expect(router.state.location.pathname).toBe(SPRINT_PATH);
+      expect(screen.queryByRole('dialog', { name: 'Уведомления' })).not.toBeInTheDocument();
+      await waitFor(() => expect(api.marked).toEqual([notification.id]));
+      expect(bellName('Уведомления')).toBeInTheDocument();
+      release();
+      await waitFor(async () => expect(await pulseSection()).toHaveTextContent('35 из 100'));
+    },
+  );
+
+  it('opens the page of a sprint that has been completed since', async () => {
+    signedIn();
+    server.use(...notificationServer([makeArrhythmiaNotification()]).handlers);
+    const overview = makeSprintOverview({
+      completedPoints: 5,
+      progress: null,
+      finalPulse: { score: 42, zone: 'arrhythmia' },
+    });
+    sprintPageExists({ ...overview, sprint: { ...overview.sprint, status: 'completed' } });
+    const { router } = open();
+
+    await clickTheArrhythmia(userEvent.setup());
+
+    expect(router.state.location.pathname).toBe(SPRINT_PATH);
+    expect(await screen.findByText('Пульс: 42 из 100 · Аритмия')).toBeInTheDocument();
+  });
+
+  it('reads the sprint and its Pulse again when the page is already open', async () => {
+    signedIn();
+    server.use(...notificationServer([makeArrhythmiaNotification()]).handlers);
+    sprintPageExists();
+    renderWithProviders(SPRINT_PATH, { queryClient: createQueryClient() });
+    const user = userEvent.setup();
+    const section = await pulseSection();
+    await waitFor(() => expect(section).toHaveTextContent('100 из 100'));
+    const changed = makeSprintOverview();
+    sprintPageExists({ ...changed, sprint: { ...changed.sprint, goal: 'Новая цель' } }, 35);
+
+    await clickTheArrhythmia(user);
+
+    await waitFor(() => expect(section).toHaveTextContent('35 из 100'));
+    expect(await screen.findByText('Новая цель')).toBeInTheDocument();
   });
 });
 

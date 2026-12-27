@@ -6,9 +6,11 @@ import { IssueBlocker } from '../../domain/issue-blocker.js';
 import { IssueBlockedEvent, type BlockingIssueSnapshot } from '../../domain/issue-event.js';
 import { IssueRef } from '../../domain/issue-ref.js';
 import { BlockingIssueNotFoundError, IssueNotFoundError } from '../../domain/issues.errors.js';
+import { IssueActionHandlers } from '../issue-action-handlers.js';
 import { Clock } from '../ports/clock.js';
 import { IssueActivityLog } from '../ports/issue-activity-log.js';
 import { IssueRepository } from '../ports/issue.repository.js';
+import { ProjectLock } from '../ports/project-lock.js';
 
 export interface BlockIssueCommand {
   organizationId: string;
@@ -27,12 +29,16 @@ export interface BlockIssueCommand {
 export class BlockIssueUseCase {
   constructor(
     private readonly issues: IssueRepository,
+    private readonly projects: ProjectLock,
     private readonly unitOfWork: UnitOfWork,
     private readonly activity: IssueActivityLog,
     private readonly clock: Clock,
+    private readonly actions: IssueActionHandlers,
   ) {}
 
   /**
+   * The project is locked first: the history event references the project row, and removing a
+   * project member locks that row before the issue rows.
    * The blocking issue row is locked `FOR SHARE` before the issue row `FOR UPDATE`: the referenced
    * row comes before the referencing one, as in `UpdateIssueUseCase` and `DeleteIssueUseCase`.
    * With a blocking issue two issue rows are locked, so the backlog of the project is locked first.
@@ -46,6 +52,7 @@ export class BlockIssueUseCase {
     const ref = IssueRef.parse(command.ref, command.projectKey);
     const reason = BlockReason.of(command.reason);
     await this.unitOfWork.run(async () => {
+      await this.projects.holdShared(command.organizationId, command.projectId);
       if (command.blockingIssueId !== null) await this.issues.lockBacklog(command.projectId);
       // The blocking issue is locked before the issue, because deleting it locks it first.
       const blocking =
@@ -70,6 +77,7 @@ export class BlockIssueUseCase {
       const changed = issue.block(IssueBlocker.of(reason, command.blockingIssueId));
       if (!changed) return;
       await this.issues.save(issue);
+      const occurredAt = this.clock.now();
       await this.activity.append([
         IssueBlockedEvent.of(
           {
@@ -78,12 +86,21 @@ export class BlockIssueUseCase {
             projectId: issue.projectId,
             issueId: issue.id,
             actorId: command.actorUserId,
-            occurredAt: this.clock.now(),
+            occurredAt,
           },
           reason.value,
           snapshot,
         ),
       ]);
+      await this.actions.notify({
+        kind: 'issueBlockChanged',
+        organizationId: issue.organizationId,
+        projectId: issue.projectId,
+        issueId: issue.id,
+        actorUserId: command.actorUserId,
+        occurredAt,
+        sprintId: issue.sprintId,
+      });
     });
   }
 }

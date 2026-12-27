@@ -3,6 +3,7 @@ import type { ComponentProps, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/shared/lib/utils';
 import { Badge } from '@/shared/ui/badge';
+import { IssueAgingBadge } from './issue-aging-badge';
 import { IssuePriorityIcon } from './issue-priority-icon';
 import { IssueTypeIcon } from './issue-type-icon';
 
@@ -15,8 +16,8 @@ interface BoardIssueCardProps extends Omit<ComponentProps<'div'>, 'children'> {
 }
 
 /**
- * A card of the board: key, title, type, priority, estimate, assignee, labels and the blocked
- * mark. The board owns the focus, the clicks and the keys, so the card passes `ref`, `tabIndex`
+ * A card of the board: key, title, type, priority, estimate, assignee, labels, the blocked
+ * mark and the aging mark. The board owns the focus, the clicks and the keys, so the card passes `ref`, `tabIndex`
  * and the handlers to the root.
  */
 export function BoardIssueCard({
@@ -46,6 +47,7 @@ export function BoardIssueCard({
             {t('blocked')}
           </Badge>
         )}
+        {issue.aging && <IssueAgingBadge aging={issue.aging} />}
         <span className="ml-auto flex items-center gap-2">
           {issue.storyPoints !== null && (
             <Badge variant="secondary" aria-label={t('points', { points: issue.storyPoints })}>

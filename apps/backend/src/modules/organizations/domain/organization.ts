@@ -13,7 +13,7 @@ import {
   SingleOwnerViolationError,
 } from './organizations.errors.js';
 import { Slug } from './slug.js';
-import { WorkingDays } from './working-days.js';
+import { WorkingDays } from '../../../shared/domain/working-days.js';
 
 export interface OrganizationState {
   id: string;

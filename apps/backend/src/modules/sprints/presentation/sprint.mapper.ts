@@ -10,6 +10,7 @@ import {
 import type { ActiveSprintCard } from '../application/use-cases/get-active-sprint-cards.use-case.js';
 import type { SprintOverview } from '../application/use-cases/get-sprint-overview.use-case.js';
 import type { SprintDefaults } from '../application/use-cases/get-sprint-defaults.use-case.js';
+import type { SprintPulseReading } from '../domain/sprint-pulse-reading.js';
 import type { Sprint } from '../domain/sprint.js';
 
 export function toSprintBody(sprint: Sprint): SprintBody {
@@ -25,12 +26,17 @@ export function toSprintBody(sprint: Sprint): SprintBody {
   };
 }
 
+function toPulseReadingBody(reading: SprintPulseReading | null) {
+  return reading === null ? null : { score: reading.score, zone: reading.zone };
+}
+
 export function toActiveSprintsBody(cards: ActiveSprintCard[]): ActiveSprintsResponse {
   return activeSprintsResponseSchema.parse({
-    sprints: cards.map(({ project, sprint, progress }) => ({
+    sprints: cards.map(({ project, sprint, progress, pulse }) => ({
       project,
       sprint: toSprintBody(sprint),
       progress,
+      pulse: toPulseReadingBody(pulse),
     })),
   });
 }
@@ -40,6 +46,7 @@ export function toSprintHistoryBody(sprints: Sprint[]): SprintHistoryResponse {
     sprints: sprints.map((sprint) => ({
       sprint: toSprintBody(sprint),
       completedPoints: sprint.completedPoints,
+      finalPulse: toPulseReadingBody(sprint.finalPulse),
     })),
   });
 }
@@ -52,6 +59,7 @@ export function toSprintOverviewBody(
   return sprintOverviewResponseSchema.parse({
     sprint: toSprintBody(sprint),
     completedPoints: sprint.completedPoints,
+    finalPulse: toPulseReadingBody(sprint.finalPulse),
     progress,
     velocity,
     scopeChanges: scopeChanges.map(({ change, issue, actor }) => ({

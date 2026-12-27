@@ -29,6 +29,7 @@ model User {
   comments            Comment[]
   activityEvents      ActivityEvent[]
   scopeChanges        SprintScopeChange[]
+  checkIns            CheckIn[]
   notifications       Notification[]      @relation("NotificationRecipient")
   causedNotifications Notification[]      @relation("NotificationActor")
 
@@ -305,6 +306,8 @@ model Issue {
   deletedAt          DateTime?     @map("deleted_at") @db.Timestamptz()
   /// When the issue last entered `done`; a CHECK constraint keeps it empty in any other status.
   completedAt        DateTime?     @map("completed_at") @db.Timestamptz()
+  /// When the status last changed; the aggregate sets it, so there is no database default.
+  statusChangedAt    DateTime      @map("status_changed_at") @db.Timestamptz()
   createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz()
 
@@ -368,6 +371,7 @@ model ActivityEvent {
   actor   User     @relation(fields: [actorId], references: [id], onDelete: NoAction)
 
   @@index([issueId, createdAt, id])
+  @@index([projectId, actorId, createdAt])
   @@map("activity_events")
 }
 
@@ -419,6 +423,15 @@ enum SprintStatus {
   @@map("sprint_status")
 }
 
+/// The zone of a Pulse score.
+enum PulseZone {
+  steady
+  skip
+  arrhythmia
+
+  @@map("pulse_zone")
+}
+
 enum SprintIssueOutcome {
   done
   carried_over
@@ -441,13 +454,19 @@ model Sprint {
   completedAt     DateTime?    @map("completed_at") @db.Timestamptz()
   committedPoints Int?         @map("committed_points")
   completedPoints Int?         @map("completed_points")
+  /// The Pulse at the completion. A CHECK keeps the score in 0..100 and both columns set together.
+  finalPulseScore Int?         @map("final_pulse_score") @db.SmallInt
+  finalPulseZone  PulseZone?   @map("final_pulse_zone")
   createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz()
 
-  project Project             @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
-  issues  Issue[]
-  scope   SprintIssue[]
-  changes SprintScopeChange[]
+  project        Project             @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
+  issues         Issue[]
+  scope          SprintIssue[]
+  changes        SprintScopeChange[]
+  checkIns       CheckIn[]
+  pulseSnapshots PulseSnapshot[]
+  savedPulse     SprintPulse?
 
   @@unique([projectId, number])
   @@unique([projectId, id])
@@ -522,22 +541,91 @@ model Notification {
   projectId      String    @map("project_id") @db.Uuid
   /// The user who receives the notification.
   userId         String    @map("user_id") @db.Uuid
-  actorId        String    @map("actor_id") @db.Uuid
-  /// `issue_assigned`, `comment_mention`, `issue_commented` or `issue_status_changed`.
+  /// Empty for a notification about a sprint, which tells about no action of a user.
+  actorId        String?   @map("actor_id") @db.Uuid
+  /// `issue_assigned`, `comment_mention`, `issue_commented`, `issue_status_changed` or
+  /// `sprint_arrhythmia`.
   type           String
+  /// `issue` or `sprint`. A CHECK ties `actor_id` and `day` to it.
   entityType     String    @map("entity_type")
   entityId       String    @map("entity_id") @db.Uuid
   commentId      String?   @map("comment_id") @db.Uuid
+  /// The day of the organization of a sprint notification: a user gets one of a kind a day.
+  day            DateTime? @db.Date
   payload        Json
   readAt         DateTime? @map("read_at") @db.Timestamptz()
   createdAt      DateTime  @map("created_at") @db.Timestamptz()
 
   project Project @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Cascade)
   user    User    @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: NoAction)
-  actor   User    @relation("NotificationActor", fields: [actorId], references: [id], onDelete: NoAction)
+  actor   User?   @relation("NotificationActor", fields: [actorId], references: [id], onDelete: NoAction)
 
+  @@unique([userId, type, entityId, day])
   @@index([userId, organizationId, id])
   @@index([entityType, entityId])
   @@index([commentId])
   @@map("notifications")
+}
+
+/// The daily report of one user in one sprint. It refers to the user, not to the membership.
+model CheckIn {
+  id             String   @id @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  sprintId       String   @map("sprint_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  /// The day in the organization time zone.
+  date           DateTime @db.Date
+  doneText       String   @map("done_text")
+  planText       String   @map("plan_text")
+  blockersText   String?  @map("blockers_text")
+  confidence     Int      @db.SmallInt
+  /// The issues named as blocked, in the order of the choice. Deleted issues stay in the list.
+  linkedIssueIds String[] @default([]) @map("linked_issue_ids") @db.Uuid
+  createdAt      DateTime @map("created_at") @db.Timestamptz()
+
+  sprint Sprint @relation(fields: [sprintId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: NoAction)
+
+  @@unique([sprintId, userId, date])
+  @@map("check_ins")
+}
+
+/// The Pulse of a sprint on one day. Written and read only by the pulse context.
+model PulseSnapshot {
+  id             String   @id @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  sprintId       String   @map("sprint_id") @db.Uuid
+  /// The day in the organization time zone.
+  date           DateTime @db.Date
+  /// From 0 to 100; a CHECK in the migration keeps the range.
+  score          Int      @db.SmallInt
+  components     Json
+  reasons        Json
+  createdAt      DateTime @map("created_at") @db.Timestamptz()
+
+  sprint Sprint @relation(fields: [sprintId], references: [id], onDelete: Cascade)
+
+  @@unique([sprintId, date])
+  @@map("pulse_snapshots")
+}
+
+/// The last calculated Pulse of a sprint and the number of its last change. The numbers come from
+/// the sequence `sprint_pulse_numbers`, which only the migration declares. The calculation columns
+/// are null together until the first calculation; a CHECK in the migration keeps that.
+model SprintPulse {
+  sprintId       String    @id @map("sprint_id") @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  /// The day in the organization time zone.
+  day            DateTime? @db.Date
+  /// From 0 to 100; a CHECK in the migration keeps the range.
+  score          Int?      @db.SmallInt
+  components     Json?
+  reasons        Json?
+  measuredNo     BigInt?   @map("measured_no")
+  measuredAt     DateTime? @map("measured_at") @db.Timestamptz()
+  changedNo      BigInt    @default(0) @map("changed_no")
+
+  sprint Sprint @relation(fields: [sprintId], references: [id], onDelete: Cascade)
+
+  @@map("sprint_pulses")
 }

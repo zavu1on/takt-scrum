@@ -47,6 +47,7 @@ describe('PrismaIssueSearchQuery', () => {
         priority: 'medium',
         reporterId: userId,
         backlogRank: `r${fields.number}${newId()}`,
+        statusChangedAt: new Date(),
         updatedAt: fields.updatedAt,
         deletedAt: fields.deletedAt,
       },

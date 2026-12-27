@@ -2,7 +2,6 @@ import type { SprintErrorCode } from '@takt/contracts';
 import type { DomainErrorMapping } from '../../../common/all-exceptions.filter.js';
 import {
   ActiveSprintExistsError,
-  InvalidCalendarDateError,
   InvalidSprintGoalError,
   InvalidSprintNameError,
   SprintEndsBeforeStartError,
@@ -11,6 +10,7 @@ import {
   SprintNotFoundError,
   SprintNotPlannedError,
 } from '../domain/sprints.errors.js';
+import { InvalidCalendarDateError } from '../../../shared/domain/calendar.errors.js';
 
 type SprintErrorMapping = DomainErrorMapping & { code?: SprintErrorCode };
 

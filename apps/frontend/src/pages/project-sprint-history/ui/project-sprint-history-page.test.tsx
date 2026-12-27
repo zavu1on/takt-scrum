@@ -80,6 +80,17 @@ describe('ProjectSprintHistoryPage', () => {
     expect(row).toHaveTextContent('28 дек. 2026 г. – 10 янв. 2027 г.');
   });
 
+  it('shows the final Pulse of each sprint, or that there is none', async () => {
+    signedIn([
+      makeSprintHistoryItem({ number: 2 }, 5, { score: 76, zone: 'skip' }),
+      makeSprintHistoryItem({ number: 1 }),
+    ]);
+    open();
+    const [second, first] = await rows();
+    expect(within(second!).getByText('Пульс: 76 из 100 · Сбивка')).toBeInTheDocument();
+    expect(within(first!).getByText('Пульс: нет данных')).toBeInTheDocument();
+  });
+
   it.each([
     [5, 8, 'Коммит: 5 SP · Выполнено: 8 SP · 160%'],
     [0, null, 'Коммит: 0 SP · Выполнено: 0 SP · —'],
@@ -155,7 +166,13 @@ describe('ProjectSprintHistoryPage', () => {
     );
     const { container } = open();
     await screen.findByRole('heading', { level: 2, name: 'История спринтов' });
-    expect(container.querySelector('[aria-busy="true"]')).toBeInTheDocument();
+    const busy = container.querySelector('[aria-busy="true"]');
+    expect(busy).toBeInTheDocument();
+    // The name, dates, goal, summary and Pulse of a row keep their place, so the page does not jump.
+    for (const row of busy!.children) {
+      expect(row.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(5);
+    }
+    expect(busy!.children).toHaveLength(3);
   });
 
   it.each([

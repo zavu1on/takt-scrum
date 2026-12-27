@@ -15,7 +15,7 @@ import { NotificationList } from './notification-list';
 function Center({ organization }: { organization: { id: string; slug: string } }) {
   const organizationId = organization.id;
   const [open, setOpen] = useState(false);
-  // The opened issue takes the focus, so the closed center must not pull it back to the bell.
+  // The opened page takes the focus, so the closed center must not pull it back to the bell.
   const leaving = useRef(false);
   const { t } = useTranslation('notifications');
   const titleId = useId();
@@ -105,7 +105,7 @@ function Center({ organization }: { organization: { id: string; slug: string } }
           {invitations.data && invitations.data.length > 0 && (
             <InvitationList invitations={invitations.data} onOpen={leave} />
           )}
-          <NotificationList query={notifications} organization={organization} onOpenIssue={leave} />
+          <NotificationList query={notifications} organization={organization} onOpen={leave} />
         </div>
       </PopoverContent>
     </Popover>

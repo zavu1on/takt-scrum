@@ -5,6 +5,7 @@ import {
   apiErrorSchema,
   myIssuesResponseSchema,
   notificationsResponseSchema,
+  todayCheckInsResponseSchema,
 } from '@takt/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { uniqueEmail } from '../../../../test/auth-helpers.js';
@@ -183,6 +184,32 @@ const ROUTES: {
     adminOnly: false,
   },
   {
+    method: 'post',
+    path: '/api/organizations/:orgId/projects/:projectKey/sprints/:sprintId/check-ins',
+    adminOnly: false,
+  },
+  {
+    method: 'get',
+    path: '/api/organizations/:orgId/projects/:projectKey/sprints/:sprintId/check-ins',
+    adminOnly: false,
+  },
+  {
+    method: 'get',
+    path: '/api/organizations/:orgId/projects/:projectKey/sprints/:sprintId/check-ins/mine',
+    adminOnly: false,
+  },
+  {
+    method: 'get',
+    path: '/api/organizations/:orgId/projects/:projectKey/sprints/:sprintId/check-ins/draft',
+    adminOnly: false,
+  },
+  { method: 'get', path: '/api/organizations/:orgId/check-ins/today', adminOnly: false },
+  {
+    method: 'get',
+    path: '/api/organizations/:orgId/projects/:projectKey/sprints/:sprintId/pulse',
+    adminOnly: false,
+  },
+  {
     method: 'get',
     path: '/api/organizations/:orgId/projects/:projectKey/sprints/:sprintNumber',
     adminOnly: false,
@@ -275,6 +302,10 @@ describe('tenant isolation (integration)', () => {
       orderBy: [{ issueId: 'asc' }, { labelId: 'asc' }],
     }),
     sprints: await kit.prisma.sprint.findMany({
+      where: { organizationId },
+      orderBy: { id: 'asc' },
+    }),
+    checkIns: await kit.prisma.checkIn.findMany({
       where: { organizationId },
       orderBy: { id: 'asc' },
     }),
@@ -517,6 +548,69 @@ describe('tenant isolation (integration)', () => {
       expect(sprints.map((item) => item.project.key)).toEqual(['TKT']);
     });
 
+    it('gives a member of both organizations only the check-in state of the organization in the address', async () => {
+      const { anna, acme, beta } = await issueWorld();
+      const sprintIds: string[] = [];
+      for (const [org, key] of [
+        [acme, 'TKT'],
+        [beta, 'BET'],
+      ] as const) {
+        const sprint = await kit
+          .send('post', `/api/organizations/${org.id}/projects/${key}/sprints`, anna.cookie)
+          .send({ name: 'Спринт 1', startDate: '2027-01-04', endDate: '2027-01-17' })
+          .expect(201);
+        const sprintId = (sprint.body as { id: string }).id;
+        await kit.prisma.sprint.update({ where: { id: sprintId }, data: { status: 'active' } });
+        sprintIds.push(sprintId);
+      }
+      // Every day is a working day, so the test does not depend on the day it runs.
+      for (const org of [acme, beta]) {
+        await kit
+          .send('patch', `/api/organizations/${org.id}`, anna.cookie)
+          .send({ workingDays: [1, 2, 3, 4, 5, 6, 7] })
+          .expect(200);
+      }
+
+      const res = await kit
+        .send('get', `/api/organizations/${acme.id}/check-ins/today`, anna.cookie)
+        .expect(200);
+
+      const { sprints } = todayCheckInsResponseSchema.parse(res.body);
+      expect(sprints).toEqual([{ sprintId: sprintIds[0], state: 'available' }]);
+    });
+
+    it('refuses BET-1 in a check-in of "Acme" from a member of both and keeps it', async () => {
+      const { anna, acme, betaIssueId } = await issueWorld();
+      const base = `/api/organizations/${acme.id}/projects/TKT/sprints`;
+      const sprint = await kit
+        .send('post', base, anna.cookie)
+        .send({ name: 'Спринт 1', startDate: '2027-01-04', endDate: '2027-01-17' })
+        .expect(201);
+      const sprintId = (sprint.body as { id: string }).id;
+      await kit.prisma.sprint.update({ where: { id: sprintId }, data: { status: 'active' } });
+      // Every day is a working day, so the test does not depend on the day it runs.
+      await kit
+        .send('patch', `/api/organizations/${acme.id}`, anna.cookie)
+        .send({ workingDays: [1, 2, 3, 4, 5, 6, 7] })
+        .expect(200);
+
+      const res = await kit
+        .send('post', `${base}/${sprintId}/check-ins`, anna.cookie)
+        .send({
+          doneText: 'Сделал',
+          planText: 'Сделаю',
+          blockersText: 'Жду доступ',
+          confidence: 4,
+          linkedIssueIds: [betaIssueId],
+        })
+        .expect(409);
+
+      expect(apiErrorSchema.parse(res.body).code).toBe('CHECK_IN_ISSUES_UNAVAILABLE');
+      const issue = await kit.prisma.issue.findUniqueOrThrow({ where: { id: betaIssueId } });
+      expect(issue.isBlocked).toBe(false);
+      expect(await kit.prisma.checkIn.count({ where: { sprintId } })).toBe(0);
+    });
+
     it('gives a member of both organizations only the own issues of the organization in the address', async () => {
       const { anna, acme, beta, betaIssueId } = await issueWorld();
       const created = await kit
@@ -585,7 +679,9 @@ describe('tenant isolation (integration)', () => {
         .expect(200);
 
       const { notifications, unreadCount } = notificationsResponseSchema.parse(res.body);
-      expect(notifications.map((item) => item.issue.key)).toEqual(['TKT-1']);
+      expect(notifications.map((item) => ('issue' in item ? item.issue.key : item.type))).toEqual([
+        'TKT-1',
+      ]);
       expect(unreadCount).toBe(1);
     });
 

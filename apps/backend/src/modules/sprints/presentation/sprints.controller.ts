@@ -143,6 +143,7 @@ export class SprintsController {
       organizationId: project.organizationId,
       membershipId: actor.membershipId,
       projectId: project.id,
+      projectKey: project.key.value,
       sprintLengthDays: project.sprintLength.days,
       sprintId,
     });

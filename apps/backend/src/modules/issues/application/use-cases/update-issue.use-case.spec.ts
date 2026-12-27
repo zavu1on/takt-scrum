@@ -576,6 +576,7 @@ describe('UpdateIssueUseCase', () => {
       issueId: 'issue-1',
       actorUserId: 'user-anna',
       occurredAt: now,
+      sprintId: null,
       ...fields,
     });
 
@@ -628,10 +629,33 @@ describe('UpdateIssueUseCase', () => {
       expect(reported).toEqual([]);
     });
 
-    it('reports nothing when only the assignee is cleared', async () => {
-      await issues.add(anIssue({ assigneeId: 'vera' }));
+    it('reports a cleared assignee with the sprint of the issue', async () => {
+      await issues.add(anIssue({ assigneeId: 'vera', sprintId: 'sprint-1' }));
 
       await update({ assigneeId: null });
+
+      expect(reported).toEqual([
+        changed({ sprintId: 'sprint-1', assigneeId: null, assigned: false, statusChange: null }),
+      ]);
+    });
+
+    it.each([
+      ['the estimate', { storyPoints: 8 }],
+      ['the title', { title: 'Описать API входа' }],
+    ])('reports a change of %s with the sprint of the issue', async (_name, changes) => {
+      await issues.add(anIssue({ assigneeId: 'vera', storyPoints: 5, sprintId: 'sprint-1' }));
+
+      await update(changes);
+
+      expect(reported).toEqual([
+        changed({ sprintId: 'sprint-1', assigneeId: 'vera', assigned: false, statusChange: null }),
+      ]);
+    });
+
+    it('reports nothing when only the description changes', async () => {
+      await issues.add(anIssue({ sprintId: 'sprint-1' }));
+
+      await update({ description: { type: 'doc', content: [] } });
 
       expect(reported).toEqual([]);
     });

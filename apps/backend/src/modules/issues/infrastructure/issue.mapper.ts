@@ -46,6 +46,7 @@ export const issueMapper = {
           : IssueBlocker.of(BlockReason.restore(row.blockedReason), row.blockedByIssueId),
       deletedAt: row.deletedAt,
       completedAt: row.completedAt,
+      statusChangedAt: row.statusChangedAt,
     });
   },
 
@@ -74,6 +75,7 @@ export const issueMapper = {
       blockedByIssueId: issue.blocker?.blockingIssueId ?? null,
       deletedAt: issue.deletedAt,
       completedAt: issue.completedAt,
+      statusChangedAt: issue.statusChangedAt,
     };
   },
 };

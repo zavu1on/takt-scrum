@@ -2,20 +2,28 @@ import type { Notification, NotificationsResponse } from '@takt/contracts';
 import { http, HttpResponse } from 'msw';
 
 type NotificationOfType<T extends Notification['type']> = Extract<Notification, { type: T }>;
+type IssueNotificationType = Exclude<Notification['type'], 'sprint_arrhythmia'>;
 type Overrides = Partial<
-  Omit<NotificationOfType<'issue_status_changed'>, 'type'> & { type: Notification['type'] }
+  Omit<NotificationOfType<'issue_status_changed'>, 'type'> & { type: IssueNotificationType }
 >;
 
 let counter = 0;
 
-/** An unread notification about `TKT-1`. Later calls make newer ids, as UUID v7 does. */
-export function makeNotification(overrides: Overrides = {}): Notification {
+/** The fields of every kind of an unread notification. */
+function makeBase() {
   counter += 1;
-  const { type = 'issue_assigned', from, to, ...rest } = overrides;
-  const base = {
+  return {
     id: `0193a1b2-7c1f-7e0a-8a52-${String(counter).padStart(12, '0')}`,
     createdAt: '2027-01-11T09:00:00.000Z',
     readAt: null,
+  };
+}
+
+/** An unread notification about `TKT-1`. Later calls make newer ids, as UUID v7 does. */
+export function makeNotification(overrides: Overrides = {}): Notification {
+  const { type = 'issue_assigned', from, to, ...rest } = overrides;
+  const base = {
+    ...makeBase(),
     actor: {
       userId: '3f1c2a52-6a0e-4a3b-9d61-0a1f6a0f0a11',
       name: 'Анна',
@@ -27,6 +35,19 @@ export function makeNotification(overrides: Overrides = {}): Notification {
   return type === 'issue_status_changed'
     ? { ...base, type, from: from ?? 'todo', to: to ?? 'review' }
     : { ...base, type };
+}
+
+/** An unread notification: the Pulse of «Спринт 1» of `TKT` fell to 35. */
+export function makeArrhythmiaNotification(
+  overrides: Partial<Omit<NotificationOfType<'sprint_arrhythmia'>, 'type'>> = {},
+): Notification {
+  return {
+    ...makeBase(),
+    type: 'sprint_arrhythmia',
+    sprint: { projectKey: 'TKT', number: 1, name: 'Спринт 1' },
+    score: 35,
+    ...overrides,
+  };
 }
 
 /** Answers `GET .../notifications` with the list. `unreadCount` defaults to the unread ones in it. */

@@ -109,4 +109,20 @@ describe('PrismaOrganizationRepository', () => {
     expect(await repository.findById(newId())).toBeNull();
     expect(await repository.findByIdForUpdate(newId())).toBeNull();
   });
+
+  it('reads the listed organizations and leaves out a deleted one', async () => {
+    const listed = found();
+    const deleted = found();
+    await repository.save(listed);
+    await repository.save(deleted);
+    await repository.save(found());
+    await prisma.organization.update({
+      where: { id: deleted.id },
+      data: { deletedAt: new Date() },
+    });
+
+    const organizations = await repository.findNotDeleted([listed.id, deleted.id]);
+
+    expect(organizations.map((organization) => organization.id)).toEqual([listed.id]);
+  });
 });

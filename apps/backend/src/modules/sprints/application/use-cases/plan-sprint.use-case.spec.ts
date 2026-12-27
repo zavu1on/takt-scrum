@@ -1,10 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ImmediateUnitOfWork } from '../../../organizations/testing/immediate-unit-of-work.js';
-import {
-  InvalidCalendarDateError,
-  InvalidSprintNameError,
-  SprintEndsBeforeStartError,
-} from '../../domain/sprints.errors.js';
+import { InvalidSprintNameError, SprintEndsBeforeStartError } from '../../domain/sprints.errors.js';
+import { InvalidCalendarDateError } from '../../../../shared/domain/calendar.errors.js';
 import { SprintStatuses } from '../../domain/sprint-statuses.js';
 import { InMemorySprintNumberSequence } from '../../testing/in-memory-sprint-number-sequence.js';
 import { InMemorySprintRepository } from '../../testing/in-memory-sprint.repository.js';

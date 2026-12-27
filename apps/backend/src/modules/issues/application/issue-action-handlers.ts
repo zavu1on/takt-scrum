@@ -12,11 +12,13 @@ interface ActionOnIssue {
 }
 
 /**
- * One change of the card or of the board that assigned the issue or changed its status. It
- * describes the whole action, so a handler can pick one thing to say about it.
+ * One change of the card or of the board, or the release of an assignee. It describes the whole
+ * action, so a handler can pick one thing to say about it.
  */
 export type IssueChangedAction = ActionOnIssue & {
   kind: 'issueChanged';
+  /** The sprint of the issue after the change. */
+  sprintId: string | null;
   /** The assignee after the change. */
   assigneeId: string | null;
   /** True when the action made another user the assignee. */
@@ -45,6 +47,22 @@ export type MentionsAddedAction = ActionOnIssue & {
 /** The issue was deleted, together with all its comments. */
 export type IssueDeletedAction = ActionOnIssue & {
   kind: 'issueDeleted';
+  /** The sprint that the issue was in. */
+  sprintId: string | null;
+};
+
+/** The issue moved from the backlog or a sprint into another one. `null` is the backlog. */
+export type IssueSprintChangedAction = ActionOnIssue & {
+  kind: 'issueSprintChanged';
+  fromSprintId: string | null;
+  toSprintId: string | null;
+};
+
+/** The issue got or lost its block, or the reason or the blocking issue of the block changed. */
+export type IssueBlockChangedAction = ActionOnIssue & {
+  kind: 'issueBlockChanged';
+  /** The sprint of the issue. */
+  sprintId: string | null;
 };
 
 /** A comment of an issue was deleted. */
@@ -59,6 +77,8 @@ export type IssueAction =
   | CommentAddedAction
   | MentionsAddedAction
   | IssueDeletedAction
+  | IssueSprintChangedAction
+  | IssueBlockChangedAction
   | CommentDeletedAction;
 
 export type IssueActionHandler = (action: IssueAction) => Promise<void>;

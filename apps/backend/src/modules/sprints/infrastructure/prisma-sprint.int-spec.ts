@@ -4,9 +4,10 @@ import { createTestApp } from '../../../../test/create-test-app.js';
 import { PrismaUnitOfWork } from '../../../prisma/prisma-unit-of-work.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { newId } from '../../../shared/domain/id.js';
-import { CalendarDate } from '../domain/calendar-date.js';
+import { CalendarDate } from '../../../shared/domain/calendar-date.js';
 import { SprintGoal } from '../domain/sprint-goal.js';
 import { SprintPeriod } from '../domain/sprint-period.js';
+import { SprintPulseReading, SprintPulseZones } from '../domain/sprint-pulse-reading.js';
 import { ActiveSprintExistsError } from '../domain/sprints.errors.js';
 import { SprintStatuses } from '../domain/sprint-statuses.js';
 import { anIssueRow } from '../../issues/testing/issue-row.js';
@@ -514,6 +515,42 @@ describe('PrismaSprintRepository and PrismaSprintNumberSequence', () => {
     });
   });
 
+  describe('final Pulse', () => {
+    const aCompletedRow = async () => {
+      const project = await aProject();
+      const sprint = await store(project, { number: 1, status: SprintStatuses.Completed });
+      const write = (data: { finalPulseScore?: number; finalPulseZone?: 'steady' | 'skip' }) =>
+        prisma.sprint.update({ where: { id: sprint.id }, data });
+      const read = () => sprints.findInProject(project.projectId, sprint.id);
+      return { write, read };
+    };
+
+    it('reads the score and the zone of a sprint', async () => {
+      const row = await aCompletedRow();
+      await row.write({ finalPulseScore: 76, finalPulseZone: 'skip' });
+
+      expect((await row.read())?.finalPulse).toMatchObject({ score: 76, zone: 'skip' });
+    });
+
+    it('reads no final Pulse of a sprint without one', async () => {
+      const row = await aCompletedRow();
+
+      expect((await row.read())?.finalPulse).toBeNull();
+    });
+
+    it.each([
+      ['a score without a zone', { finalPulseScore: 76 }],
+      ['a zone without a score', { finalPulseZone: 'skip' as const }],
+      ['a score below 0', { finalPulseScore: -1, finalPulseZone: 'skip' as const }],
+      ['a score above 100', { finalPulseScore: 101, finalPulseZone: 'steady' as const }],
+    ])('is refused by the database for %s', async (_name, data) => {
+      const row = await aCompletedRow();
+
+      await expect(row.write(data)).rejects.toThrow('sprints_final_pulse_check');
+      expect((await row.read())?.finalPulse).toBeNull();
+    });
+  });
+
   describe('saveCompletion', () => {
     const at = new Date('2027-01-11T10:00:00Z');
 
@@ -548,7 +585,11 @@ describe('PrismaSprintRepository and PrismaSprintNumberSequence', () => {
       sprint,
       scope,
     }: Awaited<ReturnType<typeof anActiveSprintWith>>) => {
-      const completion = sprint.complete({ issues: scope.filter((issue) => !issue.removed), at });
+      const completion = sprint.complete({
+        issues: scope.filter((issue) => !issue.removed),
+        pulse: SprintPulseReading.of(76, SprintPulseZones.Skip),
+        at,
+      });
       await unitOfWork.run(() => sprints.saveCompletion(sprint, completion));
     };
 
@@ -570,6 +611,8 @@ describe('PrismaSprintRepository and PrismaSprintNumberSequence', () => {
       expect(row.completedAt).toEqual(at);
       expect(row.completedPoints).toBe(5);
       expect(row.committedPoints).toBe(8);
+      expect(row.finalPulseScore).toBe(76);
+      expect(row.finalPulseZone).toBe('skip');
       expect(row.goal).toBe('Ship it');
     });
 
@@ -637,5 +680,22 @@ describe('PrismaSprintRepository and PrismaSprintNumberSequence', () => {
 
       expect(await sprints.hasActive(b.projectId)).toBe(true);
     });
+  });
+
+  it('lists the active sprints of all organizations', async () => {
+    const acme = await aProject();
+    const beta = await aProject();
+    const active = await store(acme, { number: 1, status: SprintStatuses.Active });
+    const planned = await store(acme, { number: 2 });
+    const completed = await store(beta, { number: 1, status: SprintStatuses.Completed });
+    const other = await store(beta, { number: 2, status: SprintStatuses.Active });
+
+    // Other test files share the database, so only the sprints of this test are compared.
+    const own = [active, planned, completed, other].map((sprint) => sprint.id);
+    const listed = (await sprints.listAllActive()).map((sprint) => sprint.id);
+
+    expect(listed.filter((id) => own.includes(id)).toSorted()).toEqual(
+      [active.id, other.id].toSorted(),
+    );
   });
 });

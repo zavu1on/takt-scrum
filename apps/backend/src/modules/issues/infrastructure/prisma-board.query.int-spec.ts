@@ -74,6 +74,7 @@ describe('PrismaBoardQuery', () => {
         storyPoints: 5,
         reporterId: userId,
         backlogRank: fields.rank,
+        statusChangedAt: new Date(),
         sprintId: fields.sprintId ?? null,
         deletedAt: fields.deletedAt ?? null,
       },
@@ -146,6 +147,7 @@ describe('PrismaBoardQuery', () => {
     const [view] = await query.sprintIssues(project.projectId, sprintId);
 
     expect(view).toEqual({
+      statusChangedAt: issue.statusChangedAt,
       id: issue.id,
       number: 1,
       type: 'story',

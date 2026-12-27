@@ -46,6 +46,11 @@ export class InMemoryInvitationRepository extends InvitationRepository {
     );
   }
 
+  expireOverdue(now: Date): Promise<void> {
+    for (const invitation of this.invitations.values()) invitation.expire(now);
+    return Promise.resolve();
+  }
+
   save(invitation: Invitation): Promise<void> {
     const clash =
       invitation.status === InvitationStatuses.Pending &&

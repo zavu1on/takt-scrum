@@ -8,10 +8,10 @@ import { NotificationRow } from './notification-row';
 interface NotificationListProps {
   query: UseQueryResult<NotificationsResponse>;
   organization: { id: string; slug: string };
-  onOpenIssue: () => void;
+  onOpen: () => void;
 }
 
-export function NotificationList({ query, organization, onOpenIssue }: NotificationListProps) {
+export function NotificationList({ query, organization, onOpen }: NotificationListProps) {
   const { t } = useTranslation('notifications');
   const { data, isPending, refetch } = query;
 
@@ -27,7 +27,7 @@ export function NotificationList({ query, organization, onOpenIssue }: Notificat
             key={notification.id}
             notification={notification}
             organization={organization}
-            onOpen={onOpenIssue}
+            onOpen={onOpen}
           />
         ))}
       </ul>

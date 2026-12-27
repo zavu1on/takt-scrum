@@ -1,6 +1,7 @@
 import type { SprintHistoryItem } from '@takt/contracts';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { PulseReadingLine } from '@/entities/pulse';
 import { formatSprintDates, SprintCompletionLine } from '@/entities/sprint';
 
 interface SprintHistoryProps {
@@ -23,7 +24,7 @@ export function SprintHistory({ items, labelledBy }: SprintHistoryProps) {
   }
   return (
     <ul aria-labelledby={labelledBy} className="flex flex-col gap-3">
-      {items.map(({ sprint, completedPoints }) => (
+      {items.map(({ sprint, completedPoints, finalPulse }) => (
         // The link of the name covers the whole row, so its accessible name stays short.
         <li
           key={sprint.id}
@@ -46,6 +47,7 @@ export function SprintHistory({ items, labelledBy }: SprintHistoryProps) {
             completed={completedPoints ?? 0}
             className="text-sm"
           />
+          <PulseReadingLine reading={finalPulse} className="text-sm" />
         </li>
       ))}
     </ul>

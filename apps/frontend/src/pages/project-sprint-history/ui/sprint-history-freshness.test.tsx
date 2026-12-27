@@ -18,6 +18,7 @@ import {
   projectsAre,
   projectVisitsAccepted,
 } from '@/test/projects';
+import { sprintPulseIs } from '@/test/pulse';
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
 import {
@@ -51,6 +52,7 @@ function signedIn(sprint: Sprint) {
     sprintDefaultsAre({ number: 3, startDate: '2027-02-01', endDate: '2027-02-14' }),
     sprintOverviewIs({ ...makeSprintOverview(), sprint }),
     sprintHistoryIs([first]),
+    sprintPulseIs(),
   );
 }
 
@@ -73,7 +75,10 @@ describe('Sprint history after a completion', () => {
         server.use(
           boardSprintIs(null),
           sprintOverviewIs({ ...makeSprintOverview(), sprint: completed, progress: null }),
-          sprintHistoryIs([makeSprintHistoryItem({ number: 2 }), first]),
+          sprintHistoryIs([
+            makeSprintHistoryItem({ number: 2 }, 5, { score: 76, zone: 'skip' }),
+            first,
+          ]),
         );
       }),
     );
@@ -92,6 +97,7 @@ describe('Sprint history after a completion', () => {
     await waitFor(async () => expect(await historyRows()).toHaveLength(2));
     const [top, bottom] = await historyRows();
     expect(top).toHaveTextContent('Спринт 2');
+    expect(top).toHaveTextContent('Пульс: 76 из 100 · Сбивка');
     expect(bottom).toHaveTextContent('Спринт 1');
   });
 

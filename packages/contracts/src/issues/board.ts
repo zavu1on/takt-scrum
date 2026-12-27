@@ -3,11 +3,23 @@ import { sprintSchema } from '../sprints/sprints.js';
 import { issueSummarySchema, issueUserSchema } from './issues.js';
 import { labelSchema } from './labels.js';
 
+/** How far an issue is past the limit of working days without a status change. */
+export const ISSUE_AGING_LEVELS = ['low', 'medium', 'high'] as const;
+export const issueAgingLevelSchema = z.enum(ISSUE_AGING_LEVELS);
+export type IssueAgingLevel = z.infer<typeof issueAgingLevelSchema>;
+
+export const issueAgingSchema = z.object({
+  days: z.int().min(1),
+  level: issueAgingLevelSchema,
+});
+export type IssueAging = z.infer<typeof issueAgingSchema>;
+
 /** A card on the sprint board: the issue summary with its assignee and labels. */
 export const boardIssueSchema = issueSummarySchema.extend({
   assignee: issueUserSchema.nullable(),
   labels: z.array(labelSchema),
   epicId: z.uuid().nullable(),
+  aging: issueAgingSchema.nullable(),
 });
 export type BoardIssue = z.infer<typeof boardIssueSchema>;
 

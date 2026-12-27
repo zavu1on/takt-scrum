@@ -26,3 +26,10 @@ export enum IssuePriorities {
   Medium = 'medium',
   Low = 'low',
 }
+
+/** How strong the mark of an issue without movement is. It grows with the days. */
+export enum IssueAgingLevels {
+  Low = 'low',
+  Medium = 'medium',
+  High = 'high',
+}

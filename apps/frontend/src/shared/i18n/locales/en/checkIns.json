@@ -1,0 +1,70 @@
+{
+  "button": "Check-in",
+  "buttonOf": "Check-in: {{project}}, {{sprint}}",
+  "done": "Check-in done",
+  "fields": {
+    "done": "What I did",
+    "plan": "What I plan",
+    "blockers": "Blockers"
+  },
+  "confidence": {
+    "label": "Confidence in the sprint",
+    "value": "{{value}} of 5"
+  },
+  "answers": {
+    "title": "My check-in",
+    "noBlockers": "No blockers"
+  },
+  "form": {
+    "submit": "Send",
+    "errors": {
+      "doneRequired": "Write what you did",
+      "planRequired": "Write what you plan",
+      "confidenceRequired": "Choose your confidence",
+      "tooLong": "No longer than 2000 characters",
+      "blockersRequired": "Describe what blocks you",
+      "reasonTooLong": "No longer than 500 characters when an issue is chosen"
+    },
+    "draftFailed": "Could not fill in your issues",
+    "sent": "Check-in sent",
+    "cancel": "Cancel",
+    "failed": "Could not send the check-in"
+  },
+  "refusal": {
+    "alreadySent": "Today's check-in is already sent",
+    "notWorkingDay": "Today is not a working day",
+    "sprintCompleted": "The sprint is already completed"
+  },
+  "issues": {
+    "label": "Blocked issues",
+    "search": "Find an issue by key or title",
+    "blocked": "Blocked",
+    "remove": "Remove {{key}}",
+    "empty": "No issues found",
+    "limit": "No more than {{max}} issues",
+    "failed": "Could not load the issues",
+    "unavailable": "These issues can no longer be blocked: {{keys}}. Check the form and send it again"
+  },
+  "confirm": {
+    "title": "Block the issues?",
+    "alreadyBlocked": "Already blocked, the reason will not change",
+    "back": "Back",
+    "submit": "Block and send"
+  },
+  "digest": {
+    "title": "Team digest",
+    "progress": "Checked in: {{done}} of {{total}}",
+    "average": "Average confidence: {{value}} of 5",
+    "missing": "Not checked in yet",
+    "noAverage": "Average confidence: —",
+    "empty": "No check-ins today yet",
+    "notWorkingDay": "Today is not a working day",
+    "failed": "Could not load the digest",
+    "retry": "Retry",
+    "blockers": "Has blockers",
+    "trend": "Confidence by day",
+    "noCheckIns": "No check-ins",
+    "noDayAverage": "—",
+    "noTrend": "The trend will appear after the first check-in"
+  }
+}

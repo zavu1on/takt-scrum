@@ -15,6 +15,9 @@ export abstract class OrganizationRepository {
   /** @returns the organizations that are not deleted and where the user has an active membership */
   abstract findActiveByMember(userId: string): Promise<Organization[]>;
 
+  /** @returns those of the listed organizations that are not deleted, in no particular order */
+  abstract findNotDeleted(ids: readonly string[]): Promise<Organization[]>;
+
   /** @returns all slugs that start with the prefix, including slugs of deleted organizations */
   abstract slugsStartingWith(prefix: string): Promise<string[]>;
 

@@ -43,6 +43,14 @@ export class PrismaOrganizationRepository extends OrganizationRepository {
     return rows.map((row) => organizationMapper.toDomain(row));
   }
 
+  async findNotDeleted(ids: readonly string[]): Promise<Organization[]> {
+    const rows = await this.prisma.db.organization.findMany({
+      where: { id: { in: [...ids] }, deletedAt: null },
+      include: WITH_MEMBERSHIPS,
+    });
+    return rows.map((row) => organizationMapper.toDomain(row));
+  }
+
   async slugsStartingWith(prefix: string): Promise<string[]> {
     const rows = await this.prisma.db.organization.findMany({
       where: { slug: { startsWith: prefix } },

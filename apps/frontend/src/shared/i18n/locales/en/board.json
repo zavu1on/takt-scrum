@@ -13,6 +13,10 @@
     "over": "{{key}} is over {{column}}",
     "cancelled": "Move of {{key}} cancelled"
   },
+  "aging": {
+    "label": "Stale for {{days}} d",
+    "hint": "Working days without a status change: {{days}}"
+  },
   "header": {
     "label": "Sprint",
     "goal": "Sprint goal"

@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { issueCardSchema, issueKeys, type IssueCard } from '@/entities/issue';
 import { issueHistoryKeys } from '@/entities/issue-history';
 import { projectKeys } from '@/entities/project';
+import { pulseKeys } from '@/entities/pulse';
 import { sprintKeys } from '@/entities/sprint';
 import { ApiRequestError, apiFetch } from '@/shared/api/http';
 import type { UpdateIssueBody } from '../model/update-issue-body';
@@ -132,6 +133,8 @@ export function useUpdateIssueMutation(
     },
     onSettled: (_card, error) => {
       if (queryClient.isMutating({ mutationKey }) <= 1) {
+        // Not awaited: the next save of the queue must not wait for the Pulse.
+        void queryClient.invalidateQueries({ queryKey: pulseKeys.all(organizationId) });
         // A rollback restores a snapshot that may hold the value of an earlier failed save, so
         // after a failure the last save of the scope reads the card from the server again.
         return Promise.all([

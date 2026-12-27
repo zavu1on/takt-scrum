@@ -18,6 +18,7 @@ const issue = {
   storyPoints: 3,
   blocker: null,
   epicId: '6f2b8c1e-5d4a-4e6b-8a7c-1d2e3f4a5b6c',
+  aging: null,
   assignee: { userId: 'u1', name: 'Vera', avatarUrl: null },
   labels: [{ id: '4f2b8c1e-5d4a-4e6b-8a7c-1d2e3f4a5b6c', name: 'ui', color: 'blue' }],
 };
@@ -78,6 +79,40 @@ describe('boardIssueSchema', () => {
   it('rejects an issue without labels', () => {
     const { labels: _labels, ...rest } = issue;
     expect(boardIssueSchema.safeParse(rest).success).toBe(false);
+  });
+
+  it.each([
+    { days: 3, level: 'low' },
+    { days: 4, level: 'medium' },
+    { days: 5, level: 'high' },
+  ])('keeps an aging of $days days at level $level', (aging) => {
+    const result = boardIssueSchema.safeParse({ ...issue, aging });
+    expect(result.data?.aging).toEqual(aging);
+  });
+
+  it('rejects an issue without aging', () => {
+    const { aging: _aging, ...rest } = issue;
+    expect(boardIssueSchema.safeParse(rest).success).toBe(false);
+  });
+
+  it('rejects an aging of zero days', () => {
+    const aging = { days: 0, level: 'low' };
+    expect(boardIssueSchema.safeParse({ ...issue, aging }).success).toBe(false);
+  });
+
+  it('rejects a fractional number of days', () => {
+    const aging = { days: 3.5, level: 'low' };
+    expect(boardIssueSchema.safeParse({ ...issue, aging }).success).toBe(false);
+  });
+
+  it('rejects an unknown aging level', () => {
+    const aging = { days: 3, level: 'critical' };
+    expect(boardIssueSchema.safeParse({ ...issue, aging }).success).toBe(false);
+  });
+
+  it('accepts an issue that is not stale', () => {
+    const result = boardIssueSchema.safeParse({ ...issue, aging: null });
+    expect(result.data?.aging).toBeNull();
   });
 });
 

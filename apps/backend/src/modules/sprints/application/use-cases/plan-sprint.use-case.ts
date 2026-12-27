@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { UnitOfWork } from '../../../../prisma/unit-of-work.js';
 import { newId } from '../../../../shared/domain/id.js';
-import { CalendarDate } from '../../domain/calendar-date.js';
+import { CalendarDate } from '../../../../shared/domain/calendar-date.js';
 import { SprintName } from '../../domain/sprint-name.js';
 import { SprintPeriod } from '../../domain/sprint-period.js';
 import { Sprint } from '../../domain/sprint.js';

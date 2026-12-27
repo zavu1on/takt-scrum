@@ -67,6 +67,7 @@ describe('PrismaMyIssuesQuery', () => {
         reporterId,
         assigneeId: fields.assigneeId ?? null,
         backlogRank: `i${String(number).padStart(5, '0')}`,
+        statusChangedAt: new Date(),
         deletedAt: fields.deletedAt ?? null,
       },
     });

@@ -77,6 +77,7 @@ describe('migration add_issue_completed_at', () => {
       priority: 'medium' as const,
       reporterId: userId,
       backlogRank: `i0000${number}`,
+      statusChangedAt: new Date(),
     });
 
     const statements = backfillStatements();

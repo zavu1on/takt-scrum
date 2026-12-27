@@ -57,6 +57,10 @@ export class PrismaSprintScopeRepository extends SprintScopeRepository {
     return rows.map((row) => sprintScopeChangeMapper.toDomain(row));
   }
 
+  countCommitted(sprintId: string): Promise<number> {
+    return this.prisma.db.sprintIssue.count({ where: { sprintId, committed: true } });
+  }
+
   async append(change: SprintScopeChange): Promise<void> {
     await this.prisma.db.sprintScopeChange.create({
       data: {

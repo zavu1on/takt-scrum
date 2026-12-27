@@ -1,8 +1,5 @@
 import { DomainError } from '../../../shared/domain/domain-error.js';
 
-/** The text is not an existing calendar day in the form YYYY-MM-DD. */
-export class InvalidCalendarDateError extends DomainError {}
-
 /** The sprint ends before it starts. */
 export class SprintEndsBeforeStartError extends DomainError {}
 
@@ -32,3 +29,6 @@ export class IssueNotInSprintScopeError extends DomainError {}
 
 /** The issue is already in the scope of the sprint, so it cannot join it again. */
 export class IssueAlreadyInSprintScopeError extends DomainError {}
+
+/** The score of a Pulse reading is not a whole number from 0 to 100. */
+export class InvalidSprintPulseError extends DomainError {}

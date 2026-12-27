@@ -13,6 +13,7 @@ import { PrismaIssueNumberSequence } from './prisma-issue-number-sequence.js';
 import { SystemClock } from './system-clock.js';
 import { PrismaIssueActivityLog } from './prisma-issue-activity.log.js';
 import { PrismaIssueRepository } from './prisma-issue.repository.js';
+import { IssueActionHandlers } from '../application/issue-action-handlers.js';
 import { FakeSprintScope } from '../testing/fake-sprint-scope.js';
 import { anIssue } from '../testing/issue.factory.js';
 import { FakeBacklogSprints } from '../testing/fake-backlog-sprints.js';
@@ -179,6 +180,7 @@ describe('PrismaIssueNumberSequence and PrismaIssueRepository', () => {
       unitOfWork,
       new PrismaIssueActivityLog(prisma),
       new SystemClock(new ServerClock()),
+      new IssueActionHandlers(),
     );
     const base = {
       organizationId: project.organizationId,
@@ -212,6 +214,7 @@ describe('PrismaIssueNumberSequence and PrismaIssueRepository', () => {
       unitOfWork,
       new PrismaIssueActivityLog(prisma),
       new SystemClock(new ServerClock()),
+      new IssueActionHandlers(),
     );
     const create = new CreateIssueUseCase(
       issues,

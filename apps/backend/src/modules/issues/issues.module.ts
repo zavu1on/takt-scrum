@@ -6,6 +6,8 @@ import { ProjectsModule } from '../projects/projects.module.js';
 import { SprintIssuesGateway } from '../sprints/application/sprint-issues-gateway.js';
 import { SprintsModule } from '../sprints/sprints.module.js';
 import { IssueActionHandlers } from './application/issue-action-handlers.js';
+import { BlockSprintIssuesUseCase } from './application/use-cases/block-sprint-issues.use-case.js';
+import { LockBacklogUseCase } from './application/use-cases/lock-backlog.use-case.js';
 import { FindIssueRefsUseCase } from './application/use-cases/find-issue-refs.use-case.js';
 import { BacklogSprints } from './application/ports/backlog-sprints.js';
 import { SprintScope } from './application/ports/sprint-scope.js';
@@ -14,6 +16,8 @@ import { PrismaSprintIssuesQuery } from './infrastructure/prisma-sprint-issues.q
 import { IssuesSprintIssuesSource } from './infrastructure/issues-sprint-issues-source.js';
 import { SprintsBacklogSprints } from './infrastructure/sprints-backlog-sprints.js';
 import { SprintsSprintScope } from './infrastructure/sprints-sprint-scope.js';
+import { OrganizationCalendar } from './application/ports/organization-calendar.js';
+import { OrganizationsCalendar } from './infrastructure/organizations-calendar.js';
 import { BoardQuery } from './application/ports/board.query.js';
 import { GetBoardUseCase } from './application/use-cases/get-board.use-case.js';
 import { MoveIssueOnBoardUseCase } from './application/use-cases/move-issue-on-board.use-case.js';
@@ -58,6 +62,10 @@ import { GetIssueUseCase } from './application/use-cases/get-issue.use-case.js';
 import { ReleaseAssigneesUseCase } from './application/use-cases/release-assignees.use-case.js';
 import { MoveIssueInBacklogUseCase } from './application/use-cases/move-issue-in-backlog.use-case.js';
 import { ListMyIssuesUseCase } from './application/use-cases/list-my-issues.use-case.js';
+import { StatusChangesQuery } from './application/ports/status-changes.query.js';
+import { ListIssuesMovedByUserUseCase } from './application/use-cases/list-issues-moved-by-user.use-case.js';
+import { ListSprintWorkUseCase } from './application/use-cases/list-sprint-work.use-case.js';
+import { PrismaStatusChangesQuery } from './infrastructure/prisma-status-changes.query.js';
 import { ContextIssueParticipants } from './infrastructure/context-issue-participants.js';
 import { SystemClock } from './infrastructure/system-clock.js';
 import { PrismaIssueActivityLog } from './infrastructure/prisma-issue-activity.log.js';
@@ -99,6 +107,7 @@ import { MyIssuesController } from './presentation/my-issues.controller.js';
     { provide: IssueNumberSequence, useClass: PrismaIssueNumberSequence },
     { provide: BacklogQuery, useClass: PrismaBacklogQuery },
     { provide: BoardQuery, useClass: PrismaBoardQuery },
+    { provide: OrganizationCalendar, useClass: OrganizationsCalendar },
     { provide: BacklogSprints, useClass: SprintsBacklogSprints },
     { provide: SprintScope, useClass: SprintsSprintScope },
     { provide: SprintIssuesQuery, useClass: PrismaSprintIssuesQuery },
@@ -117,6 +126,9 @@ import { MyIssuesController } from './presentation/my-issues.controller.js';
     { provide: MyIssuesQuery, useClass: PrismaMyIssuesQuery },
     { provide: VisibleProjects, useClass: ProjectsVisibleProjects },
     ListMyIssuesUseCase,
+    { provide: StatusChangesQuery, useClass: PrismaStatusChangesQuery },
+    ListIssuesMovedByUserUseCase,
+    ListSprintWorkUseCase,
     CommentCards,
     AddCommentUseCase,
     ListCommentsUseCase,
@@ -126,6 +138,8 @@ import { MyIssuesController } from './presentation/my-issues.controller.js';
     CreateIssueUseCase,
     UpdateIssueUseCase,
     BlockIssueUseCase,
+    LockBacklogUseCase,
+    BlockSprintIssuesUseCase,
     UnblockIssueUseCase,
     DeleteIssueUseCase,
     GetIssueUseCase,
@@ -140,7 +154,14 @@ import { MyIssuesController } from './presentation/my-issues.controller.js';
     CarryOverIssuesUseCase,
     IssuesSprintIssuesSource,
   ],
-  exports: [IssueActionHandlers, FindIssueRefsUseCase],
+  exports: [
+    IssueActionHandlers,
+    FindIssueRefsUseCase,
+    ListIssuesMovedByUserUseCase,
+    ListSprintWorkUseCase,
+    LockBacklogUseCase,
+    BlockSprintIssuesUseCase,
+  ],
 })
 export class IssuesModule implements OnModuleInit {
   constructor(

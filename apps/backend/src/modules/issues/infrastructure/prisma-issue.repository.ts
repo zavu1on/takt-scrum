@@ -220,7 +220,7 @@ export class PrismaIssueRepository extends IssueRepository {
     if (userIds.length === 0) return [];
     // The subquery locks the rows and keeps the old assignee, which RETURNING cannot read otherwise.
     const rows = await this.prisma.db.$queryRaw<
-      { id: string; project_id: string; assignee_id: string }[]
+      { id: string; project_id: string; sprint_id: string | null; assignee_id: string }[]
     >`
       UPDATE issues SET assignee_id = NULL, updated_at = now()
       FROM (
@@ -233,9 +233,14 @@ export class PrismaIssueRepository extends IssueRepository {
         FOR UPDATE
       ) AS old
       WHERE issues.id = old.id
-      RETURNING issues.id, issues.project_id, old.assignee_id`;
+      RETURNING issues.id, issues.project_id, issues.sprint_id, old.assignee_id`;
     return rows
-      .map((row) => ({ issueId: row.id, projectId: row.project_id, assigneeId: row.assignee_id }))
+      .map((row) => ({
+        issueId: row.id,
+        projectId: row.project_id,
+        sprintId: row.sprint_id,
+        assigneeId: row.assignee_id,
+      }))
       .toSorted((a, b) => (a.issueId < b.issueId ? -1 : a.issueId > b.issueId ? 1 : 0));
   }
 

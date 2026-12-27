@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma/client.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
-import { ProjectRepository } from '../application/ports/project.repository.js';
+import { type ProjectKeyRef, ProjectRepository } from '../application/ports/project.repository.js';
 import type { Project } from '../domain/project.js';
 import { AlreadyProjectMemberError, ProjectKeyTakenError } from '../domain/projects.errors.js';
 import { projectMapper } from './project.mapper.js';
@@ -20,6 +20,13 @@ export class PrismaProjectRepository extends ProjectRepository {
       include: WITH_MEMBERS,
     });
     return row === null ? null : projectMapper.toDomain(row);
+  }
+
+  async listKeys(projectIds: readonly string[]): Promise<ProjectKeyRef[]> {
+    return this.prisma.db.project.findMany({
+      where: { id: { in: [...projectIds] }, archivedAt: null },
+      select: { id: true, key: true },
+    });
   }
 
   async findByKeyForUpdate(organizationId: string, key: string): Promise<Project | null> {

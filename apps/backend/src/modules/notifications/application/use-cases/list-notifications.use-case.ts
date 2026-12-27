@@ -1,9 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { NOTIFICATION_LIST_LIMIT } from '@takt/contracts';
-import type { Notification } from '../../domain/notification.js';
+import {
+  IssueNotification,
+  SprintArrhythmiaNotification,
+  type Notification,
+} from '../../domain/notification.js';
 import { IssueRefs } from '../ports/issue-refs.js';
 import { type NotificationUser, NotificationUsers } from '../ports/notification-users.js';
 import { NotificationRepository } from '../ports/notification.repository.js';
+import { SprintRefs } from '../ports/sprint-refs.js';
 import { VisibleProjects } from '../ports/visible-projects.js';
 
 export interface ListNotificationsCommand {
@@ -13,12 +18,20 @@ export interface ListNotificationsCommand {
 }
 
 /** A notification with the current data of its issue and of its author. */
-export interface NotificationView {
-  notification: Notification;
+export interface IssueNotificationView {
+  notification: IssueNotification;
   issue: { key: string; projectKey: string; title: string };
   /** Null when the author has deleted the account. */
   actor: NotificationUser | null;
 }
+
+/** A notification with the current data of its sprint. */
+export interface SprintNotificationView {
+  notification: SprintArrhythmiaNotification;
+  sprint: { projectKey: string; number: number; name: string };
+}
+
+export type NotificationView = IssueNotificationView | SprintNotificationView;
 
 export interface NotificationList {
   notifications: NotificationView[];
@@ -33,6 +46,7 @@ export class ListNotificationsUseCase {
     private readonly projects: VisibleProjects,
     private readonly issues: IssueRefs,
     private readonly users: NotificationUsers,
+    private readonly sprints: SprintRefs,
   ) {}
 
   async execute(command: ListNotificationsCommand): Promise<NotificationList> {
@@ -43,19 +57,30 @@ export class ListNotificationsUseCase {
       this.notifications.latest(visible, NOTIFICATION_LIST_LIMIT),
       this.notifications.countUnread(visible),
     ]);
-    const [issues, users] = await Promise.all([
-      this.issues.findByIds(organizationId, [...new Set(latest.map((item) => item.entityId))]),
-      this.users.findByIds([...new Set(latest.map((item) => item.actorId))]),
+    const aboutIssues = latest.filter((item) => item instanceof IssueNotification);
+    const aboutSprints = latest.filter((item) => item instanceof SprintArrhythmiaNotification);
+    const unique = (ids: string[]) => [...new Set(ids)];
+    const [issues, users, sprints] = await Promise.all([
+      this.issues.findByIds(organizationId, unique(aboutIssues.map((item) => item.entityId))),
+      this.users.findByIds(unique(aboutIssues.map((item) => item.actorId))),
+      this.sprints.findByIds(organizationId, unique(aboutSprints.map((item) => item.entityId))),
     ]);
     const issuesById = new Map(issues.map((issue) => [issue.id, issue]));
+    const sprintsById = new Map(sprints.map((sprint) => [sprint.id, sprint]));
     const usersById = new Map(users.map((user) => [user.userId, user]));
     const keys = new Map(projects.map(({ id, key }) => [id, key]));
 
-    const views = latest.flatMap((notification) => {
+    const viewOf = (notification: Notification): NotificationView[] => {
+      const projectKey = keys.get(notification.projectId)!;
+      if (notification instanceof SprintArrhythmiaNotification) {
+        const sprint = sprintsById.get(notification.entityId);
+        if (sprint === undefined) return [];
+        const { number, name } = sprint;
+        return [{ notification, sprint: { projectKey, number, name } }];
+      }
       const issue = issuesById.get(notification.entityId);
       // The issue was deleted between the two reads. The next refresh drops the notification.
-      if (issue === undefined) return [];
-      const projectKey = keys.get(notification.projectId)!;
+      if (issue === undefined || !(notification instanceof IssueNotification)) return [];
       return [
         {
           notification,
@@ -63,7 +88,7 @@ export class ListNotificationsUseCase {
           actor: usersById.get(notification.actorId) ?? null,
         },
       ];
-    });
-    return { notifications: views, unreadCount };
+    };
+    return { notifications: latest.flatMap(viewOf), unreadCount };
   }
 }

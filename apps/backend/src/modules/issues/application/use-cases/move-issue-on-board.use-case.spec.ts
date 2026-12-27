@@ -175,6 +175,7 @@ describe('MoveIssueOnBoardUseCase', () => {
         issueId: 'issue-1',
         actorUserId: 'user-boris',
         occurredAt: now,
+        sprintId: 's1',
         assigneeId: 'user-vera',
         assigned: false,
         statusChange: { from: 'in_progress', to: 'done' },

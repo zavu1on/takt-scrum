@@ -6,15 +6,16 @@ import { z } from 'zod';
 import { issueKeys } from '@/entities/issue';
 import { notificationKeys } from '@/entities/notification';
 import { projectKeys } from '@/entities/project';
+import { pulseKeys } from '@/entities/pulse';
 import { sprintKeys } from '@/entities/sprint';
 import { ApiRequestError, apiFetch } from '@/shared/api/http';
 
 /**
  * Sends `DELETE .../issues/:issueKey`. The mutation is not optimistic: the dialog waits for the
- * answer. After `204` the card and its row leave the cache, the backlog, the board, the home and
- * the notifications are read again and a toast says the issue is deleted. A `404` means the issue
- * is already gone, so the card, the backlog, the home and the notifications are read again and the
- * panel shows «Задача не найдена».
+ * answer. After `204` the card and its row leave the cache, the backlog, the board, the home, the
+ * Pulse and the notifications are read again and a toast says the issue is deleted. A `404` means
+ * the issue is already gone, so the card, the backlog, the home, the Pulse and the notifications
+ * are read again and the panel shows «Задача не найдена».
  */
 export function useDeleteIssueMutation(
   organizationId: string,
@@ -56,6 +57,7 @@ export function useDeleteIssueMutation(
       void queryClient.invalidateQueries({ queryKey: mineKey });
       void queryClient.invalidateQueries({ queryKey: activeSprintsKey });
       void queryClient.invalidateQueries({ queryKey: notificationsKey });
+      void queryClient.invalidateQueries({ queryKey: pulseKeys.all(organizationId) });
       toast.success(t('delete.deleted', { key: issueKey }));
     },
     onError: (error) => {
@@ -66,6 +68,7 @@ export function useDeleteIssueMutation(
         void queryClient.invalidateQueries({ queryKey: mineKey });
         void queryClient.invalidateQueries({ queryKey: activeSprintsKey });
         void queryClient.invalidateQueries({ queryKey: notificationsKey });
+        void queryClient.invalidateQueries({ queryKey: pulseKeys.all(organizationId) });
       }
       // The role could have changed, so the cached permissions of the project are stale.
       if (error.status === 403) {

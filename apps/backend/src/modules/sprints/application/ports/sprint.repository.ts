@@ -1,7 +1,14 @@
-import type { CalendarDate } from '../../domain/calendar-date.js';
+import type { CalendarDate } from '../../../../shared/domain/calendar-date.js';
 import type { SprintCommitment } from '../../domain/sprint-commitment.js';
 import type { SprintCompletion } from '../../domain/sprint-completion.js';
 import type { Sprint } from '../../domain/sprint.js';
+
+/** What another context shows about a sprint. */
+export interface SprintNumberAndName {
+  id: string;
+  number: number;
+  name: string;
+}
 
 /** Stores sprints. */
 export abstract class SprintRepository {
@@ -24,6 +31,12 @@ export abstract class SprintRepository {
 
   /** @returns the active sprints of the listed projects, in no particular order */
   abstract listActive(projectIds: readonly string[]): Promise<Sprint[]>;
+
+  /** @returns the active sprints of all organizations, in no particular order */
+  abstract listAllActive(): Promise<Sprint[]>;
+
+  /** @returns the number and the current name of each listed sprint of the organization */
+  abstract findRefs(organizationId: string, ids: readonly string[]): Promise<SprintNumberAndName[]>;
 
   /** @returns the sprint when it belongs to the project, or null for an unknown id, a malformed id or another project */
   abstract findInProject(projectId: string, sprintId: string): Promise<Sprint | null>;

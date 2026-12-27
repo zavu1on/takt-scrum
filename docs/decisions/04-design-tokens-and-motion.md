@@ -43,6 +43,7 @@ superseded_by: null
 | `--pulse` | `#22C79A` | `#2EE0AE` | только заливки и графика |
 | `--success` / `--success-text` | `#22C79A` / **`#167A52`** | `#2EE0AE` / `#2EE0AE` | `#1FA971` как текст даёт 3.0:1 |
 | `--warning` / `--warning-text` / `--warning-soft` | `#F5A524` / **`#8A5A00`** / `#FEF3DC` | `#F5A524` / `#F5C46B` / `#2A2214` | баннер подтверждения |
+| `--warning-foreground` | `#14141B` | `#14141B` | текст на заливке `warning`, контраст 8.98 |
 | `--avatar-1…8` | `#4F3FE6 #7C3AED #0F766E #0369A1 #BE123C #B45309 #15803D #4A4A52` | те же | фон инициалов под белый текст |
 
 Жирным отмечены значения, которых нет в PRD. Это **текстовые оттенки**: затемнённые варианты токенов PRD, которые нужны там, где цвет служит цветом текста или границы. Исходные токены PRD остаются заливками и графикой. Оттенки перечислены в разделе 15.2 PRD.
@@ -57,7 +58,7 @@ superseded_by: null
 - `muted-foreground/background`, `muted-foreground/card`, `muted-foreground/muted`;
 - `primary-foreground/primary`, `primary/card` (ссылки);
 - `destructive/card`, `destructive-foreground/destructive`;
-- `success-text/card`, `warning-text/warning-soft`;
+- `success-text/card`, `warning-text/warning-soft`, `warning-foreground/warning`;
 - `white/avatar-1…8`;
 - UI-пары с порогом 3:1: `ring/background`, `border-strong/card`.
 
@@ -82,6 +83,8 @@ superseded_by: null
 | Смена темы | `document.startViewTransition`, crossfade корня | panel |
 | Скелетон → содержимое, новый аватар | `animate-in fade-in` на элементе с новым `key` | micro |
 | Появление из `display: none` | `@starting-style` и `transition-behavior: allow-discrete` | micro |
+| Сердцебиение Пульса | keyframes `pulse-beat` меняют только `scale` сердца. Новый индекс создаёт элемент заново (`key`) | удар 1,2 / 0,8 / 0,48 с по зоне, 4 / 6 / 10 повторов, всего 4,8 с, `--ease-soft` |
+| Бегущая линия кардиограммы | копия линии поверх основной, `mask-image` с градиентом и keyframes `mask-position` (`pulse-sweep`). В покое копия не видна | проход 2,4 / 1,6 / 0,96 с по зоне, 2 / 3 / 5 повторов, всего 4,8 с, `linear`, чтобы подсветка шла с одной скоростью |
 
 Браузер без View Transitions меняет раздел и тему мгновенно, без ошибки. Высота анимируется приёмом с grid, а не `interpolate-size`, потому что `interpolate-size` пока работает не во всех браузерах.
 

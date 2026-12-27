@@ -10,10 +10,12 @@ import { ClockModule } from './clock/clock.module.js';
 import { AppConfigModule } from './config/app-config.module.js';
 import { AppConfig } from './config/app-config.service.js';
 import { HealthModule } from './health/health.module.js';
+import { CheckInsModule } from './modules/check-ins/check-ins.module.js';
 import { IssuesModule } from './modules/issues/issues.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { OrganizationsModule } from './modules/organizations/organizations.module.js';
 import { ProjectsModule } from './modules/projects/projects.module.js';
+import { PulseModule } from './modules/pulse/pulse.module.js';
 import { SprintsModule } from './modules/sprints/sprints.module.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
 import { StorageModule } from './storage/storage.module.js';
@@ -53,6 +55,8 @@ import { PrismaModule } from './prisma/prisma.module.js';
     ProjectsModule,
     IssuesModule,
     SprintsModule,
+    CheckInsModule,
+    PulseModule,
     NotificationsModule,
     HealthModule,
   ],

@@ -1,9 +1,11 @@
 import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestApp } from '../../../../../test/create-test-app.js';
+import { expectNoDeadlock, holdUntilBlocking, settle } from '../../../../../test/lock-order.js';
 import { IssueNotFoundError, IssueNotOnBoardError } from '../../domain/issues.errors.js';
 import { PrismaUnitOfWork } from '../../../../prisma/prisma-unit-of-work.js';
 import { PrismaService } from '../../../../prisma/prisma.service.js';
+import { ServerClock } from '../../../../clock/server-clock.js';
 import { newId } from '../../../../shared/domain/id.js';
 import { IssueStatuses, IssueTypes } from '../../domain/issue-enums.js';
 import { SprintRepository } from '../../../sprints/application/ports/sprint.repository.js';
@@ -15,6 +17,9 @@ import {
   SprintNotActiveError,
 } from '../../../sprints/domain/sprints.errors.js';
 import { IssueActionHandlers } from '../issue-action-handlers.js';
+import { PulseRecalculationQueue } from '../../../pulse/application/ports/pulse-recalculation-queue.js';
+import { SavedPulses } from '../../../pulse/application/ports/saved-pulses.js';
+import type { RecordingPulseRecalculationQueue } from '../../../pulse/testing/recording-pulse-recalculation-queue.js';
 import { ProjectRepository } from '../../../projects/application/ports/project.repository.js';
 import { MarkAllNotificationsReadUseCase } from '../../../notifications/application/use-cases/mark-all-notifications-read.use-case.js';
 import { RemoveProjectMemberUseCase } from '../../../projects/application/use-cases/remove-project-member.use-case.js';
@@ -23,6 +28,7 @@ import { PrismaIssueActivityLog } from '../../infrastructure/prisma-issue-activi
 import { PrismaIssueRepository } from '../../infrastructure/prisma-issue.repository.js';
 import { PrismaLabelRepository } from '../../infrastructure/prisma-label.repository.js';
 import { FakeAssigneePolicy } from '../../testing/fake-assignee-policy.js';
+import { FakeProjectLock } from '../../testing/fake-project-lock.js';
 import { FakeSprintScope } from '../../testing/fake-sprint-scope.js';
 import { FixedClock } from '../../testing/fixed-clock.js';
 import { anIssue, type AnIssueOptions } from '../../testing/issue.factory.js';
@@ -92,40 +98,6 @@ function pauseAfterNextCall<T extends object>(
   });
 }
 
-/**
- * Holds the transaction that next calls the method, right after the call, until another
- * transaction waits for one of its locks. So the two really overlap, in a known order.
- */
-function holdUntilBlocking<T extends object>(
-  prisma: PrismaService,
-  target: T,
-  method: keyof T & string,
-) {
-  const methods = target as Record<string, (...args: unknown[]) => Promise<unknown>>;
-  const original = methods[method]!.bind(target);
-  let arrive!: () => void;
-  const reached = new Promise<void>((resolve) => (arrive = resolve));
-  const hold = { reached, blockedOther: false, restore: () => {} };
-  const spy = vi.spyOn(methods, method).mockImplementationOnce(async (...args) => {
-    const result = await original(...args);
-    const [{ pid }] = (await prisma.db.$queryRaw`SELECT pg_backend_pid() AS pid`) as [
-      { pid: number },
-    ];
-    arrive();
-    // Stops before the transaction timeout of Prisma, which is 5 seconds.
-    for (let attempt = 0; attempt < 150 && !hold.blockedOther; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      // Read outside the transaction, which would keep one snapshot of the activity view.
-      const waiting = await prisma.$queryRaw<unknown[]>`
-        SELECT 1 FROM pg_stat_activity WHERE ${pid}::int = ANY(pg_blocking_pids(pid))`;
-      hold.blockedOther = waiting.length > 0;
-    }
-    return result;
-  });
-  hold.restore = () => spy.mockRestore();
-  return hold;
-}
-
 /** Resolves when another backend waits for a lock of one of `pids`. @returns its pid */
 async function waiterOn(prisma: PrismaService, ...pids: number[]): Promise<number> {
   for (let attempt = 0; attempt < 150; attempt += 1) {
@@ -137,18 +109,6 @@ async function waiterOn(prisma: PrismaService, ...pids: number[]): Promise<numbe
   }
   throw new Error('No transaction waits for the lock');
 }
-
-const settle = async (...runs: Promise<unknown>[]) => {
-  const results = await Promise.allSettled(runs);
-  return results.map((result) => (result.status === 'fulfilled' ? null : result.reason));
-};
-
-const expectNoDeadlock = (errors: unknown[]) => {
-  for (const error of errors) {
-    expect(String(error)).not.toMatch(/deadlock|40P01/i);
-    if (error !== null) expect((error as { code?: unknown }).code).toBeUndefined();
-  }
-};
 
 describe('lock order of the issue use cases', () => {
   let app: INestApplication;
@@ -262,9 +222,11 @@ describe('lock order of the issue use cases', () => {
     const rendezvous = new Rendezvous();
     const block = new BlockIssueUseCase(
       pausedAfterFirstLock(real, rendezvous),
+      new FakeProjectLock(),
       unitOfWork,
       activity,
       clock,
+      new IssueActionHandlers(),
     );
     const remove = new DeleteIssueUseCase(
       pausedAfterFirstLock(real, rendezvous),
@@ -411,6 +373,7 @@ describe('lock order of the issue use cases', () => {
       unitOfWork,
       activity,
       new FixedClock(new Date('2027-01-05T10:00:00Z')),
+      new IssueActionHandlers(),
     );
 
     const errors = await settle(
@@ -485,6 +448,103 @@ describe('lock order of the issue use cases', () => {
     const row = await prisma.issue.findUniqueOrThrow({ where: { id: issueId } });
     expect(row.status).toBe('in_progress');
     expect(row.assigneeId).toBeNull();
+  });
+
+  it('recalculates the Pulse only after a board move and the removal of its assignee have committed', async () => {
+    const project = await aProject();
+    const lead = await aMember(project, 'lead');
+    const assignee = await aMember(project, 'member');
+    const sprintId = newId();
+    await prisma.sprint.create({
+      data: {
+        id: sprintId,
+        ...project,
+        number: 1,
+        name: 'Sprint 1',
+        status: 'active',
+        startDate: new Date('2027-01-04'),
+        endDate: new Date('2027-01-17'),
+      },
+    });
+    const issueId = await anIssueRow(prisma, project, 1, { sprintId });
+    await prisma.issue.update({ where: { id: issueId }, data: { assigneeId: assignee.userId } });
+    const savedPulses = app.get(SavedPulses);
+    const markChanged = savedPulses.markChanged.bind(savedPulses);
+    const seenByOthers: string[] = [];
+    const spy = vi.spyOn(savedPulses, 'markChanged').mockImplementation(async (...args) => {
+      // The root client, not the transaction: it sees the new status only after the commit.
+      const [row] = await prisma.$queryRaw<{ status: string }[]>`
+        SELECT status::text AS status FROM issues WHERE id = ${issueId}::uuid`;
+      seenByOthers.push(row!.status);
+      await markChanged(...args);
+    });
+    // Holds the move with its locks until the removal waits for one of them.
+    const hold = holdUntilBlocking(prisma, app.get(IssueRepository), 'findByRefForUpdate');
+
+    const move = app.get(MoveIssueOnBoardUseCase).execute({
+      ...command(project),
+      ref: 'TKT-1',
+      status: IssueStatuses.InProgress,
+    });
+    await hold.reached;
+    const removal = app.get(RemoveProjectMemberUseCase).execute({
+      organizationId: project.organizationId,
+      actorMembershipId: lead.membershipId,
+      actorUserId: lead.userId,
+      key: 'TKT',
+      membershipId: assignee.membershipId,
+    });
+    const errors = await settle(move, removal);
+    hold.restore();
+    spy.mockRestore();
+
+    expect(hold.blockedOther).toBe(true);
+    expect(errors).toEqual([null, null]);
+    // One recalculation for each of the two actions, and none inside a transaction of theirs.
+    expect(seenByOthers).toEqual(['in_progress', 'in_progress']);
+    const queue = app.get(PulseRecalculationQueue) as RecordingPulseRecalculationQueue;
+    expect(queue.take(sprintId)).toHaveLength(2);
+    const row = await prisma.issue.findUniqueOrThrow({ where: { id: issueId } });
+    expect(row.status).toBe('in_progress');
+    expect(row.assigneeId).toBeNull();
+  });
+
+  it('does not deadlock when an issue is blocked while its assignee is removed from the project', async () => {
+    const project = await aProject();
+    const lead = await aMember(project, 'lead');
+    const assignee = await aMember(project, 'member');
+    const issueId = await anIssueRow(prisma, project, 1);
+    await prisma.issue.update({ where: { id: issueId }, data: { assigneeId: assignee.userId } });
+    const rendezvous = new Rendezvous();
+    const spies = [
+      pauseAfterNextCall(app.get(IssueRepository), 'findByRefForUpdate', rendezvous),
+      pauseAfterNextCall(app.get(ProjectRepository), 'findByKeyForUpdate', rendezvous),
+    ];
+
+    const errors = await settle(
+      app.get(BlockIssueUseCase).execute({
+        ...command(project),
+        ref: 'TKT-1',
+        reason: 'Ждём доступ',
+        blockingIssueId: null,
+      }),
+      app.get(RemoveProjectMemberUseCase).execute({
+        organizationId: project.organizationId,
+        actorMembershipId: lead.membershipId,
+        actorUserId: lead.userId,
+        key: 'TKT',
+        membershipId: assignee.membershipId,
+      }),
+    );
+    for (const spy of spies) spy.mockRestore();
+
+    expect(errors).toEqual([null, null]);
+    const row = await prisma.issue.findUniqueOrThrow({ where: { id: issueId } });
+    expect(row).toMatchObject({
+      isBlocked: true,
+      blockedReason: 'Ждём доступ',
+      assigneeId: null,
+    });
   });
 
   it('refuses a comment that waited for the deletion of its issue and notifies nobody', async () => {
@@ -803,6 +863,7 @@ describe('lock order of the issue use cases', () => {
     ) =>
       app.get(CompleteSprintUseCase).execute({
         ...project,
+        projectKey: 'TKT',
         membershipId: actorMembershipId,
         sprintLengthDays: 14,
         sprintId,
@@ -945,6 +1006,76 @@ describe('lock order of the issue use cases', () => {
       expect((await sprintRow(sprintId)).completedPoints).toBe(5);
       expect(await estimateLog(sprintId)).toEqual([]);
       expect((await issueRow(ids[0]!)).storyPoints).toBe(8);
+    });
+
+    describe('while a blocked card moves to done', () => {
+      // Monday, the middle of the sprint: the Pulse depends on what is left.
+      const at = new Date('2027-01-11T09:00:00Z');
+      const onMonday = <T>(work: () => T) => app.get(ServerClock).runAt(at, work);
+
+      /** `TKT-1` of 5 SP in `done` and the blocked `TKT-2` of 3 SP in `review`. */
+      const aBlockedSprint = async () => {
+        const sprint = await anActiveSprint(
+          project,
+          { storyPoints: 5, status: IssueStatuses.Done },
+          { storyPoints: 3, status: IssueStatuses.Review },
+        );
+        await app.get(BlockIssueUseCase).execute({
+          ...project,
+          projectKey: 'TKT',
+          actorUserId,
+          ref: 'TKT-2',
+          reason: 'No access',
+          blockingIssueId: null,
+        });
+        return sprint;
+      };
+
+      const moveBlockedToDone = () =>
+        app.get(MoveIssueOnBoardUseCase).execute({
+          ...project,
+          projectKey: 'TKT',
+          actorUserId,
+          ref: 'TKT-2',
+          status: IssueStatuses.Done,
+        });
+
+      const resultOf = async (sprintId: string) => {
+        const { completedPoints, finalPulseScore } = await sprintRow(sprintId);
+        return { completedPoints, finalPulseScore };
+      };
+
+      it('counts the card in the points and in the Pulse when the move is first', async () => {
+        const { sprintId } = await aBlockedSprint();
+        const hold = holdUntilBlocking(prisma, app.get(IssueRepository), 'findByRefForUpdate');
+
+        const move = onMonday(moveBlockedToDone);
+        await hold.reached;
+        const errors = await settle(
+          move,
+          onMonday(() => complete(project, sprintId, 'backlog')),
+        );
+        hold.restore();
+
+        expect(hold.blockedOther).toBe(true);
+        expect(errors).toEqual([null, null]);
+        expect(await resultOf(sprintId)).toEqual({ completedPoints: 8, finalPulseScore: 100 });
+      });
+
+      it('counts the card in neither when the completion is first', async () => {
+        const { sprintId } = await aBlockedSprint();
+        const hold = holdUntilBlocking(prisma, app.get(IssueRepository), 'listSprintIssues');
+
+        const completion = onMonday(() => complete(project, sprintId, 'backlog'));
+        await hold.reached;
+        const errors = await settle(completion, onMonday(moveBlockedToDone));
+        hold.restore();
+
+        expect(hold.blockedOther).toBe(true);
+        expect(errors[0]).toBeNull();
+        expect(errors[1]).toBeInstanceOf(IssueNotOnBoardError);
+        expect(await resultOf(sprintId)).toEqual({ completedPoints: 5, finalPulseScore: 76 });
+      });
     });
 
     const assignedSprint = async () => {

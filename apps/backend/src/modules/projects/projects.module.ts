@@ -9,6 +9,7 @@ import { ProjectRepository } from './application/ports/project.repository.js';
 import { CheckProjectKeyAvailabilityUseCase } from './application/use-cases/check-project-key-availability.use-case.js';
 import { ProjectListQuery } from './application/ports/project-list.query.js';
 import { ProjectUserStateRepository } from './application/ports/project-user-state.repository.js';
+import { ListProjectKeysUseCase } from './application/use-cases/list-project-keys.use-case.js';
 import { ListProjectsUseCase } from './application/use-cases/list-projects.use-case.js';
 import { ListVisibleProjectsUseCase } from './application/use-cases/list-visible-projects.use-case.js';
 import { MarkProjectFavoriteUseCase } from './application/use-cases/mark-project-favorite.use-case.js';
@@ -16,7 +17,9 @@ import { RecordProjectOpeningUseCase } from './application/use-cases/record-proj
 import { UnmarkProjectFavoriteUseCase } from './application/use-cases/unmark-project-favorite.use-case.js';
 import { AddProjectMemberUseCase } from './application/use-cases/add-project-member.use-case.js';
 import { ChangeProjectMemberUseCase } from './application/use-cases/change-project-member.use-case.js';
+import { ListProjectMembersForShareUseCase } from './application/use-cases/list-project-members-for-share.use-case.js';
 import { ListProjectMembersUseCase } from './application/use-cases/list-project-members.use-case.js';
+import { ListProjectMembersWithPermissionUseCase } from './application/use-cases/list-project-members-with-permission.use-case.js';
 import { RemoveProjectMemberUseCase } from './application/use-cases/remove-project-member.use-case.js';
 import { RemoveDepartedMembersUseCase } from './application/use-cases/remove-departed-members.use-case.js';
 import { FilterProjectMembersUseCase } from './application/use-cases/filter-project-members.use-case.js';
@@ -54,11 +57,14 @@ import { ProjectsController } from './presentation/projects.controller.js';
     FilterProjectMembersUseCase,
     LockProjectUseCase,
     ListProjectsUseCase,
+    ListProjectKeysUseCase,
     ListVisibleProjectsUseCase,
     MarkProjectFavoriteUseCase,
     UnmarkProjectFavoriteUseCase,
     RecordProjectOpeningUseCase,
     ListProjectMembersUseCase,
+    ListProjectMembersWithPermissionUseCase,
+    ListProjectMembersForShareUseCase,
     AddProjectMemberUseCase,
     ChangeProjectMemberUseCase,
     RemoveProjectMemberUseCase,
@@ -70,6 +76,9 @@ import { ProjectsController } from './presentation/projects.controller.js';
     FilterProjectMembersUseCase,
     LockProjectUseCase,
     ListVisibleProjectsUseCase,
+    ListProjectMembersWithPermissionUseCase,
+    ListProjectMembersForShareUseCase,
+    ListProjectKeysUseCase,
     ProjectMemberExitHandlers,
   ],
 })

@@ -5,4 +5,8 @@ export class ImmediateUnitOfWork extends UnitOfWork {
   run<T>(work: () => Promise<T>): Promise<T> {
     return work();
   }
+
+  afterCommit(_key: string, work: () => Promise<void>): Promise<void> {
+    return work();
+  }
 }

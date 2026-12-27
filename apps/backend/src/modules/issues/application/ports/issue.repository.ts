@@ -22,6 +22,7 @@ export interface ReleasedAssignment {
   projectId: string;
   /** The user who was the assignee before. */
   assigneeId: string;
+  sprintId: string | null;
 }
 
 /** A block whose link to the deleted issue `clearBlockingLinks` dropped. */

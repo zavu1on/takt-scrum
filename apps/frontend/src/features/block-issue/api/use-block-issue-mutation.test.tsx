@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 import { watchHomeQueries } from '@/test/home';
 import { issueIsBlocked, makeIssueDetail } from '@/test/issues';
+import { watchSprintPulse } from '@/test/pulse';
 import { server } from '@/test/server';
 import { useBlockIssueMutation } from './use-block-issue-mutation';
 import { useUnblockIssueMutation } from './use-unblock-issue-mutation';
@@ -18,6 +19,26 @@ function useBlockerMutations() {
     unblock: useUnblockIssueMutation('org-1', 'TKT', card.key),
   };
 }
+
+describe('the blocker mutations and the Pulse', () => {
+  it('reads the Pulse again after unblock', async () => {
+    server.use(
+      http.delete('*/api/organizations/:orgId/projects/:key/issues/:issueRef/blocker', () =>
+        HttpResponse.json(card),
+      ),
+    );
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(useBlockerMutations, { wrapper });
+    const pulse = await watchSprintPulse(queryClient);
+
+    await act(() => result.current.unblock.mutateAsync());
+
+    await waitFor(() => expect(pulse.reads).toBe(2));
+  });
+});
 
 describe('the blocker mutations and the home', () => {
   it.each(['block', 'unblock'] as const)(

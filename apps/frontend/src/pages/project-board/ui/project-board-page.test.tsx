@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { BoardResponse, ProjectAccess } from '@takt/contracts';
+import type { BoardResponse, ProjectAccess, SprintPulseResponse } from '@takt/contracts';
 import { delay, http, HttpResponse } from 'msw';
 import { createQueryClient } from '@/app/query-client';
 import { issueKeys } from '@/entities/issue';
@@ -10,6 +10,8 @@ import {
   backlogSectionsAre,
   issueDetailIs,
   issueIsMoved,
+  issueIsMovedOnBoard,
+  issueMoveOnBoardFails,
   issueIsBlocked,
   issueIsDeleted,
   issueUpdates,
@@ -43,6 +45,8 @@ import {
   projectsAre,
   projectVisitsAccepted,
 } from '@/test/projects';
+import { checkInIsAccepted, myCheckInIs } from '@/test/check-ins';
+import { makeSprintPulse, SPRINT_PULSE_PATH, sprintPulseFails, sprintPulseIs } from '@/test/pulse';
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
 import { makeUser, meAs, meHeld } from '@/test/users';
@@ -55,6 +59,8 @@ function signedIn(
   issues = [makeBoardIssue({ key: 'TKT-1', title: 'Форма входа', status: 'todo' })],
   access: ProjectAccess = LEAD_ACCESS,
 ) {
+  // One sprint for all reads of the board, so that a refetch keeps the key of its Pulse.
+  const sprint = makeSprint({ name: 'Спринт 1', number: 1, status: 'active' });
   server.use(
     meAs(makeUser()),
     organizationsAre([acme]),
@@ -64,10 +70,7 @@ function signedIn(
     projectDetailIs(tkt, access),
     projectVisitsAccepted(),
     http.get('*/api/organizations/:orgId/projects/:key/board', () =>
-      HttpResponse.json({
-        sprint: makeSprint({ name: 'Спринт 1', status: 'active' }),
-        issues,
-      }),
+      HttpResponse.json({ sprint, issues }),
     ),
     commentsAre([]),
     // The values of the board filters.
@@ -131,13 +134,21 @@ describe('ProjectBoardPage', () => {
   });
 
   it('moves the card to Review after the status is changed in the panel', async () => {
-    const issues = [makeBoardIssue({ key: 'TKT-1', title: 'Форма входа', status: 'todo' })];
+    const issues = [
+      makeBoardIssue({
+        key: 'TKT-1',
+        title: 'Форма входа',
+        status: 'todo',
+        aging: { days: 5, level: 'high' },
+      }),
+    ];
     const detail = makeIssueDetail({ key: 'TKT-1', title: 'Форма входа', status: 'todo' });
     signedIn(issues);
     server.use(
       issueDetailIs(detail),
       issueUpdates(detail, (request) => {
-        issues[0] = { ...issues[0]!, status: request.status ?? 'todo' };
+        // A new status starts the count of the server again.
+        issues[0] = { ...issues[0]!, status: request.status ?? 'todo', aging: null };
       }),
     );
     renderWithProviders('/o/acme/p/TKT/board/issues/TKT-1');
@@ -149,6 +160,7 @@ describe('ProjectBoardPage', () => {
     await userEvent.click(await screen.findByRole('option', { name: 'Review' }));
     const review = await screen.findByRole('region', { name: /^Review/ });
     await waitFor(() => expect(within(review).getByText('Форма входа')).toBeInTheDocument());
+    expect(within(review).queryByText(/Застой/)).not.toBeInTheDocument();
   });
 
   it('opens the backlog from the empty state', async () => {
@@ -228,6 +240,225 @@ describe('ProjectBoardPage', () => {
     await user.click(within(panel).getByRole('button', { name: 'Снять блокировку' }));
 
     await waitFor(async () => expect(await card()).not.toHaveTextContent('Заблокировано'));
+  });
+});
+
+describe('ProjectBoardPage: aging marks', () => {
+  const stale = makeBoardIssue({
+    key: 'TKT-1',
+    title: 'Форма входа',
+    status: 'todo',
+    aging: { days: 3, level: 'low' },
+  });
+
+  it('puts the aging mark into the accessible name of the card', async () => {
+    signedIn([stale]);
+    renderWithProviders('/o/acme/p/TKT/board');
+
+    expect(await card()).toHaveAccessibleName(/Застой 3 дн\./);
+  });
+
+  it('shows the mark again when the server rejects a move by the keys', async () => {
+    const issue = makeBoardIssue({
+      ...stale,
+      status: 'in_progress',
+      aging: { days: 5, level: 'high' },
+    });
+    signedIn([issue]);
+    let reads = 0;
+    let answer = () => {};
+    server.use(
+      // Only the first read works, so the rollback alone decides what the card shows.
+      http.get('*/api/organizations/:orgId/projects/:key/board', () => {
+        reads += 1;
+        return reads === 1
+          ? HttpResponse.json({ sprint: makeSprint({ status: 'active' }), issues: [issue] })
+          : HttpResponse.json(
+              { statusCode: 500, error: 'Error', message: 'Failed' },
+              { status: 500 },
+            );
+      }),
+      http.put(
+        '*/api/organizations/:orgId/projects/:key/issues/:issueRef/board-status',
+        async () => {
+          await new Promise<void>((resolve) => (answer = resolve));
+          return HttpResponse.json(
+            { statusCode: 500, error: 'Error', message: 'Failed' },
+            { status: 500 },
+          );
+        },
+      ),
+    );
+    renderWithProviders('/o/acme/p/TKT/board');
+    const cardIn = async (column: RegExp) =>
+      within(await screen.findByRole('region', { name: column })).findByRole('button', {
+        name: /Форма входа/,
+      });
+    (await cardIn(/^In Progress/)).focus();
+
+    await userEvent.keyboard('{Shift>}{ArrowRight}{/Shift}');
+
+    await waitFor(async () => expect(await cardIn(/^Review/)).not.toHaveTextContent('Застой'));
+    answer();
+    await waitFor(async () =>
+      expect(await cardIn(/^In Progress/)).toHaveTextContent('Застой 5 дн.'),
+    );
+  });
+
+  it('keeps only the aging mark after the issue is unblocked in the panel', async () => {
+    const issues = [
+      makeBoardIssue({
+        ...stale,
+        blocker: { reason: 'Ждём API', blockingIssue: null },
+        aging: { days: 4, level: 'medium' },
+      }),
+    ];
+    const detail = makeIssueDetail({
+      key: 'TKT-1',
+      title: 'Форма входа',
+      blocker: { reason: 'Ждём API', blockingIssue: null },
+    });
+    signedIn(issues);
+    server.use(
+      issueDetailIs(detail),
+      http.delete('*/api/organizations/:orgId/projects/:key/issues/:issueRef/blocker', () => {
+        issues[0] = { ...issues[0]!, blocker: null };
+        return HttpResponse.json({ ...detail, blocker: null });
+      }),
+    );
+    renderWithProviders('/o/acme/p/TKT/board/issues/TKT-1');
+    const panel = await screen.findByRole('dialog', { name: /TKT-1/ });
+    await within(panel).findByRole('heading', { level: 2, name: 'Форма входа' });
+    await waitFor(async () => expect(await card()).toHaveTextContent('Заблокировано'));
+
+    await userEvent.click(within(panel).getByRole('button', { name: 'Снять блокировку' }));
+
+    await waitFor(async () => expect(await card()).not.toHaveTextContent('Заблокировано'));
+    expect(await card()).toHaveTextContent('Застой 4 дн.');
+  });
+});
+
+describe('ProjectBoardPage: a new day of the organization', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  const MINUTE = 60_000;
+
+  const sprint = makeSprint({ status: 'active' });
+  const issue = makeBoardIssue({ key: 'TKT-1', title: 'Форма входа' });
+  const quiet = {
+    3: { ...issue, aging: { days: 3, level: 'low' } },
+    4: { ...issue, aging: { days: 4, level: 'medium' } },
+  } as const;
+
+  /**
+   * Opens the board of an organization in Moscow at the given moment. The test changes what the
+   * server answers and counts the reads of the board.
+   */
+  async function openAt(now: string) {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(now) });
+    const api = { days: 3 as 3 | 4, fails: false, reads: 0 };
+    signedIn();
+    server.use(
+      organizationDetailIs({ ...makeOrganizationDetail(acme), timezone: 'Europe/Moscow' }),
+      http.get('*/api/organizations/:orgId/projects/:key/board', () => {
+        api.reads += 1;
+        return api.fails
+          ? HttpResponse.json(
+              { statusCode: 500, error: 'Error', message: 'Failed' },
+              { status: 500 },
+            )
+          : HttpResponse.json({ sprint, issues: [quiet[api.days]] });
+      }),
+    );
+    renderWithProviders('/o/acme/p/TKT/board');
+    await waitFor(async () => expect(await card()).toHaveTextContent('Застой 3 дн.'));
+    return api;
+  }
+
+  // Thursday 7 January 2027, 23:59 in Moscow.
+  const BEFORE_MIDNIGHT = '2027-01-07T20:59:00Z';
+
+  it('reads the board once after midnight and shows the marks of the new day', async () => {
+    const api = await openAt(BEFORE_MIDNIGHT);
+    api.days = 4;
+
+    await pass(2 * MINUTE);
+
+    await waitFor(async () => expect(await card()).toHaveTextContent('Застой 4 дн.'));
+    expect((await card()).querySelector('svg.lucide-clock-alert')).toBeInTheDocument();
+    await pass(10 * MINUTE);
+    expect(api.reads).toBe(2);
+  });
+
+  it('does not read the board again during the same day', async () => {
+    // 10:00 in Moscow.
+    const api = await openAt('2027-01-07T07:00:00Z');
+
+    await pass(60 * MINUTE);
+
+    expect(api.reads).toBe(1);
+  });
+
+  it('keeps the cards after a failed read and tries again a minute later', async () => {
+    const api = await openAt(BEFORE_MIDNIGHT);
+    api.days = 4;
+    api.fails = true;
+
+    await pass(2 * MINUTE);
+
+    expect(api.reads).toBeGreaterThan(1);
+    expect(await card()).toHaveTextContent('Застой 3 дн.');
+    expect(screen.queryByText('Не удалось загрузить доску')).not.toBeInTheDocument();
+
+    api.fails = false;
+    await pass(MINUTE);
+
+    await waitFor(async () => expect(await card()).toHaveTextContent('Застой 4 дн.'));
+  });
+
+  it('asks nothing while the tab is hidden and reads the board on the return', async () => {
+    // Thursday 18:00 in Moscow.
+    const api = await openAt('2027-01-07T15:00:00Z');
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const changeVisibility = () =>
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+      });
+    changeVisibility();
+    api.days = 4;
+
+    // Friday 09:00 in Moscow.
+    await pass(15 * 60 * MINUTE);
+    expect(api.reads).toBe(1);
+
+    visibility.mockReturnValue('visible');
+    changeVisibility();
+
+    await waitFor(async () => expect(await card()).toHaveTextContent('Застой 4 дн.'));
+    expect(api.reads).toBe(2);
+  });
+
+  it('still reads the new day after a rejected move wrote to the cached board', async () => {
+    const api = await openAt(BEFORE_MIDNIGHT);
+    server.use(issueMoveOnBoardFails(500));
+    api.fails = true;
+    // Just after midnight, before the next check of the day.
+    vi.setSystemTime(new Date('2027-01-07T21:00:01Z'));
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    (await card()).focus();
+    await user.keyboard('{Shift>}{ArrowRight}{/Shift}');
+    await waitFor(() => expect(api.reads).toBe(2));
+    await waitFor(async () => expect(await card()).toHaveTextContent('Застой 3 дн.'));
+
+    api.days = 4;
+    api.fails = false;
+    await pass(MINUTE);
+
+    await waitFor(async () => expect(await card()).toHaveTextContent('Застой 4 дн.'));
   });
 });
 
@@ -788,5 +1019,402 @@ describe('ProjectBoardPage: the board loses the sprint while the dialog is open'
       expect(view.router.state.location.pathname).toBe('/o/acme/p/TKT/sprints/1'),
     );
     expect(toast()).not.toBeInTheDocument();
+  });
+});
+
+const widget = () => screen.findByRole('link', { name: /^Пульс спринта/ });
+
+/** The working days of the sprint from 4 to 15 January. Today is 11 January, 7 January is a gap. */
+const DAYS: SprintPulseResponse['cardiogram']['days'] = [
+  { date: '2027-01-04', score: 100, zone: 'steady' },
+  { date: '2027-01-05', score: 92, zone: 'steady' },
+  { date: '2027-01-06', score: 84, zone: 'steady' },
+  { date: '2027-01-07', score: null, zone: null },
+  { date: '2027-01-08', score: 72, zone: 'skip' },
+  { date: '2027-01-11', score: 79, zone: 'skip' },
+  { date: '2027-01-12', score: null, zone: null },
+  { date: '2027-01-13', score: null, zone: null },
+  { date: '2027-01-14', score: null, zone: null },
+  { date: '2027-01-15', score: null, zone: null },
+];
+
+/** Opens the board with this cardiogram and returns the elements of the mini chart. */
+async function openMiniChart(days = DAYS, today = '2027-01-11') {
+  signedIn();
+  server.use(sprintPulseIs({ score: 79, zone: 'skip', cardiogram: { today, days } }));
+  renderWithProviders('/o/acme/p/TKT/board');
+  const pulse = await widget();
+  const points = [...pulse.querySelectorAll('[data-slot="cardiogram-point"]')].map(
+    (point) => `${point.getAttribute('x1')},${point.getAttribute('y1')}`,
+  );
+  const lines = [...pulse.querySelectorAll('[data-slot="cardiogram-line"]')].map((line) =>
+    line.getAttribute('points')!.split(' '),
+  );
+  const [, , width] = pulse
+    .querySelector('svg[viewBox^="0 0 10 "], svg[viewBox^="0 0 2 "]')!
+    .getAttribute('viewBox')!
+    .split(' ')
+    .map(Number);
+  return { pulse, points, lines, width };
+}
+
+describe('ProjectBoardPage: Pulse widget', () => {
+  it.each([
+    ['Анна, the lead', LEAD_ACCESS],
+    ['a Viewer', VIEWER],
+  ])('shows the score and the zone to %s', async (_, access) => {
+    signedIn(undefined, access);
+    server.use(sprintPulseIs({ score: 79, zone: 'skip' }));
+    renderWithProviders('/o/acme/p/TKT/board');
+    const pulse = await widget();
+
+    expect(pulse).toHaveTextContent('79');
+    expect(within(pulse).getByText('Сбивка').querySelector('svg')).toBeInTheDocument();
+    expect(pulse.querySelector('[data-slot="pulse-heart"]')).toBeInTheDocument();
+    expect(pulse.querySelector('[data-slot="cardiogram-point"]')).toBeInTheDocument();
+  });
+});
+
+describe('ProjectBoardPage: mini cardiogram', () => {
+  it('draws five points, two lines around the gap and leaves the future days empty', async () => {
+    const { points, lines, width } = await openMiniChart();
+
+    expect(points).toHaveLength(5);
+    expect(lines).toEqual([points.slice(0, 3), points.slice(3)]);
+    // Ten days share the width, and the last point stands before the four future days.
+    expect(width).toBe(10);
+    expect(Number(points[4]!.split(',')[0])).toBeLessThan(6);
+  });
+
+  it('draws one point and no line on the first day of the sprint', async () => {
+    const { points, lines } = await openMiniChart(
+      [
+        { date: '2027-01-04', score: 79, zone: 'skip' },
+        { date: '2027-01-05', score: null, zone: null },
+      ],
+      '2027-01-04',
+    );
+
+    expect(points).toHaveLength(1);
+    expect(lines).toEqual([]);
+  });
+
+  it('has neither a scale nor dates', async () => {
+    const { pulse } = await openMiniChart();
+
+    expect(pulse.querySelector('time')).not.toBeInTheDocument();
+    expect(pulse).not.toHaveTextContent('100');
+    expect(within(pulse).queryByRole('img')).not.toBeInTheDocument();
+  });
+});
+
+describe('ProjectBoardPage: motion of the Pulse widget', () => {
+  it('beats more often in a worse zone and stops in 5 seconds', async () => {
+    const zones = [
+      { score: 86, zone: 'steady' },
+      { score: 72, zone: 'skip' },
+      { score: 35, zone: 'arrhythmia' },
+    ] as const;
+    signedIn();
+    const intervals: number[] = [];
+    for (const { score, zone } of zones) {
+      server.use(sprintPulseIs({ score, zone }));
+      const view = renderWithProviders('/o/acme/p/TKT/board');
+      const pulse = await widget();
+      expect(pulse).toHaveTextContent(String(score));
+      const heart = pulse.querySelector<HTMLElement>('[data-slot="pulse-heart"]')!;
+      const interval = Number.parseFloat(heart.style.animationDuration);
+      expect(interval * Number(heart.style.animationIterationCount)).toBeLessThanOrEqual(5);
+      intervals.push(interval);
+      view.unmount();
+    }
+    const [steady, skip, arrhythmia] = intervals;
+    expect(skip).toBeLessThan(steady!);
+    expect(arrhythmia).toBeLessThan(skip!);
+  });
+});
+
+describe('ProjectBoardPage: no Pulse widget', () => {
+  it('has none on a board without an active sprint', async () => {
+    signedIn();
+    server.use(
+      http.get('*/api/organizations/:orgId/projects/:key/board', () =>
+        HttpResponse.json({ sprint: null, issues: [] }),
+      ),
+    );
+    const { queryClient } = renderWithProviders('/o/acme/p/TKT/board');
+    await screen.findByRole('link', { name: 'Спланировать' });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+
+    expect(screen.queryByRole('link', { name: /^Пульс спринта/ })).not.toBeInTheDocument();
+    expect(document.querySelector('[data-slot="pulse-heart"]')).not.toBeInTheDocument();
+  });
+});
+
+describe('ProjectBoardPage: from the Pulse widget to the reasons', () => {
+  /** Opens the board with a Pulse of 79 and returns the widget. */
+  async function openAt79() {
+    signedIn();
+    server.use(sprintPulseIs({ score: 79, zone: 'skip' }), sprintOverviewIs(makeSprintOverview()));
+    const view = renderWithProviders('/o/acme/p/TKT/board');
+    return { ...view, pulse: await widget() };
+  }
+
+  const sprintPulse = () => screen.findByRole('region', { name: 'Пульс спринта' });
+
+  it('opens the page of the sprint by a click', async () => {
+    const { pulse, router } = await openAt79();
+    await userEvent.click(pulse);
+
+    expect(await sprintPulse()).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/o/acme/p/TKT/sprints/1');
+  });
+
+  it('is reached by Tab, is named with the score and the zone and opens by Enter', async () => {
+    const { pulse, router } = await openAt79();
+    expect(pulse).toHaveAccessibleName('Пульс спринта: 79 из 100, Сбивка');
+    const user = userEvent.setup();
+    for (let step = 0; step < 40 && document.activeElement !== pulse; step += 1) await user.tab();
+    expect(pulse).toHaveFocus();
+    await user.keyboard('{Enter}');
+
+    expect(await sprintPulse()).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/o/acme/p/TKT/sprints/1');
+  });
+});
+
+describe('ProjectBoardPage: loading of the Pulse widget', () => {
+  it('keeps the board working while the Pulse loads', async () => {
+    signedIn();
+    server.use(
+      http.get(SPRINT_PULSE_PATH, async () => {
+        await delay('infinite');
+        return HttpResponse.json({});
+      }),
+    );
+    const { container } = renderWithProviders('/o/acme/p/TKT/board');
+
+    expect(await card()).toBeInTheDocument();
+    expect(container.querySelector('header [aria-busy="true"]')).toBeInTheDocument();
+  });
+
+  it('says that the Pulse has not loaded next to the cards and loads it on a retry', async () => {
+    signedIn();
+    server.use(sprintPulseFails(500));
+    renderWithProviders('/o/acme/p/TKT/board');
+
+    expect(await screen.findByText('Не удалось загрузить пульс')).toBeInTheDocument();
+    expect(await card()).toBeInTheDocument();
+    server.use(sprintPulseIs({ score: 79, zone: 'skip' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+
+    expect(await widget()).toHaveTextContent('79');
+    expect(screen.queryByText('Не удалось загрузить пульс')).not.toBeInTheDocument();
+  });
+
+  it('keeps the old score when a later load fails', async () => {
+    signedIn();
+    server.use(sprintPulseIs({ score: 79, zone: 'skip' }));
+    const { queryClient } = renderWithProviders('/o/acme/p/TKT/board');
+    const pulse = await widget();
+    server.use(sprintPulseFails(500));
+
+    await act(() => queryClient.invalidateQueries());
+
+    expect(pulse).toBeInTheDocument();
+    expect(pulse).toHaveTextContent('79');
+    expect(screen.queryByText('Не удалось загрузить пульс')).not.toBeInTheDocument();
+  });
+});
+
+describe('ProjectBoardPage: freshness of the Pulse widget', () => {
+  it('shows 72 after a check-in on the sprint page and a return to the board', async () => {
+    let score = 79;
+    signedIn();
+    server.use(
+      sprintOverviewIs(makeSprintOverview()),
+      myCheckInIs({ canCheckIn: true }),
+      http.get(SPRINT_PULSE_PATH, () =>
+        HttpResponse.json(makeSprintPulse({ score, zone: 'skip' })),
+      ),
+      // The server counts the new score once it has stored the check-in.
+      ...checkInIsAccepted(() => {
+        score = 72;
+      }),
+    );
+    const { router } = renderWithProviders('/o/acme/p/TKT/board', {
+      queryClient: createQueryClient(),
+    });
+    const user = userEvent.setup();
+    await waitFor(async () => expect(await widget()).toHaveTextContent('79'));
+
+    await user.click(await widget());
+    await user.click(await screen.findByRole('button', { name: 'Чек-ин' }));
+    const form = within(await screen.findByRole('dialog'));
+    await user.type(form.getByRole('textbox', { name: 'Что сделал' }), 'Форма входа');
+    await user.type(form.getByRole('textbox', { name: 'Что планирую' }), 'Описать API');
+    await user.click(form.getByRole('radio', { name: '1 из 5' }));
+    await user.click(form.getByRole('button', { name: 'Отправить' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await user.click(screen.getByRole('link', { name: 'Доска' }));
+
+    expect(router.state.location.pathname).toBe('/o/acme/p/TKT/board');
+    await waitFor(async () => expect(await widget()).toHaveTextContent('72'));
+  });
+
+  it('asks for the score again on every opening of the board', async () => {
+    let score = 79;
+    signedIn();
+    server.use(
+      sprintOverviewIs(makeSprintOverview()),
+      http.get(SPRINT_PULSE_PATH, () =>
+        HttpResponse.json(makeSprintPulse({ score, zone: 'skip' })),
+      ),
+    );
+    const { router } = renderWithProviders('/o/acme/p/TKT/board', {
+      queryClient: createQueryClient(),
+    });
+    await waitFor(async () => expect(await widget()).toHaveTextContent('79'));
+    await act(() => router.navigate('/o/acme/p/TKT/sprints/1'));
+    await screen.findByRole('region', { name: 'Пульс спринта' });
+    // Someone else changes the sprint while this user is away.
+    score = 72;
+    await act(() => router.navigate('/o/acme/p/TKT/board'));
+
+    await waitFor(async () => expect(await widget()).toHaveTextContent('72'));
+  });
+});
+
+describe('ProjectBoardPage: live Pulse widget', () => {
+  beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+  afterEach(() => vi.useRealTimers());
+
+  const nextPoll = () => act(() => vi.advanceTimersByTimeAsync(20_000));
+
+  it('shows 76 after a block by another person, without an action of the user', async () => {
+    let current = makeSprintPulse();
+    signedIn();
+    server.use(http.get(SPRINT_PULSE_PATH, () => HttpResponse.json(current)));
+    renderWithProviders('/o/acme/p/TKT/board');
+    const pulse = await widget();
+    expect(pulse).toHaveTextContent('100');
+    current = makeSprintPulse({ score: 76, zone: 'skip' });
+
+    await nextPoll();
+
+    await waitFor(() => expect(pulse).toHaveTextContent('76'));
+    expect(pulse).toHaveTextContent('Сбивка');
+  });
+
+  it('keeps the error and its focused button while a poll after a failed first load runs', async () => {
+    let release = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let reads = 0;
+    signedIn();
+    server.use(
+      http.get(SPRINT_PULSE_PATH, async () => {
+        reads += 1;
+        if (reads === 1) {
+          return HttpResponse.json(
+            { statusCode: 500, error: 'Error', message: 'Failed' },
+            { status: 500 },
+          );
+        }
+        await released;
+        return HttpResponse.json(makeSprintPulse({ score: 76, zone: 'skip' }));
+      }),
+    );
+    renderWithProviders('/o/acme/p/TKT/board');
+    const retry = await screen.findByRole('button', { name: 'Повторить' });
+    retry.focus();
+
+    await nextPoll();
+    await waitFor(() => expect(reads).toBe(2));
+
+    expect(screen.getByText('Не удалось загрузить пульс')).toBeInTheDocument();
+    expect(retry).toBeInTheDocument();
+    expect(retry).toHaveFocus();
+
+    release();
+    await waitFor(async () => expect(await widget()).toHaveTextContent('76'));
+    expect(screen.queryByText('Не удалось загрузить пульс')).not.toBeInTheDocument();
+  });
+});
+
+describe('ProjectBoardPage: Pulse after the own action', () => {
+  const inReview = () =>
+    makeBoardIssue({
+      key: 'TKT-2',
+      title: 'Описать API',
+      status: 'review',
+      blocker: { reason: 'Ждём доступ', blockingIssue: null },
+    });
+
+  /** Presses Shift+ArrowRight on the card of TKT-2, which moves it from Review to Done. */
+  async function moveToDone() {
+    const review = await screen.findByRole('region', { name: /^Review/ });
+    (await within(review).findByRole('button', { name: /Описать API/ })).focus();
+    await userEvent.keyboard('{Shift>}{ArrowRight}{/Shift}');
+  }
+
+  it('shows 100 right after the blocked card is moved to Done', async () => {
+    let current = makeSprintPulse({ score: 76, zone: 'skip' });
+    signedIn([inReview()]);
+    server.use(
+      http.get(SPRINT_PULSE_PATH, () => HttpResponse.json(current)),
+      // The server counts the new score once it has stored the move.
+      issueIsMovedOnBoard(() => {
+        current = makeSprintPulse();
+      }),
+    );
+    renderWithProviders('/o/acme/p/TKT/board');
+    const pulse = await widget();
+    expect(pulse).toHaveTextContent('76');
+
+    await moveToDone();
+
+    await waitFor(() => expect(pulse).toHaveTextContent('100'));
+    expect(pulse).toHaveTextContent('Ровный ритм');
+  });
+
+  it('keeps 100 when the server rejects the move', async () => {
+    signedIn([inReview()]);
+    server.use(issueMoveOnBoardFails(500));
+    const { queryClient } = renderWithProviders('/o/acme/p/TKT/board');
+    const pulse = await widget();
+    expect(pulse).toHaveTextContent('100');
+
+    await moveToDone();
+
+    expect(await screen.findByText('Не удалось переместить задачу')).toBeInTheDocument();
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(pulse).toHaveTextContent('100');
+  });
+
+  it('shows 76 right after the issue is blocked from its card', async () => {
+    const detail = makeIssueDetail({ key: 'TKT-2', title: 'Описать API' });
+    let current = makeSprintPulse();
+    signedIn([{ ...inReview(), blocker: null }]);
+    server.use(
+      http.get(SPRINT_PULSE_PATH, () => HttpResponse.json(current)),
+      issueDetailIs(detail),
+      issueIsBlocked(detail, [], () => {
+        current = makeSprintPulse({ score: 76, zone: 'skip' });
+      }),
+    );
+    renderWithProviders('/o/acme/p/TKT/board/issues/TKT-2');
+    const panel = await screen.findByRole('dialog', { name: /TKT-2/ });
+    await within(panel).findByRole('heading', { level: 2, name: 'Описать API' });
+    const pulse = await widget();
+    expect(pulse).toHaveTextContent('100');
+    const user = userEvent.setup();
+
+    await user.click(within(panel).getByRole('button', { name: 'Заблокировать' }));
+    await user.type(await screen.findByRole('textbox', { name: 'Причина' }), 'Ждём доступ');
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+
+    await waitFor(() => expect(pulse).toHaveTextContent('76'));
   });
 });

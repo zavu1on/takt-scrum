@@ -1,13 +1,15 @@
 import type { BacklogResponse, BoardResponse } from '@takt/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { issueKeys } from '@/entities/issue';
+import { pulseKeys } from '@/entities/pulse';
 import { sprintKeys } from '@/entities/sprint';
 import { ThemeProvider } from '@/shared/lib/theme';
 import { Toaster } from '@/shared/ui/sonner';
 import { makeBoardIssue, makeSprint, makeSprintSection } from '@/test/issues';
+import { makeSprintPulse, SPRINT_PULSE_PATH, sprintPulseFails, sprintPulseIs } from '@/test/pulse';
 import { server } from '@/test/server';
 import { sprintCompletionFails, sprintDefaultsAre, sprintIsCompleted } from '@/test/sprints';
 import { CompleteSprintButton } from '../index';
@@ -132,6 +134,8 @@ const CLOSING_WAYS: [
 ];
 
 describe('CompleteSprintButton', () => {
+  beforeEach(() => server.use(sprintPulseIs()));
+
   it('loads fresh data over an old cache and keeps the submit disabled until then', async () => {
     let release = false;
     server.use(
@@ -281,6 +285,201 @@ describe('CompleteSprintButton', () => {
 
     expect(await within(dialog).findByText('Не удалось загрузить сводку')).toBeInTheDocument();
     expect(dialog).not.toHaveTextContent('Коммит:');
+    expect(submit(dialog)).toBeDisabled();
+  });
+
+  it('shows the Pulse of the sprint in the summary', async () => {
+    serverHas(boardWith([done]));
+    server.use(sprintPulseIs({ score: 76, zone: 'skip' }));
+    const { user } = setup();
+    const dialog = await openDialog(user);
+
+    const line = await within(dialog).findByText('Пульс: 76 из 100 · Сбивка');
+    expect(line.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  const cachedPulse = (client: QueryClient) =>
+    client.setQueryData(pulseKeys.sprint(ORG_ID, 'TKT', sprint.id), makeSprintPulse());
+
+  it('waits for a fresh Pulse instead of the cached one, without holding the submit', async () => {
+    serverHas(boardWith([done]));
+    let release = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.get(SPRINT_PULSE_PATH, async () => {
+        await released;
+        return HttpResponse.json(makeSprintPulse({ score: 76, zone: 'skip' }));
+      }),
+    );
+    const { user } = setup(cachedPulse);
+    const dialog = await openReady(user);
+
+    expect(dialog.querySelector('[aria-busy="true"]')).not.toBeNull();
+    expect(dialog).not.toHaveTextContent('Пульс');
+    expect(submit(dialog)).toBeEnabled();
+
+    release();
+    expect(await within(dialog).findByText('Пульс: 76 из 100 · Сбивка')).toBeInTheDocument();
+    expect(dialog.querySelector('[aria-busy="true"]')).toBeNull();
+  });
+
+  it('says that the Pulse did not load and still completes the sprint', async () => {
+    serverHas();
+    server.use(sprintPulseFails(500), sprintDefaultsAre(DEFAULTS), sprintIsCompleted(sprint));
+    const { user, onCompleted } = setup(cachedPulse);
+    const dialog = await openReady(user);
+
+    expect(await within(dialog).findByText('Пульс: не удалось загрузить')).toBeInTheDocument();
+    expect(dialog).not.toHaveTextContent('из 100');
+    expect(dialog).toHaveTextContent('Коммит: 8 SP · Выполнено: 5 SP · 63%');
+    expect(dialog).toHaveTextContent('Незакрытые задачи: 1');
+    expect(dialog).not.toHaveTextContent('Не удалось загрузить сводку');
+    await user.click(submit(dialog));
+    await waitFor(() => expect(onCompleted).toHaveBeenCalledTimes(1));
+  });
+
+  describe('while the dialog polls the Pulse', () => {
+    beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+    afterEach(() => vi.useRealTimers());
+
+    const nextPoll = () => act(() => vi.advanceTimersByTimeAsync(20_000));
+
+    /** Answers the Pulse with what `answer` returns at the moment, and counts the requests. */
+    function pulseAnswers(answer: () => Response | Promise<Response>) {
+      const pulse = { reads: 0, answer };
+      server.use(
+        http.get(SPRINT_PULSE_PATH, () => {
+          pulse.reads += 1;
+          return pulse.answer();
+        }),
+      );
+      return pulse;
+    }
+
+    const score = (value: number, zone: 'steady' | 'skip') => () =>
+      HttpResponse.json(makeSprintPulse({ score: value, zone }));
+
+    const apiError = (status: number, code?: string) => () =>
+      HttpResponse.json(
+        { statusCode: status, error: 'Error', message: 'Failed', code },
+        { status },
+      );
+
+    /** Waits for the request of a poll and gives its answer time to reach the screen. */
+    async function polled(pulse: { reads: number }, reads: number) {
+      await nextPoll();
+      await waitFor(() => expect(pulse.reads).toBe(reads));
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+    }
+
+    it('keeps the score after a failed poll and shows the score of the next good one', async () => {
+      serverHas(boardWith([done]));
+      const pulse = pulseAnswers(score(100, 'steady'));
+      const { user } = setup();
+      const dialog = await openReady(user);
+      await within(dialog).findByText(/^Пульс: 100 из 100/);
+
+      pulse.answer = apiError(500);
+      await polled(pulse, 2);
+      expect(dialog).toHaveTextContent('Пульс: 100 из 100');
+      expect(dialog).not.toHaveTextContent('Пульс: не удалось загрузить');
+
+      pulse.answer = score(76, 'skip');
+      await polled(pulse, 3);
+      expect(dialog).toHaveTextContent('Пульс: 76 из 100 · Сбивка');
+    });
+
+    it('keeps the score when another person completes the sprint', async () => {
+      serverHas(boardWith([done]));
+      const pulse = pulseAnswers(score(76, 'skip'));
+      const { user } = setup();
+      const dialog = await openReady(user);
+      await within(dialog).findByText('Пульс: 76 из 100 · Сбивка');
+
+      pulse.answer = apiError(409, 'SPRINT_NOT_ACTIVE');
+      await polled(pulse, 2);
+
+      expect(dialog).toHaveTextContent('Пульс: 76 из 100 · Сбивка');
+      expect(dialog).not.toHaveTextContent('Пульс: не удалось загрузить');
+    });
+
+    it('keeps the failure text while the next poll runs, then shows its score', async () => {
+      serverHas(boardWith([done]));
+      const pulse = pulseAnswers(apiError(500));
+      const { user } = setup();
+      const dialog = await openReady(user);
+      await within(dialog).findByText('Пульс: не удалось загрузить');
+
+      let release = () => {};
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      pulse.answer = async () => {
+        await released;
+        return score(76, 'skip')();
+      };
+      await polled(pulse, 2);
+
+      expect(dialog).toHaveTextContent('Пульс: не удалось загрузить');
+      expect(dialog.querySelector('[aria-busy="true"]')).toBeNull();
+
+      release();
+      expect(await within(dialog).findByText('Пульс: 76 из 100 · Сбивка')).toBeInTheDocument();
+      expect(dialog).not.toHaveTextContent('Пульс: не удалось загрузить');
+    });
+
+    it('shows a new score that the clock dates like the cached one', async () => {
+      // The clock stands still, as in the end-to-end tests: the two answers get the same time.
+      vi.useRealTimers();
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-11T12:00:00Z') });
+      serverHas(boardWith([done]));
+      pulseAnswers(score(76, 'skip'));
+      const { user } = setup(cachedPulse);
+      const dialog = await openReady(user);
+
+      expect(await within(dialog).findByText('Пульс: 76 из 100 · Сбивка')).toBeInTheDocument();
+      expect(dialog).not.toHaveTextContent('Пульс: не удалось загрузить');
+    });
+
+    it('keeps the cached score hidden while the poll after a failed first request runs', async () => {
+      serverHas(boardWith([done]));
+      const pulse = pulseAnswers(apiError(500));
+      const { user } = setup(cachedPulse);
+      const dialog = await openReady(user);
+      await within(dialog).findByText('Пульс: не удалось загрузить');
+
+      let release = () => {};
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      pulse.answer = async () => {
+        await released;
+        return score(76, 'skip')();
+      };
+      await polled(pulse, 2);
+
+      expect(dialog).toHaveTextContent('Пульс: не удалось загрузить');
+      expect(dialog).not.toHaveTextContent('из 100');
+
+      release();
+      expect(await within(dialog).findByText('Пульс: 76 из 100 · Сбивка')).toBeInTheDocument();
+      expect(dialog).not.toHaveTextContent('Пульс: не удалось загрузить');
+    });
+  });
+
+  it('shows the load error of the summary when the backlog does not load', async () => {
+    serverHas(boardWith([done]));
+    server.use(
+      http.get(BACKLOG, () =>
+        HttpResponse.json({ statusCode: 500, error: 'Error', message: 'Failed' }, { status: 500 }),
+      ),
+    );
+    const { user } = setup();
+    const dialog = await openDialog(user);
+
+    expect(await within(dialog).findByText('Не удалось загрузить сводку')).toBeInTheDocument();
     expect(submit(dialog)).toBeDisabled();
   });
 

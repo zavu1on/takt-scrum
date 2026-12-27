@@ -83,8 +83,17 @@ describe('DeleteIssueUseCase', () => {
         issueId: 'issue-1',
         actorUserId: 'user-vera',
         occurredAt: now,
+        sprintId: null,
       },
     ]);
+  });
+
+  it('reports the sprint that the deleted issue was in', async () => {
+    await issues.add(anIssue({ number: 1, sprintId: 'sprint-1' }));
+
+    await remove();
+
+    expect(reported).toMatchObject([{ kind: 'issueDeleted', sprintId: 'sprint-1' }]);
   });
 
   it('does not find an issue that is already deleted', async () => {

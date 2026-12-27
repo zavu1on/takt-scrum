@@ -9,6 +9,7 @@ import { Button } from '@/shared/ui/button';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { IssuePanel } from '@/widgets/issue-panel';
 import { SprintBoard } from '@/widgets/sprint-board';
+import { useRefreshOnNewDay } from '../lib/use-refresh-on-new-day';
 
 function BoardSkeleton() {
   return (
@@ -46,6 +47,13 @@ export function ProjectBoardPage() {
   const { data: project } = useQuery({ ...projectQuery(organizationId, projectKey), enabled });
   const detail = useQuery({ ...organizationQuery(organizationId), enabled });
   const board = useQuery({ ...boardQuery(organizationId, projectKey), enabled });
+  // The aging marks and the days left of the header change with the day of the organization.
+  useRefreshOnNewDay({
+    timeZone: detail.data?.timezone,
+    readAt: board.dataUpdatedAt,
+    // A read that is still running is not started again.
+    refresh: () => void board.refetch({ cancelRefetch: false }),
+  });
   if (!organization) return null;
   // The board needs both: its cards, and the time zone of the organization for the header.
   const failed = [detail, board].filter((query) => query.error && !query.data);

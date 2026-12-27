@@ -3,8 +3,10 @@ import {
   IssueAssignedNotification,
   IssueCommentedNotification,
   IssueStatusChangedNotification,
+  SprintArrhythmiaNotification,
   type Notification,
 } from './notification.js';
+import type { SprintArrhythmia, SprintMember } from './sprint-arrhythmia.js';
 import {
   CommentAdded,
   IssueChanged,
@@ -22,6 +24,35 @@ export class NotificationComposer {
     if (action instanceof CommentAdded) return this.ofComment(action, newId);
     if (action instanceof MentionsAdded) return this.ofMentions(action, newId);
     throw new Error(`Unknown kind of action: ${action.kind}`);
+  }
+
+  /**
+   * The Lead and the Scrum Master of the project are told, each of them once. No action of a user
+   * is described, so also the one whose action lowered the score is told.
+   * @param members the explicit members of the project of the sprint
+   * @param newId creates the id of each notification
+   */
+  composeArrhythmia(
+    arrhythmia: SprintArrhythmia,
+    members: readonly SprintMember[],
+    newId: () => string,
+  ): SprintArrhythmiaNotification[] {
+    const { organizationId, projectId, sprintId, day, score, occurredAt } = arrhythmia;
+    return members
+      .filter(({ role, scrumRole }) => role === 'lead' || scrumRole === 'scrum_master')
+      .map(({ userId }) =>
+        SprintArrhythmiaNotification.create(
+          {
+            id: newId(),
+            organizationId,
+            projectId,
+            userId,
+            entityId: sprintId,
+            createdAt: occurredAt,
+          },
+          { day, score },
+        ),
+      );
   }
 
   private ofIssueChange(action: IssueChanged, newId: () => string): Notification[] {

@@ -80,3 +80,10 @@ export class SprintNotPlannedError extends DomainError {}
 
 /** The issue is not in the active sprint of its project, so the board cannot move it. */
 export class IssueNotOnBoardError extends DomainError {}
+
+/** Some of the issues are not open issues of the sprint, so none of them was changed. */
+export class SprintIssuesUnavailableError extends DomainError {
+  constructor(readonly issueIds: readonly string[]) {
+    super('Some issues are not open in the sprint');
+  }
+}

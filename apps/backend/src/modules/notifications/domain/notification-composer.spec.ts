@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CalendarDate } from '../../../shared/domain/calendar-date.js';
 import {
   CommentAdded,
   IssueChanged,
@@ -7,6 +8,7 @@ import {
 } from './notifiable-action.js';
 import { NotificationComposer } from './notification-composer.js';
 import { NotificationTypes } from './notification.js';
+import type { SprintMember } from './sprint-arrhythmia.js';
 
 const occurredAt = new Date('2026-12-24T10:00:00Z');
 const about = {
@@ -173,5 +175,83 @@ describe('Notification', () => {
     it('does not notify the author who mentions themselves', () => {
       expect(recipients(mentionsAdded(['anna']))).toEqual([]);
     });
+  });
+});
+
+describe('Notification of the arrhythmia of a sprint', () => {
+  const arrhythmia = {
+    organizationId: 'org-1',
+    projectId: 'project-1',
+    sprintId: 'sprint-1',
+    day: CalendarDate.parse('2027-01-11'),
+    score: 35,
+    occurredAt,
+  };
+
+  const member = (userId: string, role: string, scrumRole: string | null = null): SprintMember => ({
+    userId,
+    role,
+    scrumRole,
+  });
+
+  const composeFor = (...members: SprintMember[]) => {
+    let next = 0;
+    return new NotificationComposer().composeArrhythmia(
+      arrhythmia,
+      members,
+      () => `id-${(next += 1)}`,
+    );
+  };
+  const recipientsOf = (...members: SprintMember[]) => composeFor(...members).map((n) => n.userId);
+
+  it('tells about the sprint, its day and the score, and has no author', () => {
+    expect(composeFor(member('anna', 'lead'))).toEqual([
+      expect.objectContaining({
+        id: 'id-1',
+        type: NotificationTypes.SprintArrhythmia,
+        entityType: 'sprint',
+        entityId: 'sprint-1',
+        organizationId: 'org-1',
+        projectId: 'project-1',
+        userId: 'anna',
+        actorId: null,
+        commentId: null,
+        day: CalendarDate.parse('2027-01-11'),
+        payload: { score: 35 },
+        readAt: null,
+        createdAt: occurredAt,
+      }),
+    ]);
+  });
+
+  it('notifies the Lead and the Scrum Master, and not a Developer', () => {
+    expect(
+      recipientsOf(
+        member('anna', 'lead'),
+        member('vera', 'member', 'scrum_master'),
+        member('boris', 'member', 'developer'),
+      ),
+    ).toEqual(['anna', 'vera']);
+  });
+
+  it('gives one notification to a Lead who is also the Scrum Master', () => {
+    expect(recipientsOf(member('anna', 'lead', 'scrum_master'))).toEqual(['anna']);
+  });
+
+  it('notifies a Viewer only when they are the Scrum Master', () => {
+    expect(
+      recipientsOf(member('dina', 'viewer', 'scrum_master'), member('gleb', 'viewer')),
+    ).toEqual(['dina']);
+  });
+
+  // An Owner or Admin of the organization gets rights of a Lead, but not the role in the project.
+  it('does not notify a Member without a scrum role or a Product Owner', () => {
+    expect(
+      recipientsOf(member('ada', 'member'), member('pavel', 'member', 'product_owner')),
+    ).toEqual([]);
+  });
+
+  it('notifies nobody in a project without a Lead and a Scrum Master', () => {
+    expect(recipientsOf()).toEqual([]);
   });
 });

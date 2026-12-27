@@ -6,7 +6,8 @@
     "assigned": "{{name}} assigns you an issue",
     "mentioned": "{{name}} mentions you in a comment",
     "commented": "{{name}} comments on your issue",
-    "statusChanged": "{{name}} changes status: {{from}} → {{to}}"
+    "statusChanged": "{{name}} changes status: {{from}} → {{to}}",
+    "sprintArrhythmia": "Sprint Pulse is in the “Arrhythmia” zone: {{score}} of 100"
   },
   "unread": "Unread",
   "empty": "No notifications yet",

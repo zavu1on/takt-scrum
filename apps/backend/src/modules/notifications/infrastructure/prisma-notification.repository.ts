@@ -12,7 +12,7 @@ import { notificationMapper, type NotificationRow } from './notification.mapper.
 /** The columns under the names of `NotificationRow`. */
 const COLUMNS = Prisma.sql`id, organization_id AS "organizationId", project_id AS "projectId",
   user_id AS "userId", actor_id AS "actorId", type, entity_type AS "entityType",
-  entity_id AS "entityId", comment_id AS "commentId", payload, read_at AS "readAt",
+  entity_id AS "entityId", comment_id AS "commentId", day, payload, read_at AS "readAt",
   created_at AS "createdAt"`;
 
 /** The one condition of what a user sees. Every read and "read all" is built on it. */
@@ -40,6 +40,9 @@ export class PrismaNotificationRepository extends NotificationRepository {
     if (notifications.length === 0) return;
     await this.prisma.db.notification.createMany({
       data: notifications.map((notification) => notificationMapper.toColumns(notification)),
+      // A conflict of the daily key means that the user has been told today. The only other unique
+      // key is the id, a UUID v7 that does not repeat, so no real error is hidden.
+      skipDuplicates: true,
     });
   }
 

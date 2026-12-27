@@ -164,6 +164,7 @@ export class InMemoryIssueRepository extends IssueRepository {
           issueId: issue.id,
           projectId: issue.projectId,
           assigneeId: issue.assigneeId,
+          sprintId: issue.sprintId,
         });
         issue.apply({ assigneeId: null }, { hasChildren: false, now: new Date() });
       }

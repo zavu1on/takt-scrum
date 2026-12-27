@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { issueKeys, moveIssueToSection } from '@/entities/issue';
 import { issueHistoryKeys } from '@/entities/issue-history';
 import { projectKeys } from '@/entities/project';
+import { pulseKeys } from '@/entities/pulse';
 import { sprintKeys } from '@/entities/sprint';
 import { ApiRequestError, apiFetch } from '@/shared/api/http';
 
@@ -33,7 +34,7 @@ function locate(backlog: BacklogResponse | undefined, issueId: string) {
  * Sends `PUT /api/organizations/:orgId/projects/:key/issues/:issueId/backlog-position`. The new
  * order is written to the cached backlog at once and rolled back when the request fails. The
  * requests of one backlog go one after another, in the order of the calls.
- * A move into another section shows another toast and refetches the card of the issue.
+ * A move into another section shows another toast and refetches the card of the issue and the Pulse.
  */
 export function useRankIssueMutation(organizationId: string, projectKey: string) {
   const { t } = useTranslation('backlog');
@@ -91,6 +92,8 @@ export function useRankIssueMutation(organizationId: string, projectKey: string)
         void queryClient.invalidateQueries({
           queryKey: issueHistoryKeys.list(organizationId, projectKey, context.issueKey),
         });
+        // Only a move into or out of a sprint changes the Pulse.
+        void queryClient.invalidateQueries({ queryKey: pulseKeys.all(organizationId) });
       }
       // This mutation is still counted. A refetch while other moves are queued would show the
       // order of the server without them.

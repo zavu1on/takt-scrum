@@ -21,11 +21,13 @@ import { useMoveIssueOnBoardMutation } from './use-move-issue-on-board-mutation'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn<(message: string) => void>() } }));
 
+const AGING = { days: 5, level: 'high' } as const;
+
 function setup(issueStatus: 'todo' | 'done' = 'todo') {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  const issue = makeBoardIssue({ key: 'TKT-1', status: issueStatus });
+  const issue = makeBoardIssue({ key: 'TKT-1', status: issueStatus, aging: AGING });
   const other = makeBoardIssue({ key: 'TKT-2', status: 'todo' });
   const board = { sprint: null, issues: [issue, other] } as unknown as BoardResponse;
   queryClient.setQueryData(issueKeys.board('org-1', 'TKT'), board);
@@ -37,7 +39,9 @@ function setup(issueStatus: 'todo' | 'done' = 'todo') {
     queryClient
       .getQueryData<BoardResponse>(issueKeys.board('org-1', 'TKT'))
       ?.issues.map(({ key, status }) => `${key}:${status}`);
-  return { queryClient, result, statuses };
+  const agingOfFirst = () =>
+    queryClient.getQueryData<BoardResponse>(issueKeys.board('org-1', 'TKT'))?.issues[0]?.aging;
+  return { queryClient, result, statuses, agingOfFirst };
 }
 
 describe('useMoveIssueOnBoardMutation', () => {
@@ -63,6 +67,20 @@ describe('useMoveIssueOnBoardMutation', () => {
     expect(issueRef).toBe('TKT-1');
   });
 
+  it('drops the aging mark of the moved card before the answer', async () => {
+    server.use(
+      http.put(
+        '*/api/organizations/:orgId/projects/:key/issues/:issueRef/board-status',
+        () => new Promise<never>(() => {}),
+      ),
+    );
+    const { result, agingOfFirst } = setup();
+
+    act(() => result.current.mutate({ issueKey: 'TKT-1', status: 'review' }));
+
+    await waitFor(() => expect(agingOfFirst()).toBeNull());
+  });
+
   it('puts the old status back and shows the failure toast when the server fails', async () => {
     server.use(issueMoveOnBoardFails(500));
     const { result, statuses } = setup();
@@ -73,6 +91,17 @@ describe('useMoveIssueOnBoardMutation', () => {
 
     expect(toast.error).toHaveBeenCalledWith('Не удалось переместить задачу');
     expect(statuses()).toEqual(['TKT-1:todo', 'TKT-2:todo']);
+  });
+
+  it('puts the aging mark back when the server fails', async () => {
+    server.use(issueMoveOnBoardFails(500));
+    const { result, agingOfFirst } = setup();
+
+    await act(() =>
+      result.current.mutateAsync({ issueKey: 'TKT-1', status: 'review' }).catch(() => undefined),
+    );
+
+    expect(agingOfFirst()).toEqual({ days: 5, level: 'high' });
   });
 
   it('shows the issue is gone and reads the board again on ISSUE_NOT_ON_BOARD', async () => {
@@ -228,12 +257,17 @@ describe('useMoveIssueOnBoardMutation with queued moves', () => {
 
   it('returns to the status of an earlier move that the server has taken', async () => {
     const answer = movesAnswerOnDemand();
-    const { statuses, settled } = queue(['TKT-1', 'in_progress'], ['TKT-1', 'review']);
+    const { statuses, settled, agingOfFirst } = queue(
+      ['TKT-1', 'in_progress'],
+      ['TKT-1', 'review'],
+    );
 
     await answer(1, 204);
     await answer(2, 500);
 
     await settled();
     expect(statuses()).toEqual(['TKT-1:in_progress', 'TKT-2:todo']);
+    // The server took the first move, so the count of the quiet days started again.
+    expect(agingOfFirst()).toBeNull();
   });
 });

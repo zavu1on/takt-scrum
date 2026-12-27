@@ -13,6 +13,7 @@ import {
   makeSprint,
   makeSprintSection,
 } from '@/test/issues';
+import { watchSprintPulse } from '@/test/pulse';
 import { server } from '@/test/server';
 import { useUpdateIssueMutation } from './use-update-issue-mutation';
 
@@ -75,5 +76,24 @@ describe('useUpdateIssueMutation with the board in the cache', () => {
 
     await waitFor(() => expect(boardRequests).toBe(3));
     unsubscribe();
+  });
+});
+
+describe('useUpdateIssueMutation and the Pulse', () => {
+  it('reads the Pulse again after an edit', async () => {
+    const detail = makeIssueDetail({ key: 'TKT-1' });
+    server.use(issueUpdates(detail));
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(() => useUpdateIssueMutation('org-1', 'TKT', 'TKT-1'), {
+      wrapper,
+    });
+    const pulse = await watchSprintPulse(queryClient);
+
+    await act(() => result.current.mutateAsync({ changes: { storyPoints: 8 } }));
+
+    await waitFor(() => expect(pulse.reads).toBe(2));
   });
 });
