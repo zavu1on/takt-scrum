@@ -66,6 +66,7 @@ describe('retroResponseSchema constraints', () => {
 
   it.each([
     ['the number 0', { number: 0, name: 'Спринт 1' }],
+    ['the number 1.5', { number: 1.5, name: 'Спринт 1' }],
     ['no name', { number: 1 }],
   ])('rejects a sprint with %s', (_case, value) => {
     expect(retroResponseSchema.safeParse({ sprint: value, cards: [] }).success).toBe(false);
@@ -96,6 +97,10 @@ describe('createRetroCardRequestSchema', () => {
 
   it.each(['', '  \n \n  '])('rejects the empty text %j', (text) => {
     expect(createCard({ text }).success).toBe(false);
+  });
+
+  it('rejects a card without text', () => {
+    expect(createCard({ text: undefined }).success).toBe(false);
   });
 
   it('rejects a text with a NUL character', () => {
