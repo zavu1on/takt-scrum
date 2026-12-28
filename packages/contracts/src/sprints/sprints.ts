@@ -78,6 +78,7 @@ export const SPRINT_ERROR_CODES = [
   'SPRINT_HAS_NO_ISSUES',
   'SPRINT_NOT_STARTED',
   'SPRINT_TOO_LONG',
+  'SPRINT_NOT_COMPLETED',
 ] as const;
 export const sprintErrorCodeSchema = z.enum(SPRINT_ERROR_CODES);
 export type SprintErrorCode = z.infer<typeof sprintErrorCodeSchema>;

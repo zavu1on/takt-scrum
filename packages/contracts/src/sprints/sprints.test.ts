@@ -231,6 +231,7 @@ describe('SPRINT_ERROR_CODES', () => {
     'SPRINT_NOT_ACTIVE',
     'SPRINT_NOT_STARTED',
     'SPRINT_TOO_LONG',
+    'SPRINT_NOT_COMPLETED',
   ])('contains %s', (code) => {
     expect(SPRINT_ERROR_CODES).toContain(code);
   });
