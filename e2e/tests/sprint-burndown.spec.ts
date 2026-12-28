@@ -245,6 +245,9 @@ test('viewer opens the reports before and after the first sprint and chooses the
 
   await page.reload();
   await expect(title).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Виды отчётов' }).getByRole('link')).toHaveText(
+    ['Burndown', 'Velocity', 'Спринты'],
+  );
   const section = burndownSection(page);
   const select = section.getByRole('combobox', { name: 'Спринт', exact: true });
   const activeChart = section.getByRole('img', {

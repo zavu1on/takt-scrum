@@ -798,7 +798,7 @@ test.describe('on a working day', () => {
   }
 
   for (const width of WIDTHS) {
-    test(`velocity report and the backlog velocity fit the window at ${width}px`, async ({
+    test(`velocity report, sprint history and the backlog velocity fit the window at ${width}px`, async ({
       createAccount,
       verifyEmail,
       createOrganization,
@@ -841,7 +841,7 @@ test.describe('on a working day', () => {
       await expect(rows.nth(1)).toContainText(longName);
 
       const tabs = page.getByRole('navigation', { name: 'Виды отчётов' }).getByRole('link');
-      await expect(tabs).toHaveText(['Burndown', 'Velocity']);
+      await expect(tabs).toHaveText(['Burndown', 'Velocity', 'Спринты']);
       for (const tab of await tabs.all()) {
         await expect(tab).toBeInViewport({ ratio: 1 });
         await expectInsideWidth(tab, width);
@@ -856,12 +856,100 @@ test.describe('on a working day', () => {
       await expectNoInnerHorizontalScroll(section);
       await expectNoHorizontalScroll(page);
 
+      await page.goto(`/o/${acme.slug}/p/TKT/sprints`);
+      const historyList = page.getByRole('list', { name: 'История спринтов' });
+      const historyRows = historyList.getByRole('listitem');
+      await expect(historyRows).toHaveCount(6);
+      await expect(historyRows.last()).toContainText(longName);
+      await expect(tabs).toHaveText(['Burndown', 'Velocity', 'Спринты']);
+      for (const tab of await tabs.all()) {
+        await expect(tab).toBeInViewport({ ratio: 1 });
+        await expectInsideWidth(tab, width);
+      }
+      const projectTabs = page.getByRole('navigation', { name: 'Разделы проекта' });
+      for (const name of ['Бэклог', 'Доска', 'Спринт', 'Отчёты', 'Настройки']) {
+        const tab = projectTabs.getByRole('link', { name, exact: true });
+        await expect(tab).toBeInViewport({ ratio: 1 });
+        await expectInsideWidth(tab, width);
+      }
+      for (const row of await historyRows.all()) {
+        await row.scrollIntoViewIfNeeded();
+        await expectInsideWidth(row, width);
+        await expectNoClippedContent(row);
+        const link = await row.getByRole('link').boundingBox();
+        expect(link!.height).toBeGreaterThanOrEqual(44);
+      }
+      await expectNoHorizontalScroll(page);
+
       await page.goto(`/o/${acme.slug}/p/TKT/backlog`);
       const sprint = page.getByRole('region', { name: new RegExp(`^${plannedName} `) });
       const velocity = sprint.getByText('Velocity за 3 спринта: 105 SP', { exact: true });
       await velocity.scrollIntoViewIfNeeded();
       await expectInsideWidth(velocity, width);
       await expectNoClippedContent(velocity);
+      await expectNoHorizontalScroll(page);
+    });
+  }
+
+  for (const width of WIDTHS) {
+    test(`sprint report with open lists fits the window at ${width}px`, async ({
+      createAccount,
+      verifyEmail,
+      createOrganization,
+      createProject,
+    }) => {
+      const anna = await createAccount('Анна');
+      await verifyEmail(anna);
+      const acme = await createOrganization(anna, 'Acme');
+      const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+      const write = history(anna, acme, takt, { startDate: '2027-01-04', endDate: '2027-01-17' });
+      const at = (hour: number) => `2027-01-05T${String(hour).padStart(2, '0')}:00:00Z`;
+      // A title without a place to break it, for the issue that is carried over.
+      const longTitle = 'сверхдлинное'.repeat(12);
+      const done = await write.createIssue(at(1), 'Первая', 5);
+      const carried = await write.createIssue(at(1), longTitle, 3);
+      const removed = await write.createIssue(at(1), 'Третья', 2);
+      const sprintId = await write.createSprint(at(1), 'Спринт 1');
+      for (const issue of [done, carried, removed]) await write.move(at(2), issue, sprintId);
+      await write.start(at(3), sprintId);
+      // With the added issue, the new estimate and the removed one, every number has a list.
+      const added = await write.createIssue(at(4), 'Четвёртая', 3);
+      await write.move(at(5), added, sprintId);
+      await write.update(at(6), carried, { storyPoints: 5 });
+      await write.move(at(7), removed, null);
+      await write.update(at(8), done, { status: 'done' });
+      await write.complete(at(9), sprintId);
+
+      const page = await anna.openPage();
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`/o/${acme.slug}/p/TKT/sprints/1`);
+      const report = page.getByRole('region', { name: 'Отчёт по спринту' });
+      const rows = report.getByRole('button');
+      await expect(rows).toHaveCount(6);
+      for (const row of await rows.all()) {
+        await row.click();
+        await expect(row).toHaveAttribute('aria-expanded', 'true');
+      }
+      const carriedOver = report.getByRole('list', {
+        name: 'Перенесено: 2 задачи · 8 SP',
+        exact: true,
+      });
+      const item = carriedOver.getByRole('listitem').filter({ hasText: longTitle });
+      const numbers = [
+        ...(await report.getByRole('heading', { level: 4 }).all()),
+        ...(await rows.all()),
+      ];
+      for (const part of [
+        ...numbers,
+        item.getByText(longTitle, { exact: true }),
+        item.getByText('5 SP', { exact: true }),
+      ]) {
+        await part.scrollIntoViewIfNeeded();
+        await expectInsideWidth(part, width);
+        await expectNoClippedContent(part);
+      }
+      await expectNoClippedContent(report);
+      await expectNoInnerHorizontalScroll(report);
       await expectNoHorizontalScroll(page);
     });
   }

@@ -1144,9 +1144,9 @@ export const screenshotSetups: Record<string, ScreenshotSetup> = {
     return openLoaded(page, resolve(path), page.getByRole('link', { name: 'Спринт 2' }));
   },
 
-  /** History of a project without completed sprints; the path uses `:orgSlug`. */
+  /** History while the first sprint runs, so none is completed; the path uses `:orgSlug`. */
   'm3-history-empty': async (page, path) => {
-    const { path: resolve } = await seedM3Project(page, 'planned');
+    const { path: resolve } = await seedM3Project(page, 'active');
     return openLoaded(page, resolve(path), page.getByText('Завершённых спринтов пока нет'));
   },
 

@@ -67,6 +67,7 @@ test('lead reads the velocity of four sprints and opens a sprint from the keyboa
   await expect(page).toHaveURL(`${reports}/velocity`);
   await expect(reportTab(page, 'Velocity')).toHaveAttribute('aria-current', 'page');
   await expect(reportTab(page, 'Burndown')).not.toHaveAttribute('aria-current', 'page');
+  await expect(reportTab(page, 'Спринты')).not.toHaveAttribute('aria-current', 'page');
   await expect(projectTab(page, 'Отчёты')).toHaveAttribute('aria-current', 'page');
   await expect(burndownSection(page)).toHaveCount(0);
 
@@ -216,6 +217,7 @@ test('viewer follows the velocity tab of a team that does not estimate', async (
   await expect(page.getByRole('heading', { level: 2, name: 'Отчёты' })).toBeVisible();
   await expect(reportTab(page, 'Burndown')).toBeVisible();
   await expect(reportTab(page, 'Velocity')).toBeVisible();
+  await expect(reportTab(page, 'Спринты')).toBeVisible();
   await expect(
     burndownSection(page).getByRole('img', { name: /^Burndown «Спринт 1»/ }),
   ).toBeVisible();
