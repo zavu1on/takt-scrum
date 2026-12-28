@@ -60,16 +60,82 @@ for (const width of WIDTHS) {
     }
   });
 
-  test(`organization pages do not scroll horizontally at ${width}px`, async ({
+  test(`onboarding and organization lists do not scroll horizontally at ${width}px`, async ({
+    createAccount,
+    verifyEmail,
+    createOrganization,
+    createProject,
+  }) => {
+    const anna = await createAccount('Анна');
+    await verifyEmail(anna);
+    const acme = await createOrganization(anna, 'Acme');
+    await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+
+    const annaPage = await anna.openPage();
+    await annaPage.setViewportSize({ width, height: 800 });
+    for (const path of [
+      '/onboarding/new',
+      `/onboarding/new/${acme.slug}/colleagues`,
+      `/onboarding/new/${acme.slug}/project`,
+      `/o/${acme.slug}`,
+      `/o/${acme.slug}/projects`,
+    ]) {
+      await annaPage.goto(path);
+      await expect(annaPage.getByRole('main')).toBeVisible();
+      await expectNoHorizontalScroll(annaPage);
+    }
+  });
+
+  test(`invitation pages do not scroll horizontally at ${width}px`, async ({
     page,
+    createAccount,
+    verifyEmail,
+    createOrganization,
+    inviteMembers,
+  }) => {
+    const anna = await createAccount('Анна');
+    await verifyEmail(anna);
+    const acme = await createOrganization(anna, 'Acme');
+    const inviteeEmail = `vera-${randomUUID()}@example.com`;
+    await inviteMembers(anna, acme, [inviteeEmail]);
+    const { link } = await waitForInvitation(inviteeEmail, 'Анна', 'Acme');
+    const { pathname: invitePath } = new URL(link);
+
+    const annaPage = await anna.openPage();
+    await annaPage.setViewportSize({ width, height: 800 });
+    await annaPage.goto(`/o/${acme.slug}/settings/invitations`);
+    await expect(annaPage.getByRole('main')).toBeVisible();
+    const invitations = annaPage.getByRole('list', { name: 'Отправленные приглашения' });
+    const invitationsTable = annaPage.getByRole('table', { name: 'Отправленные приглашения' });
+    // Invitations switch to cards below 1024px.
+    if (width < 1024) {
+      await expect(invitations.getByText(inviteeEmail)).toBeVisible();
+      await expect(invitations.getByText('Участник', { exact: true })).toBeVisible();
+      await expect(invitationsTable).toBeHidden();
+    } else {
+      await expect(invitationsTable).toBeVisible();
+      await expect(invitations).toBeHidden();
+    }
+    await expectNoHorizontalScroll(annaPage);
+
+    await annaPage.goto(invitePath);
+    await expect(annaPage.getByRole('main')).toBeVisible();
+    await expectNoHorizontalScroll(annaPage);
+
+    // The invitation page also opens to a guest.
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(invitePath);
+    await expect(page.getByRole('heading', { name: 'Анна приглашает вас в Acme' })).toBeVisible();
+    await expectNoHorizontalScroll(page);
+  });
+
+  test(`member lists and settings do not scroll horizontally at ${width}px`, async ({
     createAccount,
     verifyEmail,
     createOrganization,
     inviteMembers,
     createProject,
     addProjectMember,
-    createIssue,
-    updateIssue,
   }) => {
     const anna = await createAccount('Анна');
     await verifyEmail(anna);
@@ -82,66 +148,31 @@ for (const width of WIDTHS) {
       membershipId: await membershipIdOf(anna, acme, vera),
       role: 'member',
     });
-    const longTitle = `Очень длинное название задачи ${'сверхдлинное'.repeat(12)} без пробелов в конце`;
-    await createIssue(anna, acme, takt, { type: 'story', title: longTitle, storyPoints: 8 });
-    await createIssue(anna, acme, takt, { type: 'bug', title: 'Короткая задача' });
-    const inviteeEmail = `vera-${randomUUID()}@example.com`;
-    await inviteMembers(anna, acme, [inviteeEmail]);
-    const { link } = await waitForInvitation(inviteeEmail, 'Анна', 'Acme');
-    const { pathname: invitePath } = new URL(link);
 
     const annaPage = await anna.openPage();
     await annaPage.setViewportSize({ width, height: 800 });
-    const orgPages = [
-      '/onboarding/new',
-      `/onboarding/new/${acme.slug}/colleagues`,
-      `/onboarding/new/${acme.slug}/project`,
-      `/o/${acme.slug}`,
-      `/o/${acme.slug}/projects`,
-      `/o/${acme.slug}/p/${takt.key}/backlog`,
-      `/o/${acme.slug}/p/${takt.key}/settings`,
-      `/o/${acme.slug}/settings/general`,
-      `/o/${acme.slug}/settings/members`,
-      `/o/${acme.slug}/settings/invitations`,
-      invitePath,
-    ];
-    for (const path of orgPages) {
-      await annaPage.goto(path);
-      await expect(annaPage.getByRole('main')).toBeVisible();
-      await expectNoHorizontalScroll(annaPage);
-    }
-
-    // The invitation page also opens to a guest.
-    await page.setViewportSize({ width, height: 800 });
-    await page.goto(invitePath);
-    await expect(page.getByRole('heading', { name: 'Анна приглашает вас в Acme' })).toBeVisible();
-    await expectNoHorizontalScroll(page);
-
-    await annaPage.goto(`/o/${acme.slug}/p/${takt.key}/backlog`);
-    const rows = annaPage.getByRole('list', { name: 'Бэклог' }).getByRole('listitem');
-    await expect(rows).toHaveCount(2);
-    await expect(rows.first()).toBeVisible();
-    await expect(rows.last()).toBeVisible();
-    await expect(rows.first()).toContainText(longTitle);
+    await annaPage.goto(`/o/${acme.slug}/settings/general`);
+    await expect(annaPage.getByRole('main')).toBeVisible();
     await expectNoHorizontalScroll(annaPage);
 
+    // Members switch to cards below 768px.
     await annaPage.goto(`/o/${acme.slug}/settings/members`);
+    await expect(annaPage.getByRole('main')).toBeVisible();
     const members = annaPage.getByRole('list', { name: 'Участники организации' });
     const membersTable = annaPage.getByRole('table', { name: 'Участники организации' });
-    await annaPage.goto(`/o/${acme.slug}/settings/invitations`);
-    const invitations = annaPage.getByRole('list', { name: 'Отправленные приглашения' });
-    const invitationsTable = annaPage.getByRole('table', { name: 'Отправленные приглашения' });
-    // Invitations switch to cards below 1024px, members below 768px.
-    if (width < 1024) {
-      await expect(invitations.getByText(inviteeEmail)).toBeVisible();
-      await expect(invitations.getByText('Участник', { exact: true })).toBeVisible();
-      await expect(invitationsTable).toBeHidden();
-      await expectNoHorizontalScroll(annaPage);
+    if (width === 390) {
+      const card = members.getByRole('listitem').filter({ hasText: anna.user.email });
+      await expect(card.getByText('Анна')).toBeVisible();
+      await expect(card.getByText('Владелец')).toBeVisible();
+      await expect(membersTable).toBeHidden();
     } else {
-      await expect(invitationsTable).toBeVisible();
-      await expect(invitations).toBeHidden();
+      await expect(membersTable).toBeVisible();
+      await expect(members).toBeHidden();
     }
+    await expectNoHorizontalScroll(annaPage);
+
     await annaPage.goto(`/o/${acme.slug}/p/${takt.key}/settings`);
+    await expect(annaPage.getByRole('main')).toBeVisible();
     const projectMembers = annaPage.getByRole('list', { name: 'Участники проекта' });
     const projectMembersTable = annaPage.getByRole('table', { name: 'Участники проекта' });
     if (width === 390) {
@@ -152,26 +183,56 @@ for (const width of WIDTHS) {
       );
       await expect(veraCard.getByRole('button', { name: 'Убрать из проекта: Вера' })).toBeVisible();
       await expect(projectMembersTable).toBeHidden();
-      await expectNoHorizontalScroll(annaPage);
     } else if (width === 768) {
       await expect(projectMembersTable).toBeVisible();
       await expect(projectMembers).toBeHidden();
     }
-    if (width === 390) {
-      await annaPage.goto(`/o/${acme.slug}/settings/members`);
-      const card = members.getByRole('listitem').filter({ hasText: anna.user.email });
-      await expect(card.getByText('Анна')).toBeVisible();
-      await expect(card.getByText('Владелец')).toBeVisible();
-      await expect(membersTable).toBeHidden();
-      await expectNoHorizontalScroll(annaPage);
-    } else {
-      await annaPage.goto(`/o/${acme.slug}/settings/members`);
-      await expect(membersTable).toBeVisible();
-      await expect(members).toBeHidden();
-    }
+    await expectNoHorizontalScroll(annaPage);
+  });
 
-    // The home shows an assigned issue of an active sprint. This data comes after the checks above,
-    // so they see only the backlog issues that they count.
+  test(`backlog with long titles does not scroll horizontally at ${width}px`, async ({
+    createAccount,
+    verifyEmail,
+    createOrganization,
+    createProject,
+    createIssue,
+  }) => {
+    const anna = await createAccount('Анна');
+    await verifyEmail(anna);
+    const acme = await createOrganization(anna, 'Acme');
+    const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+    const longTitle = `Очень длинное название задачи ${'сверхдлинное'.repeat(12)} без пробелов в конце`;
+    await createIssue(anna, acme, takt, { type: 'story', title: longTitle, storyPoints: 8 });
+    await createIssue(anna, acme, takt, { type: 'bug', title: 'Короткая задача' });
+
+    const annaPage = await anna.openPage();
+    await annaPage.setViewportSize({ width, height: 800 });
+    await annaPage.goto(`/o/${acme.slug}/p/${takt.key}/backlog`);
+    await expect(annaPage.getByRole('main')).toBeVisible();
+    const rows = annaPage.getByRole('list', { name: 'Бэклог' }).getByRole('listitem');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.first()).toBeVisible();
+    await expect(rows.last()).toBeVisible();
+    await expect(rows.first()).toContainText(longTitle);
+    await expectNoHorizontalScroll(annaPage);
+  });
+
+  test(`active sprint pages do not scroll horizontally at ${width}px`, async ({
+    createAccount,
+    verifyEmail,
+    createOrganization,
+    createProject,
+    createIssue,
+    updateIssue,
+  }) => {
+    const anna = await createAccount('Анна');
+    await verifyEmail(anna);
+    const acme = await createOrganization(anna, 'Acme');
+    const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+    // The backlog page shows these under the sprint.
+    const backlogTitle = `Очень длинное название задачи ${'сверхдлинное'.repeat(12)} без пробелов в конце`;
+    await createIssue(anna, acme, takt, { type: 'story', title: backlogTitle, storyPoints: 8 });
+    await createIssue(anna, acme, takt, { type: 'bug', title: 'Короткая задача' });
     const assignedTitle = `Назначенная задача ${'сверхдлинное'.repeat(12)} без пробелов в конце`;
     const assigned = await createIssue(anna, acme, takt, { type: 'task', title: assignedTitle });
     const projectMembersResponse = await anna.api.get(
@@ -187,6 +248,9 @@ for (const width of WIDTHS) {
     await moveIssue(anna, acme, takt, assigned.id, sprintId);
     const longGoal = `Цель ${'сверхдлинная'.repeat(12)} без пробелов в конце`;
     await startSprint(anna, acme, takt, sprintId, { goal: longGoal, ...dates });
+
+    const annaPage = await anna.openPage();
+    await annaPage.setViewportSize({ width, height: 800 });
     await annaPage.goto(`/o/${acme.slug}`);
     const myIssues = annaPage.getByRole('region', { name: 'Мои задачи' });
     await expect(myIssues.getByRole('listitem')).toContainText(assignedTitle);
