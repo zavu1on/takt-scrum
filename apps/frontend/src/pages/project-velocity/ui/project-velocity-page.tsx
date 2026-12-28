@@ -64,27 +64,32 @@ export function ProjectVelocityPage() {
     enabled: Boolean(organization) && isEmpty,
   });
   if (!organization) return null;
-  const failed = report.isError ? report : isEmpty && started.isError ? started : undefined;
+  const failed = (isEmpty ? [report, started] : [report]).filter((query) => query.isError);
+  const hasFailed = failed.length > 0;
   // After a failed refetch an empty answer may be out of date, so only the error is shown.
   const content = report.data && !isEmpty && <VelocityReportSection report={report.data} />;
   const emptyText =
-    isEmpty && !failed && started.data
+    isEmpty && !hasFailed && started.data
       ? t(started.data.sprints.length > 0 ? 'velocity.noCompleted' : 'empty')
       : undefined;
   return (
     <>
-      {failed && (
+      {hasFailed && (
         <Alert variant="destructive">
           <AlertTitle>{t('velocity.error.title')}</AlertTitle>
           <AlertDescription>
-            <Button variant="outline" size="sm" onClick={() => void failed.refetch()}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => failed.forEach((query) => void query.refetch())}
+            >
               {t('velocity.error.retry')}
             </Button>
           </AlertDescription>
         </Alert>
       )}
       {content ||
-        (emptyText ? <ReportsEmpty>{emptyText}</ReportsEmpty> : !failed && <VelocitySkeleton />)}
+        (emptyText ? <ReportsEmpty>{emptyText}</ReportsEmpty> : !hasFailed && <VelocitySkeleton />)}
     </>
   );
 }

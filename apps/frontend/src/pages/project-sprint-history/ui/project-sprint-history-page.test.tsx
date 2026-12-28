@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
+import { sprintKeys } from '@/entities/sprint';
 import {
   makeOrganizationDetail,
   makeOrganizationItem,
@@ -200,6 +201,27 @@ describe('ProjectSprintHistoryPage', () => {
     server.use(sprintHistoryIs([makeSprintHistoryItem()]));
     await userEvent.click(screen.getByRole('button', { name: 'Повторить' }));
     expect(await rows()).toHaveLength(1);
+    expect(screen.queryByText('Не удалось загрузить историю спринтов')).not.toBeInTheDocument();
+  });
+
+  it('retries both requests with one click when both refetches of an empty history fail', async () => {
+    signedIn([]);
+    server.use(startedSprintsAre([activeSprint]), sprintOverviewIs(makeSprintOverview()));
+    const { router, queryClient } = open();
+    await screen.findByText('Завершённых спринтов пока нет');
+
+    server.use(sprintHistoryFails(500), startedSprintsFail());
+    await leaveAndReturn(router);
+    await waitFor(() => {
+      for (const key of [sprintKeys.history, sprintKeys.started]) {
+        expect(queryClient.getQueryState(key(acme.id, 'TKT'))?.status).toBe('error');
+      }
+    });
+    expect(await screen.findByText('Не удалось загрузить историю спринтов')).toBeInTheDocument();
+
+    server.use(sprintHistoryIs([]), startedSprintsAre([activeSprint]));
+    await userEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText('Завершённых спринтов пока нет')).toBeInTheDocument();
     expect(screen.queryByText('Не удалось загрузить историю спринтов')).not.toBeInTheDocument();
   });
 

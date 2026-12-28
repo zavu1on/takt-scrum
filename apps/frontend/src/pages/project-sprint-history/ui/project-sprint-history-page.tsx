@@ -46,9 +46,10 @@ export function ProjectSprintHistoryPage() {
     enabled: Boolean(organization) && isEmpty,
   });
   const { t: tReports } = useTranslation('reports');
-  const failed = history.isError ? history : isEmpty && started.isError ? started : undefined;
+  const failed = (isEmpty ? [history, started] : [history]).filter((query) => query.isError);
+  const hasFailed = failed.length > 0;
   if (!organization) return null;
-  if (isEmpty && !failed && started.data?.sprints.length === 0) {
+  if (isEmpty && !hasFailed && started.data?.sprints.length === 0) {
     return <ReportsEmpty>{tReports('empty')}</ReportsEmpty>;
   }
   // An empty history says nothing until the started sprints are known.
@@ -58,11 +59,15 @@ export function ProjectSprintHistoryPage() {
       <h3 id={titleId} className="font-display text-lg leading-tight font-bold">
         {t('history.title')}
       </h3>
-      {failed && (
+      {hasFailed && (
         <Alert variant="destructive">
           <AlertTitle>{t('history.error.title')}</AlertTitle>
           <AlertDescription>
-            <Button variant="outline" size="sm" onClick={() => void failed.refetch()}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => failed.forEach((query) => void query.refetch())}
+            >
               {t('history.error.retry')}
             </Button>
           </AlertDescription>
@@ -70,10 +75,10 @@ export function ProjectSprintHistoryPage() {
       )}
       {history.data && !waiting
         ? // After a failed refetch an empty list may be out of date, so only the error is shown.
-          !(failed && isEmpty) && (
+          !(hasFailed && isEmpty) && (
             <SprintHistory items={history.data.sprints} labelledBy={titleId} />
           )
-        : !failed && <SprintHistorySkeleton />}
+        : !hasFailed && <SprintHistorySkeleton />}
     </section>
   );
 }

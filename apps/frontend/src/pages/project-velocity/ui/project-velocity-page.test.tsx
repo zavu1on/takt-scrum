@@ -1,7 +1,8 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import { createQueryClient } from '@/app/query-client';
+import { sprintKeys } from '@/entities/sprint';
 import {
   makeOrganizationDetail,
   makeOrganizationItem,
@@ -436,6 +437,24 @@ describe('ProjectVelocityPage', () => {
       expect(await screen.findByText('Не удалось загрузить velocity')).toBeInTheDocument();
       expect(screen.queryByText(NO_STARTED)).not.toBeInTheDocument();
       server.use(startedSprintsAre([makeBurndown().sprint]));
+      await userEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+      expect(await screen.findByText(NO_COMPLETED)).toBeInTheDocument();
+      expect(screen.queryByText('Не удалось загрузить velocity')).not.toBeInTheDocument();
+    });
+
+    it('retries both requests with one click when both refetches of an empty report fail', async () => {
+      signedIn(EMPTY);
+      const { queryClient } = open();
+      await screen.findByText(NO_COMPLETED);
+
+      server.use(velocityReportFails(), startedSprintsFail());
+      await act(() => queryClient.refetchQueries({ queryKey: ['sprints'] }));
+      for (const key of [sprintKeys.velocity, sprintKeys.started]) {
+        expect(queryClient.getQueryState(key(acme.id, 'TKT'))?.status).toBe('error');
+      }
+      expect(await screen.findByText('Не удалось загрузить velocity')).toBeInTheDocument();
+
+      server.use(velocityReportIs(EMPTY), startedSprintsAre([makeBurndown().sprint]));
       await userEvent.click(screen.getByRole('button', { name: 'Повторить' }));
       expect(await screen.findByText(NO_COMPLETED)).toBeInTheDocument();
       expect(screen.queryByText('Не удалось загрузить velocity')).not.toBeInTheDocument();
