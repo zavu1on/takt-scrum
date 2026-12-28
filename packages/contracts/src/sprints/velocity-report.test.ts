@@ -43,6 +43,11 @@ describe('velocityReportResponseSchema', () => {
     },
   );
 
+  it.each([0, 1.5])('rejects the sprint number %s', (number) => {
+    const response = { sprints: [{ ...sprint(1, 20, 10), number }], average: 10 };
+    expect(velocityReportResponseSchema.safeParse(response).success).toBe(false);
+  });
+
   it('rejects a negative average', () => {
     const response = { ...fourSprints, average: -1 };
     expect(velocityReportResponseSchema.safeParse(response).success).toBe(false);
