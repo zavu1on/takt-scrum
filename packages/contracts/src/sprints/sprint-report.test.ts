@@ -91,6 +91,21 @@ describe('the report in sprintOverviewResponseSchema', () => {
     expect(parse(response).success).toBe(false);
   });
 
+  it.each(['points', 'issues'])('rejects a report without %s', (field) => {
+    const partial: Record<string, unknown> = { ...report };
+    delete partial[field];
+    expect(parse(withReport(partial)).success).toBe(false);
+  });
+
+  it.each(['committed', 'added', 'estimateChange', 'completed', 'carriedOver', 'removed'])(
+    'rejects points without %s',
+    (field) => {
+      const sums: Record<string, unknown> = { ...points };
+      delete sums[field];
+      expect(parse(withReport({ ...report, points: sums })).success).toBe(false);
+    },
+  );
+
   it('accepts a negative estimate change', () => {
     const completed = withReport({ ...report, points: { ...points, estimateChange: -3 } });
     expect(parse(completed).data).toEqual(completed);
