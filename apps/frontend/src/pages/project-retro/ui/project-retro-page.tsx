@@ -113,7 +113,9 @@ export function ProjectRetroPage() {
           <Link to={`../sprints/${retro.data.sprint.number}`}>{t('toSprint')}</Link>
         </Button>
       </div>
+      {/* A new board for each retro: a draft or an open edit field must not move to another one. */}
       <RetroBoard
+        key={`${organization.id}/${projectKey}/${sprintNumber}`}
         organizationId={organization.id}
         projectKey={projectKey}
         sprintNumber={sprintNumber}

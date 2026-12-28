@@ -499,3 +499,53 @@ describe('ProjectRetroPage: the removal of a card', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
   });
 });
+
+/**
+ * Opens sprint 1 and then sprint 2, so both retros are cached. No later read answers, so the
+ * board of sprint 1 can come only from the cache after the jump back.
+ */
+async function openSecondAfterFirst() {
+  const first = makeRetro({ cards: [makeRetroCard({ text: 'Нет ревью' })] });
+  const second = makeRetro({
+    sprint: { number: 2, name: 'Спринт 2' },
+    cards: [makeRetroCard({ text: 'Мало тестов', canEdit: true })],
+  });
+  signedIn(first);
+  const { router } = await openBoard();
+  server.use(
+    http.get(RETRO_URL, ({ params }) =>
+      HttpResponse.json(params.sprintNumber === '2' ? second : first),
+    ),
+  );
+  await act(() => router.navigate('/o/acme/p/TKT/sprints/2/retro'));
+  await screen.findByRole('heading', { level: 2, name: 'Ретро: Спринт 2' });
+  holdReads();
+  const jumpBack = async () => {
+    await act(() => router.navigate(-1));
+    expect(screen.getByRole('heading', { level: 2, name: 'Ретро: Спринт 1' })).toBeVisible();
+  };
+  return { jumpBack };
+}
+
+describe('ProjectRetroPage: a history jump to the retro of another sprint', () => {
+  it('does not carry the draft of a new card to that board', async () => {
+    const { jumpBack } = await openSecondAfterFirst();
+    await userEvent.type(await newCardField('Что мешало'), 'Долгие сборки');
+
+    await jumpBack();
+
+    expect(await newCardField('Что мешало')).toHaveValue('');
+  });
+
+  it('does not carry an open edit field and its card to that board', async () => {
+    const { jumpBack } = await openSecondAfterFirst();
+    await newCardField('Что мешало');
+    await startEdit('Мало ревью');
+
+    await jumpBack();
+
+    expect(screen.queryByRole('textbox', { name: 'Текст карточки' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Мало тестов')).not.toBeInTheDocument();
+    expect(cards('Что мешало')).toHaveLength(1);
+  });
+});
