@@ -72,7 +72,15 @@ test('lead completes the sprint from the board and moves the open issue to the b
   expect(block.status(), 'issue was not blocked').toBe(200);
 
   const page = await anna.openPage();
-  await page.goto(`/o/${acme.slug}/p/TKT/board`);
+  const reportTab = (name: string) =>
+    page.getByRole('navigation', { name: 'Виды отчётов' }).getByRole('link', { name, exact: true });
+  await page.goto(`/o/${acme.slug}/p/TKT/reports/velocity`);
+  await expect(
+    page.getByText('Velocity появится после первого завершённого спринта'),
+  ).toBeVisible();
+
+  // No reload from here: the tabs have to see the completion in the same session.
+  await projectTab(page, 'Доска').click();
   await page.getByRole('button', { name: 'Завершить спринт' }).click();
 
   const dialog = page.getByRole('dialog', { name: 'Завершить «Спринт 1»' });
@@ -113,6 +121,10 @@ test('lead completes the sprint from the board and moves the open issue to the b
   await projectTab(page, 'Доска').click();
   await expect(page.getByText('Нет активного спринта')).toBeVisible();
   await expect(page.getByRole('button', { name: /TKT-\d/ })).toHaveCount(0);
+
+  await projectTab(page, 'Отчёты').click();
+  await reportTab('Velocity').click();
+  await expect(page.getByText('Средняя velocity за 1 спринт: 5 SP', { exact: true })).toBeVisible();
 });
 
 test('lead completes the sprint into a new sprint and returns a done issue to work', async ({
@@ -186,7 +198,7 @@ test('lead completes the sprint into a new sprint and returns a done issue to wo
     .getByRole('listitem')
     .filter({ hasText: 'Сумма SP в пределах velocity' });
   await expect(velocityItem).toContainText('Не выполнено:');
-  await expect(velocityItem).toContainText('6 SP при velocity 5 SP');
+  await expect(velocityItem).toContainText('6 SP при velocity 5 SP за 1 спринт');
 
   // A done issue of a completed sprint is not on the board or in the backlog: the search opens it.
   await projectTab(page, 'Бэклог').click();
@@ -209,5 +221,5 @@ test('lead completes the sprint into a new sprint and returns a done issue to wo
   await expect(result).toBeVisible();
   // The velocity of the project has not changed either.
   await page.goto(`/o/${acme.slug}/p/TKT/sprints/2`);
-  await expect(velocityItem).toContainText('6 SP при velocity 5 SP');
+  await expect(velocityItem).toContainText('6 SP при velocity 5 SP за 1 спринт');
 });

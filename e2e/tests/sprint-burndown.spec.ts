@@ -1,14 +1,9 @@
-import type { Locator, Page } from '@playwright/test';
-import {
-  expect,
-  test,
-  type Account,
-  type IssueSummary,
-  type OrganizationSummary,
-  type ProjectSummary,
-} from '../fixtures';
+import type { Page } from '@playwright/test';
+import { expect, test, type Account, type OrganizationSummary } from '../fixtures';
+import { history } from '../support/history';
+import { tabTo } from '../support/keyboard';
 import { joinOrganization } from '../support/organization-members';
-import { cardIn, dragCard, projectUrl } from '../support/sprint-board';
+import { cardIn, dragCard } from '../support/sprint-board';
 
 const BACKEND_URL = 'http://localhost:5000';
 const APP_ORIGIN = 'http://localhost:3000';
@@ -22,60 +17,6 @@ const SPRINT_DATES = { startDate: '2049-01-04', endDate: '2049-01-17' };
 
 // Monday of the second week, 10:00 in Moscow.
 test.use({ now: at(11) });
-
-/** Writes the history of one project through the API, each request at its own server time. */
-function history(account: Account, organization: OrganizationSummary, project: ProjectSummary) {
-  const base = projectUrl(organization, project);
-  const send = async (
-    method: 'post' | 'put' | 'patch',
-    url: string,
-    time: string,
-    data: unknown,
-    status: number,
-  ) => {
-    const response = await account.api[method](url, {
-      headers: { Origin: APP_ORIGIN, 'X-Takt-Now': time },
-      data,
-    });
-    expect(response.status(), `${method} ${url} at ${time}`).toBe(status);
-    return response;
-  };
-  return {
-    async createIssue(time: string, title: string, storyPoints?: number) {
-      const response = await send(
-        'post',
-        `${base}/issues`,
-        time,
-        { type: 'task', title, storyPoints },
-        201,
-      );
-      return (await response.json()) as IssueSummary;
-    },
-    async createSprint(time: string, name: string, dates = SPRINT_DATES) {
-      const response = await send('post', `${base}/sprints`, time, { name, ...dates }, 201);
-      return ((await response.json()) as { id: string }).id;
-    },
-    async move(time: string, issue: IssueSummary, sprintId: string | null) {
-      const body = { sprintId, afterIssueId: null };
-      await send('put', `${base}/issues/${issue.id}/backlog-position`, time, body, 204);
-    },
-    async start(time: string, sprintId: string, dates = SPRINT_DATES) {
-      const body = { goal: 'Запустить онбординг', ...dates };
-      await send('post', `${base}/sprints/${sprintId}/start`, time, body, 200);
-    },
-    async complete(time: string, sprintId: string) {
-      const body = { openIssuesTo: 'backlog' };
-      await send('post', `${base}/sprints/${sprintId}/complete`, time, body, 200);
-    },
-    async update(
-      time: string,
-      issue: IssueSummary,
-      changes: { status?: 'in_progress' | 'done'; storyPoints?: number },
-    ) {
-      await send('patch', `${base}/issues/${issue.key}`, time, changes, 200);
-    },
-  };
-}
 
 async function setTimezone(account: Account, organization: OrganizationSummary) {
   const response = await account.api.patch(`${BACKEND_URL}/api/organizations/${organization.id}`, {
@@ -112,16 +53,6 @@ const scopeSection = (page: Page) => page.getByRole('region', { name: 'Изме�
 const description = (remaining: number) =>
   `Burndown «Спринт 1»: сегодня осталось ${remaining} SP, по идеальной линии на конец дня 8 SP`;
 
-/** Presses Tab from the current focus until the element has it. */
-async function tabTo(page: Page, target: Locator) {
-  await expect(target).toBeVisible();
-  for (let presses = 0; presses < 60; presses++) {
-    await page.keyboard.press('Tab');
-    if (await target.evaluate((element) => element === document.activeElement)) break;
-  }
-  await expect(target).toBeFocused();
-}
-
 test('lead reads the burndown of a week of work and opens an added issue from the keyboard', async ({
   createAccount,
   verifyEmail,
@@ -133,7 +64,7 @@ test('lead reads the burndown of a week of work and opens an added issue from th
   const acme = await createOrganization(anna, 'Acme');
   await setTimezone(anna, acme);
   const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
-  const write = history(anna, acme, takt);
+  const write = history(anna, acme, takt, SPRINT_DATES);
   const { sprintId, tkt1, tkt2, tkt4 } = await startDefaultSprint(write);
   await write.update(at(5), tkt1, { status: 'done' });
   await write.move(at(7), tkt4, sprintId);
@@ -215,7 +146,7 @@ test('lead sees the scope changes of the sprint grouped by days', async ({
   const acme = await createOrganization(anna, 'Acme');
   await setTimezone(anna, acme);
   const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
-  const write = history(anna, acme, takt);
+  const write = history(anna, acme, takt, SPRINT_DATES);
   const { sprintId, tkt1, tkt2, tkt4 } = await startDefaultSprint(write);
   await write.move(at(7), tkt4, sprintId);
   await write.update(at(8), tkt2, { storyPoints: 5 });
@@ -249,7 +180,7 @@ test('lead moves an issue to Done on the board and sees the new remaining work',
   const acme = await createOrganization(anna, 'Acme');
   await setTimezone(anna, acme);
   const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
-  await startDefaultSprint(history(anna, acme, takt));
+  await startDefaultSprint(history(anna, acme, takt, SPRINT_DATES));
 
   const page = await anna.openPage();
   await page.goto(`/o/${acme.slug}/p/TKT/reports`);
@@ -288,7 +219,7 @@ test('viewer opens the reports before and after the first sprint and chooses the
   const gleb = await createAccount('Глеб');
   await verifyEmail(gleb);
   await joinOrganization(gleb, acme, (emails) => inviteMembers(anna, acme, emails));
-  const write = history(anna, acme, takt);
+  const write = history(anna, acme, takt, SPRINT_DATES);
   const tkt1 = await write.createIssue(at(4, 9), 'Первая');
   const tkt2 = await write.createIssue(at(4, 9), 'Вторая');
   const tkt3 = await write.createIssue(at(4, 9), 'Третья');
@@ -356,7 +287,7 @@ test.describe('after the sprint is over', () => {
     const acme = await createOrganization(anna, 'Acme');
     await setTimezone(anna, acme);
     const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
-    const write = history(anna, acme, takt);
+    const write = history(anna, acme, takt, SPRINT_DATES);
     const { sprintId, tkt1, tkt2 } = await startDefaultSprint(write);
     await write.update(at(5), tkt1, { status: 'done' });
     await write.update(at(5), tkt2, { status: 'done' });

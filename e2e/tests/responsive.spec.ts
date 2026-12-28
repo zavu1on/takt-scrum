@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '../fixtures';
+import { completedSprint, history } from '../support/history';
 import { waitForInvitation } from '../support/mailpit';
 import { joinOrganization, membershipIdOf } from '../support/organization-members';
 import { createSprint, moveIssue, startSprint } from '../support/sprint-board';
@@ -728,6 +729,75 @@ test.describe('on a working day', () => {
       await expectNoClippedContent(burndown);
       // A table would scroll on its own.
       await expectNoInnerHorizontalScroll(burndown);
+      await expectNoHorizontalScroll(page);
+    });
+  }
+
+  for (const width of WIDTHS) {
+    test(`velocity report and the backlog velocity fit the window at ${width}px`, async ({
+      createAccount,
+      verifyEmail,
+      createOrganization,
+      createProject,
+    }) => {
+      const anna = await createAccount('Анна');
+      await verifyEmail(anna);
+      const acme = await createOrganization(anna, 'Acme');
+      const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+      const dates = { startDate: '2027-01-04', endDate: '2027-01-17' };
+      const write = history(anna, acme, takt, dates);
+      // The longest name of a sprint, without a place to break it.
+      const longName = 'сверхдлинное'.repeat(6).slice(0, 64);
+      const names = [longName, 'Спринт 2', 'Спринт 3', 'Спринт 4', 'Спринт 5', 'Спринт 6'];
+      for (const [index, name] of names.entries()) {
+        // Five issues of 21 SP give values of 105 SP.
+        await completedSprint(
+          write,
+          name,
+          (hour) => `2027-01-0${index + 4}T${String(hour - 3).padStart(2, '0')}:00:00Z`,
+          { done: [21, 21, 21, 21, 21] },
+        );
+      }
+      // Long, but with spaces: a name without them overflows the header even without velocity.
+      const plannedName = 'Следующий спринт с очень длинным названием про оплату и отчёты';
+      await write.createSprint('2027-01-10T07:00:00Z', plannedName);
+
+      const page = await anna.openPage();
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`/o/${acme.slug}/p/TKT/reports/velocity`);
+      const section = page.getByRole('region', { name: 'Velocity', exact: true });
+      const chart = section.getByRole('img', { name: /^Средняя velocity за 6 спринтов: 105 SP/ });
+      await expect(chart).toBeVisible();
+      const values = chart.getByText('105', { exact: true });
+      // Twelve columns and the top of the scale.
+      await expect(values).toHaveCount(13);
+      const rows = section.getByRole('table', { name: 'Velocity по спринтам' }).getByRole('row');
+      // The header row and the six sprints.
+      await expect(rows).toHaveCount(7);
+      await expect(rows.nth(1)).toContainText(longName);
+
+      const tabs = page.getByRole('navigation', { name: 'Виды отчётов' }).getByRole('link');
+      await expect(tabs).toHaveText(['Burndown', 'Velocity']);
+      for (const tab of await tabs.all()) {
+        await expect(tab).toBeInViewport({ ratio: 1 });
+        await expectInsideWidth(tab, width);
+      }
+      for (const part of [chart, ...(await values.all()), ...(await rows.all())]) {
+        await part.scrollIntoViewIfNeeded();
+        await expectInsideWidth(part, width);
+      }
+      await expectNoClippedContent(chart);
+      await expectNoClippedContent(section);
+      // A table would scroll on its own.
+      await expectNoInnerHorizontalScroll(section);
+      await expectNoHorizontalScroll(page);
+
+      await page.goto(`/o/${acme.slug}/p/TKT/backlog`);
+      const sprint = page.getByRole('region', { name: new RegExp(`^${plannedName} `) });
+      const velocity = sprint.getByText('Velocity за 3 спринта: 105 SP', { exact: true });
+      await velocity.scrollIntoViewIfNeeded();
+      await expectInsideWidth(velocity, width);
+      await expectNoClippedContent(velocity);
       await expectNoHorizontalScroll(page);
     });
   }
