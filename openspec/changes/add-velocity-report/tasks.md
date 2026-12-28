@@ -2,8 +2,8 @@
 
 ## 1. [contracts] Отчёт velocity и число спринтов
 
-- [ ] 1.1 [contracts] Добавить `velocityReportResponseSchema` по design D3 и экспортировать из `src/index.ts`; тесты принимают четыре спринта с дробной средней и пустой отчёт и отклоняют больше шести спринтов, отрицательные и дробные SP и отрицательную среднюю (covers velocity-report: Четыре завершённых спринта, Завершённых спринтов нет). `verify: pnpm --filter @takt/contracts typecheck && pnpm --filter @takt/contracts test velocity-report`
-- [ ] 1.2 [contracts] Добавить обязательное целое поле `velocitySprints` от 0 в `backlogResponseSchema` и `sprintOverviewResponseSchema` по design D3; тесты принимают 0 и 3 и отклоняют ответ без поля, отрицательное и дробное число (covers sprint-planning: Завершено больше трёх спринтов, Число без завершённых спринтов; sprint-overview: Три завершённых спринта, Завершённых спринтов ещё нет). `verify: pnpm --filter @takt/contracts typecheck && pnpm --filter @takt/contracts test && pnpm --filter @takt/contracts build`
+- [x] 1.1 [contracts] Добавить `velocityReportResponseSchema` по design D3 и экспортировать из `src/index.ts`; тесты принимают четыре спринта с дробной средней и пустой отчёт и отклоняют больше шести спринтов, отрицательные и дробные SP и отрицательную среднюю (covers velocity-report: Четыре завершённых спринта, Завершённых спринтов нет). `verify: pnpm --filter @takt/contracts typecheck && pnpm --filter @takt/contracts test velocity-report`
+- [x] 1.2 [contracts] Добавить обязательное целое поле `velocitySprints` от 0 в `backlogResponseSchema` и `sprintOverviewResponseSchema` по design D3; тесты принимают 0 и 3 и отклоняют ответ без поля, отрицательное и дробное число (covers sprint-planning: Завершено больше трёх спринтов, Число без завершённых спринтов; sprint-overview: Три завершённых спринта, Завершённых спринтов ещё нет). `verify: pnpm --filter @takt/contracts typecheck && pnpm --filter @takt/contracts test && pnpm --filter @takt/contracts build`
 
 ## 2. [backend] Одна средняя velocity для отчёта и планирования
 

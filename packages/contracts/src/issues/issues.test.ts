@@ -105,6 +105,7 @@ describe('backlogResponseSchema', () => {
   const parseIssue = (override: Record<string, unknown>) =>
     backlogResponseSchema.safeParse({
       velocity: null,
+      velocitySprints: 0,
       sections: [{ kind: 'backlog', issues: [{ ...issue, ...override }] }],
     });
 
@@ -131,6 +132,7 @@ describe('backlogResponseSchema', () => {
     const { [key]: _omitted, ...rest } = issue as Record<string, unknown>;
     const result = backlogResponseSchema.safeParse({
       velocity: null,
+      velocitySprints: 0,
       sections: [{ kind: 'backlog', issues: [rest] }],
     });
     expect(result.success).toBe(false);
@@ -151,6 +153,7 @@ describe('backlogResponseSchema', () => {
   it('accepts a backlog section without issues', () => {
     const result = backlogResponseSchema.safeParse({
       velocity: null,
+      velocitySprints: 0,
       sections: [{ kind: 'backlog', issues: [] }],
     });
     expect(result.success).toBe(true);
@@ -159,6 +162,7 @@ describe('backlogResponseSchema', () => {
   it('accepts a backlog section with issue TKT-1', () => {
     const result = backlogResponseSchema.safeParse({
       velocity: null,
+      velocitySprints: 0,
       sections: [{ kind: 'backlog', issues: [issue] }],
     });
     expect(result.success && result.data.sections[0]?.issues[0]?.key).toBe('TKT-1');
@@ -184,6 +188,7 @@ describe('backlogResponseSchema', () => {
     };
     const result = backlogResponseSchema.safeParse({
       velocity: null,
+      velocitySprints: 0,
       sections: [{ kind: 'sprint', sprint: activeSprint, issues: [] }],
     });
     expect(result.success && result.data.sections[0]).toEqual({
@@ -196,6 +201,7 @@ describe('backlogResponseSchema', () => {
   it('accepts a sprint section with the sprint data and no issues', () => {
     const result = backlogResponseSchema.safeParse({
       velocity: null,
+      velocitySprints: 0,
       sections: [
         { kind: 'sprint', sprint: plannedSprint, issues: [] },
         { kind: 'backlog', issues: [] },
@@ -212,6 +218,7 @@ describe('backlogResponseSchema', () => {
   it('rejects a sprint section without the sprint', () => {
     const result = backlogResponseSchema.safeParse({
       velocity: null,
+      velocitySprints: 0,
       sections: [{ kind: 'sprint', issues: [] }],
     });
     expect(result.success).toBe(false);
@@ -220,6 +227,7 @@ describe('backlogResponseSchema', () => {
   it('rejects a section of unknown kind', () => {
     const result = backlogResponseSchema.safeParse({
       velocity: null,
+      velocitySprints: 0,
       sections: [{ kind: 'archive', issues: [] }],
     });
     expect(result.success).toBe(false);
@@ -229,6 +237,7 @@ describe('backlogResponseSchema', () => {
     const { key: _key, ...withoutKey } = issue;
     const result = backlogResponseSchema.safeParse({
       velocity: null,
+      velocitySprints: 0,
       sections: [{ kind: 'backlog', issues: [withoutKey] }],
     });
     expect(result.success).toBe(false);
@@ -237,6 +246,7 @@ describe('backlogResponseSchema', () => {
   it('rejects an estimate outside the scale in the response', () => {
     const result = backlogResponseSchema.safeParse({
       velocity: null,
+      velocitySprints: 0,
       sections: [{ kind: 'backlog', issues: [{ ...issue, storyPoints: 4 }] }],
     });
     expect(result.success).toBe(false);
@@ -245,7 +255,11 @@ describe('backlogResponseSchema', () => {
 
 describe('backlogResponseSchema velocity', () => {
   const parse = (body: Record<string, unknown>) =>
-    backlogResponseSchema.safeParse({ sections: [{ kind: 'backlog', issues: [] }], ...body });
+    backlogResponseSchema.safeParse({
+      sections: [{ kind: 'backlog', issues: [] }],
+      velocitySprints: 0,
+      ...body,
+    });
 
   it('accepts velocity null', () => {
     expect(parse({ velocity: null }).success).toBe(true);
@@ -261,11 +275,27 @@ describe('backlogResponseSchema velocity', () => {
   });
 
   it('rejects a response without velocity', () => {
-    expect(backlogResponseSchema.safeParse({ sections: [] }).success).toBe(false);
+    expect(backlogResponseSchema.safeParse({ velocitySprints: 0, sections: [] }).success).toBe(
+      false,
+    );
   });
 
   it('rejects a negative velocity', () => {
     expect(parse({ velocity: -1 }).success).toBe(false);
+  });
+
+  it.each([0, 3])('keeps velocitySprints %s', (velocitySprints) => {
+    const result = parse({ velocity: null, velocitySprints });
+    expect(result.success && result.data.velocitySprints).toBe(velocitySprints);
+  });
+
+  it('rejects a response without velocitySprints', () => {
+    const response = { velocity: null, sections: [] };
+    expect(backlogResponseSchema.safeParse(response).success).toBe(false);
+  });
+
+  it.each([-1, 1.5])('rejects velocitySprints %s', (velocitySprints) => {
+    expect(parse({ velocity: null, velocitySprints }).success).toBe(false);
   });
 });
 
@@ -323,12 +353,15 @@ describe('issueSummarySchema', () => {
 
 describe('backlogResponseSchema structure', () => {
   it('rejects a non-array sections value', () => {
-    expect(backlogResponseSchema.safeParse({ velocity: null, sections: {} }).success).toBe(false);
+    expect(
+      backlogResponseSchema.safeParse({ velocity: null, velocitySprints: 0, sections: {} }).success,
+    ).toBe(false);
   });
 
   it('rejects a non-array issues value', () => {
     const result = backlogResponseSchema.safeParse({
       velocity: null,
+      velocitySprints: 0,
       sections: [{ kind: 'backlog', issues: {} }],
     });
     expect(result.success).toBe(false);

@@ -37,6 +37,8 @@ export const sprintOverviewResponseSchema = z.object({
   progress: sprintProgressSchema.nullable(),
   /** Average completed points, not rounded, as in the backlog. */
   velocity: z.number().nonnegative().nullable(),
+  /** The number of completed sprints behind `velocity`. */
+  velocitySprints: z.int().nonnegative(),
   /** From the newest to the oldest. */
   scopeChanges: z.array(sprintScopeChangeSchema),
 });

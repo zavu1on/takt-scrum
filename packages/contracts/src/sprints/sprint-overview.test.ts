@@ -17,6 +17,7 @@ const active = {
   finalPulse: null,
   progress,
   velocity: null,
+  velocitySprints: 0,
   scopeChanges: [],
 };
 
@@ -120,6 +121,18 @@ describe('sprintOverviewResponseSchema', () => {
     }
   });
 
+  it.each([0, 3])('keeps velocitySprints %s', (velocitySprints) => {
+    const response = { ...active, velocitySprints };
+    expect(sprintOverviewResponseSchema.safeParse(response).data?.velocitySprints).toBe(
+      velocitySprints,
+    );
+  });
+
+  it.each([-1, 1.5])('rejects velocitySprints %s', (velocitySprints) => {
+    const response = { ...active, velocitySprints };
+    expect(sprintOverviewResponseSchema.safeParse(response).success).toBe(false);
+  });
+
   it('rejects a negative velocity', () => {
     const response = { ...active, velocity: -1 };
     expect(sprintOverviewResponseSchema.safeParse(response).success).toBe(false);
@@ -160,12 +173,16 @@ describe('sprintOverviewResponseSchema', () => {
     expect(sprintOverviewResponseSchema.safeParse(response).success).toBe(false);
   });
 
-  it.each(['progress', 'completedPoints', 'finalPulse', 'velocity', 'scopeChanges'])(
-    'rejects a response without %s',
-    (field) => {
-      const response: Record<string, unknown> = { ...active };
-      delete response[field];
-      expect(sprintOverviewResponseSchema.safeParse(response).success).toBe(false);
-    },
-  );
+  it.each([
+    'progress',
+    'completedPoints',
+    'finalPulse',
+    'velocity',
+    'velocitySprints',
+    'scopeChanges',
+  ])('rejects a response without %s', (field) => {
+    const response: Record<string, unknown> = { ...active };
+    delete response[field];
+    expect(sprintOverviewResponseSchema.safeParse(response).success).toBe(false);
+  });
 });

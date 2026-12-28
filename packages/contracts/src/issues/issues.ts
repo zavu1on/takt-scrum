@@ -191,10 +191,12 @@ export type BacklogSection = z.infer<typeof backlogSectionSchema>;
 /**
  * `velocity` is the average completed points of the last three completed sprints,
  * not rounded; null before the first completed sprint.
+ * `velocitySprints` is the number of sprints behind that average.
  */
 export const backlogResponseSchema = z.object({
   sections: z.array(backlogSectionSchema),
   velocity: z.number().nonnegative().nullable(),
+  velocitySprints: z.int().nonnegative(),
 });
 export type BacklogResponse = z.infer<typeof backlogResponseSchema>;
 
