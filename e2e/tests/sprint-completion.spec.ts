@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test, type Account, type OrganizationSummary } from '../fixtures';
+import { joinOrganization, membershipIdOf } from '../support/organization-members';
 import { createSprint, moveIssue, projectUrl, startSprint } from '../support/sprint-board';
 
 const BACKEND_URL = 'http://localhost:5000';
@@ -103,6 +104,9 @@ test('lead completes the sprint from the board and moves the open issue to the b
   // The stored score was counted while the blocked issue was still in the sprint.
   await expect(page.getByText(pulseLine, { exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Пульс спринта' })).toHaveCount(0);
+  const retro = page.getByRole('region', { name: 'Ретро', exact: true });
+  await expect(retro.getByRole('link', { name: 'Начать ретро' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Отчёт по спринту' })).toBeVisible();
   const scope = page.getByRole('region', { name: 'Изменения скоупа' });
   await expect(scope.getByRole('listitem')).toHaveCount(1);
   await expect(scope.getByRole('listitem')).toContainText('Добавлена, без оценки');
@@ -222,4 +226,64 @@ test('lead completes the sprint into a new sprint and returns a done issue to wo
   // The velocity of the project has not changed either.
   await page.goto(`/o/${acme.slug}/p/TKT/sprints/2`);
   await expect(velocityItem).toContainText('6 SP при velocity 5 SP за 1 спринт');
+});
+
+test('scrum master completes the sprint from the board and starts its retro', async ({
+  createAccount,
+  verifyEmail,
+  createOrganization,
+  inviteMembers,
+  createProject,
+  addProjectMember,
+  createIssue,
+  updateIssue,
+}) => {
+  const anna = await createAccount('Анна');
+  await verifyEmail(anna);
+  const acme = await createOrganization(anna, 'Acme');
+  await setTimezone(anna, acme);
+  const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+  const vera = await createAccount('Вера');
+  await verifyEmail(vera);
+  await joinOrganization(vera, acme, (emails) => inviteMembers(anna, acme, emails));
+  await addProjectMember(anna, acme, takt, {
+    membershipId: await membershipIdOf(anna, acme, vera),
+    role: 'member',
+    scrumRole: 'scrum_master',
+  });
+  const issue = await createIssue(anna, acme, takt, {
+    type: 'task',
+    title: 'Первая',
+    storyPoints: 5,
+  });
+  const sprintId = await createSprint(anna, acme, takt, 'Спринт 1', SPRINT_1_DATES);
+  await moveIssue(anna, acme, takt, issue.id, sprintId);
+  await startSprint(anna, acme, takt, sprintId, {
+    goal: 'Запустить онбординг',
+    ...SPRINT_1_DATES,
+  });
+  await updateIssue(anna, acme, takt, issue.key, { status: 'done' });
+
+  const page = await vera.openPage();
+  await page.goto(`/o/${acme.slug}/p/TKT/board`);
+  await page.getByRole('button', { name: 'Завершить спринт' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Завершить «Спринт 1»' });
+  await dialog.getByRole('button', { name: 'Завершить спринт' }).click();
+  await expect(page).toHaveURL(`/o/${acme.slug}/p/TKT/sprints/1`);
+  await expect(dialog).toBeHidden();
+
+  const retro = page.getByRole('region', { name: 'Ретро', exact: true });
+  await expect(
+    retro.getByText('Соберите карточки: что было хорошо, что мешало и что попробуем'),
+  ).toBeVisible();
+  await retro.getByRole('link', { name: 'Начать ретро' }).click();
+
+  await expect(page).toHaveURL(`/o/${acme.slug}/p/TKT/sprints/1/retro`);
+  await expect(page.getByRole('heading', { level: 2, name: 'Ретро: Спринт 1' })).toBeVisible();
+  for (const name of ['Что было хорошо', 'Что мешало', 'Что попробуем']) {
+    const column = page.getByRole('region', { name, exact: true });
+    await expect(column.getByText('Карточек пока нет')).toBeVisible();
+    await expect(column.getByRole('textbox', { name: `Новая карточка: ${name}` })).toBeVisible();
+    await expect(column.getByRole('listitem')).toHaveCount(0);
+  }
 });

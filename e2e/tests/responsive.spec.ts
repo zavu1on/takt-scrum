@@ -4,6 +4,7 @@ import { expect, test } from '../fixtures';
 import { completedSprint, history } from '../support/history';
 import { waitForInvitation } from '../support/mailpit';
 import { joinOrganization, membershipIdOf } from '../support/organization-members';
+import { addRetroCard, RETRO_COLUMN_NAMES, retroColumn } from '../support/retro';
 import { createSprint, moveIssue, startSprint } from '../support/sprint-board';
 
 const BACKEND_URL = 'http://localhost:5000';
@@ -950,6 +951,79 @@ test.describe('on a working day', () => {
       }
       await expectNoClippedContent(report);
       await expectNoInnerHorizontalScroll(report);
+      await expectNoHorizontalScroll(page);
+    });
+  }
+
+  for (const width of WIDTHS) {
+    test(`retro block and retro board fit the window at ${width}px`, async ({
+      createAccount,
+      createOrganization,
+      createProject,
+    }) => {
+      const anna = await createAccount('Анна');
+      const acme = await createOrganization(anna, 'Acme');
+      const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+      const write = history(anna, acme, takt, { startDate: '2027-01-04', endDate: '2027-01-17' });
+      await completedSprint(
+        write,
+        'Спринт 1',
+        (hour) => `2027-01-05T${String(hour).padStart(2, '0')}:00:00Z`,
+        { done: [3] },
+      );
+      // The longest card, without a place to break it.
+      const longText = 'сверхдлинное'.repeat(42).slice(0, 500);
+      await addRetroCard(anna, acme, takt, 1, 'went_wrong', longText);
+
+      const page = await anna.openPage();
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`/o/${acme.slug}/p/TKT/sprints/1`);
+      const block = page.getByRole('region', { name: 'Ретро', exact: true });
+      const open = block.getByRole('link', { name: 'Открыть ретро' });
+      await open.scrollIntoViewIfNeeded();
+      await expectInsideWidth(open, width);
+      await expectNoClippedContent(block);
+      await expectNoHorizontalScroll(page);
+
+      await open.click();
+      const text = page.getByText(longText, { exact: true });
+      await expect(text).toBeVisible();
+      await text.scrollIntoViewIfNeeded();
+      await expectInsideWidth(text, width);
+      await expectNoClippedContent(text);
+
+      const next = retroColumn(page, 'Что попробуем');
+      const field = next.getByRole('textbox', { name: 'Новая карточка: Что попробуем' });
+      await field.fill('Кэш сборки');
+      await next.getByRole('button', { name: 'Добавить' }).click();
+      await expect(next.getByRole('listitem')).toContainText(['Кэш сборки']);
+
+      for (const name of RETRO_COLUMN_NAMES) {
+        const column = retroColumn(page, name);
+        for (const part of [
+          column.getByRole('textbox'),
+          column.getByRole('button', { name: 'Добавить' }),
+        ]) {
+          await part.scrollIntoViewIfNeeded();
+          await expectInsideWidth(part, width);
+        }
+        await expectNoClippedContent(column);
+      }
+      const boxes = await Promise.all(
+        RETRO_COLUMN_NAMES.map(async (name) => (await retroColumn(page, name).boundingBox())!),
+      );
+      // The columns stand in one row from 1024px, and one under another below it.
+      for (let index = 1; index < boxes.length; index += 1) {
+        const previous = boxes[index - 1]!;
+        const column = boxes[index]!;
+        if (width >= 1024) {
+          expect(column.y).toBe(previous.y);
+          expect(column.x).toBeGreaterThanOrEqual(previous.x + previous.width);
+        } else {
+          expect(column.x).toBe(previous.x);
+          expect(column.y).toBeGreaterThanOrEqual(previous.y + previous.height);
+        }
+      }
       await expectNoHorizontalScroll(page);
     });
   }
