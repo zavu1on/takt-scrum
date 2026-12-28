@@ -2,7 +2,7 @@
 
 ## 1. [contracts] Отчёт в данных спринта
 
-- [ ] 1.1 [contracts] Добавить `sprintReportSchema` и обязательное поле `report` (объект или `null`) в `sprintOverviewResponseSchema` по design D2, экспортировать схему из `src/index.ts`; тесты принимают отчёт обычного спринта с шестью суммами, отрицательное `estimateChange`, пустые оценки и `report: null` и отклоняют ответ без `report`, отрицательные и дробные суммы, неизвестный `outcome`, оценку вне шкалы и задачу без любого из полей (covers sprint-report: Отчёт обычного спринта, Незавершённый спринт без отчёта). `verify: pnpm --filter @takt/contracts typecheck && pnpm --filter @takt/contracts test && pnpm --filter @takt/contracts build`
+- [x] 1.1 [contracts] Добавить `sprintReportSchema` и обязательное поле `report` (объект или `null`) в `sprintOverviewResponseSchema` по design D2, экспортировать схему из `src/index.ts`; тесты принимают отчёт обычного спринта с шестью суммами, отрицательное `estimateChange`, пустые оценки и `report: null` и отклоняют ответ без `report`, отрицательные и дробные суммы, неизвестный `outcome`, оценку вне шкалы и задачу без любого из полей (covers sprint-report: Отчёт обычного спринта, Незавершённый спринт без отчёта). `verify: pnpm --filter @takt/contracts typecheck && pnpm --filter @takt/contracts test && pnpm --filter @takt/contracts build`
 
 ## 2. [backend] Отчёт завершённого спринта
 

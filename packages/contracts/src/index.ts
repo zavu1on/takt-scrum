@@ -15,6 +15,7 @@ export * from './issues/board.js';
 export * from './issues/my-issues.js';
 export * from './sprints/sprints.js';
 export * from './sprints/sprint-overview.js';
+export * from './sprints/sprint-report.js';
 export * from './sprints/sprint-history.js';
 export * from './sprints/sprint-burndown.js';
 export * from './sprints/velocity-report.js';

@@ -16,6 +16,7 @@ const active = {
   completedPoints: null,
   finalPulse: null,
   progress,
+  report: null,
   velocity: null,
   velocitySprints: 0,
   scopeChanges: [],

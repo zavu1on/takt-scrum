@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { issueUserSchema, storyPointsSchema } from '../issues/issues.js';
 import { pulseReadingSchema } from '../pulse/pulse-reading.js';
+import { sprintReportSchema } from './sprint-report.js';
 import { sprintSchema } from './sprints.js';
 
 export const SPRINT_SCOPE_CHANGE_KINDS = ['added', 'removed', 'estimate_changed'] as const;
@@ -35,6 +36,8 @@ export const sprintOverviewResponseSchema = z.object({
   finalPulse: pulseReadingSchema.nullable(),
   /** Null for a completed sprint: its open issues have left it. */
   progress: sprintProgressSchema.nullable(),
+  /** Null until the sprint is completed. */
+  report: sprintReportSchema.nullable(),
   /** Average completed points, not rounded, as in the backlog. */
   velocity: z.number().nonnegative().nullable(),
   /** The number of completed sprints behind `velocity`. */
