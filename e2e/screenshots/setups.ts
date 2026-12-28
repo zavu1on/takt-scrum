@@ -934,6 +934,14 @@ async function openM5(page: Page, path: string, loaded: (page: Page) => Locator)
   return openLoaded(page, path.replace(':orgSlug', org.slug), loaded(page));
 }
 
+/** Seeds M5, plans "Спринт 6" with one issue and opens `path` once `loaded` is visible. */
+async function openM5Planned(page: Page, path: string, loaded: Locator) {
+  const { org, issue, move, sprint } = await seedM5(page);
+  const planned = await sprint(M5_NOW, 'Спринт 6', '2027-03-15', '2027-03-26');
+  await move(M5_NOW, await issue(M5_NOW, 'Дайджест по пятницам', 8), planned.id);
+  return openLoaded(page, path.replace(':orgSlug', org.slug), loaded);
+}
+
 /** Setups by name, referenced from the `setup` field of a route in the routes file. */
 export const screenshotSetups: Record<string, ScreenshotSetup> = {
   /** Signed-in user with a pending invitation from another organization. */
@@ -1480,14 +1488,10 @@ export const screenshotSetups: Record<string, ScreenshotSetup> = {
    * Backlog with the planned "Спринт 6", whose header names the number of sprints in the
    * velocity; the path uses `:orgSlug`.
    */
-  'm5-backlog-velocity': async (page, path) => {
-    const { org, issue, move, sprint } = await seedM5(page);
-    const planned = await sprint(M5_NOW, 'Спринт 6', '2027-03-15', '2027-03-26');
-    await move(M5_NOW, await issue(M5_NOW, 'Дайджест по пятницам', 8), planned.id);
-    return openLoaded(
-      page,
-      path.replace(':orgSlug', org.slug),
-      page.getByText(/Velocity за 3 спринта/),
-    );
-  },
+  'm5-backlog-velocity': (page, path) =>
+    openM5Planned(page, path, page.getByText(/Velocity за 3 спринта/)),
+
+  /** Page of the planned "Спринт 6" with the velocity item in the checklist. */
+  'm5-sprint-planned': (page, path) =>
+    openM5Planned(page, path, page.getByText('Сумма SP в пределах velocity')),
 };
