@@ -10,6 +10,7 @@ import {
   type SprintOverviewResponse,
   type StartSprintRequest,
   type StartedSprintsResponse,
+  type VelocityReportResponse,
   completeSprintRequestSchema,
   createSprintRequestSchema,
   sprintBurndownResponseSchema,
@@ -19,6 +20,7 @@ import {
   sprintSchema,
   startSprintRequestSchema,
   startedSprintsResponseSchema,
+  velocityReportResponseSchema,
 } from '@takt/contracts';
 import type { ActiveMembership } from '../../organizations/application/ports/membership-lookup.js';
 import { CurrentMembership } from '../../organizations/presentation/organization-access.decorators.js';
@@ -35,6 +37,7 @@ import { GetSprintDefaultsUseCase } from '../application/use-cases/get-sprint-de
 import { GetSprintOverviewUseCase } from '../application/use-cases/get-sprint-overview.use-case.js';
 import { ListCompletedSprintsUseCase } from '../application/use-cases/list-completed-sprints.use-case.js';
 import { ListStartedSprintsUseCase } from '../application/use-cases/list-started-sprints.use-case.js';
+import { GetVelocityReportUseCase } from '../application/use-cases/get-velocity-report.use-case.js';
 import { StartSprintUseCase } from '../application/use-cases/start-sprint.use-case.js';
 import { PlanSprintUseCase } from '../application/use-cases/plan-sprint.use-case.js';
 import { parseSprintNumberParam } from './sprint-number-param.js';
@@ -45,6 +48,7 @@ import {
   toSprintHistoryBody,
   toSprintOverviewBody,
   toStartedSprintsBody,
+  toVelocityReportBody,
 } from './sprint.mapper.js';
 
 @ApiTags('sprints')
@@ -60,6 +64,7 @@ export class SprintsController {
     private readonly listCompleted: ListCompletedSprintsUseCase,
     private readonly listStarted: ListStartedSprintsUseCase,
     private readonly getBurndown: GetSprintBurndownUseCase,
+    private readonly getVelocityReport: GetVelocityReportUseCase,
   ) {}
 
   @Get()
@@ -96,7 +101,17 @@ export class SprintsController {
     return toStartedSprintsBody(sprints);
   }
 
-  // Declared after `defaults` and `started`, so that the static segments win over the number.
+  @Get('velocity')
+  @ApiOkResponse({ standardSchema: velocityReportResponseSchema })
+  async velocity(
+    @CurrentProjectAccess() { project }: ResolvedProjectAccess,
+  ): Promise<VelocityReportResponse> {
+    const report = await this.getVelocityReport.execute({ projectId: project.id });
+    return toVelocityReportBody(report);
+  }
+
+  // Declared after `defaults`, `started` and `velocity`, so that the static segments win over the
+  // number.
   @Get(':sprintNumber')
   @ApiOkResponse({ standardSchema: sprintOverviewResponseSchema })
   async overview(

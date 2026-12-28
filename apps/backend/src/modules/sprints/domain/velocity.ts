@@ -1,15 +1,26 @@
-/** How many of the latest completed sprints the average velocity covers. */
+/** How many of the latest completed sprints the planning velocity covers. */
 export const VELOCITY_SPRINT_COUNT = 3;
 
-/**
- * Averages the completed story points of sprints.
- * @param completedPoints points of each sprint; `null` means the sprint finished with none and counts as 0
- * @returns the average without rounding, or null when there are no sprints
- */
-export function averageVelocity(completedPoints: readonly (number | null)[]): number | null {
-  if (completedPoints.length === 0) {
-    return null;
+/** How many of the latest completed sprints the velocity report covers. */
+export const REPORT_SPRINT_COUNT = 6;
+
+/** The average of the completed story points over a number of sprints. */
+export class Velocity {
+  private constructor(
+    /** Not rounded; null when there are no sprints. */
+    readonly average: number | null,
+    readonly sprintCount: number,
+  ) {}
+
+  /**
+   * @param completedPoints points of each sprint; `null` means the sprint finished with none and counts as 0
+   */
+  static of(completedPoints: readonly (number | null)[]): Velocity {
+    const sprintCount = completedPoints.length;
+    if (sprintCount === 0) {
+      return new Velocity(null, 0);
+    }
+    const total = completedPoints.reduce<number>((sum, points) => sum + (points ?? 0), 0);
+    return new Velocity(total / sprintCount, sprintCount);
   }
-  const total = completedPoints.reduce<number>((sum, points) => sum + (points ?? 0), 0);
-  return total / completedPoints.length;
 }

@@ -163,13 +163,12 @@ export class PrismaSprintRepository extends SprintRepository {
     return row === null ? null : sprintMapper.toDomain(row);
   }
 
-  async recentCompletedPoints(projectId: string, limit: number): Promise<(number | null)[]> {
+  async listRecentCompleted(projectId: string, limit: number): Promise<Sprint[]> {
     const rows = await this.prisma.db.sprint.findMany({
       where: { projectId, status: SprintStatuses.Completed },
       orderBy: COMPLETED_NEWEST_FIRST,
       take: limit,
-      select: { completedPoints: true },
     });
-    return rows.map((row) => row.completedPoints);
+    return rows.map((row) => sprintMapper.toDomain(row));
   }
 }

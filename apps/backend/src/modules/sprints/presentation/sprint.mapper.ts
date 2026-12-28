@@ -1,3 +1,4 @@
+import type { VelocityReport } from '../application/use-cases/get-velocity-report.use-case.js';
 import {
   type ActiveSprintsResponse,
   type Sprint as SprintBody,
@@ -10,6 +11,8 @@ import {
   sprintHistoryResponseSchema,
   sprintOverviewResponseSchema,
   startedSprintsResponseSchema,
+  type VelocityReportResponse,
+  velocityReportResponseSchema,
 } from '@takt/contracts';
 import type { ActiveSprintCard } from '../application/use-cases/get-active-sprint-cards.use-case.js';
 import type { SprintBurndownReport } from '../application/use-cases/get-sprint-burndown.use-case.js';
@@ -57,6 +60,10 @@ export function toSprintHistoryBody(sprints: Sprint[]): SprintHistoryResponse {
   });
 }
 
+export function toVelocityReportBody(report: VelocityReport): VelocityReportResponse {
+  return velocityReportResponseSchema.parse(report);
+}
+
 export function toStartedSprintsBody(sprints: Sprint[]): StartedSprintsResponse {
   return startedSprintsResponseSchema.parse({ sprints: sprints.map(toSprintBody) });
 }
@@ -95,7 +102,7 @@ export function toSprintBurndownBody(
 
 /** Builds the body of the sprint page; the project key makes the issue keys. */
 export function toSprintOverviewBody(
-  { sprint, velocity, progress, scopeChanges }: SprintOverview,
+  { sprint, velocity, velocitySprints, progress, scopeChanges }: SprintOverview,
   projectKey: string,
 ): SprintOverviewResponse {
   return sprintOverviewResponseSchema.parse({
@@ -104,6 +111,7 @@ export function toSprintOverviewBody(
     finalPulse: toPulseReadingBody(sprint.finalPulse),
     progress,
     velocity,
+    velocitySprints,
     scopeChanges: scopeChanges.map((entry) => toScopeChangeBody(entry, projectKey)),
   });
 }

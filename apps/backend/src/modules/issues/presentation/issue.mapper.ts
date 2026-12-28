@@ -75,11 +75,12 @@ function toBacklogIssue(view: BacklogSectionIssue, projectKey: string): BacklogI
 
 /** Builds the backlog body; the project key makes the issue keys. */
 export function toBacklogResponse(
-  { sections, velocity }: Backlog,
+  { sections, velocity, velocitySprints }: Backlog,
   projectKey: string,
 ): BacklogResponse {
   return backlogResponseSchema.parse({
     velocity,
+    velocitySprints,
     sections: sections.map((section) => {
       const issues = section.issues.map((view) => toBacklogIssue(view, projectKey));
       return section.kind === BacklogSectionKinds.Sprint

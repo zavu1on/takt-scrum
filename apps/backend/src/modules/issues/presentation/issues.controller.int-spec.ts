@@ -328,6 +328,7 @@ describe('issues (integration)', () => {
 
       expect(backlogResponseSchema.parse(res.body)).toEqual({
         velocity: null,
+        velocitySprints: 0,
         sections: [{ kind: 'backlog', issues: [] }],
       });
     });
@@ -426,6 +427,7 @@ describe('issues (integration)', () => {
 
         expect(backlogResponseSchema.parse(res.body)).toEqual({
           velocity: null,
+          velocitySprints: 0,
           sections: [{ kind: 'backlog', issues: [] }],
         });
       });
@@ -475,6 +477,7 @@ describe('issues (integration)', () => {
         w: Awaited<ReturnType<typeof world>>,
         key: string,
         completedPoints: number,
+        number = 1,
       ) => {
         const project = await kit.prisma.project.findFirstOrThrow({
           where: { organizationId: w.org.id, key },
@@ -484,7 +487,7 @@ describe('issues (integration)', () => {
             id: newId(),
             organizationId: w.org.id,
             projectId: project.id,
-            number: 1,
+            number,
             name: 'Готовый',
             status: 'completed',
             startDate: new Date('2026-12-01'),
@@ -565,7 +568,10 @@ describe('issues (integration)', () => {
 
         const res = await w.backlog(w.anna.cookie).expect(200);
 
-        expect(backlogResponseSchema.parse(res.body).velocity).toBeNull();
+        expect(backlogResponseSchema.parse(res.body)).toMatchObject({
+          velocity: null,
+          velocitySprints: 0,
+        });
       });
 
       it('has the velocity of one completed sprint', async () => {
@@ -574,7 +580,25 @@ describe('issues (integration)', () => {
 
         const res = await w.backlog(w.anna.cookie).expect(200);
 
-        expect(backlogResponseSchema.parse(res.body).velocity).toBe(20);
+        expect(backlogResponseSchema.parse(res.body)).toMatchObject({
+          velocity: 20,
+          velocitySprints: 1,
+        });
+      });
+
+      it('counts only three of four completed sprints in the velocity', async () => {
+        const w = await world();
+        // The helper gives all sprints one completion time, so the higher numbers are the latest.
+        for (const [number, points] of [10, 20, 21, 22].entries()) {
+          await completedSprint(w, 'TKT', points, number + 1);
+        }
+
+        const res = await w.backlog(w.anna.cookie).expect(200);
+
+        expect(backlogResponseSchema.parse(res.body)).toMatchObject({
+          velocity: 21,
+          velocitySprints: 3,
+        });
       });
 
       it('ignores the completed sprints of another project in the velocity', async () => {

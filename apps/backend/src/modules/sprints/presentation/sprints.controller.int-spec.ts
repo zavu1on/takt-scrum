@@ -8,6 +8,7 @@ import {
   sprintOverviewResponseSchema,
   sprintSchema,
   startedSprintsResponseSchema,
+  velocityReportResponseSchema,
 } from '@takt/contracts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PASSWORD } from '../../../../test/auth-helpers.js';
@@ -1072,6 +1073,7 @@ describe('sprints (integration)', () => {
         finalPulse: null,
         progress: { issues: 3, doneIssues: 1, points: 8, donePoints: 5, unestimatedIssues: 1 },
         velocity: null,
+        velocitySprints: 0,
         scopeChanges: [],
       });
     });
@@ -1139,8 +1141,16 @@ describe('sprints (integration)', () => {
         finalPulse: null,
         progress: { issues: 0, doneIssues: 0, points: 0, donePoints: 0, unestimatedIssues: 0 },
         velocity: 21,
+        velocitySprints: 3,
         scopeChanges: [],
       });
+    });
+
+    it('returns no velocity and zero sprints in it before the first completion', async () => {
+      const w = await world();
+      await planned(w);
+
+      expect(await overviewOf(w, 1)).toMatchObject({ velocity: null, velocitySprints: 0 });
     });
 
     it('returns a completed sprint with its final Pulse', async () => {
@@ -1593,6 +1603,173 @@ describe('sprints (integration)', () => {
         .expect(201);
 
       const res = await started(w, w.anna.cookie, 'BET').expect(404);
+
+      expect(errorOf(res.body).code).toBe('PROJECT_NOT_FOUND');
+    });
+  });
+
+  describe('GET /sprints/velocity', () => {
+    type World = Awaited<ReturnType<typeof world>>;
+
+    const velocity = (w: World, cookie = w.anna.cookie, key = 'TKT') =>
+      kit.send('get', `${w.base(key)}/velocity`, cookie);
+
+    const reportOf = async (w: World, cookie = w.anna.cookie) =>
+      velocityReportResponseSchema.parse((await velocity(w, cookie).expect(200)).body);
+
+    const projectUrl = (w: World) => `/api/organizations/${w.org.id}/projects/TKT`;
+
+    /** Writes a sprint directly, because the API cannot set its completion time. */
+    const stored = async (
+      w: World,
+      number: number,
+      status: 'planned' | 'active' | 'completed',
+      { committedPoints = 0, completedPoints = 0, key = 'TKT' } = {},
+    ) => {
+      const project = await kit.prisma.project.findFirstOrThrow({
+        where: { organizationId: w.org.id, key },
+      });
+      await kit.prisma.sprint.create({
+        data: {
+          id: newId(),
+          organizationId: w.org.id,
+          projectId: project.id,
+          number,
+          name: `Спринт ${number}`,
+          status,
+          startDate: new Date('2026-12-07'),
+          endDate: new Date('2026-12-20'),
+          committedPoints: status === 'planned' ? null : committedPoints,
+          completedPoints: status === 'completed' ? completedPoints : null,
+          completedAt: status === 'completed' ? new Date(Date.UTC(2026, 11, number)) : null,
+        },
+      });
+    };
+
+    const createIssue = async (w: World, storyPoints: number) => {
+      const res = await kit
+        .send('post', `${projectUrl(w)}/issues`, w.anna.cookie)
+        .send({ type: 'task', title: 'Задача', storyPoints })
+        .expect(201);
+      return res.body.id as string;
+    };
+
+    const start = (w: World, sprintId: string) =>
+      kit
+        .send('post', `${w.base()}/${sprintId}/start`, w.anna.cookie)
+        .send({ goal: 'Запустить онбординг', startDate: '2027-01-04', endDate: '2027-01-17' })
+        .expect(200);
+
+    const setDone = (w: World, issueId: string) =>
+      kit
+        .send('patch', `${projectUrl(w)}/issues/${issueId}`, w.anna.cookie)
+        .send({ status: 'done' })
+        .expect(200);
+
+    const complete = (w: World, sprintId: string) =>
+      kit
+        .send('post', `${w.base()}/${sprintId}/complete`, w.anna.cookie)
+        .send({ openIssuesTo: 'backlog' })
+        .expect(200);
+
+    it('returns the completed sprints from the earliest with their average', async () => {
+      const w = await world();
+      await stored(w, 1, 'completed', { committedPoints: 20, completedPoints: 10 });
+      await stored(w, 2, 'completed', { committedPoints: 20, completedPoints: 20 });
+      await stored(w, 3, 'completed', { committedPoints: 22, completedPoints: 21 });
+      await stored(w, 4, 'completed', { committedPoints: 18, completedPoints: 22 });
+      await stored(w, 5, 'active', { committedPoints: 9 });
+      await stored(w, 6, 'planned');
+
+      expect(await reportOf(w)).toEqual({
+        sprints: [
+          { number: 1, name: 'Спринт 1', committedPoints: 20, completedPoints: 10 },
+          { number: 2, name: 'Спринт 2', committedPoints: 20, completedPoints: 20 },
+          { number: 3, name: 'Спринт 3', committedPoints: 22, completedPoints: 21 },
+          { number: 4, name: 'Спринт 4', committedPoints: 18, completedPoints: 22 },
+        ],
+        average: 18.25,
+      });
+    });
+
+    it('returns an empty list and no average before the first completion', async () => {
+      const w = await world();
+      await stored(w, 1, 'active', { committedPoints: 5 });
+
+      expect(await reportOf(w)).toEqual({ sprints: [], average: null });
+    });
+
+    it('keeps the commitment of the start and counts the issue added after it as done', async () => {
+      const w = await world();
+      const sprintId = await planned(w);
+      const first = await addIssue(w, sprintId, 'Первая', 5);
+      await start(w, sprintId);
+      await createIssue(w, 2);
+      const added = await addIssue(w, sprintId, 'Третья', 3);
+      expect(added.number).toBe(3);
+      await setDone(w, first.id);
+      await setDone(w, added.id);
+      await complete(w, sprintId);
+
+      expect((await reportOf(w)).sprints).toMatchObject([
+        { number: 1, committedPoints: 5, completedPoints: 8 },
+      ]);
+    });
+
+    it('does not change when a done issue is deleted after the completion', async () => {
+      const w = await world();
+      const sprintId = await planned(w);
+      const done = await addIssue(w, sprintId, 'Первая', 5);
+      await addIssue(w, sprintId, 'Вторая', 3);
+      await start(w, sprintId);
+      await setDone(w, done.id);
+      await complete(w, sprintId);
+      await kit.send('delete', `${projectUrl(w)}/issues/${done.id}`, w.anna.cookie).expect(204);
+
+      expect((await reportOf(w)).sprints).toMatchObject([
+        { number: 1, committedPoints: 8, completedPoints: 5 },
+      ]);
+    });
+
+    it('lets a member of the organization outside the project read the report', async () => {
+      const w = await world();
+      await stored(w, 1, 'completed');
+
+      expect((await reportOf(w, w.gleb.cookie)).sprints).toMatchObject([{ name: 'Спринт 1' }]);
+    });
+
+    it('leaves out the sprints of a neighbouring project', async () => {
+      const w = await world();
+      await kit
+        .send('post', `/api/organizations/${w.org.id}/projects`, w.anna.cookie)
+        .send({ name: 'Web', key: 'WEB' })
+        .expect(201);
+      await stored(w, 1, 'completed', { completedPoints: 5 });
+      await stored(w, 1, 'completed', { completedPoints: 40, key: 'WEB' });
+
+      expect((await reportOf(w)).sprints).toMatchObject([{ number: 1, completedPoints: 5 }]);
+    });
+
+    it('answers 404 ORGANIZATION_NOT_FOUND to a user outside the organization', async () => {
+      const w = await world();
+      const stranger = await kit.signUp({ name: 'Ольга' });
+
+      const res = await velocity(w, stranger.cookie).expect(404);
+
+      expect(errorOf(res.body).code).toBe('ORGANIZATION_NOT_FOUND');
+    });
+
+    it('answers 404 PROJECT_NOT_FOUND for the project of another organization in the address', async () => {
+      const w = await world();
+      const bob = await kit.signUp({ name: 'Боб' });
+      const beta = await kit.createOrganization(bob.cookie, 'Beta');
+      await kit
+        .send('post', `/api/organizations/${beta.id}/projects`, bob.cookie)
+        .send({ name: 'Bet', key: 'BET' })
+        .expect(201);
+      await kit.addMember(beta.id, w.anna.email, 'member');
+
+      const res = await velocity(w, w.anna.cookie, 'BET').expect(404);
 
       expect(errorOf(res.body).code).toBe('PROJECT_NOT_FOUND');
     });

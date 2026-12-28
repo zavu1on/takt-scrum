@@ -158,39 +158,62 @@ describe('PrismaSprintRepository and PrismaSprintNumberSequence', () => {
     return sprint;
   };
 
-  it('returns the completed points of the three latest completed sprints, newest first', async () => {
-    const project = await aProject();
-    await complete(project, 1, 10, '2027-01-17T12:00:00Z');
-    await complete(project, 2, 20, '2027-01-31T12:00:00Z');
-    await complete(project, 3, 21, '2027-02-14T12:00:00Z');
-    await complete(project, 4, 22, '2027-02-28T12:00:00Z');
+  describe('listRecentCompleted', () => {
+    const recent = async (projectId: string, limit: number) =>
+      (await sprints.listRecentCompleted(projectId, limit)).map((sprint) => [
+        sprint.number,
+        sprint.completedPoints,
+      ]);
 
-    expect(await sprints.recentCompletedPoints(project.projectId, 3)).toEqual([22, 21, 20]);
-  });
+    it('returns at most the limit of completed sprints, the latest completed first', async () => {
+      const project = await aProject();
+      await complete(project, 1, 10, '2027-01-17T12:00:00Z');
+      await complete(project, 2, 20, '2027-01-31T12:00:00Z');
+      await complete(project, 3, 21, '2027-02-14T12:00:00Z');
+      await complete(project, 4, 22, '2027-02-28T12:00:00Z');
 
-  it('orders by completion time, not by sprint number', async () => {
-    const project = await aProject();
-    await complete(project, 1, 5, '2027-03-01T12:00:00Z');
-    await complete(project, 2, 7, '2027-02-01T12:00:00Z');
+      expect(await recent(project.projectId, 3)).toEqual([
+        [4, 22],
+        [3, 21],
+        [2, 20],
+      ]);
+    });
 
-    expect(await sprints.recentCompletedPoints(project.projectId, 1)).toEqual([5]);
-  });
+    it('orders by completion time, not by sprint number', async () => {
+      const project = await aProject();
+      await complete(project, 1, 5, '2027-03-01T12:00:00Z');
+      await complete(project, 2, 7, '2027-02-01T12:00:00Z');
 
-  it('keeps null completed points of a completed sprint', async () => {
-    const project = await aProject();
-    await complete(project, 1, 30, '2027-01-17T12:00:00Z');
-    await complete(project, 2, null, '2027-01-31T12:00:00Z');
+      expect(await recent(project.projectId, 1)).toEqual([[1, 5]]);
+    });
 
-    expect(await sprints.recentCompletedPoints(project.projectId, 3)).toEqual([null, 30]);
-  });
+    it('takes the higher number as the later one when the completion times are equal', async () => {
+      const project = await aProject();
+      await complete(project, 1, 5, '2027-02-01T12:00:00Z');
+      await complete(project, 2, 7, '2027-02-01T12:00:00Z');
 
-  it('skips planned sprints and sprints of other projects when reading completed points', async () => {
-    const project = await aProject();
-    const other = await aProject();
-    await store(project, { number: 1 });
-    await complete(other, 1, 40, '2027-01-17T12:00:00Z');
+      expect(await recent(project.projectId, 1)).toEqual([[2, 7]]);
+    });
 
-    expect(await sprints.recentCompletedPoints(project.projectId, 3)).toEqual([]);
+    it('keeps null completed points of a completed sprint', async () => {
+      const project = await aProject();
+      await complete(project, 1, 30, '2027-01-17T12:00:00Z');
+      await complete(project, 2, null, '2027-01-31T12:00:00Z');
+
+      expect(await recent(project.projectId, 3)).toEqual([
+        [2, null],
+        [1, 30],
+      ]);
+    });
+
+    it('skips planned sprints and sprints of other projects', async () => {
+      const project = await aProject();
+      const other = await aProject();
+      await store(project, { number: 1 });
+      await complete(other, 1, 40, '2027-01-17T12:00:00Z');
+
+      expect(await recent(project.projectId, 3)).toEqual([]);
+    });
   });
 
   describe('listActive', () => {
@@ -648,12 +671,13 @@ describe('PrismaSprintRepository and PrismaSprintNumberSequence', () => {
       });
     });
 
-    it('counts the completed sprint in the recent completed points', async () => {
+    it('reads the completed sprint among the recent completed ones', async () => {
       const active = await anActiveSprintWith([{ done: true, storyPoints: 5 }]);
 
       await completeAndSave(active);
 
-      expect(await sprints.recentCompletedPoints(active.project.projectId, 3)).toEqual([5]);
+      const recent = await sprints.listRecentCompleted(active.project.projectId, 3);
+      expect(recent.map((sprint) => sprint.completedPoints)).toEqual([5]);
     });
   });
 

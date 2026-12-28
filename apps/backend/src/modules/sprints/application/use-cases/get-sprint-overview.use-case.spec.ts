@@ -104,8 +104,14 @@ describe('GetSprintOverviewUseCase', () => {
       [3, 21],
       [4, 22],
     ] as const) {
-      await s.sprints.add(aSprint({ number, status: SprintStatuses.Completed }));
-      s.sprints.recordCompletion(`sprint-${number}`, points, new Date(Date.UTC(2026, number, 1)));
+      await s.sprints.add(
+        aSprint({
+          number,
+          status: SprintStatuses.Completed,
+          completedPoints: points,
+          completedAt: new Date(Date.UTC(2026, number, 1)),
+        }),
+      );
     }
     await s.sprints.add(aSprint({ number: 2 }));
 
@@ -117,6 +123,7 @@ describe('GetSprintOverviewUseCase', () => {
       committedPoints: null,
     });
     expect(result.velocity).toBe(21);
+    expect(result.velocitySprints).toBe(3);
     expect(result.progress).toMatchObject({
       issues: 0,
       doneIssues: 0,
@@ -125,6 +132,16 @@ describe('GetSprintOverviewUseCase', () => {
       unestimatedIssues: 0,
     });
     expect(result.scopeChanges).toEqual([]);
+  });
+
+  it('returns no velocity and zero sprints in it before the first completion', async () => {
+    const s = setup();
+    await s.sprints.add(aSprint({ number: 1 }));
+
+    const result = await s.overview(1);
+
+    expect(result.velocity).toBeNull();
+    expect(result.velocitySprints).toBe(0);
   });
 
   it('returns a completed sprint with its commitment and completed points and no progress', async () => {

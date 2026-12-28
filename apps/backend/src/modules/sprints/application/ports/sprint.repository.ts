@@ -68,8 +68,7 @@ export abstract class SprintRepository {
   abstract saveCompletion(sprint: Sprint, completion: SprintCompletion): Promise<void>;
 
   /**
-   * @returns completed points of the latest completed sprints of the project, newest first, at most `limit`;
-   * `null` stands for a sprint that finished without completed points
+   * @returns at most `limit` completed sprints of the project, in the order of `listCompleted`
    */
-  abstract recentCompletedPoints(projectId: string, limit: number): Promise<(number | null)[]>;
+  abstract listRecentCompleted(projectId: string, limit: number): Promise<Sprint[]>;
 }

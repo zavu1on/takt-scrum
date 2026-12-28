@@ -25,6 +25,13 @@ export interface ActiveSprintView {
   name: string;
 }
 
+/** The average velocity of a project and the number of completed sprints in it. */
+export interface BacklogVelocity {
+  /** `null` when no sprint is completed. */
+  average: number | null;
+  sprintCount: number;
+}
+
 /** The sprints of a project, read from the sprints context. */
 export abstract class BacklogSprints {
   /** @returns the open sprints of the project in the order the backlog shows them, the active one first */
@@ -36,6 +43,5 @@ export abstract class BacklogSprints {
   /** @returns the sprint of the project, or `null` when the project has no such sprint */
   abstract findSprint(projectId: string, sprintId: string): Promise<SprintSummaryView | null>;
 
-  /** @returns the average velocity of the project, or `null` when no sprint is completed */
-  abstract velocity(projectId: string): Promise<number | null>;
+  abstract velocity(projectId: string): Promise<BacklogVelocity>;
 }

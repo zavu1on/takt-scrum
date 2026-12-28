@@ -17,6 +17,8 @@ export interface GetSprintOverviewCommand {
 export interface SprintOverview {
   sprint: Sprint;
   velocity: number | null;
+  /** How many completed sprints the velocity covers. */
+  velocitySprints: number;
   progress: SprintProgress | null;
   /** From the newest entry to the oldest. */
   scopeChanges: SprintScopeLogEntry[];
@@ -38,9 +40,11 @@ export class GetSprintOverviewUseCase {
     if (sprint === null) {
       throw new SprintNotFoundError(`The project has no sprint ${command.number}`);
     }
+    const velocity = await this.velocity.execute({ projectId: command.projectId });
     return {
       sprint,
-      velocity: await this.velocity.execute({ projectId: command.projectId }),
+      velocity: velocity.average,
+      velocitySprints: velocity.sprintCount,
       progress: await this.progressOf(sprint),
       scopeChanges: await this.scopeLog.read(sprint.projectId, sprint.id),
     };

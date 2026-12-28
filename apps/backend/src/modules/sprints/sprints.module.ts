@@ -25,6 +25,7 @@ import { SprintUserDirectory } from './application/ports/sprint-user-directory.j
 import { AuthSprintUserDirectory } from './infrastructure/auth-sprint-user-directory.js';
 import { AddIssueToSprintScopeUseCase } from './application/use-cases/add-issue-to-sprint-scope.use-case.js';
 import { GetProjectVelocityUseCase } from './application/use-cases/get-project-velocity.use-case.js';
+import { GetVelocityReportUseCase } from './application/use-cases/get-velocity-report.use-case.js';
 import { GetSprintDefaultsUseCase } from './application/use-cases/get-sprint-defaults.use-case.js';
 import { GetSprintUseCase } from './application/use-cases/get-sprint.use-case.js';
 import { GetSprintScopeUseCase } from './application/use-cases/get-sprint-scope.use-case.js';
@@ -72,6 +73,7 @@ import { SprintsController } from './presentation/sprints.controller.js';
     GetSprintUseCase,
     GetSprintScopeUseCase,
     GetProjectVelocityUseCase,
+    GetVelocityReportUseCase,
     GetSprintOverviewUseCase,
     GetSprintBurndownUseCase,
     SprintScopeLogReader,

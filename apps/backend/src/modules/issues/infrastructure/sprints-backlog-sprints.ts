@@ -6,6 +6,7 @@ import { GetSprintUseCase } from '../../sprints/application/use-cases/get-sprint
 import {
   type ActiveSprintView,
   BacklogSprints,
+  type BacklogVelocity,
   type OpenSprintView,
   type SprintSummaryView,
 } from '../application/ports/backlog-sprints.js';
@@ -48,7 +49,8 @@ export class SprintsBacklogSprints extends BacklogSprints {
       : { id: sprint.id, number: sprint.number, name: sprint.name.value, status: sprint.status };
   }
 
-  velocity(projectId: string): Promise<number | null> {
-    return this.projectVelocity.execute({ projectId });
+  async velocity(projectId: string): Promise<BacklogVelocity> {
+    const { average, sprintCount } = await this.projectVelocity.execute({ projectId });
+    return { average, sprintCount };
   }
 }
