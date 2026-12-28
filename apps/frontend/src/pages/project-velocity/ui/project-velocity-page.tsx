@@ -9,13 +9,41 @@ import { Skeleton } from '@/shared/ui/skeleton';
 import { ReportsEmpty } from '@/widgets/reports-shell';
 import { VelocityReportSection } from '@/widgets/velocity-report';
 
-/** Stands in for the heading, the average and the chart. */
+/**
+ * Repeats the shape of the report: heading, average, chart with the sprint numbers, legend,
+ * explanation and table. The note about sprints without SP is usually absent, so it has no
+ * placeholder. The number of sprints is not known yet, so the table always gets three rows.
+ */
 function VelocitySkeleton() {
   return (
     <div aria-busy="true" className="flex flex-col gap-4">
       <Skeleton className="h-6 w-28" />
-      <Skeleton className="h-5 w-64 max-w-full" />
-      <Skeleton className="h-48 w-full sm:h-64" />
+      <Skeleton className="h-6 w-72 max-w-full" />
+      <div className="flex flex-col gap-2 pt-5">
+        <Skeleton className="h-48 w-full sm:h-64" />
+        <Skeleton className="h-4 w-full" />
+      </div>
+      <div data-slot="velocity-legend-skeleton">
+        <Skeleton className="h-4 w-72 max-w-full" />
+      </div>
+      {/* The text takes three lines on a phone and two on wider screens. */}
+      <div data-slot="velocity-explanation-skeleton">
+        <Skeleton className="h-15 w-full sm:h-10" />
+      </div>
+      <div>
+        <div data-slot="velocity-table-head-skeleton" className="flex h-10 items-center border-b">
+          <Skeleton className="h-4 w-full" />
+        </div>
+        {[0, 1, 2].map((row) => (
+          <div
+            key={row}
+            data-slot="velocity-table-row-skeleton"
+            className="flex h-9 items-center border-b last:border-0"
+          >
+            <Skeleton className="h-4 w-full" />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

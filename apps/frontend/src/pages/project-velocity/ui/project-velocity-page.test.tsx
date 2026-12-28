@@ -142,6 +142,27 @@ describe('ProjectVelocityPage', () => {
     );
   });
 
+  it('keeps placeholders for the legend, the explanation and the table while loading', async () => {
+    signedIn();
+    server.use(
+      http.get('*/api/organizations/:orgId/projects/:key/sprints/velocity', async () => {
+        await delay('infinite');
+        return HttpResponse.json({});
+      }),
+    );
+    const { container } = open();
+    await screen.findByRole('heading', { level: 2, name: 'Отчёты' });
+    const busy = await waitFor(() => {
+      const element = container.querySelector<HTMLElement>('[aria-busy="true"]');
+      expect(element).toBeInTheDocument();
+      return element!;
+    });
+    for (const part of ['legend-skeleton', 'explanation-skeleton', 'table-head-skeleton']) {
+      expect(slots(busy, part)).toHaveLength(1);
+    }
+    expect(slots(busy, 'table-row-skeleton')).toHaveLength(3);
+  });
+
   describe('chart', () => {
     it('draws the pairs from the earliest completed sprint with their values and numbers', async () => {
       signedIn();
