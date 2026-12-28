@@ -25,6 +25,7 @@ function setup(first = makeSprintSection(makeSprint({ number: 1, name: 'Спри
   const backlog: BacklogResponse = {
     sections: [first, { kind: 'backlog', issues: [] }],
     velocity: null,
+    velocitySprints: 0,
   };
   client.setQueryData(issueKeys.backlog(ORG_ID, 'TKT'), backlog);
   render(

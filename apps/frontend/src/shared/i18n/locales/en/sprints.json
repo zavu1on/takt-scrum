@@ -22,7 +22,8 @@
   },
   "section": {
     "empty": "No issues in this sprint yet",
-    "velocity": "Velocity {{points}} SP",
+    "velocity_one": "Velocity over {{count}} sprint: {{points}} SP",
+    "velocity_other": "Velocity over {{count}} sprints: {{points}} SP",
     "overload": "The sprint estimate is 20% or more above the average velocity",
     "active": "Active",
     "goal": "Goal: {{goal}}",
@@ -102,7 +103,8 @@
       "allEstimated": "All issues are estimated",
       "withinVelocity": "SP total is within velocity",
       "unestimated": "Without an estimate: {{number}}",
-      "velocity": "{{points}} SP at velocity {{velocity}} SP",
+      "velocity_one": "{{points}} SP at velocity {{velocity}} SP over {{count}} sprint",
+      "velocity_other": "{{points}} SP at velocity {{velocity}} SP over {{count}} sprints",
       "toBacklog": "Back to the backlog"
     },
     "result": "Committed: {{committed}} SP · Completed: {{completed}} SP"

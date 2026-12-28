@@ -54,5 +54,40 @@
       "noIssuesLeft": "No issues are left in the sprint, so the burndown counts issues",
       "unestimated": "Issues without an estimate: {{count}}. They count as 0 SP in the remaining work"
     }
+  },
+  "tabs": {
+    "label": "Report views",
+    "burndown": "Burndown",
+    "velocity": "Velocity"
+  },
+  "velocity": {
+    "title": "Velocity",
+    "average_one": "Average velocity over {{count}} sprint: {{points}} SP",
+    "average_other": "Average velocity over {{count}} sprints: {{points}} SP",
+    "description": "{{average}}. Last completed “{{name}}”: {{committed}} SP committed, {{completed}} SP completed",
+    "number": "No. {{number}}",
+    "legend": {
+      "label": "Legend",
+      "committed": "Commitment",
+      "completed": "Completed",
+      "average": "Average velocity"
+    },
+    "explanation": "The commitment is counted at the sprint start. Completed SP are counted at completion and include issues added after the start",
+    "table": {
+      "title": "Velocity by sprint",
+      "number": "No.",
+      "sprint": "Sprint",
+      "committed": "Commitment",
+      "completed": "Completed"
+    },
+    "notes": {
+      "noPoints": "Velocity is counted in SP. These sprints have no completed issues with an estimate, so all values are 0",
+      "somePoints": "Sprints without SP: {{count}}. They count as 0 in the average"
+    },
+    "error": {
+      "title": "Could not load the velocity",
+      "retry": "Retry"
+    },
+    "noCompleted": "Velocity will appear after the first completed sprint"
   }
 }

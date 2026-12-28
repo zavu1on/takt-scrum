@@ -352,7 +352,10 @@ describe('ProjectSprintPage', () => {
     progress: Partial<NonNullable<SprintOverviewResponse['progress']>> = {},
     velocity: number | null = 20,
   ) => {
-    const overview = makeSprintOverview({ velocity });
+    const overview = makeSprintOverview({
+      velocity,
+      velocitySprints: velocity === null ? 0 : 3,
+    });
     return {
       ...overview,
       sprint: {
@@ -382,7 +385,7 @@ describe('ProjectSprintPage', () => {
     expect(texts(items)).toEqual([
       'Выполнено: В спринте есть задачи',
       'Выполнено: Все задачи оценены',
-      'Выполнено: Сумма SP в пределах velocity13 SP при velocity 20 SP',
+      'Выполнено: Сумма SP в пределах velocity13 SP при velocity 20 SP за 3 спринта',
     ]);
     expect(screen.getByText('Запланирован')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Начать спринт' })).not.toBeInTheDocument();
@@ -413,8 +416,18 @@ describe('ProjectSprintPage', () => {
   ])('shows %i SP against velocity 20 as «%s»', async (points, state) => {
     const { items } = await openChecklist(plannedOverview({ points }));
     expect(items[2]!.textContent).toBe(
-      `${state}: Сумма SP в пределах velocity${points} SP при velocity 20 SP`,
+      `${state}: Сумма SP в пределах velocity${points} SP при velocity 20 SP за 3 спринта`,
     );
+  });
+
+  it.each([
+    [1, '13 SP at velocity 20 SP over 1 sprint'],
+    [3, '13 SP at velocity 20 SP over 3 sprints'],
+  ])('names %i completed sprints in the velocity item in English', async (count, detail) => {
+    signedIn({ ...plannedOverview(), velocitySprints: count });
+    server.use(meAs(makeUser({ locale: 'en' })));
+    renderWithProviders('/o/acme/p/TKT/sprints/2', { locale: 'en' });
+    expect(await screen.findByText(detail)).toBeInTheDocument();
   });
 
   it('leads to the backlog', async () => {
@@ -429,6 +442,7 @@ describe('ProjectSprintPage', () => {
       completedPoints,
       progress: null,
       velocity: 5,
+      velocitySprints: 3,
       scopeChanges: [makeScopeChange()],
     });
     return {

@@ -15,6 +15,7 @@ describe('moveMenuTargets', () => {
         { kind: 'backlog', issues: [issue] },
       ],
       velocity: null,
+      velocitySprints: 0,
     };
     expect(moveMenuTargets(issue, backlog)).toEqual([
       { sprintId: one.id, sprintName: 'Спринт 1', afterIssueId: null },
@@ -31,6 +32,7 @@ describe('moveMenuTargets', () => {
         { kind: 'backlog', issues: [] },
       ],
       velocity: null,
+      velocitySprints: 0,
     };
     expect(moveMenuTargets(issue, backlog)).toEqual([
       { sprintId: two.id, sprintName: 'Спринт 2', afterIssueId: null },
@@ -45,6 +47,7 @@ describe('moveMenuTargets', () => {
     const backlog: BacklogResponse = {
       sections: [makeSprintSection(one, [first, last]), { kind: 'backlog', issues: [issue] }],
       velocity: null,
+      velocitySprints: 0,
     };
     expect(moveMenuTargets(issue, backlog)).toEqual([
       { sprintId: one.id, sprintName: 'Спринт 1', afterIssueId: last.id },
@@ -63,6 +66,7 @@ describe('moveMenuTargets', () => {
         { kind: 'backlog', issues: [issue] },
       ],
       velocity: null,
+      velocitySprints: 0,
     };
     expect(moveMenuTargets(issue, backlog)).toEqual([
       { sprintId: active.id, sprintName: 'Спринт 1', afterIssueId: inActive.id },
@@ -81,6 +85,7 @@ describe('moveMenuTargets', () => {
         { kind: 'backlog', issues: [] },
       ],
       velocity: null,
+      velocitySprints: 0,
     };
     expect(moveMenuTargets(issue, backlog)).toEqual([
       { sprintId: planned.id, sprintName: 'Спринт 2', afterIssueId: null },
@@ -93,6 +98,7 @@ describe('moveMenuTargets', () => {
     const backlog: BacklogResponse = {
       sections: [makeSprintSection(one), { kind: 'backlog', issues: [epic] }],
       velocity: null,
+      velocitySprints: 0,
     };
     expect(moveMenuTargets(epic, backlog)).toEqual([]);
   });
@@ -102,6 +108,7 @@ describe('moveMenuTargets', () => {
     const backlog: BacklogResponse = {
       sections: [{ kind: 'backlog', issues: [issue] }],
       velocity: null,
+      velocitySprints: 0,
     };
     expect(moveMenuTargets(issue, backlog)).toEqual([]);
   });

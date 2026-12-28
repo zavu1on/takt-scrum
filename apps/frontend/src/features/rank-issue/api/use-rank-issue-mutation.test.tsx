@@ -34,6 +34,7 @@ describe('useRankIssueMutation with a sprint section in the cache', () => {
     queryClient.setQueryData<BacklogResponse>(key, {
       sections: [planned, { kind: 'backlog', issues: [first, second] }],
       velocity: null,
+      velocitySprints: 0,
     });
     const wrapper = ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
@@ -61,6 +62,7 @@ describe('useRankIssueMutation between sections', () => {
     queryClient.setQueryData<BacklogResponse>(key, {
       sections: [makeSprintSection(sprint), { kind: 'backlog', issues: [issue] }],
       velocity: null,
+      velocitySprints: 0,
     });
     const wrapper = ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
@@ -184,6 +186,7 @@ describe('useRankIssueMutation with an open history', () => {
     queryClient.setQueryData<BacklogResponse>(issueKeys.backlog('org-1', 'TKT'), {
       sections: [makeSprintSection(active, [makeIssue()]), { kind: 'backlog', issues: [issue] }],
       velocity: null,
+      velocitySprints: 0,
     });
     let requests = 0;
     let entries = [makeHistoryEntry({ kind: 'created' })];

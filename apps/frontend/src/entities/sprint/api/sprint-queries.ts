@@ -5,6 +5,7 @@ import {
   sprintOverviewResponseSchema,
   sprintBurndownResponseSchema,
   startedSprintsResponseSchema,
+  velocityReportResponseSchema,
 } from '@takt/contracts';
 import { queryOptions } from '@tanstack/react-query';
 import { apiFetch } from '@/shared/api/http';
@@ -20,6 +21,8 @@ export const sprintKeys = {
     [...sprintKeys.all(orgId), 'history', projectKey] as const,
   started: (orgId: string, projectKey: string) =>
     [...sprintKeys.all(orgId), 'started', projectKey] as const,
+  velocity: (orgId: string, projectKey: string) =>
+    [...sprintKeys.all(orgId), 'velocity', projectKey] as const,
   burndown: (orgId: string, projectKey: string, sprintNumber: number) =>
     [...sprintKeys.all(orgId), 'burndown', projectKey, sprintNumber] as const,
 };
@@ -105,6 +108,21 @@ export const sprintBurndownQuery = (orgId: string, projectKey: string, sprintNum
       apiFetch(
         `/organizations/${orgId}/projects/${encodeURIComponent(projectKey)}/sprints/${sprintNumber}/burndown`,
         { schema: sprintBurndownResponseSchema },
+      ),
+    staleTime: 0,
+  });
+
+/**
+ * Loads the velocity report of the project. It is never fresh: another member may have completed a
+ * sprint.
+ */
+export const velocityReportQuery = (orgId: string, projectKey: string) =>
+  queryOptions({
+    queryKey: sprintKeys.velocity(orgId, projectKey),
+    queryFn: () =>
+      apiFetch(
+        `/organizations/${orgId}/projects/${encodeURIComponent(projectKey)}/sprints/velocity`,
+        { schema: velocityReportResponseSchema },
       ),
     staleTime: 0,
   });

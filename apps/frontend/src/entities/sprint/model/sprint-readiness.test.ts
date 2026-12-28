@@ -10,6 +10,7 @@ const planned = (
   makeSprintOverview({
     progress: { issues, doneIssues: 0, points, donePoints: 0, unestimatedIssues },
     velocity,
+    velocitySprints: velocity === null ? 0 : 3,
   });
 
 describe('sprintReadiness', () => {
@@ -17,7 +18,7 @@ describe('sprintReadiness', () => {
     expect(sprintReadiness(planned(2, 13))).toEqual([
       { id: 'hasIssues', passed: true },
       { id: 'allEstimated', passed: true, unestimated: 0 },
-      { id: 'withinVelocity', passed: true, points: 13, velocity: 20 },
+      { id: 'withinVelocity', passed: true, points: 13, velocity: 20, velocitySprints: 3 },
     ]);
   });
 
@@ -45,6 +46,7 @@ describe('sprintReadiness', () => {
       passed,
       points,
       velocity: 20,
+      velocitySprints: 3,
     });
   });
 
@@ -54,6 +56,7 @@ describe('sprintReadiness', () => {
       passed: false,
       points: 25,
       velocity: 21,
+      velocitySprints: 3,
     });
   });
 

@@ -5,12 +5,19 @@ import { displayVelocity, isSprintOverloaded } from './velocity';
 export type SprintReadinessItem =
   | { id: 'hasIssues'; passed: boolean }
   | { id: 'allEstimated'; passed: boolean; unestimated: number }
-  | { id: 'withinVelocity'; passed: boolean; points: number; velocity: number };
+  | {
+      id: 'withinVelocity';
+      passed: boolean;
+      points: number;
+      velocity: number;
+      velocitySprints: number;
+    };
 
 /** Builds the readiness checklist of a sprint. It only informs and never blocks the start. */
 export function sprintReadiness({
   progress,
   velocity,
+  velocitySprints,
 }: SprintOverviewResponse): SprintReadinessItem[] {
   if (!progress) return [];
   const { issues, points, unestimatedIssues } = progress;
@@ -29,6 +36,7 @@ export function sprintReadiness({
       passed: !isSprintOverloaded(points, velocity),
       points,
       velocity: shown,
+      velocitySprints,
     });
   }
   return items;

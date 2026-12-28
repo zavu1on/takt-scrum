@@ -56,5 +56,42 @@
       "noIssuesLeft": "В спринте не осталось задач, поэтому burndown построен по числу задач",
       "unestimated": "Задач без оценки: {{count}}. В остатке они считаются за 0 SP"
     }
+  },
+  "tabs": {
+    "label": "Виды отчётов",
+    "burndown": "Burndown",
+    "velocity": "Velocity"
+  },
+  "velocity": {
+    "title": "Velocity",
+    "average_one": "Средняя velocity за {{count}} спринт: {{points}} SP",
+    "average_few": "Средняя velocity за {{count}} спринта: {{points}} SP",
+    "average_many": "Средняя velocity за {{count}} спринтов: {{points}} SP",
+    "average_other": "Средняя velocity за {{count}} спринта: {{points}} SP",
+    "description": "{{average}}. Последний завершённый «{{name}}»: коммит {{committed}} SP, выполнено {{completed}} SP",
+    "number": "№ {{number}}",
+    "legend": {
+      "label": "Легенда",
+      "committed": "Коммит",
+      "completed": "Выполнено",
+      "average": "Средняя velocity"
+    },
+    "explanation": "Коммит считается на старте спринта. Выполнено считается на завершении и включает задачи, добавленные после старта",
+    "table": {
+      "title": "Velocity по спринтам",
+      "number": "№",
+      "sprint": "Спринт",
+      "committed": "Коммит",
+      "completed": "Выполнено"
+    },
+    "notes": {
+      "noPoints": "Velocity считается в SP. В этих спринтах нет выполненных задач с оценкой, поэтому все значения равны 0",
+      "somePoints": "Спринтов без SP: {{count}}. В средней они считаются за 0"
+    },
+    "error": {
+      "title": "Не удалось загрузить velocity",
+      "retry": "Повторить"
+    },
+    "noCompleted": "Velocity появится после первого завершённого спринта"
   }
 }

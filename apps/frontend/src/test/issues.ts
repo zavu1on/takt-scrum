@@ -103,6 +103,7 @@ export const backlogIs = (issues: (IssueSummary | BacklogIssue)[]) =>
         },
       ],
       velocity: null,
+      velocitySprints: 0,
     };
     return HttpResponse.json(body);
   });
@@ -111,9 +112,10 @@ export const backlogIs = (issues: (IssueSummary | BacklogIssue)[]) =>
 export const backlogSectionsAre = (
   sections: BacklogResponse['sections'],
   velocity: number | null = null,
+  velocitySprints = velocity === null ? 0 : 3,
 ) =>
   http.get('*/api/organizations/:orgId/projects/:key/backlog', () =>
-    HttpResponse.json({ sections, velocity } satisfies BacklogResponse),
+    HttpResponse.json({ sections, velocity, velocitySprints } satisfies BacklogResponse),
   );
 
 /** Answers `GET .../projects/:key/backlog` with an API error. */

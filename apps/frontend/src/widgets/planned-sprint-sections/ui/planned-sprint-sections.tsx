@@ -100,7 +100,17 @@ function SprintSection({
                       points: totals.storyPoints,
                     })
                   : t('backlog:totals', { count: totals.count, points: totals.storyPoints })}
-                {velocity !== null && ` · ${t('sprints:section.velocity', { points: velocity })}`}
+                {velocity !== null && (
+                  <>
+                    {' · '}
+                    <span className="inline-block">
+                      {t('sprints:section.velocity', {
+                        count: backlog.velocitySprints,
+                        points: velocity,
+                      })}
+                    </span>
+                  </>
+                )}
               </span>
             </button>
           </h2>

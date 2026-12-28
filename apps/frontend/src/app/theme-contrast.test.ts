@@ -32,6 +32,8 @@ const COMMON_PAIRS: Pair[] = [
   { fg: 'success-text', bg: 'background', min: TEXT },
   { fg: 'warning-text', bg: 'background', min: TEXT },
   { fg: 'destructive', bg: 'background', min: TEXT },
+  // The columns of the velocity chart lie on the background.
+  { fg: 'primary', bg: 'background', min: UI },
   ...ISSUE_TYPES.map((type) => ({ fg: `issue-${type}`, bg: 'card', min: UI })),
   ...ISSUE_TYPES.map((type) => ({ fg: `issue-${type}`, bg: 'background', min: UI })),
   { fg: 'warning-text', bg: 'warning-soft', min: TEXT },

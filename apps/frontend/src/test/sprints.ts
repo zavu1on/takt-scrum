@@ -10,6 +10,8 @@ import type {
   SprintOverviewResponse,
   SprintScopeChange,
   StartSprintRequest,
+  VelocityReportResponse,
+  VelocityReportSprint,
 } from '@takt/contracts';
 import { http, HttpResponse } from 'msw';
 
@@ -119,6 +121,7 @@ export function makeSprintOverview(
     completedPoints: null,
     progress: { issues: 0, doneIssues: 0, points: 0, donePoints: 0, unestimatedIssues: 0 },
     velocity: null,
+    velocitySprints: 0,
     finalPulse: null,
     scopeChanges: [],
     ...overrides,
@@ -278,4 +281,42 @@ export const burndownFails = (status = 500, code?: string) =>
       { statusCode: status, error: 'Error', message: code ?? 'Failed', code },
       { status },
     ),
+  );
+
+/** A sprint of the velocity report: «Спринт N» of the given number. */
+export function makeVelocitySprint(
+  number: number,
+  committedPoints: number,
+  completedPoints: number,
+  name = `Спринт ${number}`,
+): VelocityReportSprint {
+  return { number, name, committedPoints, completedPoints };
+}
+
+/** The report of the example «четыре спринта». */
+export function makeVelocityReport(
+  overrides: Partial<VelocityReportResponse> = {},
+): VelocityReportResponse {
+  return {
+    sprints: [
+      makeVelocitySprint(1, 20, 10),
+      makeVelocitySprint(2, 20, 20),
+      makeVelocitySprint(3, 22, 21),
+      makeVelocitySprint(4, 18, 22),
+    ],
+    average: 18.25,
+    ...overrides,
+  };
+}
+
+const VELOCITY_PATH = '*/api/organizations/:orgId/projects/:key/sprints/velocity';
+
+/** Answers `GET .../sprints/velocity` with the report. */
+export const velocityReportIs = (report: VelocityReportResponse = makeVelocityReport()) =>
+  http.get(VELOCITY_PATH, () => HttpResponse.json(report));
+
+/** Answers `GET .../sprints/velocity` with an API error. */
+export const velocityReportFails = (status = 500) =>
+  http.get(VELOCITY_PATH, () =>
+    HttpResponse.json({ statusCode: status, error: 'Error', message: 'Failed' }, { status }),
   );

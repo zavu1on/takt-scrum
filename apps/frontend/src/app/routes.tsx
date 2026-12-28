@@ -20,6 +20,7 @@ import { ProjectReportsPage } from '@/pages/project-reports';
 import { ProjectSettingsPage } from '@/pages/project-settings';
 import { ProjectSprintPage } from '@/pages/project-sprint';
 import { ProjectSprintHistoryPage } from '@/pages/project-sprint-history';
+import { ProjectVelocityPage } from '@/pages/project-velocity';
 import { ProjectsPage } from '@/pages/projects';
 import { ResetPage } from '@/pages/reset';
 import { SettingsAccountPage } from '@/pages/settings-account';
@@ -35,6 +36,7 @@ import { ProjectLayout } from './project-layout';
 import { loadCurrentUser, redirectFromRoot, requireGuest, requireUser } from './route-guards';
 import { RootLayout } from './root-layout';
 import { OrgSettingsShell } from '@/widgets/org-settings-shell';
+import { ReportsShell } from '@/widgets/reports-shell';
 import { SettingsShell } from '@/widgets/settings-shell';
 
 export function createRoutes(queryClient: QueryClient): RouteObject[] {
@@ -93,7 +95,14 @@ export function createRoutes(queryClient: QueryClient): RouteObject[] {
                     { path: 'sprints', Component: ProjectSprintHistoryPage },
                     { path: 'sprints/active', Component: ProjectActiveSprintPage },
                     { path: 'sprints/:sprintNumber', Component: ProjectSprintPage },
-                    { path: 'reports', Component: ProjectReportsPage },
+                    {
+                      path: 'reports',
+                      Component: ReportsShell,
+                      children: [
+                        { index: true, Component: ProjectReportsPage },
+                        { path: 'velocity', Component: ProjectVelocityPage },
+                      ],
+                    },
                     { path: 'settings', Component: ProjectSettingsPage },
                   ],
                 },

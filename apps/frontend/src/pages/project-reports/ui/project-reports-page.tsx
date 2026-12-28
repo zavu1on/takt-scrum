@@ -6,6 +6,7 @@ import { startedSprintsQuery } from '@/entities/sprint';
 import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 import { Skeleton } from '@/shared/ui/skeleton';
+import { ReportsEmpty } from '@/widgets/reports-shell';
 import { SprintBurndownSection } from '@/widgets/sprint-burndown';
 
 function ReportsSkeleton() {
@@ -41,8 +42,7 @@ export function ProjectReportsPage() {
       return params;
     });
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6 md:px-6">
-      <h2 className="font-display text-xl leading-tight font-bold">{t('title')}</h2>
+    <>
       {started.isError && (
         <Alert variant="destructive">
           <AlertTitle>{t('error.title')}</AlertTitle>
@@ -65,12 +65,8 @@ export function ProjectReportsPage() {
         />
       ) : (
         // After a failed refetch an empty list may be out of date, so only the error is shown.
-        !started.isError && (
-          <div className="rounded-lg border border-dashed p-6">
-            <p className="font-display text-xl leading-tight font-bold">{t('empty')}</p>
-          </div>
-        )
+        !started.isError && <ReportsEmpty>{t('empty')}</ReportsEmpty>
       )}
-    </div>
+    </>
   );
 }
