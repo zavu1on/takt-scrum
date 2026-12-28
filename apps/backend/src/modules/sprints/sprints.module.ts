@@ -4,6 +4,7 @@ import { ProjectsModule } from '../projects/projects.module.js';
 import { Clock } from './application/ports/clock.js';
 import { ProjectLock } from './application/ports/project-lock.js';
 import { VisibleProjects } from './application/ports/visible-projects.js';
+import { FindSprintByNumberUseCase } from './application/use-cases/find-sprint-by-number.use-case.js';
 import { FindSprintRefsUseCase } from './application/use-cases/find-sprint-refs.use-case.js';
 import { GetActiveSprintCardsUseCase } from './application/use-cases/get-active-sprint-cards.use-case.js';
 import { ListAllActiveSprintsUseCase } from './application/use-cases/list-all-active-sprints.use-case.js';
@@ -62,6 +63,7 @@ import { SprintsController } from './presentation/sprints.controller.js';
     ListActiveSprintsUseCase,
     ListAllActiveSprintsUseCase,
     FindSprintRefsUseCase,
+    FindSprintByNumberUseCase,
     GetActiveSprintCardsUseCase,
     PlanSprintUseCase,
     StartSprintUseCase,
@@ -87,6 +89,7 @@ import { SprintsController } from './presentation/sprints.controller.js';
     ListActiveSprintsUseCase,
     ListAllActiveSprintsUseCase,
     FindSprintRefsUseCase,
+    FindSprintByNumberUseCase,
     ListOpenSprintsUseCase,
     GetSprintUseCase,
     GetSprintScopeUseCase,

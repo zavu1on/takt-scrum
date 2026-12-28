@@ -231,6 +231,26 @@ const ROUTES: {
   },
   {
     method: 'get',
+    path: '/api/organizations/:orgId/projects/:projectKey/sprints/:sprintNumber/retro',
+    adminOnly: false,
+  },
+  {
+    method: 'post',
+    path: '/api/organizations/:orgId/projects/:projectKey/sprints/:sprintNumber/retro/cards',
+    adminOnly: false,
+  },
+  {
+    method: 'patch',
+    path: '/api/organizations/:orgId/projects/:projectKey/sprints/:sprintNumber/retro/cards/:cardId',
+    adminOnly: false,
+  },
+  {
+    method: 'delete',
+    path: '/api/organizations/:orgId/projects/:projectKey/sprints/:sprintNumber/retro/cards/:cardId',
+    adminOnly: false,
+  },
+  {
+    method: 'get',
     path: '/api/organizations/:orgId/projects/:projectKey/board',
     adminOnly: false,
   },
@@ -255,6 +275,7 @@ const withId = (path: string, orgId: string) =>
     .replace(':issueId', randomUUID())
     .replace(':issueRef', randomUUID())
     .replace(':commentId', randomUUID())
+    .replace(':cardId', randomUUID())
     .replace(':notificationId', randomUUID())
     .replace(':sprintId', randomUUID())
     .replace(':sprintNumber', '1')
@@ -321,6 +342,14 @@ describe('tenant isolation (integration)', () => {
       orderBy: { id: 'asc' },
     }),
     checkIns: await kit.prisma.checkIn.findMany({
+      where: { organizationId },
+      orderBy: { id: 'asc' },
+    }),
+    retros: await kit.prisma.retro.findMany({
+      where: { organizationId },
+      orderBy: { id: 'asc' },
+    }),
+    retroCards: await kit.prisma.retroCard.findMany({
       where: { organizationId },
       orderBy: { id: 'asc' },
     }),

@@ -16,6 +16,7 @@ import { PULSE_ERROR_MAPPINGS } from './modules/pulse/presentation/pulse-error.m
 import { ORGANIZATION_ERROR_MAPPINGS } from './modules/organizations/presentation/organizations-error.mapping.js';
 import { NOTIFICATION_ERROR_MAPPINGS } from './modules/notifications/presentation/notifications-error.mapping.js';
 import { ISSUE_ERROR_MAPPINGS } from './modules/issues/presentation/issues-error.mapping.js';
+import { RETRO_ERROR_MAPPINGS } from './modules/retro/presentation/retro-error.mapping.js';
 import { SPRINT_ERROR_MAPPINGS } from './modules/sprints/presentation/sprints-error.mapping.js';
 import { PROJECT_ERROR_MAPPINGS } from './modules/projects/presentation/projects-error.mapping.js';
 import { PROFILE_ERROR_MAPPINGS } from './modules/profile/presentation/profile-error.mapping.js';
@@ -46,6 +47,7 @@ export function configureApp(app: INestApplication) {
       ...NOTIFICATION_ERROR_MAPPINGS,
       ...CHECK_IN_ERROR_MAPPINGS,
       ...PULSE_ERROR_MAPPINGS,
+      ...RETRO_ERROR_MAPPINGS,
     ]),
   );
   app.enableShutdownHooks();
