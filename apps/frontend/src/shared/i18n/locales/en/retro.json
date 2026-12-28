@@ -1,0 +1,40 @@
+{
+  "title": "Retro: {{name}}",
+  "columns": {
+    "went_well": "What went well",
+    "went_wrong": "What got in the way",
+    "try_next": "What to try next"
+  },
+  "empty": "No cards yet",
+  "toSprint": "Sprint page",
+  "error": {
+    "title": "Could not load the retro",
+    "retry": "Retry"
+  },
+  "notCompleted": "The retro opens after the sprint is completed",
+  "block": {
+    "title": "Retro",
+    "offer": "Collect cards: what went well, what got in the way and what to try next",
+    "start": "Start the retro",
+    "open": "Open the retro"
+  },
+  "add": {
+    "label": "New card: {{column}}",
+    "submit": "Add",
+    "counter": "{{length}} / {{max}}",
+    "failed": "Could not add the card",
+    "limit": "The retro already has {{max}} cards. Delete some to add a new one"
+  },
+  "card": {
+    "edit": "Edit",
+    "editLabel": "Card text",
+    "save": "Save",
+    "cancel": "Cancel",
+    "saveFailed": "Could not save the card",
+    "deletedWhileEditing": "The card was deleted, so the changes are not saved",
+    "delete": "Delete",
+    "deleteTitle": "Delete the card?",
+    "deleteDescription": "The card will disappear from the board for everyone.",
+    "deleteFailed": "Could not delete the card"
+  }
+}

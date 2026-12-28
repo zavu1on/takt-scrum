@@ -26,9 +26,9 @@ export function ProjectHeader({ organization, project }: ProjectHeaderProps) {
   const { t } = useTranslation('projects');
   const base = `/o/${organization.slug}/p/${project.key}`;
   // Two tabs are current on addresses other than their own link: «Спринт» leads to
-  // `sprints/active` but stands for the page of any sprint, and the sprint history at `sprints`
-  // belongs to «Отчёты».
-  const onSprintPage = useMatch('/o/:orgSlug/p/:projectKey/sprints/:segment') !== null;
+  // `sprints/active` but stands for the page of any sprint and its retro, and the sprint history
+  // at `sprints` belongs to «Отчёты».
+  const onSprintPage = useMatch('/o/:orgSlug/p/:projectKey/sprints/:segment/*') !== null;
   const onReports = useMatch('/o/:orgSlug/p/:projectKey/reports/*') !== null;
   const onHistory = useMatch('/o/:orgSlug/p/:projectKey/sprints') !== null;
   const computed = {

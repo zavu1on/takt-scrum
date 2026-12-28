@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeEach } from 'vitest';
 import { i18n } from '@/shared/i18n';
 import { checkInDigestIs, checkInDraftIs, myCheckInIs, todayCheckInsAre } from './check-ins';
 import { sprintPulseIs } from './pulse';
+import { retroIs } from './retro';
 import { server } from './server';
 
 // The first render of a page loads many modules, which can take over a second on a busy machine.
@@ -39,6 +40,8 @@ beforeEach(async () => {
     sprintPulseIs(),
     // The home reads it next to the active sprints.
     todayCheckInsAre([]),
+    // The page of a completed sprint reads its retro.
+    retroIs(),
   );
 });
 afterEach(() => {

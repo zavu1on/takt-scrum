@@ -50,6 +50,7 @@ import {
 } from '@/test/projects';
 import { makeSprintPulse, SPRINT_PULSE_PATH, sprintPulseFails, sprintPulseIs } from '@/test/pulse';
 import { renderWithProviders } from '@/test/render';
+import { makeRetro, makeRetroCard, retroFails, retroIs } from '@/test/retro';
 import { server } from '@/test/server';
 import {
   makeReportIssue,
@@ -455,12 +456,95 @@ describe('ProjectSprintPage', () => {
     };
   };
 
+  const retroBlock = () => screen.findByRole('region', { name: 'Ретро' });
+
+  it('offers to start the retro of a completed sprint without cards', async () => {
+    signedIn(completedOverview(5));
+    open();
+    const block = await retroBlock();
+
+    expect(
+      await within(block).findByText(
+        'Соберите карточки: что было хорошо, что мешало и что попробуем',
+      ),
+    ).toBeInTheDocument();
+    expect(within(block).getByRole('link', { name: 'Начать ретро' })).toHaveAttribute(
+      'href',
+      '/o/acme/p/TKT/sprints/1/retro',
+    );
+  });
+
+  it('leads to the retro without the offer when it already has a card', async () => {
+    signedIn(completedOverview(5));
+    server.use(retroIs(makeRetro({ cards: [makeRetroCard()] })));
+    open();
+    const block = await retroBlock();
+
+    expect(await within(block).findByRole('link', { name: 'Открыть ретро' })).toHaveAttribute(
+      'href',
+      '/o/acme/p/TKT/sprints/1/retro',
+    );
+    expect(screen.queryByRole('link', { name: 'Начать ретро' })).not.toBeInTheDocument();
+    expect(within(block).queryByText(/Соберите карточки/)).not.toBeInTheDocument();
+  });
+
+  it('gives a Viewer only the link to the retro', async () => {
+    signedIn(completedOverview(5), VIEWER);
+    server.use(retroIs(makeRetro()));
+    const { router } = open();
+    const block = await retroBlock();
+    const link = await within(block).findByRole('link', { name: 'Открыть ретро' });
+    expect(screen.queryByRole('link', { name: 'Начать ретро' })).not.toBeInTheDocument();
+
+    await userEvent.click(link);
+
+    expect(router.state.location.pathname).toBe('/o/acme/p/TKT/sprints/1/retro');
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Ретро: Спринт 1' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Начать ретро' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the link to the retro when the number of cards does not load', async () => {
+    signedIn(completedOverview(5));
+    server.use(retroFails(500));
+    open();
+    const block = await retroBlock();
+
+    expect(await within(block).findByRole('link', { name: 'Открыть ретро' })).toBeInTheDocument();
+    expect(screen.getByText('Коммит: 8 SP · Выполнено: 5 SP')).toBeInTheDocument();
+  });
+
+  it('shows a skeleton in place of the link while the retro loads', async () => {
+    signedIn(completedOverview(5));
+    server.use(
+      http.get('*/api/organizations/:orgId/projects/:key/sprints/:sprintNumber/retro', () =>
+        delay('infinite'),
+      ),
+    );
+    open();
+    const block = await retroBlock();
+
+    expect(block.querySelector('[aria-busy="true"]')).toBeInTheDocument();
+    expect(within(block).queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it.each(['planned', 'active'] as const)('has no «Ретро» block on a %s sprint', async (status) => {
+    const overview = makeSprintOverview();
+    signedIn({ ...overview, sprint: { ...overview.sprint, status } });
+    open();
+    await title();
+
+    expect(screen.queryByRole('region', { name: 'Ретро' })).not.toBeInTheDocument();
+  });
+
   it('shows only the result and the scope log of a completed sprint', async () => {
     signedIn(completedOverview(5));
     open();
     await title();
     expect(screen.getByText('Завершён')).toBeInTheDocument();
     expect(screen.getByText('Коммит: 8 SP · Выполнено: 5 SP')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Ретро' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Отчёт по спринту' })).toBeInTheDocument();
     expect(logItems()).toHaveLength(1);
     expect(screen.queryByText(/Сейчас:/)).not.toBeInTheDocument();

@@ -17,6 +17,7 @@ import { ProjectActiveSprintPage } from '@/pages/project-active-sprint';
 import { ProjectBacklogPage } from '@/pages/project-backlog';
 import { ProjectBoardPage } from '@/pages/project-board';
 import { ProjectReportsPage } from '@/pages/project-reports';
+import { ProjectRetroPage } from '@/pages/project-retro';
 import { ProjectSettingsPage } from '@/pages/project-settings';
 import { ProjectSprintPage } from '@/pages/project-sprint';
 import { ProjectSprintHistoryPage } from '@/pages/project-sprint-history';
@@ -94,6 +95,7 @@ export function createRoutes(queryClient: QueryClient): RouteObject[] {
                     { path: 'board/issues/:issueKey', Component: ProjectBoardPage },
                     { path: 'sprints/active', Component: ProjectActiveSprintPage },
                     { path: 'sprints/:sprintNumber', Component: ProjectSprintPage },
+                    { path: 'sprints/:sprintNumber/retro', Component: ProjectRetroPage },
                     {
                       // No path: the frame is shared by two addresses and stays between them.
                       Component: ReportsShell,

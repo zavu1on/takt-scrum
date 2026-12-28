@@ -26,6 +26,7 @@ import {
   projectVisitsAccepted,
 } from '@/test/projects';
 import { renderWithProviders } from '@/test/render';
+import { retroIs } from '@/test/retro';
 import { server } from '@/test/server';
 import {
   makeSprintOverview,
@@ -194,6 +195,16 @@ describe('ProjectLayout', () => {
     expect(screen.getByRole('link', { name: 'Отчёты' })).not.toHaveAttribute('aria-current');
     expect(screen.queryByRole('heading', { name: 'Отчёты' })).not.toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Виды отчётов' })).not.toBeInTheDocument();
+  });
+
+  it('marks «Спринт», not «Отчёты», as current on the retro board', async () => {
+    signedIn();
+    server.use(retroIs());
+    renderWithProviders('/o/acme/p/TKT/sprints/1/retro');
+
+    await screen.findByRole('heading', { level: 2, name: 'Ретро: Спринт 1' });
+    expect(screen.getByRole('link', { name: 'Спринт' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Отчёты' })).not.toHaveAttribute('aria-current');
   });
 
   it('marks «Отчёты», not «Спринт», as current on the sprint history', async () => {

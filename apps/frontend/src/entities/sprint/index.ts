@@ -35,3 +35,5 @@ export {
 export { SprintBurndownChart } from './ui/sprint-burndown-chart';
 export { ScopeChangeItem } from './ui/scope-change-item';
 export { sprintReportRows, type SprintReportRowId } from './model/sprint-report';
+export { isSprintNumber } from './model/is-sprint-number';
+export { SprintNotFound } from './ui/sprint-not-found';

@@ -15,6 +15,7 @@ import { ReadinessChecklist } from './readiness-checklist';
 import { SprintOverviewHeader } from './sprint-overview-header';
 import { SprintPulse } from './sprint-pulse';
 import { SprintReport } from './sprint-report';
+import { SprintRetro } from './sprint-retro';
 import { SprintScopeChanges } from './sprint-scope-changes';
 
 interface SprintOverviewProps {
@@ -24,6 +25,8 @@ interface SprintOverviewProps {
   canManage: boolean;
   /** Tells whether the user has the `check_in` permission. */
   canCheckIn: boolean;
+  /** Tells whether the user has the `join_retro` permission. */
+  canJoinRetro: boolean;
   overview: SprintOverviewResponse;
   /** The time zone of the organization. */
   timeZone: string;
@@ -35,6 +38,7 @@ export function SprintOverview({
   projectKey,
   canManage,
   canCheckIn,
+  canJoinRetro,
   overview,
   timeZone,
 }: SprintOverviewProps) {
@@ -78,6 +82,14 @@ export function SprintOverview({
           </p>
           <PulseReadingLine reading={overview.finalPulse} />
         </div>
+      )}
+      {sprint.status === 'completed' && (
+        <SprintRetro
+          organizationId={organizationId}
+          projectKey={projectKey}
+          sprintNumber={sprint.number}
+          canJoin={canJoinRetro}
+        />
       )}
       {sprint.status === 'active' && (
         <SprintPulse
