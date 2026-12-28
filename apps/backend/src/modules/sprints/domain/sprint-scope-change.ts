@@ -67,3 +67,9 @@ export class IssueEstimateChangedInSprint extends SprintScopeChange {
     return new IssueEstimateChangedInSprint(base, from, to);
   }
 }
+
+/** The order of the scope log: by time, and by id for entries of the same time. */
+export function oldestFirst(a: SprintScopeChange, b: SprintScopeChange): number {
+  // Ids are UUID v7, so they keep the order of entries made in the same millisecond.
+  return a.occurredAt.getTime() - b.occurredAt.getTime() || a.id.localeCompare(b.id);
+}

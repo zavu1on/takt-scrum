@@ -6,6 +6,7 @@ import {
   type SprintScopeChangeBase,
 } from '../../domain/sprint-scope-change.js';
 import { SprintStatuses } from '../../domain/sprint-statuses.js';
+import { SprintScopeItem, SprintScopeOutcomes } from '../../domain/sprint-scope-item.js';
 import { SprintNotFoundError } from '../../domain/sprints.errors.js';
 import { FakeSprintIssues } from '../../testing/fake-sprint-issues.js';
 import { FakeSprintUserDirectory } from '../../testing/fake-sprint-user-directory.js';
@@ -32,6 +33,7 @@ const setup = () => {
     new GetProjectVelocityUseCase(sprints),
     gateway,
     new SprintScopeLogReader(scope, gateway, users),
+    scope,
   );
   const overview = (number: number) => useCase.execute({ projectId: 'project-1', number });
   return { sprints, issues, scope, overview };
@@ -51,6 +53,47 @@ const entry = (
   actorId,
   occurredAt: new Date(`2027-01-06T${time}:00Z`),
 });
+
+/**
+ * «Обычный спринт», completed: `TKT-4` added, `TKT-2` re-estimated from 3 to 5, `TKT-3` removed.
+ * The records are saved out of the order of the numbers.
+ */
+const completeOrdinarySprint = async (s: ReturnType<typeof setup>) => {
+  await s.sprints.add(
+    aSprint({
+      number: 1,
+      status: SprintStatuses.Completed,
+      committedPoints: 10,
+      completedPoints: 5,
+    }),
+  );
+  for (const [number, committed, pointsAtAdd, outcome] of [
+    [4, false, 3, SprintScopeOutcomes.CarriedOver],
+    [2, true, 3, SprintScopeOutcomes.CarriedOver],
+    [3, true, 2, SprintScopeOutcomes.Removed],
+    [1, true, 5, SprintScopeOutcomes.Done],
+  ] as const) {
+    s.issues.refOf({ id: `issue-${number}`, number, title: `Задача ${number}`, deleted: false });
+    await s.scope.save(
+      SprintScopeItem.restore({
+        sprintId: 'sprint-1',
+        organizationId: 'org-1',
+        issueId: `issue-${number}`,
+        addedAt: new Date('2027-01-04T09:00:00Z'),
+        removedAt:
+          outcome === SprintScopeOutcomes.Removed ? new Date('2027-01-06T12:00:00Z') : null,
+        committed,
+        pointsAtAdd,
+        outcome,
+      }),
+    );
+  }
+  await s.scope.append(IssueAddedToSprint.of(entry('c1', 'issue-4', 'anna', '10:00'), 3));
+  await s.scope.append(
+    IssueEstimateChangedInSprint.of(entry('c2', 'issue-2', 'anna', '11:00'), 3, 5),
+  );
+  await s.scope.append(IssueRemovedFromSprint.of(entry('c3', 'issue-3', 'anna', '12:00'), 2));
+};
 
 describe('GetSprintOverviewUseCase', () => {
   it('returns an active sprint with its commitment, no completed points and the progress', async () => {
@@ -218,5 +261,87 @@ describe('GetSprintOverviewUseCase', () => {
 
     expect(scopeChanges).toHaveLength(1);
     expect(scopeChanges[0]?.actor).toBeNull();
+  });
+
+  it('returns the report of a completed sprint with its issues by number', async () => {
+    const s = setup();
+    await completeOrdinarySprint(s);
+
+    const { report } = await s.overview(1);
+
+    expect(report?.points).toEqual({
+      committed: 10,
+      added: 3,
+      estimateChange: 2,
+      completed: 5,
+      carriedOver: 8,
+      removed: 2,
+    });
+    expect(report?.issues.map(({ issue }) => [issue.number, issue.title])).toEqual([
+      [1, 'Задача 1'],
+      [2, 'Задача 2'],
+      [3, 'Задача 3'],
+      [4, 'Задача 4'],
+    ]);
+    expect(report?.issues[1]).toMatchObject({
+      committed: true,
+      outcome: 'carried_over',
+      firstPoints: 3,
+      lastPoints: 5,
+    });
+  });
+
+  it.each([SprintStatuses.Active, SprintStatuses.Planned])(
+    'returns no report and reads no records for a %s sprint',
+    async (status) => {
+      const s = setup();
+      await s.sprints.add(aSprint({ number: 1, status }));
+
+      const result = await s.overview(1);
+
+      expect(result.report).toBeNull();
+      expect(s.scope.reads).not.toContain('listItems');
+    },
+  );
+
+  it('returns the report of a sprint completed before the final Pulse was stored', async () => {
+    const s = setup();
+    await completeOrdinarySprint(s);
+
+    const result = await s.overview(1);
+
+    expect(result.sprint.finalPulse).toBeNull();
+    expect(result.report?.points).toEqual({
+      committed: 10,
+      added: 3,
+      estimateChange: 2,
+      completed: 5,
+      carriedOver: 8,
+      removed: 2,
+    });
+  });
+
+  it('orders the issues of the report by number, not by key text', async () => {
+    const s = setup();
+    await s.sprints.add(aSprint({ number: 1, status: SprintStatuses.Completed }));
+    for (const number of [10, 9]) {
+      s.issues.refOf({ id: `issue-${number}`, number, title: 'Задача', deleted: false });
+      await s.scope.save(
+        SprintScopeItem.restore({
+          sprintId: 'sprint-1',
+          organizationId: 'org-1',
+          issueId: `issue-${number}`,
+          addedAt: new Date('2027-01-04T09:00:00Z'),
+          removedAt: null,
+          committed: true,
+          pointsAtAdd: 1,
+          outcome: SprintScopeOutcomes.Done,
+        }),
+      );
+    }
+
+    const { report } = await s.overview(1);
+
+    expect(report?.issues.map(({ issue }) => issue.number)).toEqual([9, 10]);
   });
 });

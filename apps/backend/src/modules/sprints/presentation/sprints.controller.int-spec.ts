@@ -1075,6 +1075,7 @@ describe('sprints (integration)', () => {
         velocity: null,
         velocitySprints: 0,
         scopeChanges: [],
+        report: null,
       });
     });
 
@@ -2037,6 +2038,306 @@ describe('sprints (integration)', () => {
       const res = await burndown(w, 1, at(5), stranger.cookie).expect(404);
 
       expect(errorOf(res.body).code).toBe('ORGANIZATION_NOT_FOUND');
+    });
+  });
+
+  describe('report of a completed sprint', () => {
+    type World = Awaited<ReturnType<typeof world>>;
+
+    const issuesUrl = (w: World) => `/api/organizations/${w.org.id}/projects/TKT/issues`;
+
+    const overviewOf = async (w: World, number: number, cookie = w.anna.cookie) =>
+      sprintOverviewResponseSchema.parse(
+        (await kit.send('get', `${w.base()}/${number}`, cookie).expect(200)).body,
+      );
+
+    const change = (w: World, issueId: string, body: object) =>
+      kit
+        .send('patch', `${issuesUrl(w)}/${issueId}`, w.anna.cookie)
+        .send(body)
+        .expect(200);
+
+    const moveTo = (w: World, issueId: string, sprintId: string | null) =>
+      kit
+        .send('put', `${issuesUrl(w)}/${issueId}/backlog-position`, w.anna.cookie)
+        .send({ sprintId, afterIssueId: null })
+        .expect(204);
+
+    const remove = (w: World, issueId: string) =>
+      kit.send('delete', `${issuesUrl(w)}/${issueId}`, w.anna.cookie).expect(204);
+
+    const start = (w: World, sprintId: string) =>
+      kit
+        .send('post', `${w.base()}/${sprintId}/start`, w.anna.cookie)
+        .send({ goal: 'Запустить онбординг', startDate: '2027-01-04', endDate: '2027-01-17' })
+        .expect(200);
+
+    const complete = (w: World, sprintId: string) =>
+      kit
+        .send('post', `${w.base()}/${sprintId}/complete`, w.anna.cookie)
+        .send({ openIssuesTo: 'backlog' })
+        .expect(200);
+
+    /** «Тихий спринт» before the completion: `TKT-1` to `TKT-3` of 5, 3 and 2 SP, the first done. */
+    const quietSprint = async () => {
+      const w = await world();
+      const sprintId = await planned(w);
+      const { id: first } = await addIssue(w, sprintId, 'Первая', 5);
+      const { id: second } = await addIssue(w, sprintId, 'Вторая', 3);
+      const { id: third } = await addIssue(w, sprintId, 'Третья', 2);
+      await start(w, sprintId);
+      await change(w, first, { status: 'done' });
+      return { w, sprintId, first, second, third };
+    };
+
+    /** «Обычный спринт», completed: `TKT-4` added, `TKT-2` re-estimated, `TKT-3` removed. */
+    const ordinarySprint = async () => {
+      const quiet = await quietSprint();
+      const { w, sprintId, second, third } = quiet;
+      await addIssue(w, sprintId, 'Четвёртая', 3);
+      await change(w, second, { storyPoints: 5 });
+      await moveTo(w, third, null);
+      await complete(w, sprintId);
+      return quiet;
+    };
+
+    const ordinaryPoints = {
+      committed: 10,
+      added: 3,
+      estimateChange: 2,
+      completed: 5,
+      carriedOver: 8,
+      removed: 2,
+    };
+
+    it('returns the sums and the issues of the ordinary sprint by number', async () => {
+      const { w } = await ordinarySprint();
+
+      const { report } = await overviewOf(w, 1);
+
+      expect(report?.points).toEqual(ordinaryPoints);
+      expect(report?.issues.map((issue) => [issue.key, issue.title, issue.deleted])).toEqual([
+        ['TKT-1', 'Первая', false],
+        ['TKT-2', 'Вторая', false],
+        ['TKT-3', 'Третья', false],
+        ['TKT-4', 'Четвёртая', false],
+      ]);
+    });
+
+    it('returns no report for an active and for a planned sprint', async () => {
+      const { w } = await quietSprint();
+      await planned(w, 'Спринт 2');
+
+      expect((await overviewOf(w, 1)).report).toBeNull();
+      expect((await overviewOf(w, 2)).report).toBeNull();
+    });
+
+    it('gives an organization Member outside the project the same report as the Lead', async () => {
+      const { w } = await ordinarySprint();
+
+      const viewer = await overviewOf(w, 1, w.gleb.cookie);
+      const lead = await overviewOf(w, 1);
+
+      expect(viewer.report).toEqual(lead.report);
+      expect(viewer.report?.points).toEqual(ordinaryPoints);
+    });
+
+    type Quiet = Awaited<ReturnType<typeof quietSprint>>;
+
+    interface Equality {
+      points: number[];
+      issues: number[];
+      places: Record<string, (string | number | null)[]>;
+    }
+
+    /**
+     * The report of `Спринт 1` as the equality reads it. «Коммит» and «Выполнено» must also be the
+     * numbers that the start and the completion wrote into the sprint.
+     */
+    const equalityOf = async (w: World): Promise<Equality> => {
+      const { sprint, completedPoints, report } = await overviewOf(w, 1);
+      if (report === null) throw new Error('The sprint has no report');
+      const { points, issues } = report;
+      expect(points.committed).toBe(sprint.committedPoints);
+      expect(points.completed).toBe(completedPoints);
+      const count = (matches: (issue: (typeof issues)[number]) => boolean) =>
+        issues.filter(matches).length;
+      return {
+        /** Committed + added + estimate change = completed + carried over + removed. */
+        points: [
+          points.committed,
+          points.added,
+          points.estimateChange,
+          points.completed,
+          points.carriedOver,
+          points.removed,
+        ],
+        /** Committed + added = completed + carried over + removed. */
+        issues: [
+          count((issue) => issue.committed),
+          count((issue) => !issue.committed),
+          count((issue) => issue.outcome === 'done'),
+          count((issue) => issue.outcome === 'carried_over'),
+          count((issue) => issue.outcome === 'removed'),
+        ],
+        /** For each issue: where from, how it ended, the first and the last estimate. */
+        places: Object.fromEntries(
+          issues.map((issue) => [
+            issue.key,
+            [
+              issue.committed ? 'committed' : 'added',
+              issue.outcome,
+              issue.firstPoints,
+              issue.lastPoints,
+              ...(issue.deleted ? ['deleted'] : []),
+            ],
+          ]),
+        ),
+      };
+    };
+
+    const untouched = {
+      'TKT-1': ['committed', 'done', 5, 5],
+      'TKT-2': ['committed', 'carried_over', 3, 3],
+      'TKT-3': ['committed', 'carried_over', 2, 2],
+    };
+    const quietEquality = {
+      points: [10, 0, 0, 5, 5, 0],
+      issues: [3, 0, 1, 2, 0],
+      places: untouched,
+    };
+
+    it('reads the ordinary sprint as 10 + 3 + 2 = 5 + 8 + 2 and 3 + 1 = 1 + 2 + 1', async () => {
+      const { w } = await ordinarySprint();
+
+      expect(await equalityOf(w)).toEqual({
+        points: [10, 3, 2, 5, 8, 2],
+        issues: [3, 1, 1, 2, 1],
+        places: {
+          'TKT-1': ['committed', 'done', 5, 5],
+          'TKT-2': ['committed', 'carried_over', 3, 5],
+          'TKT-3': ['committed', 'removed', 2, 2],
+          'TKT-4': ['added', 'carried_over', 3, 3],
+        },
+      });
+    });
+
+    it.each<{
+      rule: string;
+      act: (quiet: Quiet) => Promise<unknown>;
+      expected: Equality;
+    }>([
+      {
+        rule: 'counts an added issue that is not done as added and carried over',
+        act: ({ w, sprintId }) => addIssue(w, sprintId, 'Четвёртая', 3),
+        expected: {
+          points: [10, 3, 0, 5, 8, 0],
+          issues: [3, 1, 1, 3, 0],
+          places: { ...untouched, 'TKT-4': ['added', 'carried_over', 3, 3] },
+        },
+      },
+      {
+        rule: 'counts an added issue that left again as added and removed',
+        act: async ({ w, sprintId }) => {
+          const { id } = await addIssue(w, sprintId, 'Четвёртая', 3);
+          await moveTo(w, id, null);
+        },
+        expected: {
+          points: [10, 3, 0, 5, 5, 3],
+          issues: [3, 1, 1, 2, 1],
+          places: { ...untouched, 'TKT-4': ['added', 'removed', 3, 3] },
+        },
+      },
+      {
+        rule: 'keeps a committed issue that left, got a new estimate and came back as committed',
+        act: async ({ w, sprintId, second }) => {
+          await moveTo(w, second, null);
+          await change(w, second, { storyPoints: 5 });
+          await moveTo(w, second, sprintId);
+        },
+        expected: {
+          points: [10, 0, 2, 5, 7, 0],
+          issues: [3, 0, 1, 2, 0],
+          places: { ...untouched, 'TKT-2': ['committed', 'carried_over', 3, 5] },
+        },
+      },
+      {
+        rule: 'counts an added issue that left and came back once',
+        act: async ({ w, sprintId }) => {
+          const { id } = await addIssue(w, sprintId, 'Четвёртая', 3);
+          await moveTo(w, id, null);
+          await moveTo(w, id, sprintId);
+        },
+        expected: {
+          points: [10, 3, 0, 5, 8, 0],
+          issues: [3, 1, 1, 3, 0],
+          places: { ...untouched, 'TKT-4': ['added', 'carried_over', 3, 3] },
+        },
+      },
+      {
+        rule: 'counts an issue deleted before the completion as removed',
+        act: ({ w, third }) => remove(w, third),
+        expected: {
+          points: [10, 0, 0, 5, 3, 2],
+          issues: [3, 0, 1, 1, 1],
+          places: { ...untouched, 'TKT-3': ['committed', 'removed', 2, 2, 'deleted'] },
+        },
+      },
+      {
+        rule: 'counts a done issue that left the sprint as removed',
+        act: ({ w, first }) => moveTo(w, first, null),
+        expected: {
+          points: [10, 0, 0, 0, 5, 5],
+          issues: [3, 0, 0, 2, 1],
+          places: { ...untouched, 'TKT-1': ['committed', 'removed', 5, 5] },
+        },
+      },
+      {
+        rule: 'counts an issue without an estimate as 0 SP and as one issue',
+        act: ({ w, sprintId }) => addIssue(w, sprintId, 'Без оценки'),
+        expected: {
+          points: [10, 0, 0, 5, 5, 0],
+          issues: [3, 1, 1, 3, 0],
+          places: { ...untouched, 'TKT-4': ['added', 'carried_over', null, null] },
+        },
+      },
+    ])('$rule', async ({ act, expected }) => {
+      const quiet = await quietSprint();
+      await act(quiet);
+      await complete(quiet.w, quiet.sprintId);
+
+      expect(await equalityOf(quiet.w)).toEqual(expected);
+    });
+
+    it.each<{
+      rule: string;
+      act: (quiet: Quiet) => Promise<unknown>;
+      expected: Equality;
+    }>([
+      {
+        rule: 'keeps a done issue as completed when it goes back to work after the completion',
+        act: ({ w, first }) => change(w, first, { status: 'in_progress' }),
+        expected: quietEquality,
+      },
+      {
+        rule: 'keeps a done issue as completed and marks it when it is deleted after the completion',
+        act: ({ w, first }) => remove(w, first),
+        expected: {
+          ...quietEquality,
+          places: { ...untouched, 'TKT-1': ['committed', 'done', 5, 5, 'deleted'] },
+        },
+      },
+      {
+        rule: 'keeps the estimate of the completion when it changes afterwards',
+        act: ({ w, second }) => change(w, second, { storyPoints: 8 }),
+        expected: quietEquality,
+      },
+    ])('$rule', async ({ act, expected }) => {
+      const quiet = await quietSprint();
+      await complete(quiet.w, quiet.sprintId);
+      await act(quiet);
+
+      expect(await equalityOf(quiet.w)).toEqual(expected);
     });
   });
 });

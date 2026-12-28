@@ -1,6 +1,10 @@
 import type { CalendarDate } from '../../../shared/domain/calendar-date.js';
 import type { BurndownCutoff, BurndownIdealDay, BurndownPeriod } from './burndown-period.js';
-import { type SprintScopeChange, SprintScopeChangeKinds } from './sprint-scope-change.js';
+import {
+  oldestFirst,
+  type SprintScopeChange,
+  SprintScopeChangeKinds,
+} from './sprint-scope-change.js';
 
 /** A change of the status of an issue, seen as done or not done. */
 export interface DoneChange {
@@ -137,11 +141,6 @@ function scopeAt(
     const points = members.get(issue.issueId);
     return points === undefined ? [] : [{ issue, points }];
   });
-}
-
-function oldestFirst(a: SprintScopeChange, b: SprintScopeChange): number {
-  // Ids are UUID v7, so they keep the order of entries made in the same millisecond.
-  return a.occurredAt.getTime() - b.occurredAt.getTime() || a.id.localeCompare(b.id);
 }
 
 function countIssues(members: readonly ScopeMember[]): number {
