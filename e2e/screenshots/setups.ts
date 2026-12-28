@@ -803,6 +803,137 @@ async function openM4Sprint(page: Page, path: string, zone: string) {
   return `${resolved}#shot`;
 }
 
+/** Wednesday of the second week of "Спринт 5", the active sprint of the M5 screens. */
+const M5_NOW = '2027-03-10T09:00:00Z';
+
+/**
+ * Project TKT with four completed sprints and the active "Спринт 5". "Спринт 4" and "Спринт 5"
+ * have scope changes on several days, so the report and the burndown have something to show.
+ * Requests go in the order of their server time.
+ */
+async function seedM5(page: Page) {
+  const org = await ownOrganization(page);
+  await expectOk(
+    await page.request.patch(`${BACKEND_URL}/api/organizations/${org.id}`, {
+      headers: { Origin: APP_ORIGIN },
+      data: { timezone: 'Europe/Moscow' },
+    }),
+    'timezone',
+  );
+  await createProject(page, org, 'Takt', 'TKT');
+  const base = `/organizations/${org.id}/projects/TKT`;
+
+  const issue = async (at: string, title: string, storyPoints: number) => {
+    const data = { type: 'task', title, storyPoints };
+    const response = await sendAt(page.request, at, 'POST', `${base}/issues`, data);
+    return (await response.json()) as { id: string; key: string };
+  };
+  type Issue = Awaited<ReturnType<typeof issue>>;
+  const move = (at: string, item: Issue, sprintId: string | null) =>
+    sendAt(page.request, at, 'PUT', `${base}/issues/${item.id}/backlog-position`, {
+      sprintId,
+      afterIssueId: null,
+    });
+  const change = (at: string, item: Issue, data: unknown) =>
+    sendAt(page.request, at, 'PATCH', `${base}/issues/${item.key}`, data);
+  const sprint = async (at: string, name: string, startDate: string, endDate: string) => {
+    const data = { name, startDate, endDate };
+    const response = await sendAt(page.request, at, 'POST', `${base}/sprints`, data);
+    return { id: ((await response.json()) as { id: string }).id, startDate, endDate };
+  };
+  type Sprint = Awaited<ReturnType<typeof sprint>>;
+  const start = (at: string, { id, startDate, endDate }: Sprint, goal: string) =>
+    sendAt(page.request, at, 'POST', `${base}/sprints/${id}/start`, { goal, startDate, endDate });
+  const complete = (at: string, { id }: Sprint) =>
+    sendAt(page.request, at, 'POST', `${base}/sprints/${id}/complete`, {
+      openIssuesTo: 'backlog',
+    });
+  /** A sprint where everything happens on its first and its last day. */
+  const shortSprint = async (
+    name: string,
+    startDate: string,
+    endDate: string,
+    done: number[],
+    left: number[],
+  ) => {
+    const first = `${startDate}T07:00:00Z`;
+    const created = await sprint(first, name, startDate, endDate);
+    const items: Issue[] = [];
+    for (const [index, points] of [...done, ...left].entries()) {
+      const item = await issue(first, `${name}: задача ${index + 1}`, points);
+      await move(first, item, created.id);
+      items.push(item);
+    }
+    await start(first, created, `Цель: ${name}`);
+    for (const item of items.slice(0, done.length)) {
+      await change(`${endDate}T12:00:00Z`, item, { status: 'done' });
+    }
+    await complete(`${endDate}T13:00:00Z`, created);
+  };
+
+  await shortSprint('Спринт 1', '2027-01-04', '2027-01-15', [5, 8], [5, 3]);
+  await shortSprint('Спринт 2', '2027-01-18', '2027-01-29', [8, 5, 5, 3], []);
+  await shortSprint('Спринт 3', '2027-02-01', '2027-02-12', [13, 5, 3], [2]);
+
+  const sprint4 = await sprint('2027-02-15T07:00:00Z', 'Спринт 4', '2027-02-15', '2027-02-26');
+  const report: Issue[] = [];
+  for (const [title, points] of [
+    ['Форма входа', 5],
+    ['Участники проекта', 8],
+    ['Настроить CI', 3],
+    ['Падает экспорт', 2],
+    ['Обновить README', 1],
+  ] as const) {
+    const item = await issue('2027-02-15T07:00:00Z', title, points);
+    await move('2027-02-15T07:00:00Z', item, sprint4.id);
+    report.push(item);
+  }
+  await start('2027-02-15T08:00:00Z', sprint4, 'Запустить онбординг');
+  await change('2027-02-16T12:00:00Z', report[0]!, { status: 'done' });
+  const hotfix = await issue('2027-02-17T09:00:00Z', 'Падает вход по ссылке', 3);
+  await move('2027-02-17T09:00:00Z', hotfix, sprint4.id);
+  await change('2027-02-18T09:00:00Z', report[1]!, { storyPoints: 13 });
+  await move('2027-02-19T09:00:00Z', report[4]!, null);
+  await change('2027-02-22T12:00:00Z', report[2]!, { status: 'done' });
+  await change('2027-02-24T12:00:00Z', hotfix, { status: 'done' });
+  await complete('2027-02-26T13:00:00Z', sprint4);
+
+  const first = '2027-03-01T07:00:00Z';
+  const sprint5 = await sprint(first, 'Спринт 5', '2027-03-01', '2027-03-12');
+  const work: Issue[] = [];
+  for (const [title, points] of [
+    ['Уведомления по почте', 8],
+    ['Фильтры бэклога', 5],
+    ['Экспорт отчёта', 5],
+    ['Права Viewer', 3],
+    ['Тёмная тема писем', 3],
+    ['Получить ключи от хостинга', 2],
+  ] as const) {
+    const item = await issue(first, title, points);
+    await move(first, item, sprint5.id);
+    work.push(item);
+  }
+  await start('2027-03-01T08:00:00Z', sprint5, 'Выпустить уведомления');
+  await change('2027-03-02T12:00:00Z', work[1]!, { status: 'done' });
+  const urgent = await issue('2027-03-03T09:00:00Z', 'Срочно: письма уходят дважды', 5);
+  await move('2027-03-03T09:00:00Z', urgent, sprint5.id);
+  await change('2027-03-04T12:00:00Z', work[3]!, { status: 'done' });
+  await change('2027-03-05T09:00:00Z', work[0]!, { storyPoints: 13 });
+  await move('2027-03-08T09:00:00Z', work[4]!, null);
+  await change('2027-03-08T12:00:00Z', urgent, { status: 'done' });
+  await change('2027-03-09T12:00:00Z', work[2]!, { status: 'done' });
+
+  await page.setExtraHTTPHeaders({ 'X-Takt-Now': M5_NOW });
+  await page.clock.setFixedTime(new Date(M5_NOW));
+  return { org, base, issue, move, sprint };
+}
+
+/** Seeds M5 and opens `path` with the organization filled in, once `loaded` is visible. */
+async function openM5(page: Page, path: string, loaded: (page: Page) => Locator) {
+  const { org } = await seedM5(page);
+  return openLoaded(page, path.replace(':orgSlug', org.slug), loaded(page));
+}
+
 /** Setups by name, referenced from the `setup` field of a route in the routes file. */
 export const screenshotSetups: Record<string, ScreenshotSetup> = {
   /** Signed-in user with a pending invitation from another organization. */
@@ -1319,6 +1450,44 @@ export const screenshotSetups: Record<string, ScreenshotSetup> = {
       page,
       path.replace(':orgSlug', org.slug),
       page.getByRole('main').getByText(/Пульс: \d+ из 100/),
+    );
+  },
+
+  /** Burndown of the active "Спринт 5" with scope changes; the path uses `:orgSlug`. */
+  'm5-burndown': (page, path) =>
+    openM5(page, path, () => page.getByRole('region', { name: 'Изменения скоупа' })),
+
+  /** Velocity of four completed sprints; the path uses `:orgSlug`. */
+  'm5-velocity': (page, path) =>
+    openM5(page, path, () => page.getByRole('table', { name: 'Velocity по спринтам' })),
+
+  /** Completed "Спринт 4" with the list of carried over issues open; the path uses `:orgSlug`. */
+  'm5-sprint-report': async (page, path) => {
+    const resolved = await openM5(page, path, () =>
+      page.getByRole('region', { name: 'Отчёт по спринту' }),
+    );
+    const report = page.getByRole('region', { name: 'Отчёт по спринту' });
+    await report.getByRole('button', { name: /^Перенесено/ }).click();
+    await expect(report.getByRole('list', { name: /^Перенесено/ })).toBeVisible();
+    return resolved;
+  },
+
+  /** The «Спринты» tab with four completed sprints; the path uses `:orgSlug`. */
+  'm5-sprints': (page, path) =>
+    openM5(page, path, () => page.getByRole('link', { name: 'Спринт 4' })),
+
+  /**
+   * Backlog with the planned "Спринт 6", whose header names the number of sprints in the
+   * velocity; the path uses `:orgSlug`.
+   */
+  'm5-backlog-velocity': async (page, path) => {
+    const { org, issue, move, sprint } = await seedM5(page);
+    const planned = await sprint(M5_NOW, 'Спринт 6', '2027-03-15', '2027-03-26');
+    await move(M5_NOW, await issue(M5_NOW, 'Дайджест по пятницам', 8), planned.id);
+    return openLoaded(
+      page,
+      path.replace(':orgSlug', org.slug),
+      page.getByText(/Velocity за 3 спринта/),
     );
   },
 };
