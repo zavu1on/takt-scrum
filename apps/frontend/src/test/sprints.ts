@@ -8,6 +8,7 @@ import type {
   SprintDefaultsResponse,
   SprintHistoryItem,
   SprintOverviewResponse,
+  SprintReport,
   SprintScopeChange,
   StartSprintRequest,
   VelocityReportResponse,
@@ -124,6 +125,50 @@ export function makeSprintOverview(
     velocitySprints: 0,
     finalPulse: null,
     scopeChanges: [],
+    report: null,
+    ...overrides,
+  };
+}
+
+/** An issue of the report: committed with 5 SP and done, unless the test says otherwise. */
+export function makeReportIssue(
+  key: string,
+  overrides: Partial<SprintReport['issues'][number]> = {},
+): SprintReport['issues'][number] {
+  return {
+    key,
+    title: `Задача ${key}`,
+    deleted: false,
+    committed: true,
+    outcome: 'done',
+    firstPoints: 5,
+    lastPoints: 5,
+    ...overrides,
+  };
+}
+
+/** The report of the example «обычный спринт» of the spec. */
+export function makeSprintReport(overrides: Partial<SprintReport> = {}): SprintReport {
+  return {
+    points: {
+      committed: 10,
+      added: 3,
+      estimateChange: 2,
+      completed: 5,
+      carriedOver: 8,
+      removed: 2,
+    },
+    issues: [
+      makeReportIssue('TKT-1'),
+      makeReportIssue('TKT-2', { outcome: 'carried_over', firstPoints: 3, lastPoints: 5 }),
+      makeReportIssue('TKT-3', { outcome: 'removed', firstPoints: 2, lastPoints: 2 }),
+      makeReportIssue('TKT-4', {
+        committed: false,
+        outcome: 'carried_over',
+        firstPoints: 3,
+        lastPoints: 3,
+      }),
+    ],
     ...overrides,
   };
 }

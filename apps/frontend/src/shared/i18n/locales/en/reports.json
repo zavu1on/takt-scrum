@@ -58,7 +58,8 @@
   "tabs": {
     "label": "Report views",
     "burndown": "Burndown",
-    "velocity": "Velocity"
+    "velocity": "Velocity",
+    "sprints": "Sprints"
   },
   "velocity": {
     "title": "Velocity",

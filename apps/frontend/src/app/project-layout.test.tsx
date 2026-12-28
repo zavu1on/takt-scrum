@@ -190,17 +190,25 @@ describe('ProjectLayout', () => {
       'aria-current',
       'page',
     );
+    // The page of a sprint stays outside the frame of the reports.
+    expect(screen.getByRole('link', { name: 'Отчёты' })).not.toHaveAttribute('aria-current');
+    expect(screen.queryByRole('heading', { name: 'Отчёты' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Виды отчётов' })).not.toBeInTheDocument();
   });
 
-  it('keeps the «Спринт» tab current on the sprint history, still leading to the active one', async () => {
+  it('marks «Отчёты», not «Спринт», as current on the sprint history', async () => {
     signedIn();
-    server.use(sprintHistoryIs([]));
+    server.use(sprintHistoryIs([]), startedSprintsAre([]));
     renderWithProviders('/o/acme/p/TKT/sprints');
 
-    const tab = await screen.findByRole('link', { name: 'Спринт' });
-    expect(tab).toHaveAttribute('aria-current', 'page');
-    expect(tab).toHaveAttribute('href', '/o/acme/p/TKT/sprints/active');
-    expect(screen.getByRole('link', { name: 'Бэклог' })).not.toHaveAttribute('aria-current');
+    const nav = await screen.findByRole('navigation', { name: 'Разделы проекта' });
+    const reports = within(nav).getByRole('link', { name: 'Отчёты' });
+    expect(reports).toHaveAttribute('aria-current', 'page');
+    expect(reports).toHaveAttribute('href', '/o/acme/p/TKT/reports');
+    const sprint = within(nav).getByRole('link', { name: 'Спринт' });
+    expect(sprint).not.toHaveAttribute('aria-current');
+    expect(sprint).toHaveAttribute('href', '/o/acme/p/TKT/sprints/active');
+    expect(within(nav).getByRole('link', { name: 'Бэклог' })).not.toHaveAttribute('aria-current');
   });
 
   it.each(['NOPE', 'BET'])('shows «Проект не найден» for %s', async (key) => {

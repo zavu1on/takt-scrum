@@ -25,19 +25,17 @@ export function SprintHistory({ items, labelledBy }: SprintHistoryProps) {
   return (
     <ul aria-labelledby={labelledBy} className="flex flex-col gap-3">
       {items.map(({ sprint, completedPoints, finalPulse }) => (
-        // The link of the name covers the whole row, so its accessible name stays short.
-        <li
-          key={sprint.id}
-          className="relative flex flex-col gap-1 rounded-lg border p-4 transition-colors duration-(--duration-micro) hover:border-foreground/40"
-        >
-          <h3 className="font-display text-lg leading-tight font-bold wrap-anywhere">
+        // Only the name is a link, so the rest of the row can be selected with the mouse.
+        // The smaller top padding leaves room for the 44 px high link.
+        <li key={sprint.id} className="flex flex-col gap-1 rounded-lg border px-4 pt-1.5 pb-4">
+          <h4 className="-mb-1 font-display text-lg leading-tight font-bold wrap-anywhere">
             <Link
               to={`../sprints/${sprint.number}`}
-              className="outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
+              className="inline-flex min-h-11 max-w-full items-center rounded-sm py-2.5 underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               {sprint.name}
             </Link>
-          </h3>
+          </h4>
           <p className="text-sm text-muted-foreground">
             {formatSprintDates(sprint.startDate, sprint.endDate, i18n.language, { withYear: true })}
           </p>

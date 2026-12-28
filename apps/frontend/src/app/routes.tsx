@@ -92,15 +92,20 @@ export function createRoutes(queryClient: QueryClient): RouteObject[] {
                     { path: 'issues/:issueKey', Component: ProjectBacklogPage },
                     { path: 'board', Component: ProjectBoardPage },
                     { path: 'board/issues/:issueKey', Component: ProjectBoardPage },
-                    { path: 'sprints', Component: ProjectSprintHistoryPage },
                     { path: 'sprints/active', Component: ProjectActiveSprintPage },
                     { path: 'sprints/:sprintNumber', Component: ProjectSprintPage },
                     {
-                      path: 'reports',
+                      // No path: the frame is shared by two addresses and stays between them.
                       Component: ReportsShell,
                       children: [
-                        { index: true, Component: ProjectReportsPage },
-                        { path: 'velocity', Component: ProjectVelocityPage },
+                        {
+                          path: 'reports',
+                          children: [
+                            { index: true, Component: ProjectReportsPage },
+                            { path: 'velocity', Component: ProjectVelocityPage },
+                          ],
+                        },
+                        { path: 'sprints', Component: ProjectSprintHistoryPage },
                       ],
                     },
                     { path: 'settings', Component: ProjectSettingsPage },

@@ -2,10 +2,12 @@ import { useTranslation } from 'react-i18next';
 import { NavLink, Outlet } from 'react-router';
 import { cn } from '@/shared/lib/utils';
 
-// `end`: without it «Burndown» would stay current on the addresses under it.
+// The addresses are relative to the project. `end`: without it «Burndown» would stay current on
+// the addresses under it.
 const TABS = [
-  { to: '.', end: true, labelKey: 'tabs.burndown' },
-  { to: 'velocity', end: false, labelKey: 'tabs.velocity' },
+  { to: 'reports', end: true, labelKey: 'tabs.burndown' },
+  { to: 'reports/velocity', end: false, labelKey: 'tabs.velocity' },
+  { to: 'sprints', end: true, labelKey: 'tabs.sprints' },
 ] as const;
 
 /** Frame of the reports: the heading, the tabs of the report views and the chosen view. */

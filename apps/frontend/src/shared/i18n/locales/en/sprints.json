@@ -136,5 +136,31 @@
     "summary": "Committed: {{committed}} SP · Completed: {{completed}} SP · {{percent}}",
     "percent": "{{value}}%",
     "noPercent": "—"
+  },
+  "report": {
+    "title": "Sprint report",
+    "entered": "Went into the sprint: {{points}} SP",
+    "ended": "How it ended: {{points}} SP",
+    "estimates": "Committed and added are counted by the estimate at the moment of entering the sprint, and the outcome by the last estimate before the completion",
+    "issues_one": "{{count}} issue",
+    "issues_other": "{{count}} issues",
+    "row": "{{name}}: {{issues}} · {{points}} SP",
+    "rows": {
+      "committed": "Committed",
+      "added": "Added after the start",
+      "estimateChange": "Estimate changes",
+      "completed": "Completed",
+      "carriedOver": "Carried over",
+      "removed": "Removed"
+    },
+    "points": "{{points}} SP",
+    "deleted": "Deleted",
+    "noEstimate": "No estimate",
+    "outcomes": {
+      "done": "Completed",
+      "carried_over": "Carried over",
+      "removed": "Removed"
+    },
+    "estimatePair": "{{before}} → {{after}} SP"
   }
 }

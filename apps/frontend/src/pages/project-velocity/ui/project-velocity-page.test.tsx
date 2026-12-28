@@ -15,9 +15,11 @@ import { server } from '@/test/server';
 import {
   burndownIs,
   makeBurndown,
+  makeSprintHistoryItem,
   makeSprintOverview,
   makeVelocityReport,
   makeVelocitySprint,
+  sprintHistoryIs,
   startedSprintsAre,
   startedSprintsFail,
   velocityReportFails,
@@ -100,7 +102,7 @@ describe('ProjectVelocityPage', () => {
       expect(router.state.location.search).toBe('?sprint=1');
     });
 
-    it('shows the heading, both tabs and the burndown to a viewer', async () => {
+    it('shows the heading, the three tabs and the burndown to a viewer', async () => {
       signedIn();
       open(REPORTS);
       expect(await screen.findByRole('img', { name: /^Burndown «Спринт 1»/ })).toBeInTheDocument();
@@ -109,7 +111,24 @@ describe('ProjectVelocityPage', () => {
         within(await reportTabs())
           .getAllByRole('link')
           .map((link) => link.textContent),
-      ).toEqual(['Burndown', 'Velocity']);
+      ).toEqual(['Burndown', 'Velocity', 'Спринты']);
+    });
+
+    it('opens the history from the «Спринты» tab and keeps «Отчёты» current', async () => {
+      signedIn();
+      server.use(sprintHistoryIs([makeSprintHistoryItem()]));
+      const { router } = open(REPORTS);
+      await userEvent.click(within(await reportTabs()).getByRole('link', { name: 'Спринты' }));
+      expect(await screen.findByRole('list', { name: 'История спринтов' })).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/o/acme/p/TKT/sprints');
+      const tabs = await reportTabs();
+      expect(currentTab(tabs)).toEqual(['Спринты']);
+      expect(currentTab(projectTabs())).toEqual(['Отчёты']);
+      expect(
+        within(tabs)
+          .getAllByRole('link')
+          .map((link) => link.getAttribute('href')),
+      ).toEqual([REPORTS, `${REPORTS}/velocity`, '/o/acme/p/TKT/sprints']);
     });
   });
 
@@ -369,7 +388,7 @@ describe('ProjectVelocityPage', () => {
       signedIn(EMPTY);
       open();
       expect(await screen.findByText(NO_COMPLETED)).toBeInTheDocument();
-      expect(within(await reportTabs()).getAllByRole('link')).toHaveLength(2);
+      expect(within(await reportTabs()).getAllByRole('link')).toHaveLength(3);
       expect(screen.queryByText(NO_STARTED)).not.toBeInTheDocument();
       expectNoChart();
     });
@@ -402,7 +421,7 @@ describe('ProjectVelocityPage', () => {
       server.use(velocityReportFails());
       open();
       expect(await screen.findByText('Не удалось загрузить velocity')).toBeInTheDocument();
-      expect(within(await reportTabs()).getAllByRole('link')).toHaveLength(2);
+      expect(within(await reportTabs()).getAllByRole('link')).toHaveLength(3);
       expectNoChart();
       server.use(velocityReportIs());
       await userEvent.click(screen.getByRole('button', { name: 'Повторить' }));

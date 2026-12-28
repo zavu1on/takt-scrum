@@ -25,8 +25,16 @@ interface ProjectHeaderProps {
 export function ProjectHeader({ organization, project }: ProjectHeaderProps) {
   const { t } = useTranslation('projects');
   const base = `/o/${organization.slug}/p/${project.key}`;
-  // The «Спринт» tab leads to `sprints/active`, but it is current on the page of any sprint.
-  const onSprintPage = useMatch('/o/:orgSlug/p/:projectKey/sprints/*') !== null;
+  // Two tabs are current on addresses other than their own link: «Спринт» leads to
+  // `sprints/active` but stands for the page of any sprint, and the sprint history at `sprints`
+  // belongs to «Отчёты».
+  const onSprintPage = useMatch('/o/:orgSlug/p/:projectKey/sprints/:segment') !== null;
+  const onReports = useMatch('/o/:orgSlug/p/:projectKey/reports/*') !== null;
+  const onHistory = useMatch('/o/:orgSlug/p/:projectKey/sprints') !== null;
+  const computed = {
+    sprint: { to: `${base}/sprints/active`, isActive: onSprintPage },
+    reports: { to: `${base}/reports`, isActive: onReports || onHistory },
+  };
   return (
     <header className="flex flex-col gap-3 border-b px-4 pt-6 md:px-6">
       <div className="flex items-center justify-between gap-3">
@@ -41,15 +49,15 @@ export function ProjectHeader({ organization, project }: ProjectHeaderProps) {
       </div>
       <nav aria-label={t('project.tabsLabel')} className="-mb-px flex gap-2 sm:gap-4">
         {TABS.map((tab) =>
-          tab === 'sprint' ? (
+          tab === 'sprint' || tab === 'reports' ? (
             // Not a `NavLink`: it would compare only the address of the link.
             <Link
               key={tab}
-              to={`${base}/sprints/active`}
-              aria-current={onSprintPage ? 'page' : undefined}
-              className={tabClassName(onSprintPage)}
+              to={computed[tab].to}
+              aria-current={computed[tab].isActive ? 'page' : undefined}
+              className={tabClassName(computed[tab].isActive)}
             >
-              {t('project.tabs.sprint')}
+              {t(`project.tabs.${tab}`)}
             </Link>
           ) : (
             <NavLink

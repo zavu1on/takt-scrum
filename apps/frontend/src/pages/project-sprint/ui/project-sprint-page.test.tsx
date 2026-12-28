@@ -6,6 +6,7 @@ import type {
   ProjectAccess,
   SprintOverviewResponse,
   SprintPulseResponse,
+  SprintReport,
 } from '@takt/contracts';
 import { focusManager } from '@tanstack/react-query';
 import { delay, http, HttpResponse } from 'msw';
@@ -51,8 +52,10 @@ import { makeSprintPulse, SPRINT_PULSE_PATH, sprintPulseFails, sprintPulseIs } f
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
 import {
+  makeReportIssue,
   makeScopeChange,
   makeSprintOverview,
+  makeSprintReport,
   sprintDefaultsAre,
   sprintHistoryIs,
   sprintIsCompleted,
@@ -444,6 +447,7 @@ describe('ProjectSprintPage', () => {
       velocity: 5,
       velocitySprints: 3,
       scopeChanges: [makeScopeChange()],
+      report: makeSprintReport(),
     });
     return {
       ...overview,
@@ -457,6 +461,7 @@ describe('ProjectSprintPage', () => {
     await title();
     expect(screen.getByText('Завершён')).toBeInTheDocument();
     expect(screen.getByText('Коммит: 8 SP · Выполнено: 5 SP')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Отчёт по спринту' })).toBeInTheDocument();
     expect(logItems()).toHaveLength(1);
     expect(screen.queryByText(/Сейчас:/)).not.toBeInTheDocument();
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
@@ -479,6 +484,11 @@ describe('ProjectSprintPage', () => {
     open();
     await title();
     expect(screen.getByText('Пульс: нет данных')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('region', { name: 'Отчёт по спринту' })).getByRole('heading', {
+        name: 'Вошло в спринт: 15 SP',
+      }),
+    ).toBeInTheDocument();
   });
 
   it('shows no completed points as 0', async () => {
@@ -2847,5 +2857,323 @@ describe('ProjectSprintPage: live Pulse', () => {
     release();
     await waitFor(() => expect(section).toHaveTextContent('76 из 100'));
     expect(screen.queryByText('Не удалось загрузить пульс')).not.toBeInTheDocument();
+  });
+});
+
+/** The page of a completed «Спринт 1» with the given report. */
+const completedWithReport = (
+  report = makeSprintReport(),
+  extra: Partial<SprintOverviewResponse> = {},
+) => {
+  const overview = makeSprintOverview({ progress: null, completedPoints: 5, report, ...extra });
+  return {
+    ...overview,
+    sprint: { ...overview.sprint, status: 'completed' as const, committedPoints: 10 },
+  };
+};
+
+const reportSection = () => screen.getByRole('region', { name: 'Отчёт по спринту' });
+
+/** The report of «тихий спринт»: no changes of the scope and no changes of estimates. */
+const quietReport = (tkt2Points = 3, points: Partial<SprintReport['points']> = {}) =>
+  makeSprintReport({
+    points: {
+      committed: 10,
+      added: 0,
+      estimateChange: 0,
+      completed: 5,
+      carriedOver: 5,
+      removed: 0,
+      ...points,
+    },
+    issues: [
+      makeReportIssue('TKT-1'),
+      makeReportIssue('TKT-2', {
+        outcome: 'carried_over',
+        firstPoints: 3,
+        lastPoints: tkt2Points as 2 | 3,
+      }),
+      makeReportIssue('TKT-3', { outcome: 'carried_over', firstPoints: 2, lastPoints: 2 }),
+    ],
+  });
+
+/** Tells whether the second element comes after the first one in the document. */
+const follows = (first: HTMLElement, second: HTMLElement) =>
+  Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+describe('ProjectSprintPage: report of the completed sprint', () => {
+  it('shows the same sum for what went into the sprint and for how it ended', async () => {
+    signedIn(completedWithReport());
+    open();
+    await title();
+    const report = within(reportSection());
+    expect(report.getByRole('heading', { name: 'Вошло в спринт: 15 SP' })).toBeInTheDocument();
+    expect(report.getByRole('heading', { name: 'Чем закончилось: 15 SP' })).toBeInTheDocument();
+    expect(
+      report.getByText(
+        'Коммит и добавленное посчитаны по оценке на момент попадания в спринт, а итог по последней оценке до завершения',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('counts the issues and the points of each number', async () => {
+    signedIn(completedWithReport());
+    open();
+    await title();
+    const report = within(reportSection());
+    for (const row of [
+      'Коммит: 3 задачи · 10 SP',
+      'Добавлено после старта: 1 задача · 3 SP',
+      'Изменение оценок: 1 задача · +2 SP',
+      'Выполнено: 1 задача · 5 SP',
+      'Перенесено: 2 задачи · 8 SP',
+      'Убрано: 1 задача · 2 SP',
+    ]) {
+      expect(report.getByText(row)).toBeInTheDocument();
+    }
+  });
+
+  it('shows the commitment as both sums of a sprint without changes of the scope', async () => {
+    signedIn(completedWithReport(quietReport()));
+    open();
+    await title();
+    const report = within(reportSection());
+    expect(report.getByRole('heading', { name: 'Вошло в спринт: 10 SP' })).toBeInTheDocument();
+    expect(report.getByRole('heading', { name: 'Чем закончилось: 10 SP' })).toBeInTheDocument();
+    expect(report.getByText('Изменение оценок: 0 задач · 0 SP')).toBeInTheDocument();
+  });
+
+  it('writes a lower sum of estimates with the minus sign', async () => {
+    signedIn(completedWithReport(quietReport(2, { estimateChange: -1, carriedOver: 4 })));
+    open();
+    await title();
+    expect(
+      within(reportSection()).getByText('Изменение оценок: 1 задача · \u22121 SP'),
+    ).toBeInTheDocument();
+  });
+
+  it('counts the issues of a team that does not estimate', async () => {
+    const unestimated = { firstPoints: null, lastPoints: null };
+    signedIn(
+      completedWithReport(
+        makeSprintReport({
+          points: {
+            committed: 0,
+            added: 0,
+            estimateChange: 0,
+            completed: 0,
+            carriedOver: 0,
+            removed: 0,
+          },
+          issues: [
+            makeReportIssue('TKT-1', unestimated),
+            makeReportIssue('TKT-2', { outcome: 'carried_over', ...unestimated }),
+          ],
+        }),
+      ),
+    );
+    open();
+    await title();
+    const report = within(reportSection());
+    expect(report.getByText('Коммит: 2 задачи · 0 SP')).toBeInTheDocument();
+    expect(report.getByText('Выполнено: 1 задача · 0 SP')).toBeInTheDocument();
+    expect(report.getByText('Перенесено: 1 задача · 0 SP')).toBeInTheDocument();
+  });
+
+  it('puts the report between the final Pulse and the scope log', async () => {
+    signedIn(completedWithReport(makeSprintReport(), { scopeChanges: [makeScopeChange()] }));
+    open();
+    await title();
+    expect(follows(screen.getByText('Пульс: нет данных'), reportSection())).toBe(true);
+    expect(follows(reportSection(), screen.getByRole('region', { name: 'Изменения скоупа' }))).toBe(
+      true,
+    );
+  });
+
+  it.each(['active', 'planned'] as const)(
+    'has no report while the sprint is %s',
+    async (status) => {
+      const overview = makeSprintOverview();
+      signedIn({
+        ...overview,
+        sprint: { ...overview.sprint, status },
+        progress: status === 'active' ? overview.progress : null,
+      });
+      open();
+      await title();
+      expect(screen.queryByRole('region', { name: 'Отчёт по спринту' })).not.toBeInTheDocument();
+    },
+  );
+});
+
+const rowButton = (name: string) =>
+  within(reportSection()).getByRole('button', { name: new RegExp(`^${name}:`) });
+
+const rowList = (name: string) =>
+  within(reportSection()).getByRole('list', { name: new RegExp(`^${name}:`) });
+
+const rowItems = (name: string) => within(rowList(name)).getAllByRole('listitem');
+
+/** Renders the page of a completed sprint and waits for its report. */
+async function openReport(report = makeSprintReport()) {
+  signedIn(completedWithReport(report));
+  const view = open();
+  await title();
+  return view;
+}
+
+describe('ProjectSprintPage: issues behind the numbers of the report', () => {
+  it('opens the carried over issues with the estimates they were counted by', async () => {
+    await openReport();
+    const row = rowButton('Перенесено');
+    expect(row).toHaveAttribute('aria-expanded', 'false');
+    expect(rowList('Перенесено').closest('[inert]')).not.toBeNull();
+
+    await userEvent.click(row);
+
+    expect(row).toHaveAttribute('aria-expanded', 'true');
+    expect(row).toHaveAttribute('aria-controls', rowList('Перенесено').closest('[id]')!.id);
+    expect(rowList('Перенесено').closest('[inert]')).toBeNull();
+    const [second, fourth] = rowItems('Перенесено');
+    expect(rowItems('Перенесено')).toHaveLength(2);
+    expect(second).toHaveTextContent('TKT-2');
+    expect(second).toHaveTextContent('Задача TKT-2');
+    expect(within(second!).getByText('5 SP')).toBeInTheDocument();
+    expect(fourth).toHaveTextContent('TKT-4');
+    expect(within(fourth!).getByText('3 SP')).toBeInTheDocument();
+    expect(within(second!).getByRole('link', { name: 'TKT-2' })).toHaveAttribute(
+      'href',
+      '/o/acme/p/TKT/issues/TKT-2',
+    );
+  });
+
+  it('does not open a number without issues and leaves it out of the Tab order', async () => {
+    await openReport(
+      makeSprintReport({
+        points: {
+          committed: 5,
+          added: 0,
+          estimateChange: 0,
+          completed: 5,
+          carriedOver: 0,
+          removed: 0,
+        },
+        issues: [makeReportIssue('TKT-1')],
+      }),
+    );
+    const report = within(reportSection());
+    expect(report.getByText('Убрано: 0 задач · 0 SP')).toBeInTheDocument();
+    expect(report.queryByRole('button', { name: /^Убрано:/ })).not.toBeInTheDocument();
+    expect(report.getAllByRole('button')).toHaveLength(2);
+  });
+
+  it('opens a list and then the card of an issue with the keyboard', async () => {
+    const { router } = await openReport();
+    server.use(
+      http.get('*/api/organizations/:orgId/projects/:key/issues/TKT-3', () =>
+        HttpResponse.json(makeIssueDetail({ key: 'TKT-3', title: 'Задача TKT-3' })),
+      ),
+      commentsAre([]),
+      projectMembersAre([]),
+      labelsAre([]),
+      backlogIs([]),
+    );
+    const row = rowButton('Убрано');
+
+    row.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(row).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.tab();
+    expect(within(rowList('Убрано')).getByRole('link', { name: 'TKT-3' })).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+
+    expect(router.state.location.pathname).toBe('/o/acme/p/TKT/issues/TKT-3');
+    expect(await screen.findByRole('dialog', { name: /TKT-3/ })).toBeInTheDocument();
+  });
+
+  it('keeps an open list when another one opens', async () => {
+    await openReport();
+    await userEvent.click(rowButton('Коммит'));
+    await userEvent.click(rowButton('Перенесено'));
+    expect(rowButton('Коммит')).toHaveAttribute('aria-expanded', 'true');
+    expect(rowButton('Перенесено')).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('marks a deleted issue and does not link to its card', async () => {
+    await openReport(
+      makeSprintReport({
+        issues: [makeReportIssue('TKT-3', { outcome: 'removed', deleted: true })],
+      }),
+    );
+    await userEvent.click(rowButton('Убрано'));
+    const [item] = rowItems('Убрано');
+    expect(item).toHaveTextContent('TKT-3');
+    expect(item).toHaveTextContent('Задача TKT-3');
+    expect(within(item!).getByText('Удалена')).toBeInTheDocument();
+    expect(within(item!).queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('says that an issue of a list has no estimate', async () => {
+    await openReport(
+      makeSprintReport({
+        issues: [
+          makeReportIssue('TKT-5', {
+            committed: false,
+            outcome: 'carried_over',
+            firstPoints: null,
+            lastPoints: null,
+          }),
+        ],
+      }),
+    );
+    await userEvent.click(rowButton('Добавлено после старта'));
+    const [item] = rowItems('Добавлено после старта');
+    expect(item).toHaveTextContent('TKT-5');
+    expect(within(item!).getByText('Нет оценки')).toBeInTheDocument();
+  });
+
+  it('says how each committed and each added issue ended', async () => {
+    await openReport();
+    await userEvent.click(rowButton('Коммит'));
+    const [first, second, third] = rowItems('Коммит');
+    expect(rowItems('Коммит')).toHaveLength(3);
+    expect(within(first!).getByText('5 SP')).toBeInTheDocument();
+    expect(within(first!).getByText('Выполнена')).toBeInTheDocument();
+    expect(within(second!).getByText('3 SP')).toBeInTheDocument();
+    expect(within(second!).getByText('Перенесена')).toBeInTheDocument();
+    expect(within(third!).getByText('2 SP')).toBeInTheDocument();
+    expect(within(third!).getByText('Убрана')).toBeInTheDocument();
+
+    await userEvent.click(rowButton('Добавлено после старта'));
+    const [fourth] = rowItems('Добавлено после старта');
+    expect(within(fourth!).getByText('Перенесена')).toBeInTheDocument();
+  });
+
+  it('shows the first and the last estimate of the changed issues', async () => {
+    await openReport();
+    await userEvent.click(rowButton('Изменение оценок'));
+    const [item] = rowItems('Изменение оценок');
+    expect(rowItems('Изменение оценок')).toHaveLength(1);
+    expect(item).toHaveTextContent('TKT-2');
+    expect(within(item!).getByText('3 \u2192 5 SP')).toBeInTheDocument();
+  });
+
+  it('shows a dash for an estimate that appeared after the start', async () => {
+    await openReport(
+      makeSprintReport({
+        issues: [
+          makeReportIssue('TKT-5', {
+            committed: false,
+            outcome: 'carried_over',
+            firstPoints: null,
+            lastPoints: 2,
+          }),
+        ],
+      }),
+    );
+    await userEvent.click(rowButton('Изменение оценок'));
+    const [item] = rowItems('Изменение оценок');
+    expect(item).toHaveTextContent('TKT-5');
+    expect(within(item!).getByText('\u2014 \u2192 2 SP')).toBeInTheDocument();
   });
 });

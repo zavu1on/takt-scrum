@@ -60,7 +60,8 @@
   "tabs": {
     "label": "Виды отчётов",
     "burndown": "Burndown",
-    "velocity": "Velocity"
+    "velocity": "Velocity",
+    "sprints": "Спринты"
   },
   "velocity": {
     "title": "Velocity",

@@ -146,5 +146,33 @@
     "summary": "Коммит: {{committed}} SP · Выполнено: {{completed}} SP · {{percent}}",
     "percent": "{{value}}%",
     "noPercent": "—"
+  },
+  "report": {
+    "title": "Отчёт по спринту",
+    "entered": "Вошло в спринт: {{points}} SP",
+    "ended": "Чем закончилось: {{points}} SP",
+    "estimates": "Коммит и добавленное посчитаны по оценке на момент попадания в спринт, а итог по последней оценке до завершения",
+    "issues_one": "{{count}} задача",
+    "issues_few": "{{count}} задачи",
+    "issues_many": "{{count}} задач",
+    "issues_other": "{{count}} задачи",
+    "row": "{{name}}: {{issues}} · {{points}} SP",
+    "rows": {
+      "committed": "Коммит",
+      "added": "Добавлено после старта",
+      "estimateChange": "Изменение оценок",
+      "completed": "Выполнено",
+      "carriedOver": "Перенесено",
+      "removed": "Убрано"
+    },
+    "points": "{{points}} SP",
+    "deleted": "Удалена",
+    "noEstimate": "Нет оценки",
+    "outcomes": {
+      "done": "Выполнена",
+      "carried_over": "Перенесена",
+      "removed": "Убрана"
+    },
+    "estimatePair": "{{before}} → {{after}} SP"
   }
 }

@@ -14,6 +14,7 @@ import { CheckInDigest } from './check-in-digest';
 import { ReadinessChecklist } from './readiness-checklist';
 import { SprintOverviewHeader } from './sprint-overview-header';
 import { SprintPulse } from './sprint-pulse';
+import { SprintReport } from './sprint-report';
 import { SprintScopeChanges } from './sprint-scope-changes';
 
 interface SprintOverviewProps {
@@ -135,6 +136,7 @@ export function SprintOverview({
           issueHref={(key) => `../issues/${key}`}
         />
       )}
+      {overview.report && <SprintReport report={overview.report} />}
       {sprint.status === 'planned' ? (
         <ReadinessChecklist overview={overview} />
       ) : (
