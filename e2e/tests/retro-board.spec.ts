@@ -118,8 +118,9 @@ test.describe('retro of one member', () => {
     await page.goto(`/o/${acme.slug}/p/TKT/sprints/1/retro`);
     const text = cardsOf(page, 'Что мешало').getByText('Сборка:');
     await expect(text).toBeVisible();
-    // The rendered text: a lost line break or read markup would change it.
-    expect(await text.innerText()).toBe('Сборка:\n<b>40 минут</b>');
+    // A string would have its white space normalized and hide a lost line break, a RegExp does not.
+    // `useInnerText` reads the rendered text, so read markup would change it too.
+    await expect(text).toHaveText(/^Сборка:\n<b>40 минут<\/b>$/, { useInnerText: true });
 
     await page.goto(`/o/${acme.slug}/p/TKT/sprints/1`);
     await expect(retroBlock(page).getByRole('link', { name: 'Открыть ретро' })).toBeVisible();
