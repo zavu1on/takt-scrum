@@ -2,7 +2,7 @@
 
 ## 1. [contracts] Ответ Sprint Replay
 
-- [ ] 1.1 [contracts] Добавить в область `retro` схему ответа сводки и предел списков по design D2, экспортировать их из `src/index.ts`; тесты принимают полный ответ, пустую кардиограмму с пустым трендом и пустые списки и отклоняют шестую задачу в списке, 0 дней блокировки, кардиограмму без дней и ответ без `quietDays` (covers sprint-replay: Сводка обычного спринта, Спринт завершён до снапшотов и чек-инов, Шесть задач с застоем). `verify: pnpm --filter @takt/contracts typecheck && pnpm --filter @takt/contracts test && pnpm --filter @takt/contracts build`
+- [x] 1.1 [contracts] Добавить в область `retro` схему ответа сводки и предел списков по design D2, экспортировать их из `src/index.ts`; тесты принимают полный ответ, пустую кардиограмму с пустым трендом и пустые списки и отклоняют шестую задачу в списке, 0 дней блокировки, кардиограмму без дней и ответ без `quietDays` (covers sprint-replay: Сводка обычного спринта, Спринт завершён до снапшотов и чек-инов, Шесть задач с застоем). `verify: pnpm --filter @takt/contracts typecheck && pnpm --filter @takt/contracts test && pnpm --filter @takt/contracts build`
 
 ## 2. [backend] Кардиограмма и тренд завершённого спринта
 
