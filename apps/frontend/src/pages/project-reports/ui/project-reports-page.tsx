@@ -35,6 +35,11 @@ export function ProjectReportsPage() {
   // Without a choice the first one is shown: the active sprint, else the last completed one.
   const sprint =
     chosen === null ? sprints?.[0] : sprints?.find(({ number }) => String(number) === chosen);
+  // The cached list may be older than the start of a sprint. So while it is empty or lacks the
+  // chosen sprint, it proves nothing until it is read again successfully.
+  const checking = !sprint && started.isFetching;
+  // The error of an earlier read is kept during a refetch and would hide that a retry runs.
+  const failed = started.isError && !checking;
   // A new history entry, so «Back» returns to the sprint before.
   const selectSprint = (number: number) =>
     setSearchParams((params) => {
@@ -43,7 +48,7 @@ export function ProjectReportsPage() {
     });
   return (
     <>
-      {started.isError && (
+      {failed && (
         <Alert variant="destructive">
           <AlertTitle>{t('error.title')}</AlertTitle>
           <AlertDescription>
@@ -53,8 +58,8 @@ export function ProjectReportsPage() {
           </AlertDescription>
         </Alert>
       )}
-      {sprints === undefined ? (
-        !started.isError && <ReportsSkeleton />
+      {!sprint && failed ? null : checking || sprints === undefined ? (
+        <ReportsSkeleton />
       ) : sprints.length > 0 ? (
         <SprintBurndownSection
           orgId={organization.id}
@@ -64,8 +69,7 @@ export function ProjectReportsPage() {
           onSelect={selectSprint}
         />
       ) : (
-        // After a failed refetch an empty list may be out of date, so only the error is shown.
-        !started.isError && <ReportsEmpty>{t('empty')}</ReportsEmpty>
+        <ReportsEmpty>{t('empty')}</ReportsEmpty>
       )}
     </>
   );

@@ -1,8 +1,10 @@
-import type { SprintBurndownResponse } from '@takt/contracts';
+import type { Sprint, SprintBurndownResponse } from '@takt/contracts';
+import { QueryClient } from '@tanstack/react-query';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import { createQueryClient } from '@/app/query-client';
+import { startedSprintsQuery } from '@/entities/sprint';
 import {
   makeOrganizationDetail,
   makeOrganizationItem,
@@ -22,8 +24,10 @@ import {
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
 import {
+  BURNDOWN_PATH,
   burndownFails,
   burndownIs,
+  holdStartedSprints,
   makeBurndown,
   makeBurndownDays,
   makeScopeChange,
@@ -69,13 +73,10 @@ const sprintNumbered = (number: number, status: 'active' | 'completed') => ({
   status,
 });
 
-const burndownNeverAnswers = http.get(
-  '*/api/organizations/:orgId/projects/:key/sprints/:sprintNumber/burndown',
-  async () => {
-    await delay('infinite');
-    return HttpResponse.json({});
-  },
-);
+const burndownNeverAnswers = http.get(BURNDOWN_PATH, async () => {
+  await delay('infinite');
+  return HttpResponse.json({});
+});
 
 /** An active «Спринт 2» after a completed «Спринт 1». */
 function withTwoSprints() {
@@ -97,6 +98,16 @@ const chartOf = async (name: string) =>
   screen.findByRole('img', { name: new RegExp(`^Burndown «${name}»`) });
 
 const chart = () => screen.findByRole('img', { name: /^Burndown/ });
+
+/** Opens the reports of a user who has read the list of started sprints before. */
+function openWithCachedList(sprints: Sprint[], search = '') {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  queryClient.setQueryData(startedSprintsQuery(acme.id, 'TKT').queryKey, { sprints });
+  return renderWithProviders(`/o/acme/p/TKT/reports${search}`, { queryClient });
+}
+
+const reportsSkeleton = (container: HTMLElement) =>
+  container.querySelector('[aria-busy="true"] [data-slot="skeleton"]');
 
 const slots = (element: HTMLElement, slot: string) => [
   ...element.querySelectorAll(`[data-slot="burndown-${slot}"]`),
@@ -393,14 +404,11 @@ describe('ProjectReportsPage', () => {
     await chartOf('Спринт 2');
     let asked = false;
     server.use(
-      http.get(
-        '*/api/organizations/:orgId/projects/:key/sprints/:sprintNumber/burndown',
-        async () => {
-          asked = true;
-          await delay('infinite');
-          return HttpResponse.json({});
-        },
-      ),
+      http.get(BURNDOWN_PATH, async () => {
+        asked = true;
+        await delay('infinite');
+        return HttpResponse.json({});
+      }),
     );
     await choose('Спринт 1');
     // The test must not end before its request is sent, or the next test would receive it.
@@ -421,13 +429,10 @@ describe('ProjectReportsPage', () => {
       const requested: string[] = [];
       server.use(
         startedSprintsAre([first.sprint]),
-        http.get(
-          '*/api/organizations/:orgId/projects/:key/sprints/:sprintNumber/burndown',
-          ({ params }) => {
-            requested.push(String(params.sprintNumber));
-            return HttpResponse.json(first);
-          },
-        ),
+        http.get(BURNDOWN_PATH, ({ params }) => {
+          requested.push(String(params.sprintNumber));
+          return HttpResponse.json(first);
+        }),
       );
       const { router } = open(`?sprint=${param}`);
       expect(await screen.findByText('Спринт не найден')).toBeInTheDocument();
@@ -478,6 +483,85 @@ describe('ProjectReportsPage', () => {
     await userEvent.click(screen.getByRole('link', { name: 'Отчёты' }));
     expect(await screen.findByText('Не удалось загрузить burndown')).toBeInTheDocument();
     expect(await chart()).toBeInTheDocument();
+  });
+
+  describe('with a cached list of started sprints', () => {
+    /** «Спринт 2» was started after the list with «Спринт 1» was read. */
+    function withNewSecondSprint() {
+      signedIn();
+      const first = makeBurndown({ sprint: sprintNumbered(1, 'completed') });
+      const second = makeBurndown({ sprint: sprintNumbered(2, 'active') });
+      server.use(burndownIs(second, first));
+      return { first, second };
+    }
+
+    it('shows a skeleton until the new list has the chosen sprint', async () => {
+      const { first, second } = withNewSecondSprint();
+      const list = holdStartedSprints();
+      server.use(list.handler, startedSprintsAre([second.sprint, first.sprint]));
+      const { container } = openWithCachedList([first.sprint], '?sprint=2');
+
+      await waitFor(() => expect(list.asked).toBe(true));
+      expect(screen.queryByText('Спринт не найден')).not.toBeInTheDocument();
+      expect(reportsSkeleton(container)).toBeInTheDocument();
+      list.release();
+      await chartOf('Спринт 2');
+    });
+
+    it('shows a skeleton and not the empty text until the first sprint arrives', async () => {
+      withBurndown();
+      const list = holdStartedSprints();
+      server.use(list.handler);
+      const { container } = openWithCachedList([]);
+
+      await waitFor(() => expect(list.asked).toBe(true));
+      expect(screen.queryByText('Отчёты появятся после первого спринта')).not.toBeInTheDocument();
+      expect(reportsSkeleton(container)).toBeInTheDocument();
+      list.release();
+      await chartOf('Спринт 1');
+    });
+
+    it('shows only the load error when the chosen sprint cannot be checked, and retries', async () => {
+      const { first, second } = withNewSecondSprint();
+      server.use(startedSprintsFail());
+      const { container } = openWithCachedList([first.sprint], '?sprint=2');
+
+      expect(await screen.findByText('Не удалось загрузить отчёты')).toBeInTheDocument();
+      expect(screen.queryByText('Спринт не найден')).not.toBeInTheDocument();
+
+      const list = holdStartedSprints();
+      server.use(list.handler, startedSprintsAre([second.sprint, first.sprint]));
+      await userEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+      await waitFor(() => expect(list.asked).toBe(true));
+      expect(screen.queryByText('Не удалось загрузить отчёты')).not.toBeInTheDocument();
+      expect(screen.queryByText('Спринт не найден')).not.toBeInTheDocument();
+      expect(reportsSkeleton(container)).toBeInTheDocument();
+      list.release();
+      await chartOf('Спринт 2');
+    });
+
+    it('says «Спринт не найден» only after the new list has no such sprint', async () => {
+      const { first, second } = withNewSecondSprint();
+      const list = holdStartedSprints();
+      server.use(list.handler, startedSprintsAre([second.sprint, first.sprint]));
+      const { container } = openWithCachedList([first.sprint], '?sprint=9');
+
+      await waitFor(() => expect(list.asked).toBe(true));
+      expect(screen.queryByText('Спринт не найден')).not.toBeInTheDocument();
+      expect(reportsSkeleton(container)).toBeInTheDocument();
+      list.release();
+      expect(await screen.findByText('Спринт не найден')).toBeInTheDocument();
+      expect(await sprintList()).toBeEnabled();
+    });
+
+    it('shows only the load error when an empty list cannot be read again', async () => {
+      signedIn();
+      server.use(startedSprintsFail());
+      openWithCachedList([]);
+
+      expect(await screen.findByText('Не удалось загрузить отчёты')).toBeInTheDocument();
+      expect(screen.queryByText('Отчёты появятся после первого спринта')).not.toBeInTheDocument();
+    });
   });
 
   describe('scope changes', () => {

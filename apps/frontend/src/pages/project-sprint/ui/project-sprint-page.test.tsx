@@ -9,7 +9,7 @@ import type {
   SprintPulseResponse,
   SprintReport,
 } from '@takt/contracts';
-import { focusManager } from '@tanstack/react-query';
+import { focusManager, QueryClient } from '@tanstack/react-query';
 import { delay, http, HttpResponse } from 'msw';
 import { onTestFinished } from 'vitest';
 import {
@@ -32,6 +32,7 @@ import {
 import { createQueryClient } from '@/app/query-client';
 import { checkInKeys } from '@/entities/check-in';
 import type { IssueCard } from '@/entities/issue';
+import { startedSprintsQuery } from '@/entities/sprint';
 import { commentsAre } from '@/test/comments';
 import { backlogIs, labelsAre, makeBoardIssue, makeIssueDetail } from '@/test/issues';
 import {
@@ -54,8 +55,10 @@ import { renderWithProviders } from '@/test/render';
 import { makeRetro, makeRetroCard, retroFails, retroIs } from '@/test/retro';
 import { server } from '@/test/server';
 import {
+  BURNDOWN_PATH,
   burndownFails,
   burndownIs,
+  holdStartedSprints,
   makeBurndown,
   makeBurndownDays,
   makeReportIssue,
@@ -1183,6 +1186,23 @@ describe('ProjectSprintPage: check-in form', () => {
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Чек-ин' })).not.toBeInTheDocument(),
     );
+  });
+
+  it('reads the burndown again after a refusal that leaves the sprint active', async () => {
+    const { form, queryClient } = await openForm(checkInSendFails(409, 'CHECK_IN_NOT_WORKING_DAY'));
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    const reads = watchBurndownReads();
+    server.use(
+      myCheckInIs({ canCheckIn: false }),
+      burndownIs(makeBurndown({ today: '2027-01-05', days: makeBurndownDays([20, 15]) })),
+    );
+    await fill(form, FILLED);
+    await submit(form);
+    expect(
+      await screen.findByText('Сегодня осталось 15 SP, по идеальной линии на конец дня 16 SP'),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(reads).toHaveLength(1);
   });
 
   it('keeps the form with its answers on any other error', async () => {
@@ -3562,6 +3582,34 @@ describe('ProjectSprintPage: the full burndown', () => {
     expect(screen.getByRole('img', { name: /^Burndown «Спринт 1»/ })).toBeInTheDocument();
   });
 
+  it('opens the burndown when the cached list of started sprints is older than the start', async () => {
+    const second = makeBurndown({
+      sprint: { ...makeBurndown().sprint, number: 2, name: 'Спринт 2' },
+    });
+    withBurndown(second);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    // Read before «Спринт 2» was started.
+    queryClient.setQueryData(startedSprintsQuery(acme.id, 'TKT').queryKey, {
+      sprints: [{ ...makeBurndown().sprint, status: 'completed' }],
+    });
+    const list = holdStartedSprints();
+    server.use(list.handler, startedSprintsAre([second.sprint]));
+    const { container } = renderWithProviders('/o/acme/p/TKT/sprints/2', { queryClient });
+    const link = within(await burndownSection()).getByRole('link', { name: 'Полный burndown' });
+    await tabTo(link);
+    await userEvent.keyboard('{Enter}');
+
+    await screen.findByRole('heading', { level: 2, name: 'Отчёты' });
+    await waitFor(() => expect(list.asked).toBe(true));
+    expect(screen.queryByText('Спринт не найден')).not.toBeInTheDocument();
+    expect(
+      container.querySelector('[aria-busy="true"] [data-slot="skeleton"]'),
+    ).toBeInTheDocument();
+    list.release();
+    expect(await screen.findByRole('img', { name: /^Burndown «Спринт 2»/ })).toBeInTheDocument();
+    expect(screen.queryByText('Спринт не найден')).not.toBeInTheDocument();
+  });
+
   it('returns to the sprint page and its burndown with «Назад»', async () => {
     const { router } = await followLink();
     await screen.findByRole('list', { name: 'Легенда' });
@@ -3571,8 +3619,6 @@ describe('ProjectSprintPage: the full burndown', () => {
     expect(await burndownChart()).toBeInTheDocument();
   });
 });
-
-const BURNDOWN_PATH = '*/api/organizations/:orgId/projects/:key/sprints/:sprintNumber/burndown';
 
 describe('ProjectSprintPage: loading of the burndown', () => {
   const link = (section: HTMLElement) =>

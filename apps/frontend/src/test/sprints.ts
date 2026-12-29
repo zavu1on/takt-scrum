@@ -286,6 +286,26 @@ const STARTED_PATH = '*/api/organizations/:orgId/projects/:key/sprints/started';
 export const startedSprintsAre = (sprints: Sprint[]) =>
   http.get(STARTED_PATH, () => HttpResponse.json({ sprints }));
 
+/**
+ * Keeps `GET .../sprints/started` pending until `release()`. The handler that follows this one in
+ * `server.use` answers then. `asked` tells that a request has been sent.
+ */
+export function holdStartedSprints() {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const held = {
+    asked: false,
+    release,
+    handler: http.get(STARTED_PATH, async () => {
+      held.asked = true;
+      await gate;
+    }),
+  };
+  return held;
+}
+
 /** Answers `GET .../sprints/started` with an API error. */
 export const startedSprintsFail = (status = 500) =>
   http.get(STARTED_PATH, () =>
@@ -324,7 +344,8 @@ export function makeBurndown(
   };
 }
 
-const BURNDOWN_PATH = '*/api/organizations/:orgId/projects/:key/sprints/:sprintNumber/burndown';
+export const BURNDOWN_PATH =
+  '*/api/organizations/:orgId/projects/:key/sprints/:sprintNumber/burndown';
 
 /** Answers `GET .../sprints/:sprintNumber/burndown` with the burndown of the asked sprint. */
 export const burndownIs = (...burndowns: SprintBurndownResponse[]) =>
