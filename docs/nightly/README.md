@@ -11,5 +11,5 @@
 | M2  | Проекты и бэклог          | `merged` | `feature/projects-and-backlog`    | [M2.md](M2.md) | #3  |
 | M3  | Спринты и доска           | `merged` | `feature/sprints-and-board`       | [M3.md](M3.md) | #4  |
 | M4  | Ритм: чек-ины и Пульс     | `merged` | `feature/check-ins-and-pulse`     | [M4.md](M4.md) | #5  |
-| M5  | Отчёты и ретро            | `in-progress` | `feature/reports-and-retro`       | [M5.md](M5.md) | —   |
+| M5  | Отчёты и ретро            | `pr-open` | `feature/reports-and-retro`       | [M5.md](M5.md) | —   |
 | M6  | Полировка и демо          | `planned`     | `feature/polish-and-demo`         | —    | —   |
