@@ -1,7 +1,9 @@
+import { QueryClient } from '@tanstack/react-query';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { delay, http } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import type { ProjectAccess, SprintReplayResponse } from '@takt/contracts';
+import { sprintOverviewQuery } from '@/entities/sprint';
 import {
   makeOrganizationDetail,
   makeOrganizationItem,
@@ -60,6 +62,22 @@ function completed(committedPoints: number, completedPoints: number) {
     ...overview,
     sprint: { ...overview.sprint, status: 'completed' as const, committedPoints },
   };
+}
+
+const OVERVIEW_PATH = '*/api/organizations/:orgId/projects/:key/sprints/:number';
+
+const logEntry = (key: string) =>
+  makeScopeChange({ issue: { key, title: `Задача ${key}`, deleted: false } });
+
+/** Opens the retro while the cache still holds the overview of the time the sprint was active. */
+function openAfterActiveSprint() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const overview = makeSprintOverview({ scopeChanges: [logEntry('TKT-9')] });
+  queryClient.setQueryData(sprintOverviewQuery(acme.id, 'TKT', '1').queryKey, {
+    ...overview,
+    sprint: { ...overview.sprint, committedPoints: 10 },
+  });
+  return renderWithProviders('/o/acme/p/TKT/sprints/1/retro', { queryClient });
 }
 
 /** «Спринт 1» completed on 11 January: no score on the 7th, the days after the 11th are empty. */
@@ -205,6 +223,12 @@ describe('ProjectRetroPage: Sprint Replay', () => {
     expect(screen.queryByText(/Коммит:/)).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Что мешало' })).toBeInTheDocument();
     expect(screen.queryByText('Не удалось загрузить факты о спринте')).not.toBeInTheDocument();
+    for (const name of ['Кардиограмма', 'Уверенность по дням', 'Застой', 'Блокировки']) {
+      expect(await within(replay()).findByRole('heading', { name })).toBeInTheDocument();
+    }
+    expect(
+      within(replay()).queryByRole('heading', { name: 'Изменения скоупа' }),
+    ).not.toBeInTheDocument();
 
     server.use(sprintOverviewIs(completed(10, 5)));
     await userEvent.click(within(replay()).getByRole('button', { name: 'Повторить' }));
@@ -226,6 +250,55 @@ describe('ProjectRetroPage: Sprint Replay', () => {
     expect(screen.getByText('Коммит: 10 SP · Выполнено: 5 SP · 50%')).toBeInTheDocument();
     expect(within(replay()).queryByRole('button', { name: 'Повторить' })).not.toBeInTheDocument();
     expect(replay().querySelector('[aria-busy="true"]')).toBeNull();
+  });
+
+  it('does not take the cached answer of the active sprint for the result', async () => {
+    signedIn();
+    let answer!: () => void;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.get(OVERVIEW_PATH, async () => {
+        await answered;
+        return HttpResponse.json({ ...completed(10, 5), scopeChanges: [logEntry('TKT-2')] });
+      }),
+    );
+    openAfterActiveSprint();
+    await screen.findByRole('heading', { level: 4, name: 'Кардиограмма' });
+
+    expect(screen.queryByText(/Выполнено/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'TKT-9' })).not.toBeInTheDocument();
+    // The places of the result and of the scope log.
+    expect(replay().querySelectorAll('[aria-busy="true"]')).toHaveLength(2);
+
+    answer();
+
+    expect(await screen.findByText('Коммит: 10 SP · Выполнено: 5 SP · 50%')).toBeInTheDocument();
+    const log = within(replay()).getByRole('region', { name: 'Изменения скоупа' });
+    expect(entries(log)).toEqual(['TKT-2']);
+    expect(replay().querySelector('[aria-busy="true"]')).toBeNull();
+  });
+
+  it('says that the results failed when the answer of the active sprint cannot be refreshed', async () => {
+    signedIn();
+    server.use(sprintOverviewFails());
+    openAfterActiveSprint();
+
+    expect(await screen.findByText('Не удалось загрузить итоги спринта')).toBeInTheDocument();
+    await screen.findByRole('heading', { level: 4, name: 'Кардиограмма' });
+    expect(screen.queryByText(/Выполнено/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'TKT-9' })).not.toBeInTheDocument();
+    expect(
+      within(replay()).queryByRole('heading', { name: 'Изменения скоупа' }),
+    ).not.toBeInTheDocument();
+    expect(replay().querySelector('[aria-busy="true"]')).toBeNull();
+
+    server.use(sprintOverviewIs({ ...completed(10, 5), scopeChanges: [logEntry('TKT-2')] }));
+    await userEvent.click(within(replay()).getByRole('button', { name: 'Повторить' }));
+
+    expect(await screen.findByText('Коммит: 10 SP · Выполнено: 5 SP · 50%')).toBeInTheDocument();
+    const log = within(replay()).getByRole('region', { name: 'Изменения скоупа' });
+    expect(entries(log)).toEqual(['TKT-2']);
+    expect(screen.queryByText('Не удалось загрузить итоги спринта')).not.toBeInTheDocument();
   });
 
   it('is expanded again when the page is opened anew', async () => {

@@ -62,6 +62,9 @@ export function SprintReplay({ organizationId, projectKey, sprintNumber }: Sprin
   const contentId = useId();
   const replay = useQuery(sprintReplayQuery(organizationId, projectKey, sprintNumber));
   const overview = useQuery(sprintOverviewQuery(organizationId, projectKey, sprintNumber));
+  // The sprint page shares this cache, so it may still hold the answer from when the sprint was
+  // active. That one has no result and an old scope log: it counts as not loaded.
+  const results = overview.data?.sprint.status === 'completed' ? overview.data : undefined;
   return (
     <section aria-labelledby={headingId}>
       <Card>
@@ -87,11 +90,11 @@ export function SprintReplay({ organizationId, projectKey, sprintNumber }: Sprin
           {/* The clipped area is wider than the content, so that focus rings at its edges show. */}
           <Expandable id={contentId} open={open} className="-mx-1">
             <div className="flex flex-col gap-6 px-1 pt-4 pb-1">
-              {overview.data ? (
+              {results ? (
                 <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                   <SprintCompletionLine
-                    committed={overview.data.sprint.committedPoints ?? 0}
-                    completed={overview.data.completedPoints ?? 0}
+                    committed={results.sprint.committedPoints ?? 0}
+                    completed={results.completedPoints ?? 0}
                   />
                   <Button asChild variant="link" className="h-auto p-0">
                     <Link to={`../sprints/${sprintNumber}`}>{t('replay.report')}</Link>
@@ -124,8 +127,8 @@ export function SprintReplay({ organizationId, projectKey, sprintNumber }: Sprin
                 <FactsSkeleton />
               )}
               {/* The message of a failed load stands once, in the place of the result. */}
-              {overview.data ? (
-                <ReplayScopeChanges changes={overview.data.scopeChanges} />
+              {results ? (
+                <ReplayScopeChanges changes={results.scopeChanges} />
               ) : (
                 !overview.error && (
                   <div aria-busy="true">
