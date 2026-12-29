@@ -27,7 +27,7 @@ export function history(
 ) {
   const base = projectUrl(organization, project);
   const send = async (
-    method: 'post' | 'put' | 'patch',
+    method: 'post' | 'put' | 'patch' | 'delete',
     url: string,
     time: string,
     data: unknown,
@@ -73,6 +73,18 @@ export function history(
       changes: { status?: 'in_progress' | 'done'; storyPoints?: number },
     ) {
       await send('patch', `${base}/issues/${issue.key}`, time, changes, 200);
+    },
+    async block(time: string, issue: IssueSummary, reason: string) {
+      const body = { reason, blockingIssueId: null };
+      await send('put', `${base}/issues/${issue.key}/blocker`, time, body, 200);
+    },
+    async unblock(time: string, issue: IssueSummary) {
+      await send('delete', `${base}/issues/${issue.key}/blocker`, time, undefined, 200);
+    },
+    /** Sends the check-in of the account. Only the confidence matters to the reports. */
+    async checkIn(time: string, sprintId: string, confidence: number) {
+      const body = { doneText: 'Сделал', planText: 'Сделаю', blockersText: null, confidence };
+      await send('post', `${base}/sprints/${sprintId}/check-ins`, time, body, 201);
     },
   };
 }

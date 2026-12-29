@@ -1104,6 +1104,111 @@ test.describe('on a day when an issue is stuck', () => {
   }
 });
 
+for (const width of WIDTHS) {
+  test(`sprint replay with a long issue title fits the window at ${width}px`, async ({
+    createAccount,
+    createOrganization,
+    createProject,
+  }) => {
+    const anna = await createAccount('Анна');
+    const acme = await createOrganization(anna, 'Acme');
+    const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+    const write = history(anna, acme, takt, { startDate: '2027-01-04', endDate: '2027-01-17' });
+    const [monday, friday] = ['2027-01-04T09:00:00Z', '2027-01-08T09:00:00Z'];
+    const longTitle = 'сверхдлинное'.repeat(17).slice(0, 200);
+    const issue = await write.createIssue(monday, longTitle, 5);
+    const sprintId = await write.createSprint(monday, 'Спринт 1');
+    await write.move(monday, issue, sprintId);
+    await write.start(monday, sprintId);
+    // In work and blocked up to the completion, so the issue stands in both lists.
+    await write.update(monday, issue, { status: 'in_progress' });
+    await write.block(monday, issue, 'Нужны ключи');
+    await write.complete(friday, sprintId);
+
+    const page = await anna.openPage();
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`/o/${acme.slug}/p/TKT/sprints/1/retro`);
+    const section = page.getByRole('region', { name: 'Sprint Replay', exact: true });
+    const stalled = section.getByRole('region', { name: 'Застой', exact: true });
+    const blocked = section.getByRole('region', { name: 'Блокировки', exact: true });
+    for (const list of [stalled, blocked]) {
+      const title = list.getByText(longTitle, { exact: true });
+      await title.scrollIntoViewIfNeeded();
+      await expectInsideWidth(title, width);
+      await expectNoClippedContent(title);
+      await expectNoClippedContent(list);
+    }
+    const chart = section.getByRole('img');
+    await chart.scrollIntoViewIfNeeded();
+    await expectInsideWidth(chart, width);
+    await expectNoClippedContent(chart);
+    const [first, second] = [(await stalled.boundingBox())!, (await blocked.boundingBox())!];
+    // The lists stand in one row from 1024px, and one under another below it.
+    if (width >= 1024) {
+      expect(second.y).toBe(first.y);
+      expect(second.x).toBeGreaterThanOrEqual(first.x + first.width);
+    } else {
+      expect(second.x).toBe(first.x);
+      expect(second.y).toBeGreaterThanOrEqual(first.y + first.height);
+    }
+    await expectNoHorizontalScroll(page);
+
+    const toggle = section.getByRole('button', { name: 'Sprint Replay', exact: true });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    // Only the padding of the card and the gap of the page stay between the heading and the board.
+    await expect
+      .poll(async () => {
+        const heading = (await toggle.boundingBox())!;
+        const column = (await retroColumn(page, 'Что было хорошо').boundingBox())!;
+        return column.y - (heading.y + heading.height);
+      })
+      .toBeLessThanOrEqual(64);
+    await expectNoHorizontalScroll(page);
+  });
+}
+
+test.describe('in a sprint of a whole year', () => {
+  // Monday, 10:00 in Moscow. It is the second week of the sprint.
+  test.use({ now: '2049-01-11T07:00:00Z' });
+
+  test('the lonely point of the cardiogram is at least 4px wide on a phone', async ({
+    createAccount,
+    createOrganization,
+    createProject,
+    createIssue,
+  }) => {
+    const anna = await createAccount('Анна');
+    const acme = await createOrganization(anna, 'Acme');
+    const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+    const issue = await createIssue(anna, acme, takt, { type: 'task', title: 'Форма входа' });
+    // 52 weeks from Monday to Friday give 260 working days.
+    const dates = { startDate: '2049-01-04', endDate: '2049-12-31' };
+    const sprintId = await createSprint(anna, acme, takt, 'Спринт 1', dates);
+    await moveIssue(anna, acme, takt, issue.id, sprintId);
+    await startSprint(anna, acme, takt, sprintId, { goal: 'Запустить', ...dates });
+
+    const page = await anna.openPage();
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto(`/o/${acme.slug}/p/TKT/sprints/1`);
+    const chart = page
+      .getByRole('region', { name: 'Пульс спринта' })
+      .getByRole('img', { name: /^Кардиограмма/ });
+    await expect(chart).toBeVisible();
+    await expect(
+      chart.locator('svg').filter({ has: page.locator('[data-slot="cardiogram-point"]') }),
+    ).toHaveAttribute('viewBox', '0 0 260 100');
+    // Only today has a score, so the point has no neighbors.
+    const point = chart.locator('[data-slot="cardiogram-point"]');
+    await expect(point).toHaveCount(1);
+    // The point is a line of no length with round ends, and its stroke does not scale with the
+    // drawing. So the computed width of the stroke is the diameter on the screen.
+    const diameter = await point.evaluate((element) => getComputedStyle(element).strokeWidth);
+    expect(diameter).toMatch(/px$/);
+    expect(Number.parseFloat(diameter)).toBeGreaterThanOrEqual(4);
+  });
+});
+
 test('new project dialog fits a phone and keeps the Create button visible', async ({
   createAccount,
   verifyEmail,

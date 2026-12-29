@@ -88,7 +88,10 @@ test.describe('retro of one member', () => {
     await page.goto(`/o/${acme.slug}/p/TKT/sprints/1/retro`);
 
     await expect(boardTitle(page)).toBeVisible();
-    await expect(page.getByRole('heading', { level: 3 })).toHaveText(RETRO_COLUMN_NAMES);
+    await expect(page.getByRole('heading', { level: 3 })).toHaveText([
+      'Sprint Replay',
+      ...RETRO_COLUMN_NAMES,
+    ]);
     await expect(cardsOf(page, 'Что мешало')).toContainText(['Мало тестов', 'Долгие сборки']);
     await expect(retroColumn(page, 'Что мешало').getByText('2', { exact: true })).toBeVisible();
     for (const column of ['Что было хорошо', 'Что попробуем']) {
