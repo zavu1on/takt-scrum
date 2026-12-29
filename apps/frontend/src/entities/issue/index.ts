@@ -16,3 +16,4 @@ export { IssueTypeIcon } from './ui/issue-type-icon';
 export { BOARD_COLUMNS, boardColumnOf, neighbourColumn } from './model/board-columns';
 export { BoardIssueCard } from './ui/board-issue-card';
 export { IssuePriorityIcon } from './ui/issue-priority-icon';
+export { IssueAgingBadge } from './ui/issue-aging-badge';

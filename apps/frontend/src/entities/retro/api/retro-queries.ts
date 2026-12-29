@@ -1,4 +1,4 @@
-import { retroResponseSchema } from '@takt/contracts';
+import { retroResponseSchema, sprintReplayResponseSchema } from '@takt/contracts';
 import { queryOptions } from '@tanstack/react-query';
 import { apiFetch } from '@/shared/api/http';
 
@@ -6,6 +6,8 @@ export const retroKeys = {
   all: (orgId: string) => ['retro', orgId] as const,
   board: (orgId: string, projectKey: string, sprintNumber: string) =>
     [...retroKeys.all(orgId), 'board', projectKey, sprintNumber] as const,
+  replay: (orgId: string, projectKey: string, sprintNumber: string) =>
+    [...retroKeys.all(orgId), 'replay', projectKey, sprintNumber] as const,
 };
 
 const retroPath = (orgId: string, projectKey: string, sprintNumber: string) =>
@@ -31,5 +33,19 @@ export const retroQuery = (orgId: string, projectKey: string, sprintNumber: stri
     queryKey: retroKeys.board(orgId, projectKey, sprintNumber),
     queryFn: () =>
       apiFetch(retroPath(orgId, projectKey, sprintNumber), { schema: retroResponseSchema }),
+    staleTime: 0,
+  });
+
+/**
+ * Loads the facts of a completed sprint. It is never fresh: the server counts them on each read, and
+ * the settings of the organization change them.
+ */
+export const sprintReplayQuery = (orgId: string, projectKey: string, sprintNumber: string) =>
+  queryOptions({
+    queryKey: retroKeys.replay(orgId, projectKey, sprintNumber),
+    queryFn: () =>
+      apiFetch(`${retroPath(orgId, projectKey, sprintNumber)}/replay`, {
+        schema: sprintReplayResponseSchema,
+      }),
     staleTime: 0,
   });

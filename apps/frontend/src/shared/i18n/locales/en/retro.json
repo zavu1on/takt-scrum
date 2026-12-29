@@ -36,5 +36,29 @@
     "deleteTitle": "Delete the card?",
     "deleteDescription": "The card will disappear from the board for everyone.",
     "deleteFailed": "Could not delete the card"
+  },
+  "replay": {
+    "title": "Sprint Replay",
+    "report": "Sprint report",
+    "factsFailed": "Could not load the facts of the sprint",
+    "resultsFailed": "Could not load the results of the sprint",
+    "cardiogram": "Cardiogram",
+    "completionDay": "completion day",
+    "noData": "no data",
+    "stalled": {
+      "title": "Stale work",
+      "caption": "Working days in a row without a status change",
+      "empty_one": "No issue stayed in progress for more than {{count}} working day",
+      "empty_other": "No issue stayed in progress for more than {{count}} working days"
+    },
+    "blocked": {
+      "title": "Blockers",
+      "caption": "Working days when the issue was blocked for at least part of the day",
+      "empty": "No issues were blocked",
+      "days": "{{days}} d"
+    },
+    "shown": "Showing {{shown}} of {{total}}",
+    "showAll": "Show all: {{total}}",
+    "showFirst": "Show the first {{number}}"
   }
 }

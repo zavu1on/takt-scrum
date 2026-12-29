@@ -2,6 +2,7 @@ import type {
   CreateRetroCardRequest,
   RetroCard,
   RetroResponse,
+  SprintReplayResponse,
   UpdateRetroCardRequest,
 } from '@takt/contracts';
 import { http, HttpResponse } from 'msw';
@@ -87,3 +88,26 @@ export const retroCardIsDeleted = (onDelete?: (cardId: string) => void) =>
 /** Answers `DELETE .../retro/cards/:cardId` with an API error and an optional error code. */
 export const retroCardDeleteFails = (status = 500, code?: string) =>
   http.delete(CARD_PATH, () => apiError(status, code));
+
+const REPLAY_PATH = `${RETRO_PATH}/replay`;
+
+/** The replay of «Спринт 1», completed on 15 January, with no facts. */
+export function makeSprintReplay(
+  overrides: Partial<SprintReplayResponse> = {},
+): SprintReplayResponse {
+  return {
+    completedOn: '2027-01-15',
+    cardiogram: null,
+    confidenceTrend: [],
+    stalled: { quietDays: 2, total: 0, issues: [] },
+    blocked: { total: 0, issues: [] },
+    ...overrides,
+  };
+}
+
+/** Answers `GET .../retro/replay` with the replay. */
+export const sprintReplayIs = (replay: SprintReplayResponse = makeSprintReplay()) =>
+  http.get(REPLAY_PATH, () => HttpResponse.json(replay));
+
+/** Answers `GET .../retro/replay` with an API error. */
+export const sprintReplayFails = (status = 500) => http.get(REPLAY_PATH, () => apiError(status));

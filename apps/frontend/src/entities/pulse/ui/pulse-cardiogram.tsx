@@ -1,4 +1,4 @@
-import type { PulseCardiogram as Cardiogram, PulseCardiogramDay } from '@takt/contracts';
+import type { PulseCardiogramDay } from '@takt/contracts';
 import { useTranslation } from 'react-i18next';
 import { formatCalendarDay } from '@/shared/lib/format-date';
 import { cn } from '@/shared/lib/utils';
@@ -24,27 +24,40 @@ function toRuns(days: PulseCardiogramDay[]): Point[][] {
 
 const toPoints = (run: Point[]) => run.map(({ x, y }) => `${x},${y}`).join(' ');
 
+type PulseCardiogramProps = {
+  days: PulseCardiogramDay[];
+  /** The day of the latest score: today, or the day the sprint was completed. */
+  currentDay: string;
+  /** Runs the light along the line. Only the Pulse of an active sprint is alive. */
+  live?: boolean;
+} & (
+  | { variant: 'compact'; description?: never }
+  /** `description` is the accessible name of the chart. */
+  | { variant?: 'full'; description: string }
+);
+
 /**
- * The chart of the score by the days of the sprint. The future days stay empty.
+ * The chart of the score by the days of the sprint. The days without a score stay empty.
  *
  * The `compact` variant has no scale and no dates. It is hidden from screen readers, so its owner
  * names the score.
  */
 export function PulseCardiogram({
-  cardiogram,
+  days,
+  currentDay,
+  live = false,
   variant = 'full',
-}: {
-  cardiogram: Cardiogram;
-  variant?: 'full' | 'compact';
-}) {
-  const { t, i18n } = useTranslation('pulse');
-  const { today, days } = cardiogram;
+  description,
+}: PulseCardiogramProps) {
+  const { i18n } = useTranslation('pulse');
   const full = variant === 'full';
   const runs = toRuns(days);
   const lines = runs.filter((run) => run.length > 1);
-  const current = days.find((day) => day.date === today);
+  const current = days.find((day) => day.date === currentDay);
   // A dot takes at most 80% of its day, so that the dots of a long sprint do not overlap.
   const dotWidth = `min(${full ? '0.5rem' : '0.25rem'}, ${80 / days.length}cqw)`;
+  // No line shows where a lonely dot is, so it has a smallest size.
+  const lonelyDotWidth = `max(4px, ${dotWidth})`;
   const plot = (
     <div className={cn('@container relative', full ? 'h-24' : 'h-8 w-36')}>
       <svg
@@ -75,22 +88,24 @@ export function PulseCardiogram({
           />
         ))}
         {/* A line of no length with round ends is a dot that stays round when stretched. */}
-        {runs.flat().map(({ x, y }) => (
-          <line
-            key={x}
-            data-slot="cardiogram-point"
-            x1={x}
-            x2={x}
-            y1={y}
-            y2={y}
-            className="stroke-foreground [stroke-linecap:round]"
-            style={{ strokeWidth: dotWidth }}
-            vectorEffect="non-scaling-stroke"
-          />
-        ))}
+        {runs.map((run) =>
+          run.map(({ x, y }) => (
+            <line
+              key={x}
+              data-slot="cardiogram-point"
+              x1={x}
+              x2={x}
+              y1={y}
+              y2={y}
+              className="stroke-foreground [stroke-linecap:round]"
+              style={{ strokeWidth: run.length === 1 ? lonelyDotWidth : dotWidth }}
+              vectorEffect="non-scaling-stroke"
+            />
+          )),
+        )}
       </svg>
       {/* A copy of the line over it. A moving mask shows a part of it at a time. */}
-      {current?.zone && lines.length > 0 && (
+      {live && current?.zone && lines.length > 0 && (
         <div
           // A new score makes a new element, so the light runs again.
           key={current.score}
@@ -122,7 +137,7 @@ export function PulseCardiogram({
   return (
     <div
       role="img"
-      aria-label={t('cardiogram.description', { score: current?.score })}
+      aria-label={description}
       className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-2 text-xs text-muted-foreground"
     >
       {/* The labels are centered on the top and the bottom line of the scale. */}

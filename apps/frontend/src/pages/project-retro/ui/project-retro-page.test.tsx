@@ -72,6 +72,7 @@ describe('ProjectRetroPage', () => {
     await title();
 
     expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
+      'Sprint Replay',
       'Что было хорошо',
       'Что мешало',
       'Что попробуем',

@@ -53,7 +53,12 @@ export function BoardPulse({ organizationId, projectKey, sprint }: BoardPulsePro
         </span>
       </span>
       <PulseZoneLabel zone={pulse.zone} />
-      <PulseCardiogram cardiogram={pulse.cardiogram} variant="compact" />
+      <PulseCardiogram
+        live
+        variant="compact"
+        days={pulse.cardiogram.days}
+        currentDay={pulse.cardiogram.today}
+      />
     </Link>
   );
 }

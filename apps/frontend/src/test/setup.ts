@@ -7,8 +7,9 @@ import { afterAll, afterEach, beforeEach } from 'vitest';
 import { i18n } from '@/shared/i18n';
 import { checkInDigestIs, checkInDraftIs, myCheckInIs, todayCheckInsAre } from './check-ins';
 import { sprintPulseIs } from './pulse';
-import { retroIs } from './retro';
+import { retroIs, sprintReplayIs } from './retro';
 import { server } from './server';
+import { completedSprintByNumberIs } from './sprints';
 
 // The first render of a page loads many modules, which can take over a second on a busy machine.
 configure({ asyncUtilTimeout: 4000 });
@@ -42,6 +43,9 @@ beforeEach(async () => {
     todayCheckInsAre([]),
     // The page of a completed sprint reads its retro.
     retroIs(),
+    // The retro page reads both above its board.
+    sprintReplayIs(),
+    completedSprintByNumberIs(),
   );
 });
 afterEach(() => {

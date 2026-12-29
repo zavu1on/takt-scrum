@@ -11,6 +11,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { RetroBoard } from '@/widgets/retro-board';
+import { SprintReplay } from '@/widgets/sprint-replay';
 
 function PageContainer({ children }: { children: ReactNode }) {
   return (
@@ -113,6 +114,12 @@ export function ProjectRetroPage() {
           <Link to={`../sprints/${retro.data.sprint.number}`}>{t('toSprint')}</Link>
         </Button>
       </div>
+      <SprintReplay
+        key={`replay/${organization.id}/${projectKey}/${sprintNumber}`}
+        organizationId={organization.id}
+        projectKey={projectKey}
+        sprintNumber={sprintNumber}
+      />
       {/* A new board for each retro: a draft or an open edit field must not move to another one. */}
       <RetroBoard
         key={`${organization.id}/${projectKey}/${sprintNumber}`}

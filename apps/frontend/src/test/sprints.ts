@@ -194,6 +194,22 @@ export function makeScopeChange(overrides: Partial<SprintScopeChange> = {}): Spr
 export const sprintOverviewIs = (overview: SprintOverviewResponse) =>
   http.get(OVERVIEW_PATH, () => HttpResponse.json(overview));
 
+// Only a number: `sprints/started` and other addresses under `sprints` must stay unhandled.
+const NUMBERED_SPRINT_URL = /\/api\/organizations\/[^/]+\/projects\/[^/]+\/sprints\/\d+$/;
+
+/** Answers `GET .../sprints/<number>` with a completed «Спринт 1». */
+export const completedSprintByNumberIs = () => {
+  const overview = makeSprintOverview();
+  return http.get(NUMBERED_SPRINT_URL, () =>
+    HttpResponse.json({
+      ...overview,
+      sprint: { ...overview.sprint, status: 'completed' },
+      completedPoints: 0,
+      progress: null,
+    } satisfies SprintOverviewResponse),
+  );
+};
+
 /** Answers `GET .../sprints/:sprintNumber` with an API error and an optional error code. */
 export const sprintOverviewFails = (status = 500, code?: string) =>
   http.get(OVERVIEW_PATH, () =>
