@@ -12,6 +12,7 @@ import { Button } from '@/shared/ui/button';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { CheckInDigest } from './check-in-digest';
 import { ReadinessChecklist } from './readiness-checklist';
+import { SprintBurndown } from './sprint-burndown';
 import { SprintOverviewHeader } from './sprint-overview-header';
 import { SprintPulse } from './sprint-pulse';
 import { SprintReport } from './sprint-report';
@@ -138,6 +139,13 @@ export function SprintOverview({
           checkIn={answers}
           issueHref={(key) => `../issues/${key}`}
           headingRef={answersHeading}
+        />
+      )}
+      {sprint.status === 'active' && (
+        <SprintBurndown
+          organizationId={organizationId}
+          projectKey={projectKey}
+          sprintNumber={sprint.number}
         />
       )}
       {sprint.status === 'active' && (

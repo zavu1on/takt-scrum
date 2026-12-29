@@ -1,15 +1,23 @@
 import type { SprintBurndownResponse } from '@takt/contracts';
 import { useTranslation } from 'react-i18next';
 import { formatCalendarDay } from '@/shared/lib/format-date';
+import { cn } from '@/shared/lib/utils';
+import { useBurndownReading } from '../model/use-burndown-reading';
+
+interface SprintBurndownChartProps {
+  burndown: SprintBurndownResponse;
+  /** Draws a lower chart. */
+  compact?: boolean;
+}
 
 /**
  * The chart of the remaining work of a sprint by days, against the ideal line. The future days stay
  * empty. Screen readers get one image with a description, so everything inside it is hidden.
  */
-export function SprintBurndownChart({ burndown }: { burndown: SprintBurndownResponse }) {
+export function SprintBurndownChart({ burndown, compact = false }: SprintBurndownChartProps) {
   const { t, i18n } = useTranslation('reports');
   const { sprint, unit, today, days, start, committed, scopeChanges } = burndown;
-  const last = days.findLast((day) => day.remaining !== null);
+  const reading = useBurndownReading(burndown);
   // A scale of 0 would divide by zero.
   const max = Math.max(committed, start.remaining, ...days.map((day) => day.remaining ?? 0)) || 1;
   // Each day takes one unit of width. A bigger value is higher.
@@ -27,18 +35,9 @@ export function SprintBurndownChart({ burndown }: { burndown: SprintBurndownResp
     ...days.map((day, index) => ({ x: index + 1, y: toY(day.ideal) })),
   ];
   const changedDates = new Set(scopeChanges.map((change) => change.date));
-  const numberFormat = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 });
-  // The description names SP after the number, and a number of issues needs its plural form.
-  const amount = (value: number) => {
-    // The plural form has to match the number as it is shown, so round before both.
-    const count = Math.round(value * 10) / 10;
-    const text = numberFormat.format(count);
-    return unit === 'points' ? text : t('burndown.issueCount', { count, value: text });
-  };
   const description = t(`burndown.description.${today === null ? 'completed' : 'today'}.${unit}`, {
     name: sprint.name,
-    remaining: amount(last?.remaining ?? start.remaining),
-    ideal: amount(last?.ideal ?? committed),
+    ...reading,
   });
   return (
     <div
@@ -51,7 +50,7 @@ export function SprintBurndownChart({ burndown }: { burndown: SprintBurndownResp
         <span>{max}</span>
         <span>{0}</span>
       </div>
-      <div aria-hidden="true" className="relative h-48 sm:h-64">
+      <div aria-hidden="true" className={cn('relative', compact ? 'h-28' : 'h-48 sm:h-64')}>
         <svg
           viewBox={`0 0 ${days.length} 100`}
           preserveAspectRatio="none"

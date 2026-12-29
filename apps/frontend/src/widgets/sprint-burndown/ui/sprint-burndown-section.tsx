@@ -2,7 +2,7 @@ import type { Sprint } from '@takt/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { SprintBurndownChart, sprintBurndownQuery } from '@/entities/sprint';
+import { BurndownNotes, SprintBurndownChart, sprintBurndownQuery } from '@/entities/sprint';
 import { ApiRequestError } from '@/shared/api/http';
 import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
@@ -11,7 +11,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/shared/ui/skeleton';
 import { BurndownDays } from './burndown-days';
 import { BurndownLegend } from './burndown-legend';
-import { BurndownNotes } from './burndown-notes';
 import { BurndownScopeChanges } from './burndown-scope-changes';
 
 /** Stands in for the chart, its dates and the legend. */

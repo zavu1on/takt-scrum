@@ -5,6 +5,7 @@ import type {
   CreateCheckInRequest,
   ProjectAccess,
   SprintOverviewResponse,
+  SprintBurndownResponse,
   SprintPulseResponse,
   SprintReport,
 } from '@takt/contracts';
@@ -53,6 +54,10 @@ import { renderWithProviders } from '@/test/render';
 import { makeRetro, makeRetroCard, retroFails, retroIs } from '@/test/retro';
 import { server } from '@/test/server';
 import {
+  burndownFails,
+  burndownIs,
+  makeBurndown,
+  makeBurndownDays,
   makeReportIssue,
   makeScopeChange,
   makeSprintOverview,
@@ -62,6 +67,7 @@ import {
   sprintIsCompleted,
   sprintOverviewFails,
   sprintOverviewIs,
+  startedSprintsAre,
 } from '@/test/sprints';
 import { makeUser, meAs } from '@/test/users';
 
@@ -3259,5 +3265,494 @@ describe('ProjectSprintPage: issues behind the numbers of the report', () => {
     const [item] = rowItems('Изменение оценок');
     expect(item).toHaveTextContent('TKT-5');
     expect(within(item!).getByText('\u2014 \u2192 2 SP')).toBeInTheDocument();
+  });
+});
+
+const burndownSection = () => screen.findByRole('region', { name: 'Burndown' });
+
+const burndownChart = async () =>
+  within(await burndownSection()).findByRole('img', { name: /^Burndown/ });
+
+const burndownSlots = (element: HTMLElement, slot: string) => [
+  ...element.querySelectorAll(`[data-slot="burndown-${slot}"]`),
+];
+
+/** Signs in on the page of an active sprint with the given burndown. */
+function withBurndown(burndown = makeBurndown(), access: ProjectAccess = LEAD_ACCESS) {
+  signedIn({ ...makeSprintOverview(), sprint: burndown.sprint }, access);
+  server.use(burndownIs(burndown));
+}
+
+/** The addresses of the burndown requests of the test, filled as they are sent. */
+function watchBurndownReads() {
+  const reads: string[] = [];
+  const record = ({ request }: { request: Request }) => {
+    if (request.url.endsWith('/burndown')) reads.push(request.url);
+  };
+  server.events.on('request:start', record);
+  onTestFinished(() => server.events.removeListener('request:start', record));
+  return reads;
+}
+
+describe('ProjectSprintPage: burndown of the sprint', () => {
+  it('draws the low chart of the week without a legend, a table or a choice of the sprint', async () => {
+    withBurndown();
+    open();
+    const image = await burndownChart();
+    const [ideal] = burndownSlots(image, 'ideal');
+    expect(ideal).toHaveClass('[stroke-dasharray:4_4]');
+    // The scale goes from 0 to 23, so 20 SP and 0 SP are the ends of the ideal line.
+    expect(ideal!.getAttribute('points')).toMatch(new RegExp(`^0,${100 - (20 / 23) * 100} `));
+    expect(ideal!.getAttribute('points')).toMatch(/ 14,100$/);
+    const [remaining] = burndownSlots(image, 'remaining');
+    // The start point and the days from 4 to 11 January.
+    expect(remaining!.getAttribute('points')!.split(' ')).toHaveLength(9);
+    expect(
+      burndownSlots(image, 'diamond').map((diamond) => diamond.getAttribute('data-date')),
+    ).toEqual(['2027-01-07']);
+    expect(burndownSlots(image, 'off-day')).toHaveLength(4);
+    expect(image.querySelector('svg')!.parentElement).toHaveClass('h-28');
+
+    const section = await burndownSection();
+    expect(
+      within(section).getByRole('heading', { level: 3, name: 'Burndown' }),
+    ).toBeInTheDocument();
+    expect(within(section).queryByRole('list')).not.toBeInTheDocument();
+    expect(within(section).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(section).queryByRole('table')).not.toBeInTheDocument();
+    expect(within(section).queryByRole('combobox')).not.toBeInTheDocument();
+  });
+
+  it('shows the remaining and ideal of today in a line with the numbers of the description', async () => {
+    withBurndown();
+    open();
+    expect(await burndownChart()).toHaveAccessibleName(
+      'Burndown «Спринт 1»: сегодня осталось 21 SP, по идеальной линии на конец дня 8 SP',
+    );
+    expect(
+      within(await burndownSection()).getByText(
+        'Сегодня осталось 21 SP, по идеальной линии на конец дня 8 SP',
+      ),
+    ).toBeVisible();
+  });
+
+  it('stands between my check-in and the digest, after the Pulse', async () => {
+    withBurndown();
+    server.use(myCheckInIs({ canCheckIn: false, checkIn: makeCheckIn() }));
+    open();
+    const answers = await screen.findByRole('region', { name: 'Мой чек-ин' });
+    const section = await burndownSection();
+    expect(follows(await pulse(), answers)).toBe(true);
+    expect(follows(answers, section)).toBe(true);
+    expect(follows(section, await digest())).toBe(true);
+  });
+
+  it('shows the same burndown to a Viewer', async () => {
+    withBurndown(makeBurndown(), VIEWER);
+    open();
+    const image = await burndownChart();
+    expect(image).toHaveAccessibleName(
+      'Burndown «Спринт 1»: сегодня осталось 21 SP, по идеальной линии на конец дня 8 SP',
+    );
+    expect(burndownSlots(image, 'diamond')).toHaveLength(1);
+  });
+
+  it('ends the line at today on the first day', async () => {
+    withBurndown(
+      makeBurndown({ today: '2027-01-04', days: makeBurndownDays([20]), scopeChanges: [] }),
+    );
+    open();
+    const [remaining] = burndownSlots(await burndownChart(), 'remaining');
+    // The start point and 4 January.
+    expect(remaining!.getAttribute('points')!.split(' ')).toHaveLength(2);
+    expect(
+      screen.getByText('Сегодня осталось 20 SP, по идеальной линии на конец дня 18 SP'),
+    ).toBeInTheDocument();
+  });
+
+  it('goes on to today for an overdue sprint, with an ideal of 0', async () => {
+    const extra = ['2027-01-18', '2027-01-19'].map((date) => ({
+      date,
+      working: true,
+      ideal: 0,
+      remaining: 20,
+    }));
+    withBurndown(
+      makeBurndown({
+        today: '2027-01-19',
+        days: [
+          ...makeBurndownDays(Array<number>(14).fill(20)),
+          ...extra,
+        ] as SprintBurndownResponse['days'],
+        scopeChanges: [],
+      }),
+    );
+    open();
+    const image = await burndownChart();
+    expect(within(image).getByText('19 янв.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Сегодня осталось 20 SP, по идеальной линии на конец дня 0 SP'),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    ['2027-01-09', [20], 20],
+    ['2027-01-10', [20, 20], 0],
+  ])('says the ideal of %s for a sprint without working days', async (today, left, ideal) => {
+    const sprint = {
+      ...makeBurndown().sprint,
+      number: 2,
+      name: 'Спринт 2',
+      startDate: '2027-01-09',
+      endDate: '2027-01-10',
+    };
+    withBurndown(
+      makeBurndown({
+        sprint,
+        today,
+        start: { date: '2027-01-09', remaining: 20 },
+        days: [
+          { date: '2027-01-09', working: false, ideal: 20, remaining: left[0]! },
+          { date: '2027-01-10', working: false, ideal: 0, remaining: left[1] ?? null },
+        ] as SprintBurndownResponse['days'],
+        scopeChanges: [],
+      }),
+    );
+    open(2);
+    expect(
+      await screen.findByText(
+        `Сегодня осталось 20 SP, по идеальной линии на конец дня ${ideal} SP`,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('says «На завершении» for the burndown of a sprint that is already completed', async () => {
+    signedIn();
+    const burndown = makeBurndown();
+    server.use(
+      burndownIs({
+        ...burndown,
+        sprint: { ...burndown.sprint, status: 'completed' },
+        today: null,
+        days: makeBurndownDays([20, 15, 15, 18, 23, 21, 21, 21, 18, 16, 13]),
+      }),
+    );
+    open();
+    expect(
+      await screen.findByText('На завершении осталось 13 SP, по идеальной линии на конец дня 2 SP'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Активный')).toBeInTheDocument();
+  });
+
+  it.each(['planned', 'completed'] as const)(
+    'has no section and does not ask for the burndown on a %s sprint',
+    async (status) => {
+      const overview = makeSprintOverview();
+      signedIn({ ...overview, sprint: { ...overview.sprint, status } });
+      const reads = watchBurndownReads();
+      const view = open();
+      await title();
+      await waitFor(() => expect(view.queryClient.isFetching()).toBe(0));
+      expect(screen.queryByRole('region', { name: 'Burndown' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('img', { name: /^Burndown/ })).not.toBeInTheDocument();
+      expect(reads).toEqual([]);
+    },
+  );
+
+  it('counts issues and says why when the sprint has no estimates', async () => {
+    withBurndown(
+      makeBurndown({
+        unit: 'issues',
+        committed: 3,
+        unestimatedIssues: 3,
+        start: { date: '2027-01-04', remaining: 3 },
+        today: '2027-01-06',
+        days: makeBurndownDays([3, 2, 2]).map((day, index) => ({
+          ...day,
+          ideal: [2.7, 2.4, 2.1][index] ?? day.ideal,
+        })) as SprintBurndownResponse['days'],
+        scopeChanges: [],
+      }),
+    );
+    open();
+    const section = await burndownSection();
+    expect(
+      await within(section).findByText(
+        'Сегодня в остатке 2 задачи, по идеальной линии на конец дня 2,1 задачи',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(section).getByText('Задачи не оценены, поэтому burndown построен по числу задач'),
+    ).toBeInTheDocument();
+  });
+
+  it('counts 0 issues and says why when no issue is left', async () => {
+    withBurndown(
+      makeBurndown({
+        unit: 'issues',
+        committed: 3,
+        unestimatedIssues: 0,
+        start: { date: '2027-01-04', remaining: 3 },
+        today: '2027-01-05',
+        days: makeBurndownDays([3, 0]).map((day, index) => ({
+          ...day,
+          ideal: [2.7, 2.4][index] ?? day.ideal,
+        })) as SprintBurndownResponse['days'],
+      }),
+    );
+    open();
+    const section = await burndownSection();
+    expect(
+      await within(section).findByText(
+        'Сегодня в остатке 0 задач, по идеальной линии на конец дня 2,4 задачи',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(section).getByText(
+        'В спринте не осталось задач, поэтому burndown построен по числу задач',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('says how many issues have no estimate', async () => {
+    withBurndown(
+      makeBurndown({
+        unestimatedIssues: 1,
+        today: '2027-01-07',
+        days: makeBurndownDays([20, 20, 20, 20]),
+      }),
+    );
+    open();
+    const section = await burndownSection();
+    expect(
+      await within(section).findByText(
+        'Сегодня осталось 20 SP, по идеальной линии на конец дня 12 SP',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(section).getByText('Задач без оценки: 1. В остатке они считаются за 0 SP'),
+    ).toBeInTheDocument();
+  });
+});
+
+/** Moves the focus forward with «Tab» until it stands on the element. */
+async function tabTo(element: HTMLElement) {
+  for (let step = 0; step < 50 && document.activeElement !== element; step += 1) {
+    await userEvent.tab();
+  }
+  expect(element).toHaveFocus();
+}
+
+describe('ProjectSprintPage: the full burndown', () => {
+  async function followLink() {
+    withBurndown();
+    server.use(startedSprintsAre([makeBurndown().sprint]));
+    const view = open();
+    const link = within(await burndownSection()).getByRole('link', { name: 'Полный burndown' });
+    await tabTo(link);
+    await userEvent.keyboard('{Enter}');
+    return view;
+  }
+
+  it('opens the burndown of this sprint in the reports from the keyboard', async () => {
+    const { router } = await followLink();
+    expect(await screen.findByRole('list', { name: 'Легенда' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/o/acme/p/TKT/reports');
+    expect(router.state.location.search).toBe('?sprint=1');
+    expect(screen.getByRole('img', { name: /^Burndown «Спринт 1»/ })).toBeInTheDocument();
+  });
+
+  it('returns to the sprint page and its burndown with «Назад»', async () => {
+    const { router } = await followLink();
+    await screen.findByRole('list', { name: 'Легенда' });
+    await act(() => router.navigate(-1));
+    expect(await title()).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/o/acme/p/TKT/sprints/1');
+    expect(await burndownChart()).toBeInTheDocument();
+  });
+});
+
+const BURNDOWN_PATH = '*/api/organizations/:orgId/projects/:key/sprints/:sprintNumber/burndown';
+
+describe('ProjectSprintPage: loading of the burndown', () => {
+  const link = (section: HTMLElement) =>
+    within(section).getByRole('link', { name: 'Полный burndown' });
+
+  it('shows a skeleton and the link while the rest of the page is ready', async () => {
+    signedIn(
+      makeSprintOverview({
+        progress: { issues: 3, doneIssues: 1, points: 8, donePoints: 5, unestimatedIssues: 0 },
+      }),
+    );
+    server.use(
+      http.get(BURNDOWN_PATH, async () => {
+        await delay('infinite');
+        return HttpResponse.json({});
+      }),
+    );
+    open();
+    const section = await burndownSection();
+    expect(section.querySelector('[aria-busy="true"] [data-slot="skeleton"]')).toBeInTheDocument();
+    expect(link(section)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Спринт 1' })).toBeInTheDocument();
+    expect(screen.getByText('SP: 5 из 8')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Открыть доску' })).toBeInTheDocument();
+  });
+
+  it('says that the burndown has not loaded next to the working page and loads it on a retry', async () => {
+    signedIn(
+      makeSprintOverview({
+        progress: { issues: 3, doneIssues: 1, points: 8, donePoints: 5, unestimatedIssues: 0 },
+      }),
+    );
+    server.use(burndownFails(500));
+    open();
+    const section = await burndownSection();
+    expect(await within(section).findByText('Не удалось загрузить burndown')).toBeInTheDocument();
+    expect(link(section)).toBeInTheDocument();
+    const restOfThePage = async () => {
+      expect(await pulse()).toHaveTextContent('100 из 100');
+      expect(screen.getByText('SP: 5 из 8')).toBeInTheDocument();
+      expect(await digest()).toBeInTheDocument();
+    };
+    await restOfThePage();
+    server.use(burndownIs(makeBurndown()));
+    await userEvent.click(within(section).getByRole('button', { name: 'Повторить' }));
+    expect(await burndownChart()).toBeInTheDocument();
+    expect(within(section).queryByText('Не удалось загрузить burndown')).not.toBeInTheDocument();
+    await restOfThePage();
+  });
+
+  it('explains that a sprint over 366 days has no burndown, without «Повторить»', async () => {
+    signedIn();
+    server.use(burndownFails(409, 'SPRINT_TOO_LONG'));
+    open();
+    const section = await burndownSection();
+    expect(
+      await within(section).findByText('Burndown не строится для спринта длиннее 366 дней'),
+    ).toBeInTheDocument();
+    expect(within(section).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(section).queryByText('Не удалось загрузить burndown')).not.toBeInTheDocument();
+    expect(link(section)).toBeInTheDocument();
+    expect(await pulse()).toHaveTextContent('100 из 100');
+    expect(screen.getByRole('link', { name: 'Открыть доску' })).toBeInTheDocument();
+  });
+
+  it('keeps the old chart and says nothing after a failed refetch', async () => {
+    onTestFinished(() => focusManager.setFocused(undefined));
+    signedIn();
+    server.use(burndownIs(makeBurndown()));
+    const view = open();
+    await burndownChart();
+    const reads = watchBurndownReads();
+    server.use(burndownFails(500));
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    await waitFor(() => expect(reads).toHaveLength(1));
+    await waitFor(() => expect(view.queryClient.isFetching()).toBe(0));
+    const section = await burndownSection();
+    expect(
+      within(section).getByText('Сегодня осталось 21 SP, по идеальной линии на конец дня 8 SP'),
+    ).toBeInTheDocument();
+    expect(within(section).getByRole('img', { name: /^Burndown/ })).toBeInTheDocument();
+    expect(within(section).queryByText('Не удалось загрузить burndown')).not.toBeInTheDocument();
+    expect(within(section).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('replaces the old chart with the explanation when the sprint has become too long', async () => {
+    onTestFinished(() => focusManager.setFocused(undefined));
+    signedIn();
+    server.use(burndownIs(makeBurndown()));
+    open();
+    await burndownChart();
+    server.use(burndownFails(409, 'SPRINT_TOO_LONG'));
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    expect(
+      await screen.findByText('Burndown не строится для спринта длиннее 366 дней'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: /^Burndown/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('ProjectSprintPage: freshness of the burndown', () => {
+  afterEach(() => vi.useRealTimers());
+
+  const WEEK_START = makeBurndown({
+    today: '2027-01-04',
+    days: makeBurndownDays([20]),
+    scopeChanges: [],
+  });
+  const AFTER_TKT_1 = makeBurndown({
+    today: '2027-01-05',
+    days: makeBurndownDays([20, 15]),
+    scopeChanges: [],
+  });
+  /** The page with the query client of the app. */
+  const openApp = () =>
+    renderWithProviders('/o/acme/p/TKT/sprints/1', { queryClient: createQueryClient() });
+
+  it('reads the burndown again on the return to the browser tab', async () => {
+    onTestFinished(() => focusManager.setFocused(undefined));
+    signedIn();
+    server.use(burndownIs(WEEK_START));
+    openApp();
+    expect(
+      await screen.findByText('Сегодня осталось 20 SP, по идеальной линии на конец дня 18 SP'),
+    ).toBeInTheDocument();
+    server.use(burndownIs(AFTER_TKT_1));
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    expect(
+      await screen.findByText('Сегодня осталось 15 SP, по идеальной линии на конец дня 16 SP'),
+    ).toBeInTheDocument();
+  });
+
+  it('asks for nothing more during a minute without actions', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    signedIn();
+    const reads = watchBurndownReads();
+    openApp();
+    await burndownChart();
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(reads).toHaveLength(1);
+  });
+
+  it('removes the section after the completion of the sprint on the page', async () => {
+    const overview = makeSprintOverview();
+    let completed = false;
+    signedIn();
+    server.use(
+      // Before the overview: its path `sprints/:sprintNumber` also matches `sprints/defaults`.
+      sprintDefaultsAre({ number: 2, startDate: '2027-01-18', endDate: '2027-01-31' }),
+      http.get('*/api/organizations/:orgId/projects/:key/sprints/:sprintNumber', () =>
+        HttpResponse.json(
+          completed
+            ? {
+                ...overview,
+                sprint: { ...overview.sprint, status: 'completed' },
+                completedPoints: 0,
+                progress: null,
+              }
+            : overview,
+        ),
+      ),
+      http.get('*/api/organizations/:orgId/projects/:key/board', () =>
+        HttpResponse.json({ sprint: overview.sprint, issues: [] }),
+      ),
+      backlogIs([]),
+      sprintIsCompleted(overview.sprint, () => {
+        completed = true;
+      }),
+    );
+    open();
+    await burndownChart();
+    await userEvent.click(screen.getByRole('button', { name: 'Завершить спринт' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Завершить «Спринт 1»' });
+    await within(dialog).findByText(/^Коммит:/);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Завершить спринт' }));
+
+    expect(await screen.findByText('Завершён')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Burndown' })).not.toBeInTheDocument();
   });
 });

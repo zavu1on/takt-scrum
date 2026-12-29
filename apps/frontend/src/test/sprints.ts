@@ -335,6 +335,16 @@ export const burndownIs = (...burndowns: SprintBurndownResponse[]) =>
     return found ? HttpResponse.json(found) : new HttpResponse(null, { status: 404 });
   });
 
+/** Answers `GET .../sprints/:sprintNumber/burndown` of any sprint with «неделя работы». */
+export const anyBurndownIs = () =>
+  http.get(BURNDOWN_PATH, ({ params }) => {
+    const burndown = makeBurndown();
+    return HttpResponse.json({
+      ...burndown,
+      sprint: { ...burndown.sprint, number: Number(params.sprintNumber) },
+    } satisfies SprintBurndownResponse);
+  });
+
 /** Answers `GET .../sprints/:sprintNumber/burndown` with an API error and an optional error code. */
 export const burndownFails = (status = 500, code?: string) =>
   http.get(BURNDOWN_PATH, () =>

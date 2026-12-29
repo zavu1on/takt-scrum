@@ -17,6 +17,17 @@
         "issues": "Burndown of “{{name}}”, at completion: {{remaining}} left, ideal line at the end of the day: {{ideal}}"
       }
     },
+    "full": "Full burndown",
+    "reading": {
+      "today": {
+        "points": "Today: {{remaining}} SP left, ideal line at the end of the day: {{ideal}} SP",
+        "issues": "Today: {{remaining}} left, ideal line at the end of the day: {{ideal}}"
+      },
+      "completed": {
+        "points": "At completion: {{remaining}} SP left, ideal line at the end of the day: {{ideal}} SP",
+        "issues": "At completion: {{remaining}} left, ideal line at the end of the day: {{ideal}}"
+      }
+    },
     "legend": {
       "label": "Legend",
       "ideal": "Ideal line",

@@ -9,7 +9,7 @@ import { checkInDigestIs, checkInDraftIs, myCheckInIs, todayCheckInsAre } from '
 import { sprintPulseIs } from './pulse';
 import { retroIs, sprintReplayIs } from './retro';
 import { server } from './server';
-import { completedSprintByNumberIs } from './sprints';
+import { anyBurndownIs, completedSprintByNumberIs } from './sprints';
 
 // The first render of a page loads many modules, which can take over a second on a busy machine.
 configure({ asyncUtilTimeout: 4000 });
@@ -39,6 +39,8 @@ beforeEach(async () => {
     checkInDigestIs(),
     // The page of an active sprint reads its Pulse.
     sprintPulseIs(),
+    // The page of an active sprint reads its burndown.
+    anyBurndownIs(),
     // The home reads it next to the active sprints.
     todayCheckInsAre([]),
     // The page of a completed sprint reads its retro.
