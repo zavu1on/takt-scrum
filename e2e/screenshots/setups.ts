@@ -580,7 +580,7 @@ const MONDAY = '2027-01-11T09:00:00Z';
 async function sendAt(
   api: APIRequestContext,
   at: string,
-  method: 'POST' | 'PUT' | 'PATCH',
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   data: unknown,
 ) {
@@ -940,6 +940,194 @@ async function openM5Planned(page: Page, path: string, loaded: Locator) {
   const planned = await sprint(M5_NOW, 'Спринт 6', '2027-03-15', '2027-03-26');
   await move(M5_NOW, await issue(M5_NOW, 'Дайджест по пятницам', 8), planned.id);
   return openLoaded(page, path.replace(':orgSlug', org.slug), loaded);
+}
+
+/** A moment of January 2049, at 12:00 in Moscow. The year keeps the daily snapshot job away. */
+const retroDay = (day: number, minutes = 0) =>
+  new Date(Date.UTC(2049, 0, day, 9, minutes)).toISOString();
+
+/** Monday after the completed sprint of the retro screens. */
+const RETRO_NOW = retroDay(18);
+
+/**
+ * Project TKT with a completed "Спринт 1" that has snapshots, check-ins of three people, a
+ * stalled issue, blocks, scope changes and retro cards of three authors.
+ * With `quiet`, the sprint starts and ends on one day and has none of these facts.
+ */
+async function seedRetro(page: Page, { quiet = false } = {}): Promise<Created> {
+  const org = await ownOrganization(page);
+  await expectOk(
+    await page.request.patch(`${BACKEND_URL}/api/organizations/${org.id}`, {
+      headers: { Origin: APP_ORIGIN },
+      data: { timezone: 'Europe/Moscow' },
+    }),
+    'timezone',
+  );
+  await createProject(page, org, 'Takt', 'TKT');
+  const base = `/organizations/${org.id}/projects/TKT`;
+  const boris = await m4Member(page, org, 'Борис Орлов');
+  const vera = await m4Member(page, org, 'Вера Крылова');
+  for (const { membershipId } of [boris, vera]) {
+    await sendAt(page.request, retroDay(4), 'POST', `${base}/members`, {
+      membershipId,
+      role: 'member',
+      scrumRole: 'developer',
+    });
+  }
+
+  const dates = { startDate: '2049-01-04', endDate: '2049-01-17' };
+  const created = await sendAt(page.request, retroDay(4), 'POST', `${base}/sprints`, {
+    name: 'Спринт 1',
+    ...dates,
+  });
+  const sprintId = ((await created.json()) as { id: string }).id;
+  const issue = async (at: string, title: string, storyPoints: number) => {
+    const data = { type: 'task', title, storyPoints };
+    const response = await sendAt(page.request, at, 'POST', `${base}/issues`, data);
+    return (await response.json()) as { id: string; key: string };
+  };
+  type Issue = Awaited<ReturnType<typeof issue>>;
+  const move = (at: string, item: Issue, target: string | null) =>
+    sendAt(page.request, at, 'PUT', `${base}/issues/${item.id}/backlog-position`, {
+      sprintId: target,
+      afterIssueId: null,
+    });
+  const change = (at: string, item: Issue, data: unknown) =>
+    sendAt(page.request, at, 'PATCH', `${base}/issues/${item.key}`, data);
+
+  const work: Issue[] = [];
+  for (const [title, points] of [
+    ['Форма входа', 8],
+    ['Участники проекта', 5],
+    ['Настроить CI', 5],
+    ['Падает экспорт', 3],
+    ['Получить ключи от хостинга', 2],
+    ['Обновить README', 1],
+  ] as const) {
+    const item = await issue(retroDay(4), title, points);
+    await move(retroDay(4), item, sprintId);
+    work.push(item);
+  }
+  await sendAt(page.request, retroDay(4, 1), 'POST', `${base}/sprints/${sprintId}/start`, {
+    goal: 'Запустить онбординг',
+    ...dates,
+  });
+  const complete = (at: string) =>
+    sendAt(page.request, at, 'POST', `${base}/sprints/${sprintId}/complete`, {
+      openIssuesTo: 'backlog',
+    });
+
+  if (quiet) {
+    for (const item of work.slice(0, 3)) await change(retroDay(4, 2), item, { status: 'done' });
+    await complete(retroDay(4, 3));
+  } else {
+    const [login, members, ci, exportBug, keys, readme] = work as [
+      Issue,
+      Issue,
+      Issue,
+      Issue,
+      Issue,
+      Issue,
+    ];
+    const sendCheckIn = (api: APIRequestContext, day: number, confidence: number) =>
+      sendAt(
+        api,
+        retroDay(day, 30),
+        'POST',
+        `${base}/sprints/${sprintId}/check-ins`,
+        checkIn('Сделал по плану', 'Продолжить', confidence),
+      );
+    const block = (day: number, item: Issue, reason: string) =>
+      sendAt(page.request, retroDay(day), 'PUT', `${base}/issues/${item.key}/blocker`, {
+        reason,
+        blockingIssueId: null,
+      });
+    const unblock = (day: number, item: Issue) =>
+      sendAt(
+        page.request,
+        retroDay(day),
+        'DELETE',
+        `${base}/issues/${item.key}/blocker`,
+        undefined,
+      );
+
+    await change(retroDay(4, 2), login, { status: 'in_progress' });
+    for (const [day, mine, his, hers] of [
+      [5, 5, 4, 4],
+      [6, 4, 4, 3],
+      [7, 3, 3, 3],
+      [8, 3, 2, 3],
+      [11, 3, 3, 4],
+      [12, 4, 4, 4],
+      [13, 4, 4, 5],
+      [15, 4, 5, 4],
+    ] as const) {
+      await sendCheckIn(page.request, day, mine);
+      await sendCheckIn(boris.api, day, his);
+      await sendCheckIn(vera.api, day, hers);
+    }
+    await block(5, keys, 'Ждём ответ хостинга');
+    await change(retroDay(6), members, { status: 'done' });
+    await block(7, exportBug, 'Нет тестовых данных');
+    await unblock(11, exportBug);
+    await unblock(12, keys);
+    const hotfix = await issue(retroDay(8), 'Падает вход по ссылке', 3);
+    await move(retroDay(8, 1), hotfix, sprintId);
+    await move(retroDay(11), readme, null);
+    await change(retroDay(12, 1), ci, { storyPoints: 8 });
+    await change(retroDay(13), hotfix, { status: 'done' });
+    await change(retroDay(14), login, { status: 'done' });
+    await change(retroDay(15), ci, { status: 'done' });
+    await complete(retroDay(15, 60));
+    // There is no snapshot of 8 January, so the cardiogram has a gap.
+    await insertPulseSnapshots(
+      { organizationId: org.id, sprintId },
+      [
+        [4, 100],
+        [5, 92],
+        [6, 84],
+        [7, 66],
+        [11, 58],
+        [12, 71],
+        [13, 80],
+        [14, 86],
+      ].map(([day, score]) => ({
+        date: `2049-01-${String(day).padStart(2, '0')}`,
+        score: score!,
+      })),
+    );
+
+    const cards = `${base}/sprints/1/retro/cards`;
+    for (const [api, column, cardText] of [
+      [page.request, 'went_well', 'Договорились о критериях приёмки до старта'],
+      [boris.api, 'went_well', 'Исправление входа сделали в тот же спринт'],
+      [vera.api, 'went_wrong', 'Ключи от хостинга ждали больше недели'],
+      [boris.api, 'went_wrong', 'Задача про форму входа долго висела в работе'],
+      [vera.api, 'try_next', 'Просить доступы на планировании'],
+      [page.request, 'try_next', 'Дробить задачи крупнее 5 SP'],
+    ] as const) {
+      await sendAt(api, RETRO_NOW, 'POST', cards, { column, text: cardText });
+    }
+  }
+  await Promise.all([boris, vera].map((member) => member.api.dispose()));
+
+  await page.setExtraHTTPHeaders({ 'X-Takt-Now': RETRO_NOW });
+  await page.clock.setFixedTime(new Date(RETRO_NOW));
+  return org;
+}
+
+/** Opens a page of the retro seed and waits until every locator of `loaded` is visible. */
+async function openRetro(
+  page: Page,
+  path: string,
+  loaded: Locator[],
+  options?: { quiet: boolean },
+) {
+  const org = await seedRetro(page, options);
+  const resolved = path.replace(':orgSlug', org.slug);
+  await page.goto(resolved);
+  for (const locator of loaded) await expect(locator.first()).toBeVisible();
+  return `${resolved}#shot`;
 }
 
 /** Setups by name, referenced from the `setup` field of a route in the routes file. */
@@ -1494,4 +1682,34 @@ export const screenshotSetups: Record<string, ScreenshotSetup> = {
   /** Page of the planned "Спринт 6" with the velocity item in the checklist. */
   'm5-sprint-planned': (page, path) =>
     openM5Planned(page, path, page.getByText('Сумма SP в пределах velocity')),
+
+  /** Retro of a completed sprint with the replay above it; the path uses `:orgSlug`. */
+  'm5-retro': (page, path) =>
+    openRetro(page, path, [
+      page.getByRole('region', { name: 'Кардиограмма', exact: true }).getByRole('img'),
+      page.getByText('Дробить задачи крупнее 5 SP'),
+    ]),
+
+  /** Retro of a sprint without check-ins, snapshots and cards; the path uses `:orgSlug`. */
+  'm5-retro-quiet': (page, path) =>
+    openRetro(
+      page,
+      path,
+      [
+        page.getByRole('region', { name: 'Кардиограмма', exact: true }),
+        page.getByRole('region', { name: 'Что попробуем', exact: true }),
+        page.getByText(/нет данных/i),
+      ],
+      { quiet: true },
+    ),
+
+  /** Page of a completed sprint with the «Ретро» block; the path uses `:orgSlug`. */
+  'm5-sprint-retro': (page, path) =>
+    openRetro(page, path, [page.getByRole('link', { name: 'Открыть ретро' })]),
+
+  /** Page of the active "Спринт 5" with the small burndown; the path uses `:orgSlug`. */
+  'm5-sprint-active': (page, path) =>
+    openM5(page, path, () =>
+      page.getByRole('region', { name: 'Burndown', exact: true }).getByRole('img'),
+    ),
 };
