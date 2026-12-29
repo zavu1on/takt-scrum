@@ -4,13 +4,17 @@ import {
   type CreateRetroCardRequest,
   type RetroCard,
   type RetroResponse,
+  type SprintReplayResponse,
   type UpdateRetroCardRequest,
   createRetroCardRequestSchema,
   retroCardSchema,
   retroResponseSchema,
+  sprintReplayResponseSchema,
   updateRetroCardRequestSchema,
 } from '@takt/contracts';
 import { CurrentUser, type AuthenticatedUser } from '../../../auth/current-user.decorator.js';
+import type { ActiveMembership } from '../../organizations/application/ports/membership-lookup.js';
+import { CurrentMembership } from '../../organizations/presentation/organization-access.decorators.js';
 import type { ResolvedProjectAccess } from '../../projects/application/use-cases/resolve-project-access.use-case.js';
 import { ProjectPermissions } from '../../projects/domain/project-access.js';
 import { ProjectRoles } from '../../projects/domain/project-roles.js';
@@ -25,6 +29,8 @@ import { AddRetroCardUseCase } from '../application/use-cases/add-retro-card.use
 import { DeleteRetroCardUseCase } from '../application/use-cases/delete-retro-card.use-case.js';
 import { EditRetroCardUseCase } from '../application/use-cases/edit-retro-card.use-case.js';
 import { GetRetroUseCase } from '../application/use-cases/get-retro.use-case.js';
+import { GetSprintReplayUseCase } from '../application/use-cases/get-sprint-replay.use-case.js';
+import { toSprintReplayResponse } from './sprint-replay.mapper.js';
 
 /** What the domain needs to know about the current user. */
 const actorOf = (user: AuthenticatedUser, { access }: ResolvedProjectAccess) => ({
@@ -42,6 +48,7 @@ export class RetroController {
     private readonly addRetroCard: AddRetroCardUseCase,
     private readonly editRetroCard: EditRetroCardUseCase,
     private readonly deleteRetroCard: DeleteRetroCardUseCase,
+    private readonly getSprintReplay: GetSprintReplayUseCase,
   ) {}
 
   @Get()
@@ -58,6 +65,22 @@ export class RetroController {
       sprintNumber: parseSprintNumberParam(sprintNumber),
     });
     return retroResponseSchema.parse(retro);
+  }
+
+  @Get('replay')
+  @ApiOkResponse({ standardSchema: sprintReplayResponseSchema })
+  async replay(
+    @CurrentProjectAccess() resolved: ResolvedProjectAccess,
+    @CurrentMembership() membership: ActiveMembership,
+    @Param('sprintNumber') sprintNumber: string,
+  ): Promise<SprintReplayResponse> {
+    const replay = await this.getSprintReplay.execute({
+      organizationId: resolved.project.organizationId,
+      membershipId: membership.membershipId,
+      projectId: resolved.project.id,
+      sprintNumber: parseSprintNumberParam(sprintNumber),
+    });
+    return toSprintReplayResponse(replay, resolved.project.key.value);
   }
 
   @Post('cards')

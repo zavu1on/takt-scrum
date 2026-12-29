@@ -65,6 +65,7 @@ import { ListMyIssuesUseCase } from './application/use-cases/list-my-issues.use-
 import { StatusChangesQuery } from './application/ports/status-changes.query.js';
 import { ListIssuesMovedByUserUseCase } from './application/use-cases/list-issues-moved-by-user.use-case.js';
 import { ListSprintWorkUseCase } from './application/use-cases/list-sprint-work.use-case.js';
+import { ListStuckIssuesUseCase } from './application/use-cases/list-stuck-issues.use-case.js';
 import { PrismaStatusChangesQuery } from './infrastructure/prisma-status-changes.query.js';
 import { ContextIssueParticipants } from './infrastructure/context-issue-participants.js';
 import { SystemClock } from './infrastructure/system-clock.js';
@@ -129,6 +130,7 @@ import { MyIssuesController } from './presentation/my-issues.controller.js';
     { provide: StatusChangesQuery, useClass: PrismaStatusChangesQuery },
     ListIssuesMovedByUserUseCase,
     ListSprintWorkUseCase,
+    ListStuckIssuesUseCase,
     CommentCards,
     AddCommentUseCase,
     ListCommentsUseCase,
@@ -159,6 +161,7 @@ import { MyIssuesController } from './presentation/my-issues.controller.js';
     FindIssueRefsUseCase,
     ListIssuesMovedByUserUseCase,
     ListSprintWorkUseCase,
+    ListStuckIssuesUseCase,
     LockBacklogUseCase,
     BlockSprintIssuesUseCase,
   ],

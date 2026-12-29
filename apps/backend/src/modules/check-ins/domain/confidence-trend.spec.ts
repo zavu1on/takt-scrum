@@ -68,3 +68,43 @@ describe('Confidence trend', () => {
     expect(trendOf([report('2027-01-08', 4)], '2027-01-10')).toEqual([['2027-01-08', 4]]);
   });
 });
+
+const completedTrendOf = (reports: ReturnType<typeof report>[], completedOn: string) =>
+  ConfidenceTrend.ofCompleted({
+    reports,
+    calendar: MONDAY_TO_FRIDAY,
+    completedOn: CalendarDate.parse(completedOn),
+  }).map((day) => [day.date.toString(), day.averageConfidence]);
+
+describe('Confidence trend of a completed sprint', () => {
+  it('runs to the completion day, also when that day has no check-ins', () => {
+    expect(completedTrendOf([report('2027-01-14', 4)], '2027-01-15')).toEqual([
+      ['2027-01-14', 4],
+      ['2027-01-15', null],
+    ]);
+  });
+
+  // A move to a western time zone can put the completion before the day of a sent check-in.
+  it('runs to the latest check-in when it is later than the completion day', () => {
+    const reports = [report('2027-01-12', 2), report('2027-01-11', 4)];
+
+    expect(completedTrendOf(reports, '2027-01-11')).toEqual([
+      ['2027-01-11', 4],
+      ['2027-01-12', 2],
+    ]);
+  });
+
+  it('leaves a working day between two check-in days empty', () => {
+    const reports = [report('2027-01-13', 5), report('2027-01-13', 4), report('2027-01-15', 3)];
+
+    expect(completedTrendOf(reports, '2027-01-15')).toEqual([
+      ['2027-01-13', 4.5],
+      ['2027-01-14', null],
+      ['2027-01-15', 3],
+    ]);
+  });
+
+  it('is empty for a sprint without check-ins', () => {
+    expect(completedTrendOf([], '2027-01-15')).toEqual([]);
+  });
+});

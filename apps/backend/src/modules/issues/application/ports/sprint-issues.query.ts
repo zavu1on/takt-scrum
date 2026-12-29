@@ -1,4 +1,5 @@
 import type { IssueStatuses } from '../../domain/issue-enums.js';
+import type { IssueWorkHistoryFacts } from '../../domain/issue-work-history.js';
 
 /** An issue of a sprint as the progress of the sprint needs it. */
 export interface SprintProgressView {
@@ -34,6 +35,14 @@ export interface SprintStatusHistoryView {
   changes: { at: Date; wasDone: boolean; isDone: boolean }[];
 }
 
+/** An issue with everything that happened to its status and its block. */
+export interface SprintWorkHistoryView extends IssueWorkHistoryFacts {
+  id: string;
+  number: number;
+  title: string;
+  deleted: boolean;
+}
+
 /** Read model of issues for the page and the reports of a sprint. Takes no locks. */
 export abstract class SprintIssuesQuery {
   /** @returns the issues that are in the sprint now and are not deleted, in no particular order */
@@ -50,4 +59,13 @@ export abstract class SprintIssuesQuery {
     projectId: string,
     issueIds: readonly string[],
   ): Promise<SprintStatusHistoryView[]>;
+
+  /**
+   * @returns the issues of the project with the ids, deleted ones too, in no particular order.
+   * Events of the same time keep the order in which they were written.
+   */
+  abstract workHistories(
+    projectId: string,
+    issueIds: readonly string[],
+  ): Promise<SprintWorkHistoryView[]>;
 }

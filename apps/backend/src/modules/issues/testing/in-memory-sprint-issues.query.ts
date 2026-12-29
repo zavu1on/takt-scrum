@@ -3,11 +3,18 @@ import {
   type SprintProgressView,
   SprintIssuesQuery,
   type SprintStatusHistoryView,
+  type SprintWorkHistoryView,
   type SprintWorkView,
 } from '../application/ports/sprint-issues.query.js';
 import { IssueFields } from '../domain/issue-change.js';
 import { IssueStatuses } from '../domain/issue-enums.js';
-import { IssueEventValueChange, IssueUpdatedEvent } from '../domain/issue-event.js';
+import {
+  IssueBlockedEvent,
+  IssueEventValueChange,
+  IssueUnblockedEvent,
+  IssueUpdatedEvent,
+} from '../domain/issue-event.js';
+import type { BlockEvent, StatusChange } from '../domain/issue-work-history.js';
 import { InMemoryIssueActivityLog } from './in-memory-issue-activity.log.js';
 import type { InMemoryIssueRepository } from './in-memory-issue.repository.js';
 
@@ -75,18 +82,49 @@ export class InMemorySprintIssuesQuery extends SprintIssuesQuery {
     );
   }
 
+  workHistories(projectId: string, issueIds: readonly string[]): Promise<SprintWorkHistoryView[]> {
+    return Promise.resolve(
+      this.issues
+        .allInProject(projectId)
+        .filter((issue) => issueIds.includes(issue.id))
+        .map((issue) => ({
+          id: issue.id,
+          number: issue.number,
+          title: issue.title.value,
+          deleted: issue.deletedAt !== null,
+          status: issue.status,
+          statusChanges: this.statusEventsOf(issue.id),
+          blockEvents: this.blockEventsOf(issue.id),
+        })),
+    );
+  }
+
   private statusChangesOf(issueId: string): SprintStatusHistoryView['changes'] {
+    return this.statusEventsOf(issueId).map(({ at, from, to }) => ({
+      at,
+      wasDone: from === IssueStatuses.Done,
+      isDone: to === IssueStatuses.Done,
+    }));
+  }
+
+  private statusEventsOf(issueId: string): StatusChange[] {
     return this.activity.all().flatMap((event) => {
       if (event.issueId !== issueId || !(event instanceof IssueUpdatedEvent)) return [];
       const { change } = event;
       if (!(change instanceof IssueEventValueChange) || change.field !== IssueFields.Status) {
         return [];
       }
-      return {
-        at: event.occurredAt,
-        wasDone: change.from === IssueStatuses.Done,
-        isDone: change.to === IssueStatuses.Done,
-      };
+      const { from, to } = change;
+      return { at: event.occurredAt, from: from as IssueStatuses, to: to as IssueStatuses };
+    });
+  }
+
+  private blockEventsOf(issueId: string): BlockEvent[] {
+    return this.activity.all().flatMap((event) => {
+      if (event.issueId !== issueId) return [];
+      if (event instanceof IssueBlockedEvent) return { at: event.occurredAt, blocked: true };
+      if (event instanceof IssueUnblockedEvent) return { at: event.occurredAt, blocked: false };
+      return [];
     });
   }
 

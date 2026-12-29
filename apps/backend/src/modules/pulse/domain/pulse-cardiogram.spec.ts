@@ -4,6 +4,7 @@ import { WorkingCalendar } from '../../../shared/domain/working-calendar.js';
 import { WorkingDays } from '../../../shared/domain/working-days.js';
 import { PulseCardiogram } from './pulse-cardiogram.js';
 import { PulseConfig } from './pulse-config.js';
+import { PulseZones } from './sprint-pulse.js';
 
 const day = (text: string) => CalendarDate.parse(text);
 const snapshot = (date: string, score: number) => ({ date: day(date), score });
@@ -154,5 +155,115 @@ describe('Pulse cardiogram', () => {
     const days = cardiogramOf({ today: '2027-01-03', score: 100 });
 
     expect(days[0]).toEqual(['2027-01-03', 100, 'steady']);
+  });
+});
+
+interface CompletedScene {
+  completedOn: string;
+  final?: { score: number; zone: PulseZones } | null;
+  snapshots?: { date: CalendarDate; score: number }[];
+}
+
+/** The same sprint after its completion. */
+function completedCardiogramOf({ completedOn, final = null, snapshots = [] }: CompletedScene) {
+  const cardiogram = PulseCardiogram.ofCompleted({
+    period: { start: day('2027-01-04'), end: day('2027-01-17') },
+    startedOn: day('2027-01-04'),
+    completedOn: day(completedOn),
+    calendar: new WorkingCalendar('Europe/Moscow', WorkingDays.default()),
+    snapshots,
+    final,
+    config: PulseConfig.default(),
+  });
+  return cardiogram?.days.map((entry) => [entry.date.toString(), entry.score, entry.zone]) ?? null;
+}
+
+const FINAL = { score: 76, zone: PulseZones.Skip };
+
+describe('Pulse cardiogram of a completed sprint', () => {
+  it('runs to the end date, with the final Pulse on the completion day and empty days after it', () => {
+    const snapshots = [
+      snapshot('2027-01-04', 100),
+      snapshot('2027-01-05', 92),
+      snapshot('2027-01-06', 84),
+      snapshot('2027-01-08', 72),
+    ];
+
+    expect(completedCardiogramOf({ completedOn: '2027-01-11', final: FINAL, snapshots })).toEqual([
+      ['2027-01-04', 100, 'steady'],
+      ['2027-01-05', 92, 'steady'],
+      ['2027-01-06', 84, 'steady'],
+      ['2027-01-07', null, null],
+      ['2027-01-08', 72, 'skip'],
+      ['2027-01-11', 76, 'skip'],
+      ['2027-01-12', null, null],
+      ['2027-01-13', null, null],
+      ['2027-01-14', null, null],
+      ['2027-01-15', null, null],
+    ]);
+  });
+
+  it('runs to the completion day when the sprint was completed after its end date', () => {
+    const days = completedCardiogramOf({ completedOn: '2027-01-19', final: FINAL });
+
+    expect(days?.slice(-3)).toEqual([
+      ['2027-01-15', null, null],
+      ['2027-01-18', null, null],
+      ['2027-01-19', 76, 'skip'],
+    ]);
+  });
+
+  it('includes the completion day on a day off, but no other day off', () => {
+    const days = completedCardiogramOf({ completedOn: '2027-01-09', final: FINAL });
+
+    expect(days).toContainEqual(['2027-01-09', 76, 'skip']);
+    expect(days?.map(([date]) => date)).not.toContain('2027-01-10');
+  });
+
+  // Only a move of the time zone by more than 18 hours can give such a snapshot.
+  it('does not show a snapshot of a day after the completion', () => {
+    const days = completedCardiogramOf({
+      completedOn: '2027-01-11',
+      final: FINAL,
+      snapshots: [snapshot('2027-01-12', 72), snapshot('2027-01-16', 60)],
+    });
+
+    expect(days).toContainEqual(['2027-01-12', null, null]);
+    expect(days?.map(([date]) => date)).not.toContain('2027-01-16');
+  });
+
+  it('shows the snapshot of the completion day when there is no final Pulse', () => {
+    const snapshots = [snapshot('2027-01-14', 80), snapshot('2027-01-15', 79)];
+
+    const days = completedCardiogramOf({ completedOn: '2027-01-15', snapshots });
+
+    expect(days?.at(-1)).toEqual(['2027-01-15', 79, 'skip']);
+  });
+
+  it('is null when no day of the sprint has a score', () => {
+    expect(completedCardiogramOf({ completedOn: '2027-01-15' })).toBeNull();
+  });
+
+  it('shows the final Pulse instead of the snapshot of the completion day', () => {
+    const days = completedCardiogramOf({
+      completedOn: '2027-01-15',
+      final: { score: 56, zone: PulseZones.Skip },
+      snapshots: [snapshot('2027-01-15', 79)],
+    });
+
+    expect(days?.at(-1)).toEqual(['2027-01-15', 56, 'skip']);
+  });
+
+  it('has every day of the sprint when only some of them have a score', () => {
+    const snapshots = [snapshot('2027-01-13', 90), snapshot('2027-01-14', 80)];
+
+    const days = completedCardiogramOf({ completedOn: '2027-01-15', final: FINAL, snapshots });
+
+    expect(days).toHaveLength(10);
+    expect(days?.filter(([, score]) => score !== null)).toEqual([
+      ['2027-01-13', 90, 'steady'],
+      ['2027-01-14', 80, 'steady'],
+      ['2027-01-15', 76, 'skip'],
+    ]);
   });
 });
