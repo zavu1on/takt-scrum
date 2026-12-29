@@ -799,6 +799,57 @@ test.describe('on a working day', () => {
   }
 
   for (const width of WIDTHS) {
+    test(`burndown of the sprint page fits the window at ${width}px`, async ({
+      createAccount,
+      verifyEmail,
+      createOrganization,
+      createProject,
+      createIssue,
+    }) => {
+      const anna = await createAccount('Анна');
+      await verifyEmail(anna);
+      const acme = await createOrganization(anna, 'Acme');
+      const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+      const issue = await createIssue(anna, acme, takt, {
+        type: 'task',
+        title: 'Форма входа',
+        storyPoints: 5,
+      });
+      const added = await createIssue(anna, acme, takt, {
+        type: 'task',
+        title: 'Выход из аккаунта',
+        storyPoints: 8,
+      });
+      const dates = { startDate: '2027-01-04', endDate: '2027-01-17' };
+      const sprintId = await createSprint(anna, acme, takt, 'Спринт 1', dates);
+      await moveIssue(anna, acme, takt, issue.id, sprintId);
+      await startSprint(anna, acme, takt, sprintId, { goal: 'Запустить', ...dates });
+      // Added after the start, so the chart has a diamond.
+      await moveIssue(anna, acme, takt, added.id, sprintId, issue.id);
+
+      const page = await anna.openPage();
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`/o/${acme.slug}/p/TKT/sprints/1`);
+      const burndown = page.getByRole('region', { name: 'Burndown', exact: true });
+      const line = burndown.getByText(
+        'Сегодня осталось 13 SP, по идеальной линии на конец дня 2 SP',
+        { exact: true },
+      );
+      const chart = burndown.getByRole('img', { name: /^Burndown «Спринт 1»/ });
+      const diamond = chart.locator('[data-slot="burndown-diamond"]');
+      const link = burndown.getByRole('link', { name: 'Полный burndown', exact: true });
+      for (const part of [line, chart, diamond, link]) {
+        await expect(part).toBeVisible();
+        await part.scrollIntoViewIfNeeded();
+        await expectInsideWidth(part, width);
+      }
+      for (const part of [line, chart, link, burndown]) await expectNoClippedContent(part);
+      await expectNoInnerHorizontalScroll(burndown);
+      await expectNoHorizontalScroll(page);
+    });
+  }
+
+  for (const width of WIDTHS) {
     test(`velocity report, sprint history and the backlog velocity fit the window at ${width}px`, async ({
       createAccount,
       verifyEmail,

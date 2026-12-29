@@ -41,6 +41,16 @@ async function startDefaultSprint(write: ReturnType<typeof history>) {
   return { sprintId, tkt1, tkt2, tkt3, tkt4 };
 }
 
+/** The "week of work" of the spec on top of the default sprint. */
+async function workOneWeek(write: ReturnType<typeof history>) {
+  const { sprintId, tkt1, tkt2, tkt4 } = await startDefaultSprint(write);
+  await write.update(at(5), tkt1, { status: 'done' });
+  await write.move(at(7), tkt4, sprintId);
+  await write.update(at(8), tkt1, { status: 'in_progress' });
+  // Saturday.
+  await write.update(at(9), tkt2, { status: 'done' });
+}
+
 const projectTab = (page: Page, name: string) =>
   page
     .getByRole('navigation', { name: 'Разделы проекта' })
@@ -52,6 +62,20 @@ const scopeSection = (page: Page) => page.getByRole('region', { name: 'Изме�
 
 const description = (remaining: number) =>
   `Burndown «Спринт 1»: сегодня осталось ${remaining} SP, по идеальной линии на конец дня 8 SP`;
+
+/** Drags `TKT-1` from To Do to Done on the open board. */
+async function moveFirstIssueToDone(page: Page) {
+  const column = (name: string) => page.getByRole('region', { name: new RegExp(`^${name}`) });
+  const done = column('Done');
+  const moved = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'PUT' &&
+      response.url().includes('/issues/TKT-1/board-status'),
+  );
+  await dragCard(page, cardIn(column('To Do'), 'TKT-1'), done);
+  expect((await moved).status()).toBe(204);
+  await expect(cardIn(done, 'TKT-1')).toBeVisible();
+}
 
 test('lead reads the burndown of a week of work and opens an added issue from the keyboard', async ({
   createAccount,
@@ -65,12 +89,7 @@ test('lead reads the burndown of a week of work and opens an added issue from th
   await setTimezone(anna, acme);
   const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
   const write = history(anna, acme, takt, SPRINT_DATES);
-  const { sprintId, tkt1, tkt2, tkt4 } = await startDefaultSprint(write);
-  await write.update(at(5), tkt1, { status: 'done' });
-  await write.move(at(7), tkt4, sprintId);
-  await write.update(at(8), tkt1, { status: 'in_progress' });
-  // Saturday.
-  await write.update(at(9), tkt2, { status: 'done' });
+  await workOneWeek(write);
 
   const page = await anna.openPage();
   await page.goto(`/o/${acme.slug}/p/TKT/backlog`);
@@ -188,19 +207,218 @@ test('lead moves an issue to Done on the board and sees the new remaining work',
 
   // No reload from here: the reports have to ask for the burndown again in the same session.
   await projectTab(page, 'Доска').click();
-  const column = (name: string) => page.getByRole('region', { name: new RegExp(`^${name}`) });
-  const done = column('Done');
-  const moved = page.waitForResponse(
-    (response) =>
-      response.request().method() === 'PUT' &&
-      response.url().includes('/issues/TKT-1/board-status'),
-  );
-  await dragCard(page, cardIn(column('To Do'), 'TKT-1'), done);
-  expect((await moved).status()).toBe(204);
-  await expect(cardIn(done, 'TKT-1')).toBeVisible();
+  await moveFirstIssueToDone(page);
 
   await projectTab(page, 'Отчёты').click();
   await expect(page.getByRole('img', { name: description(15), exact: true })).toBeVisible();
+});
+
+const reading = (remaining: number, ideal = 8) =>
+  `Сегодня осталось ${remaining} SP, по идеальной линии на конец дня ${ideal} SP`;
+
+test('lead reads the burndown on the sprint page and opens the full one from the keyboard', async ({
+  createAccount,
+  verifyEmail,
+  createOrganization,
+  createProject,
+}) => {
+  const anna = await createAccount('Анна');
+  await verifyEmail(anna);
+  const acme = await createOrganization(anna, 'Acme');
+  await setTimezone(anna, acme);
+  const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+  await workOneWeek(history(anna, acme, takt, SPRINT_DATES));
+
+  const page = await anna.openPage();
+  const sprintPage = `/o/${acme.slug}/p/TKT/sprints/1`;
+  await page.goto(sprintPage);
+  const section = burndownSection(page);
+  await expect(section.getByText(reading(21), { exact: true })).toBeVisible();
+  const chart = section.getByRole('img', { name: description(21), exact: true });
+  await expect(chart).toBeVisible();
+  const ideal = chart.locator('[data-slot="burndown-ideal"]');
+  await expect(ideal).toHaveAttribute('points', /^0,.* 14,100$/);
+  await expect(ideal).not.toHaveCSS('stroke-dasharray', 'none');
+  const remaining = chart.locator('[data-slot="burndown-remaining"]');
+  await expect(remaining).toHaveAttribute('points', /^0,\S+( \S+){7} 8,\S+$/);
+  await expect(remaining).toHaveCSS('stroke-dasharray', 'none');
+  const diamond = chart.locator('[data-slot="burndown-diamond"]');
+  await expect(diamond).toHaveCount(1);
+  await expect(diamond).toBeVisible();
+  await expect(diamond).toHaveAttribute('data-date', '2049-01-07');
+  await expect(chart.locator('[data-slot="burndown-off-day"]')).toHaveCount(4);
+  await expect(section.getByRole('list', { name: 'Легенда' })).toHaveCount(0);
+  await expect(section.getByRole('button', { name: 'Показать по дням' })).toHaveCount(0);
+  await expect(section.getByRole('combobox', { name: 'Спринт', exact: true })).toHaveCount(0);
+
+  const link = section.getByRole('link', { name: 'Полный burndown', exact: true });
+  await tabTo(page, link);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(`/o/${acme.slug}/p/TKT/reports?sprint=1`);
+  const report = burndownSection(page);
+  await expect(report.getByRole('combobox', { name: 'Спринт', exact: true })).toHaveText(
+    'Спринт 1',
+  );
+  await expect(report.getByRole('img', { name: description(21), exact: true })).toBeVisible();
+
+  await page.goBack();
+  await expect(page).toHaveURL(sprintPage);
+  await expect(section.getByText(reading(21), { exact: true })).toBeVisible();
+  await expect(chart).toBeVisible();
+});
+
+test('lead moves an issue to Done on the board and sees it on the sprint page', async ({
+  createAccount,
+  verifyEmail,
+  createOrganization,
+  createProject,
+}) => {
+  const anna = await createAccount('Анна');
+  await verifyEmail(anna);
+  const acme = await createOrganization(anna, 'Acme');
+  await setTimezone(anna, acme);
+  const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+  await startDefaultSprint(history(anna, acme, takt, SPRINT_DATES));
+
+  const page = await anna.openPage();
+  await page.goto(`/o/${acme.slug}/p/TKT/sprints/1`);
+  const section = burndownSection(page);
+  await expect(section.getByText(reading(20), { exact: true })).toBeVisible();
+
+  // No reload from here: the sprint page has to ask for the burndown again in the same session.
+  await projectTab(page, 'Доска').click();
+  await moveFirstIssueToDone(page);
+
+  await projectTab(page, 'Спринт').click();
+  await expect(section.getByText(reading(15), { exact: true })).toBeVisible();
+  await expect(section.getByRole('img', { name: description(15), exact: true })).toBeVisible();
+});
+
+test('lead retries the burndown of the sprint page after a server error', async ({
+  createAccount,
+  verifyEmail,
+  createOrganization,
+  createProject,
+}) => {
+  const anna = await createAccount('Анна');
+  await verifyEmail(anna);
+  const acme = await createOrganization(anna, 'Acme');
+  await setTimezone(anna, acme);
+  const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+  await startDefaultSprint(history(anna, acme, takt, SPRINT_DATES));
+
+  const page = await anna.openPage();
+  const burndownRequest = '**/sprints/1/burndown';
+  await page.route(burndownRequest, (route) =>
+    route.fulfill({ status: 500, json: { code: 'INTERNAL_ERROR', message: 'Internal error' } }),
+  );
+  await page.goto(`/o/${acme.slug}/p/TKT/sprints/1`);
+
+  const section = burndownSection(page);
+  const failure = section.getByRole('alert');
+  await expect(failure).toContainText('Не удалось загрузить burndown');
+  const rest = [
+    page.getByRole('region', { name: 'Пульс спринта' }).getByText(/^\d+ из 100$/),
+    page.getByRole('progressbar', { name: 'Задачи: 0 из 3' }),
+    page.getByRole('progressbar', { name: 'SP: 0 из 20' }),
+    page.getByRole('region', { name: 'Дайджест команды' }).getByText('Анна', { exact: true }),
+  ];
+  for (const part of rest) await expect(part).toBeVisible();
+
+  await page.unroute(burndownRequest);
+  await failure.getByRole('button', { name: 'Повторить' }).click();
+
+  await expect(section.getByRole('img', { name: description(20), exact: true })).toBeVisible();
+  await expect(failure).toHaveCount(0);
+  for (const part of rest) await expect(part).toBeVisible();
+});
+
+/** A project of Anna with Gleb, who is in the organization only, so he is its viewer. */
+const viewerTest = test.extend<{
+  viewing: { acme: OrganizationSummary; gleb: Account; write: ReturnType<typeof history> };
+}>({
+  viewing: async (
+    { createAccount, verifyEmail, createOrganization, inviteMembers, createProject },
+    use,
+  ) => {
+    const anna = await createAccount('Анна');
+    await verifyEmail(anna);
+    const acme = await createOrganization(anna, 'Acme');
+    await setTimezone(anna, acme);
+    const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+    const gleb = await createAccount('Глеб');
+    await verifyEmail(gleb);
+    await joinOrganization(gleb, acme, (emails) => inviteMembers(anna, acme, emails));
+    await use({ acme, gleb, write: history(anna, acme, takt, SPRINT_DATES) });
+  },
+});
+
+test.describe('as a viewer of the sprint page', () => {
+  test.describe('in the first week', () => {
+    viewerTest.use({ now: at(6) });
+
+    viewerTest('viewer sees the burndown of a sprint without estimates', async ({ viewing }) => {
+      const { acme, gleb, write } = viewing;
+      const tkt1 = await write.createIssue(at(4, 9), 'Первая');
+      const tkt2 = await write.createIssue(at(4, 9), 'Вторая');
+      const tkt3 = await write.createIssue(at(4, 9), 'Третья');
+      const sprintId = await write.createSprint(at(4, 9), 'Спринт 1');
+      for (const issue of [tkt3, tkt2, tkt1]) await write.move(at(4, 9), issue, sprintId);
+      await write.start(at(4), sprintId);
+      await write.update(at(5), tkt1, { status: 'done' });
+
+      const page = await gleb.openPage();
+      await page.goto(`/o/${acme.slug}/p/TKT/sprints/1`);
+      const section = burndownSection(page);
+      await expect(
+        section.getByText(
+          'Сегодня в остатке 2 задачи, по идеальной линии на конец дня 2,1 задачи',
+          {
+            exact: true,
+          },
+        ),
+      ).toBeVisible();
+      await expect(
+        section.getByRole('img', {
+          name: 'Burndown «Спринт 1»: сегодня в остатке 2 задачи, по идеальной линии на конец дня 2,1 задачи',
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expect(
+        section.getByText('Задачи не оценены, поэтому burndown построен по числу задач', {
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expect(
+        section.getByRole('link', { name: 'Полный burndown', exact: true }),
+      ).toBeVisible();
+    });
+  });
+
+  test.describe('after the end date', () => {
+    viewerTest.use({ now: at(19) });
+
+    viewerTest('viewer sees the burndown of an overdue sprint', async ({ viewing }) => {
+      const { acme, gleb, write } = viewing;
+      await startDefaultSprint(write);
+
+      const page = await gleb.openPage();
+      await page.goto(`/o/${acme.slug}/p/TKT/sprints/1`);
+      const section = burndownSection(page);
+      await expect(section.getByText(reading(20, 0), { exact: true })).toBeVisible();
+      const chart = section.getByRole('img', {
+        name: 'Burndown «Спринт 1»: сегодня осталось 20 SP, по идеальной линии на конец дня 0 SP',
+        exact: true,
+      });
+      await expect(chart).toBeVisible();
+      // The chart goes on to today: the 16th day from 4 January is 19 January.
+      await expect(chart.locator('time').last()).toHaveAttribute('datetime', '2049-01-19');
+      await expect(chart.locator('[data-slot="burndown-remaining"]')).toHaveAttribute(
+        'points',
+        / 16,\S+$/,
+      );
+    });
+  });
 });
 
 test('viewer opens the reports before and after the first sprint and chooses the completed one', async ({
