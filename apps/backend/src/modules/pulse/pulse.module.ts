@@ -23,6 +23,7 @@ import { SavedPulses } from './application/ports/saved-pulses.js';
 import { SprintPulseMeter } from './application/sprint-pulse-meter.js';
 import { SprintPulseRecorder } from './application/sprint-pulse-recorder.js';
 import { TakePulseSnapshotsUseCase } from './application/use-cases/take-pulse-snapshots.use-case.js';
+import { GetCompletedSprintCardiogramUseCase } from './application/use-cases/get-completed-sprint-cardiogram.use-case.js';
 import { GetSprintPulseUseCase } from './application/use-cases/get-sprint-pulse.use-case.js';
 import { MeasureSprintPulsesUseCase } from './application/use-cases/measure-sprint-pulses.use-case.js';
 import { ReadSprintPulsesUseCase } from './application/use-cases/read-sprint-pulses.use-case.js';
@@ -49,8 +50,8 @@ import { PulseController } from './presentation/pulse.controller.js';
 
 /**
  * Pulse bounded context: the health of an active sprint. The sprints context does not import it: it
- * gets the Pulse through a gateway that this module binds. Other contexts import it only to register
- * in `ArrhythmiaHandlers`.
+ * gets the Pulse through a gateway that this module binds. Other contexts import it to register in
+ * `ArrhythmiaHandlers` or to read the graph of a completed sprint.
  */
 @Module({
   imports: [
@@ -79,6 +80,7 @@ import { PulseController } from './presentation/pulse.controller.js';
     SprintPulseMeter,
     SprintPulseRecorder,
     GetSprintPulseUseCase,
+    GetCompletedSprintCardiogramUseCase,
     TakePulseSnapshotsUseCase,
     PulseSnapshotsJob,
     MeasureSprintPulsesUseCase,
@@ -88,7 +90,7 @@ import { PulseController } from './presentation/pulse.controller.js';
     RecalculateSprintPulseUseCase,
     PulseChangeListener,
   ],
-  exports: [ArrhythmiaHandlers],
+  exports: [ArrhythmiaHandlers, GetCompletedSprintCardiogramUseCase],
 })
 export class PulseModule implements OnModuleInit {
   constructor(

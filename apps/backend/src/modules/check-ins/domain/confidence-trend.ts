@@ -20,6 +20,11 @@ export interface ConfidenceTrendInput {
   today: CalendarDate;
 }
 
+export type CompletedConfidenceTrendInput = Omit<ConfidenceTrendInput, 'today'> & {
+  /** The day of the organization on which the sprint was completed. */
+  completedOn: CalendarDate;
+};
+
 /** The average confidence of a sprint day by day. */
 export class ConfidenceTrend {
   static of({ reports, calendar, today }: ConfidenceTrendInput): ConfidenceTrendDay[] {
@@ -36,5 +41,21 @@ export class ConfidenceTrend {
       days.push({ date, averageConfidence: AverageConfidence.of(levels) });
     }
     return days;
+  }
+
+  /**
+   * The trend of a completed sprint: the completion day takes the place of today. A later check-in
+   * (after a move to a western time zone) ends the trend, because no later day will show it.
+   */
+  static ofCompleted({
+    reports,
+    calendar,
+    completedOn,
+  }: CompletedConfidenceTrendInput): ConfidenceTrendDay[] {
+    const last = reports.reduce(
+      (latest, { date }) => (latest.isBefore(date) ? date : latest),
+      completedOn,
+    );
+    return ConfidenceTrend.of({ reports, calendar, today: last });
   }
 }

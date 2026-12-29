@@ -2,14 +2,13 @@ import type { CheckInDigestResponse } from '@takt/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { checkInDigestQuery } from '@/entities/check-in';
+import { checkInDigestQuery, ConfidenceTrend } from '@/entities/check-in';
 import { UserAvatar } from '@/entities/user';
+import { formatAverage } from '@/shared/lib/format-average';
 import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 import { Skeleton } from '@/shared/ui/skeleton';
-import { formatAverage } from '../lib/format-average';
 import { CheckInDigestRow } from './check-in-digest-row';
-import { ConfidenceTrend } from './confidence-trend';
 
 interface CheckInDigestProps {
   organizationId: string;
@@ -38,7 +37,7 @@ export function CheckInDigest({
       {digest.data ? (
         <>
           <TodayDigest digest={digest.data} issueHref={issueHref} />
-          <ConfidenceTrend days={digest.data.trend} />
+          <ConfidenceTrend days={digest.data.trend} emptyText={t('digest.noTrend')} />
         </>
       ) : digest.error ? (
         <Alert variant="destructive">

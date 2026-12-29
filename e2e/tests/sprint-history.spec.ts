@@ -7,6 +7,7 @@ import {
   type OrganizationSummary,
   type ProjectSummary,
 } from '../fixtures';
+import { tabTo } from '../support/keyboard';
 import { joinOrganization } from '../support/organization-members';
 import { completeSprint, createSprint, moveIssue, startSprint } from '../support/sprint-board';
 
@@ -16,6 +17,20 @@ const projectTab = (page: Page, name: string) =>
   page
     .getByRole('navigation', { name: 'Разделы проекта' })
     .getByRole('link', { name, exact: true });
+
+const reportTabs = (page: Page) => page.getByRole('navigation', { name: 'Виды отчётов' });
+
+const reportTab = (page: Page, name: string) =>
+  reportTabs(page).getByRole('link', { name, exact: true });
+
+/** The history is the third view of the reports, under their heading and tabs. */
+async function expectHistoryView(page: Page) {
+  await expect(page.getByRole('heading', { level: 2, name: 'Отчёты' })).toBeVisible();
+  await expect(reportTabs(page).getByRole('link')).toHaveText(['Burndown', 'Velocity', 'Спринты']);
+  await expect(reportTab(page, 'Спринты')).toHaveAttribute('aria-current', 'page');
+  await expect(projectTab(page, 'Отчёты')).toHaveAttribute('aria-current', 'page');
+  await expect(projectTab(page, 'Спринт')).not.toHaveAttribute('aria-current', 'page');
+}
 
 const historyLink = (page: Page) =>
   page.getByRole('link', { name: 'История спринтов', exact: true });
@@ -81,16 +96,21 @@ async function expectFirstSprintSummary(page: Page) {
   await expect(row.getByText('Пульс: 100 из 100 · Ровный ритм', { exact: true })).toBeVisible();
 }
 
-test('a project without completed sprints shows an empty history from the sprint tab', async ({
+test('the sprint history tab tells why it is empty before the first sprint and while it runs', async ({
   createAccount,
   verifyEmail,
   createOrganization,
   createProject,
+  createIssue,
 }) => {
   const anna = await createAccount('Анна');
   await verifyEmail(anna);
   const acme = await createOrganization(anna, 'Acme');
-  await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+  const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+  const issue = await createIssue(anna, acme, takt, { type: 'task', title: 'Первая' });
+  const dates = { startDate: '2027-01-11', endDate: '2027-01-24' };
+  const sprintId = await createSprint(anna, acme, takt, 'Спринт 1', dates);
+  await moveIssue(anna, acme, takt, issue.id, sprintId);
 
   const page = await anna.openPage();
   await page.goto(`/o/${acme.slug}/p/TKT/backlog`);
@@ -99,17 +119,26 @@ test('a project without completed sprints shows an empty history from the sprint
 
   await historyLink(page).click();
   await expect(page).toHaveURL(`/o/${acme.slug}/p/TKT/sprints`);
-  await expect(page.getByRole('heading', { level: 2, name: 'История спринтов' })).toBeVisible();
-  await expect(page.getByText('Завершённых спринтов пока нет')).toBeVisible();
-  await expect(page.getByText('Спринт появится здесь после завершения')).toBeVisible();
-  await expect(projectTab(page, 'Спринт')).toHaveAttribute('aria-current', 'page');
+  await expectHistoryView(page);
+  await expect(page.getByText('Отчёты появятся после первого спринта')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'История спринтов' })).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'История спринтов' })).toHaveCount(0);
   await expect(projectTab(page, 'Спринт')).toHaveAttribute(
     'href',
     `/o/${acme.slug}/p/TKT/sprints/active`,
   );
+  await expect(projectTab(page, 'Отчёты')).toHaveAttribute('href', `/o/${acme.slug}/p/TKT/reports`);
+
+  await startSprint(anna, acme, takt, sprintId, { goal: 'Запустить онбординг', ...dates });
+  await page.reload();
+  await expectHistoryView(page);
+  await expect(page.getByRole('heading', { level: 3, name: 'История спринтов' })).toBeVisible();
+  await expect(page.getByText('Завершённых спринтов пока нет')).toBeVisible();
+  await expect(page.getByText('Спринт появится здесь после завершения')).toBeVisible();
+  await expect(page.getByText('Отчёты появятся после первого спринта')).toHaveCount(0);
 });
 
-test('a completed sprint joins the history and opens from its row', async ({
+test('a completed sprint joins the history and opens by its name', async ({
   createAccount,
   verifyEmail,
   createOrganization,
@@ -129,7 +158,19 @@ test('a completed sprint joins the history and opens from its row', async ({
   await startSprint(anna, acme, takt, sprintId, { goal: 'Собрать отзывы', ...dates });
 
   const page = await anna.openPage();
-  await page.goto(`/o/${acme.slug}/p/TKT/sprints`);
+  await page.goto(`/o/${acme.slug}/p/TKT/reports`);
+  await reportTab(page, 'Спринты').click();
+  await expect(page).toHaveURL(`/o/${acme.slug}/p/TKT/sprints`);
+  await expectHistoryView(page);
+  await expect(reportTab(page, 'Burndown')).toHaveAttribute(
+    'href',
+    `/o/${acme.slug}/p/TKT/reports`,
+  );
+  await expect(reportTab(page, 'Velocity')).toHaveAttribute(
+    'href',
+    `/o/${acme.slug}/p/TKT/reports/velocity`,
+  );
+  await expect(page.getByRole('heading', { level: 3, name: 'История спринтов' })).toBeVisible();
   await expect(historyRows(page).getByRole('link')).toHaveText(['Спринт 1']);
   await expectFirstSprintSummary(page);
 
@@ -146,13 +187,48 @@ test('a completed sprint joins the history and opens from its row', async ({
   await expect(page).toHaveURL(`/o/${acme.slug}/p/TKT/sprints`);
   await expect(historyRows(page).getByRole('link')).toHaveText(['Спринт 2', 'Спринт 1']);
 
-  // The click lands in the middle of the row, not on the name of the sprint.
-  await historyRow(page, 'Спринт 1').click();
+  await historyRow(page, 'Спринт 1').getByRole('link', { name: 'Спринт 1', exact: true }).click();
   await expect(page).toHaveURL(`/o/${acme.slug}/p/TKT/sprints/1`);
   await expect(page.getByRole('heading', { level: 2, name: 'Спринт 1' })).toBeVisible();
   await expect(page.getByText('Завершён', { exact: true })).toBeVisible();
   await expect(page.getByText('Коммит: 8 SP · Выполнено: 5 SP', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Завершить спринт' })).toHaveCount(0);
+});
+
+test('the sprint history opens a sprint from the keyboard and lets the mouse select its goal', async ({
+  createAccount,
+  verifyEmail,
+  createOrganization,
+  createProject,
+  createIssue,
+  updateIssue,
+}) => {
+  const anna = await createAccount('Анна');
+  await verifyEmail(anna);
+  const acme = await createOrganization(anna, 'Acme');
+  const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+  await completeFirstSprint(anna, acme, takt, { createIssue, updateIssue });
+
+  const page = await anna.openPage();
+  await page.goto(`/o/${acme.slug}/p/TKT/sprints`);
+  const goal = historyRow(page, 'Спринт 1').getByText('Запустить онбординг', { exact: true });
+  await expect(goal).toBeVisible();
+  const box = await goal.boundingBox();
+  await page.mouse.move(box!.x + 1, box!.y + box!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box!.x + box!.width - 1, box!.y + box!.height / 2, { steps: 10 });
+  await page.mouse.up();
+  await expect
+    .poll(() => page.evaluate(() => window.getSelection()?.toString().trim()))
+    .toBe('Запустить онбординг');
+  await expect(page).toHaveURL(`/o/${acme.slug}/p/TKT/sprints`);
+
+  // Reload, so that the focus starts at the top of the page again.
+  await page.reload();
+  await tabTo(page, page.getByRole('link', { name: 'Спринт 1', exact: true }));
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(`/o/${acme.slug}/p/TKT/sprints/1`);
+  await expect(page.getByRole('heading', { level: 2, name: 'Спринт 1' })).toBeVisible();
 });
 
 test('a member outside the project reads the history as a viewer', async ({
@@ -176,6 +252,7 @@ test('a member outside the project reads the history as a viewer', async ({
 
   const page = await gleb.openPage();
   await page.goto(`/o/${acme.slug}/p/TKT/sprints`);
+  await expectHistoryView(page);
   await expect(historyRows(page).getByRole('link')).toHaveText(['Спринт 1']);
   await expectFirstSprintSummary(page);
 });

@@ -284,4 +284,36 @@ describe('PrismaSprintScopeRepository', () => {
 
     expect(changes).toEqual([removed, changed, added]);
   });
+
+  it('lists every record of the sprint, removed ones too, and none of other sprints', async () => {
+    const scene = await aScene();
+    const other = await aScene();
+    const at = new Date('2027-01-04T09:00:00Z');
+    const removedIssue = await anIssueRow(prisma, scene, 2);
+    const record = (of: typeof scene, issueId: string, committed: boolean, removedAt?: Date) =>
+      prisma.sprintIssue.create({
+        data: {
+          sprintId: of.sprintId,
+          issueId,
+          organizationId: of.organizationId,
+          addedAt: at,
+          pointsAtAdd: 3,
+          committed,
+          removedAt,
+        },
+      });
+    await record(scene, scene.issueId, true);
+    await record(scene, removedIssue, false, at);
+    await record(other, other.issueId, true);
+
+    const items = await scope.listItems(scene.sprintId);
+
+    expect(items).toHaveLength(2);
+    expect(items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ issueId: scene.issueId, committed: true, pointsAtAdd: 3 }),
+        expect.objectContaining({ issueId: removedIssue, committed: false, removedAt: at }),
+      ]),
+    );
+  });
 });

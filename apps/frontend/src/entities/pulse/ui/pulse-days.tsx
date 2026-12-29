@@ -1,17 +1,24 @@
-import type { PulseCardiogram } from '@takt/contracts';
+import type { PulseCardiogramDay } from '@takt/contracts';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { PulseZoneLabel } from '@/entities/pulse';
 import { formatCalendarDay } from '@/shared/lib/format-date';
 import { Button } from '@/shared/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/ui/table';
+import { PulseZoneLabel } from './pulse-zone-label';
 
-/** The button that opens the score of each day of the sprint up to today. */
-export function PulseDays({ cardiogram }: { cardiogram: PulseCardiogram }) {
+interface PulseDaysProps {
+  days: PulseCardiogramDay[];
+  /** The last day of the table: today, or the day the sprint was completed. */
+  lastDay: string;
+  /** The words under the date of the last day. */
+  lastDayLabel: string;
+}
+
+/** The button that opens the score of each day of the sprint up to the last one. */
+export function PulseDays({ days, lastDay, lastDayLabel }: PulseDaysProps) {
   const { t, i18n } = useTranslation('pulse');
   const [expanded, setExpanded] = useState(false);
   const blockId = useId();
-  const { today, days } = cardiogram;
   return (
     <div className="flex flex-col gap-3">
       <Button
@@ -36,15 +43,13 @@ export function PulseDays({ cardiogram }: { cardiogram: PulseCardiogram }) {
             </TableHeader>
             <TableBody>
               {days
-                .filter(({ date }) => date <= today)
+                .filter(({ date }) => date <= lastDay)
                 .map(({ date, score, zone }) => (
                   <TableRow key={date}>
                     <TableHead scope="row" className="h-auto py-2 pl-0 font-normal">
                       <time dateTime={date}>{formatCalendarDay(date, i18n.language)}</time>
-                      {date === today && (
-                        <span className="block text-xs text-muted-foreground">
-                          {t('days.today')}
-                        </span>
+                      {date === lastDay && (
+                        <span className="block text-xs text-muted-foreground">{lastDayLabel}</span>
                       )}
                     </TableHead>
                     <TableCell className="text-right tabular-nums">

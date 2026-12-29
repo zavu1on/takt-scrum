@@ -1,8 +1,8 @@
 ---
 id: 08
 title: Действия после фиксации транзакции
-status: proposed
-date: 2026-12-26
+status: accepted
+date: 2026-12-27
 deciders: [mikhail]
 tags: [backend]
 supersedes: []

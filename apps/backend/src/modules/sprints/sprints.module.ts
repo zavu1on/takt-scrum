@@ -4,6 +4,7 @@ import { ProjectsModule } from '../projects/projects.module.js';
 import { Clock } from './application/ports/clock.js';
 import { ProjectLock } from './application/ports/project-lock.js';
 import { VisibleProjects } from './application/ports/visible-projects.js';
+import { FindSprintByNumberUseCase } from './application/use-cases/find-sprint-by-number.use-case.js';
 import { FindSprintRefsUseCase } from './application/use-cases/find-sprint-refs.use-case.js';
 import { GetActiveSprintCardsUseCase } from './application/use-cases/get-active-sprint-cards.use-case.js';
 import { ListAllActiveSprintsUseCase } from './application/use-cases/list-all-active-sprints.use-case.js';
@@ -15,17 +16,24 @@ import { OrganizationTimeZone } from './application/ports/organization-time-zone
 import { SprintNumberSequence } from './application/ports/sprint-number-sequence.js';
 import { SprintIssuesGateway } from './application/sprint-issues-gateway.js';
 import { SprintPulseGateway } from './application/sprint-pulse-gateway.js';
+import { SprintScopeLogReader } from './application/sprint-scope-log-reader.js';
+import { OrganizationCalendar } from './application/ports/organization-calendar.js';
+import { GetSprintBurndownUseCase } from './application/use-cases/get-sprint-burndown.use-case.js';
+import { OrganizationsCalendar } from './infrastructure/organizations-calendar.js';
 import { SprintRepository } from './application/ports/sprint.repository.js';
 import { SprintScopeRepository } from './application/ports/sprint-scope.repository.js';
 import { SprintUserDirectory } from './application/ports/sprint-user-directory.js';
 import { AuthSprintUserDirectory } from './infrastructure/auth-sprint-user-directory.js';
 import { AddIssueToSprintScopeUseCase } from './application/use-cases/add-issue-to-sprint-scope.use-case.js';
 import { GetProjectVelocityUseCase } from './application/use-cases/get-project-velocity.use-case.js';
+import { GetVelocityReportUseCase } from './application/use-cases/get-velocity-report.use-case.js';
 import { GetSprintDefaultsUseCase } from './application/use-cases/get-sprint-defaults.use-case.js';
 import { GetSprintUseCase } from './application/use-cases/get-sprint.use-case.js';
 import { GetSprintScopeUseCase } from './application/use-cases/get-sprint-scope.use-case.js';
+import { ListSprintStaysUseCase } from './application/use-cases/list-sprint-stays.use-case.js';
 import { GetSprintOverviewUseCase } from './application/use-cases/get-sprint-overview.use-case.js';
 import { ListCompletedSprintsUseCase } from './application/use-cases/list-completed-sprints.use-case.js';
+import { ListStartedSprintsUseCase } from './application/use-cases/list-started-sprints.use-case.js';
 import { ListOpenSprintsUseCase } from './application/use-cases/list-open-sprints.use-case.js';
 import { PlanSprintUseCase } from './application/use-cases/plan-sprint.use-case.js';
 import { RecordSprintEstimateChangeUseCase } from './application/use-cases/record-sprint-estimate-change.use-case.js';
@@ -48,6 +56,7 @@ import { SprintsController } from './presentation/sprints.controller.js';
     { provide: SprintScopeRepository, useClass: PrismaSprintScopeRepository },
     { provide: SprintNumberSequence, useClass: PrismaSprintNumberSequence },
     { provide: OrganizationTimeZone, useClass: OrganizationsTimeZone },
+    { provide: OrganizationCalendar, useClass: OrganizationsCalendar },
     { provide: Clock, useClass: SystemClock },
     { provide: ProjectLock, useClass: ProjectsProjectLock },
     { provide: SprintUserDirectory, useClass: AuthSprintUserDirectory },
@@ -55,17 +64,23 @@ import { SprintsController } from './presentation/sprints.controller.js';
     ListActiveSprintsUseCase,
     ListAllActiveSprintsUseCase,
     FindSprintRefsUseCase,
+    FindSprintByNumberUseCase,
     GetActiveSprintCardsUseCase,
     PlanSprintUseCase,
     StartSprintUseCase,
     CompleteSprintUseCase,
     GetSprintDefaultsUseCase,
     ListCompletedSprintsUseCase,
+    ListStartedSprintsUseCase,
     ListOpenSprintsUseCase,
     GetSprintUseCase,
     GetSprintScopeUseCase,
+    ListSprintStaysUseCase,
     GetProjectVelocityUseCase,
+    GetVelocityReportUseCase,
     GetSprintOverviewUseCase,
+    GetSprintBurndownUseCase,
+    SprintScopeLogReader,
     AddIssueToSprintScopeUseCase,
     RemoveIssueFromSprintScopeUseCase,
     RecordSprintEstimateChangeUseCase,
@@ -76,9 +91,11 @@ import { SprintsController } from './presentation/sprints.controller.js';
     ListActiveSprintsUseCase,
     ListAllActiveSprintsUseCase,
     FindSprintRefsUseCase,
+    FindSprintByNumberUseCase,
     ListOpenSprintsUseCase,
     GetSprintUseCase,
     GetSprintScopeUseCase,
+    ListSprintStaysUseCase,
     GetProjectVelocityUseCase,
     AddIssueToSprintScopeUseCase,
     RemoveIssueFromSprintScopeUseCase,

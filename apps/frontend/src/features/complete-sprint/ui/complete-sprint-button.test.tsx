@@ -40,6 +40,7 @@ const boardWith = (issues: BoardResponse['issues'], of = sprint): BoardResponse 
 const backlogWith = (...planned: ReturnType<typeof makeSprintSection>[]): BacklogResponse => ({
   sections: [makeSprintSection(sprint), ...planned, { kind: 'backlog', issues: [] }],
   velocity: null,
+  velocitySprints: 0,
 });
 
 function serverHas(board = boardWith([done, open]), backlog = backlogWith()) {

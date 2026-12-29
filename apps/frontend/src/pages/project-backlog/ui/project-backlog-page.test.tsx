@@ -591,6 +591,7 @@ describe('ProjectBacklogPage', () => {
       serve({
         sections: [makeSprintSection(sprint), { kind: 'backlog', issues: [] }],
         velocity: null,
+        velocitySprints: 0,
       });
       renderWithProviders('/o/acme/p/TKT/backlog');
       const region = await screen.findByRole('region', { name: /Спринт 1/ });
@@ -605,6 +606,7 @@ describe('ProjectBacklogPage', () => {
       const moves = serve({
         sections: [makeSprintSection(sprint), { kind: 'backlog', issues: [one, makeIssue()] }],
         velocity: null,
+        velocitySprints: 0,
       });
       renderWithProviders('/o/acme/p/TKT/backlog');
       await screen.findByText('TKT-1');
@@ -625,6 +627,7 @@ describe('ProjectBacklogPage', () => {
       const moves = serve({
         sections: [makeSprintSection(sprint, [one]), { kind: 'backlog', issues: [] }],
         velocity: null,
+        velocitySprints: 0,
       });
       renderWithProviders('/o/acme/p/TKT/backlog');
       await screen.findByText('TKT-1');
@@ -647,6 +650,7 @@ describe('ProjectBacklogPage', () => {
           { kind: 'backlog', issues: [makeIssue({ key: 'TKT-2', type: 'story' })] },
         ],
         velocity: null,
+        velocitySprints: 0,
       });
       renderWithProviders('/o/acme/p/TKT/backlog?type=bug');
       await screen.findByText('TKT-1');
@@ -666,6 +670,7 @@ describe('ProjectBacklogPage', () => {
           { kind: 'backlog', issues: [dragged] },
         ],
         velocity: null,
+        velocitySprints: 0,
       });
       renderWithProviders('/o/acme/p/TKT/backlog?type=bug');
       await screen.findByText('TKT-3');
@@ -691,6 +696,7 @@ describe('ProjectBacklogPage', () => {
           { kind: 'backlog', issues: [makeIssue({ key: 'TKT-2' }), epic] },
         ],
         velocity: null,
+        velocitySprints: 0,
       });
       renderWithProviders('/o/acme/p/TKT/backlog');
       await screen.findByText('TKT-1');
@@ -726,6 +732,7 @@ describe('ProjectBacklogPage', () => {
             { kind: 'backlog', issues: [] },
           ],
           velocity: null,
+          velocitySprints: 0,
         },
         access,
       );
@@ -743,6 +750,7 @@ describe('ProjectBacklogPage', () => {
             { kind: 'backlog', issues: [] },
           ],
           velocity: null,
+          velocitySprints: 0,
         },
         VIEWER,
       );
@@ -757,6 +765,7 @@ describe('ProjectBacklogPage', () => {
       serve({
         sections: [makeSprintSection(sprint, [issue]), { kind: 'backlog', issues: [] }],
         velocity: null,
+        velocitySprints: 0,
       });
       server.use(
         http.get('*/api/organizations/:orgId/projects/:key/issues/:issueRef', () =>
@@ -864,7 +873,11 @@ describe('ProjectBacklogPage', () => {
     ];
 
     it('shows the new scope before the server answers when a backlog row is dragged into the active sprint', async () => {
-      const server_ = signedIn({ sections: committedSections(), velocity: null });
+      const server_ = signedIn({
+        sections: committedSections(),
+        velocity: null,
+        velocitySprints: 0,
+      });
       server_.hold();
       renderWithProviders('/o/acme/p/TKT/backlog');
       const region = await screen.findByRole('region', { name: /Спринт 1/ });
@@ -887,6 +900,7 @@ describe('ProjectBacklogPage', () => {
           { kind: 'backlog', issues: [] },
         ],
         velocity: null,
+        velocitySprints: 0,
       });
       renderWithProviders('/o/acme/p/TKT/backlog');
       const region = await screen.findByRole('region', { name: /Спринт 1/ });
@@ -911,6 +925,7 @@ describe('ProjectBacklogPage', () => {
           { kind: 'backlog', issues: [makeIssue({ key: 'TKT-4', type: 'epic' })] },
         ],
         velocity: null,
+        velocitySprints: 0,
       });
       renderWithProviders('/o/acme/p/TKT/backlog');
       await screen.findByText('TKT-4');
@@ -934,6 +949,7 @@ describe('ProjectBacklogPage', () => {
           },
         ],
         velocity: null,
+        velocitySprints: 0,
       });
       renderWithProviders('/o/acme/p/TKT/backlog');
       await screen.findByText('TKT-4');
@@ -968,6 +984,7 @@ describe('ProjectBacklogPage', () => {
           { kind: 'backlog', issues: [makeIssue({ key: 'TKT-3', storyPoints: 3 })] },
         ],
         velocity: null,
+        velocitySprints: 0,
       });
       renderWithProviders('/o/acme/p/TKT/backlog');
       const region = await screen.findByRole('region', { name: /Спринт 1/ });
@@ -986,7 +1003,7 @@ describe('ProjectBacklogPage', () => {
 
     it('shows the scope after the estimate of an issue changes in the card', async () => {
       const sections = committedSections();
-      signedIn({ sections, velocity: null });
+      signedIn({ sections, velocity: null, velocitySprints: 0 });
       const two = (sections[0] as { issues: ReturnType<typeof makeIssue>[] }).issues[1]!;
       const card = makeIssueDetail({ ...two });
       server.use(

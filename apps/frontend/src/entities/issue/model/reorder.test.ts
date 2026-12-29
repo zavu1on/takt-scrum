@@ -88,6 +88,7 @@ describe('moveIssueToSection', () => {
     const backlog: BacklogResponse = {
       sections: [makeSprintSection(sprint), { kind: 'backlog', issues: [a, b, c] }],
       velocity: null,
+      velocitySprints: 0,
     };
     const next = moveIssueToSection(backlog, {
       issueId: b.id,
@@ -103,6 +104,7 @@ describe('moveIssueToSection', () => {
     const backlog: BacklogResponse = {
       sections: [makeSprintSection(sprint, [a, b]), { kind: 'backlog', issues: [c] }],
       velocity: null,
+      velocitySprints: 0,
     };
     const next = moveIssueToSection(backlog, {
       issueId: c.id,
@@ -117,6 +119,7 @@ describe('moveIssueToSection', () => {
     const backlog: BacklogResponse = {
       sections: [makeSprintSection(makeSprint(), [a]), { kind: 'backlog', issues: [b, c] }],
       velocity: null,
+      velocitySprints: 0,
     };
     const next = moveIssueToSection(backlog, { issueId: a.id, sprintId: null, afterIssueId: null });
     expect(sectionKeys(next)).toEqual([[], [a.key, b.key, c.key]]);
@@ -132,6 +135,7 @@ describe('moveIssueToSection', () => {
         { kind: 'backlog', issues: [] },
       ],
       velocity: 21,
+      velocitySprints: 3,
     };
     const next = moveIssueToSection(backlog, {
       issueId: a.id,

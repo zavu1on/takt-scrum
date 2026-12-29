@@ -32,3 +32,9 @@ export class IssueAlreadyInSprintScopeError extends DomainError {}
 
 /** The score of a Pulse reading is not a whole number from 0 to 100. */
 export class InvalidSprintPulseError extends DomainError {}
+
+/** The burndown would have more than 366 days. */
+export class SprintTooLongForBurndownError extends DomainError {}
+
+/** The sprint is planned, so it has no burndown. */
+export class SprintNotStartedError extends DomainError {}

@@ -1,18 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { organizationQuery, useCurrentOrganization } from '@/entities/organization';
 import { hasProjectPermission, projectQuery } from '@/entities/project';
-import { sprintOverviewQuery } from '@/entities/sprint';
+import { isSprintNumber, SprintNotFound, sprintOverviewQuery } from '@/entities/sprint';
 import { ApiRequestError } from '@/shared/api/http';
 import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { SprintOverview } from '@/widgets/sprint-overview';
-
-// The same rule as the API has. Any other segment may match another route there, like `defaults`.
-const SPRINT_NUMBER_PATTERN = /^[1-9]\d{0,8}$/;
 
 function PageContainer({ children }: { children: ReactNode }) {
   return (
@@ -37,20 +34,6 @@ function SprintSkeleton() {
   );
 }
 
-function SprintNotFound() {
-  const { t } = useTranslation('sprints');
-  return (
-    <section className="flex flex-col items-start gap-4">
-      <h2 className="font-display text-xl leading-tight font-bold">
-        {t('overview.notFound.title')}
-      </h2>
-      <Button asChild>
-        <Link to="../backlog">{t('overview.notFound.toBacklog')}</Link>
-      </Button>
-    </section>
-  );
-}
-
 /** `/o/:orgSlug/p/:projectKey/sprints/:sprintNumber`: the page of one sprint. */
 export function ProjectSprintPage() {
   const { t } = useTranslation('sprints');
@@ -60,14 +43,14 @@ export function ProjectSprintPage() {
   const enabled = Boolean(organization);
   const detail = useQuery({ ...organizationQuery(organizationId), enabled });
   const { data: project } = useQuery({ ...projectQuery(organizationId, projectKey), enabled });
-  const isSprintNumber = SPRINT_NUMBER_PATTERN.test(sprintNumber);
+  const validNumber = isSprintNumber(sprintNumber);
   const overview = useQuery({
     ...sprintOverviewQuery(organizationId, projectKey, sprintNumber),
-    enabled: enabled && isSprintNumber,
+    enabled: enabled && validNumber,
   });
   if (!organization) return null;
   const unknown = overview.error instanceof ApiRequestError && overview.error.status === 404;
-  if (!isSprintNumber || unknown) {
+  if (!validNumber || unknown) {
     return (
       <PageContainer>
         <SprintNotFound />
@@ -99,6 +82,7 @@ export function ProjectSprintPage() {
           projectKey={projectKey}
           canManage={hasProjectPermission(project, 'manage_sprints')}
           canCheckIn={hasProjectPermission(project, 'check_in')}
+          canJoinRetro={hasProjectPermission(project, 'join_retro')}
           overview={overview.data}
           timeZone={detail.data.timezone}
         />

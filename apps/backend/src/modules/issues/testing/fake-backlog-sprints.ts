@@ -1,6 +1,7 @@
 import {
   type ActiveSprintView,
   BacklogSprints,
+  type BacklogVelocity,
   type OpenSprintView,
   type SprintSummaryView,
 } from '../application/ports/backlog-sprints.js';
@@ -8,7 +9,7 @@ import {
 /** Fake of the sprints port: remembers the sprints and velocities set for a project. */
 export class FakeBacklogSprints extends BacklogSprints {
   private readonly byProject = new Map<string, OpenSprintView[]>();
-  private readonly velocities = new Map<string, number>();
+  private readonly velocities = new Map<string, BacklogVelocity>();
 
   /** Adds sprints of any status; only the active and planned ones are listed as open. */
   add(projectId: string, ...sprints: OpenSprintView[]): void {
@@ -25,7 +26,7 @@ export class FakeBacklogSprints extends BacklogSprints {
     );
   }
 
-  setVelocity(projectId: string, velocity: number): void {
+  setVelocity(projectId: string, velocity: BacklogVelocity): void {
     this.velocities.set(projectId, velocity);
   }
 
@@ -58,7 +59,7 @@ export class FakeBacklogSprints extends BacklogSprints {
     );
   }
 
-  velocity(projectId: string): Promise<number | null> {
-    return Promise.resolve(this.velocities.get(projectId) ?? null);
+  velocity(projectId: string): Promise<BacklogVelocity> {
+    return Promise.resolve(this.velocities.get(projectId) ?? { average: null, sprintCount: 0 });
   }
 }

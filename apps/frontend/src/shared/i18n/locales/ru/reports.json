@@ -1,0 +1,109 @@
+{
+  "title": "Отчёты",
+  "empty": "Отчёты появятся после первого спринта",
+  "error": {
+    "title": "Не удалось загрузить отчёты",
+    "retry": "Повторить"
+  },
+  "burndown": {
+    "title": "Burndown",
+    "description": {
+      "today": {
+        "points": "Burndown «{{name}}»: сегодня осталось {{remaining}} SP, по идеальной линии на конец дня {{ideal}} SP",
+        "issues": "Burndown «{{name}}»: сегодня в остатке {{remaining}}, по идеальной линии на конец дня {{ideal}}"
+      },
+      "completed": {
+        "points": "Burndown «{{name}}»: на завершении осталось {{remaining}} SP, по идеальной линии на конец дня {{ideal}} SP",
+        "issues": "Burndown «{{name}}»: на завершении в остатке {{remaining}}, по идеальной линии на конец дня {{ideal}}"
+      }
+    },
+    "full": "Полный burndown",
+    "reading": {
+      "today": {
+        "points": "Сегодня осталось {{remaining}} SP, по идеальной линии на конец дня {{ideal}} SP",
+        "issues": "Сегодня в остатке {{remaining}}, по идеальной линии на конец дня {{ideal}}"
+      },
+      "completed": {
+        "points": "На завершении осталось {{remaining}} SP, по идеальной линии на конец дня {{ideal}} SP",
+        "issues": "На завершении в остатке {{remaining}}, по идеальной линии на конец дня {{ideal}}"
+      }
+    },
+    "legend": {
+      "label": "Легенда",
+      "ideal": "Идеальная линия",
+      "remaining": "Остаток",
+      "scopeChange": "Изменение скоупа",
+      "offDay": "Нерабочий день"
+    },
+    "issueCount_one": "{{value}} задача",
+    "issueCount_few": "{{value}} задачи",
+    "issueCount_many": "{{value}} задач",
+    "issueCount_other": "{{value}} задачи",
+    "sprint": "Спринт",
+    "choose": "Выберите спринт",
+    "notFound": "Спринт не найден",
+    "tooLong": "Burndown не строится для спринта длиннее 366 дней",
+    "error": {
+      "title": "Не удалось загрузить burndown",
+      "retry": "Повторить"
+    },
+    "scopeChanges": {
+      "title": "Изменения скоупа",
+      "empty": "Скоуп не менялся"
+    },
+    "days": {
+      "button": "Показать по дням",
+      "table": "Burndown по дням",
+      "day": "День",
+      "ideal": "Идеал",
+      "remaining": "Остаток",
+      "start": "Старт",
+      "offDay": "нерабочий день",
+      "today": "сегодня",
+      "noData": "нет данных"
+    },
+    "notes": {
+      "notEstimated": "Задачи не оценены, поэтому burndown построен по числу задач",
+      "noIssuesLeft": "В спринте не осталось задач, поэтому burndown построен по числу задач",
+      "unestimated": "Задач без оценки: {{count}}. В остатке они считаются за 0 SP"
+    }
+  },
+  "tabs": {
+    "label": "Виды отчётов",
+    "burndown": "Burndown",
+    "velocity": "Velocity",
+    "sprints": "Спринты"
+  },
+  "velocity": {
+    "title": "Velocity",
+    "average_one": "Средняя velocity за {{count}} спринт: {{points}} SP",
+    "average_few": "Средняя velocity за {{count}} спринта: {{points}} SP",
+    "average_many": "Средняя velocity за {{count}} спринтов: {{points}} SP",
+    "average_other": "Средняя velocity за {{count}} спринта: {{points}} SP",
+    "description": "{{average}}. Последний завершённый «{{name}}»: коммит {{committed}} SP, выполнено {{completed}} SP",
+    "number": "№ {{number}}",
+    "legend": {
+      "label": "Легенда",
+      "committed": "Коммит",
+      "completed": "Выполнено",
+      "average": "Средняя velocity"
+    },
+    "explanation": "Коммит считается на старте спринта. Выполнено считается на завершении и включает задачи, добавленные после старта",
+    "table": {
+      "title": "Velocity по спринтам",
+      "number": "№",
+      "sprint": "Спринт",
+      "committed": "Коммит",
+      "completed": "Выполнено"
+    },
+    "notes": {
+      "noPoints": "Velocity считается в SP. В этих спринтах нет выполненных задач с оценкой, поэтому все значения равны 0",
+      "somePoints": "Спринтов без SP: {{count}}. В средней они считаются за 0"
+    },
+    "error": {
+      "title": "Не удалось загрузить velocity",
+      "retry": "Повторить"
+    },
+    "noCompleted": "Velocity появится после первого завершённого спринта"
+  }
+}

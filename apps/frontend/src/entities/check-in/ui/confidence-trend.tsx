@@ -1,11 +1,17 @@
 import type { ConfidenceTrendDay } from '@takt/contracts';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { formatAverage } from '@/shared/lib/format-average';
 import { Progress } from '@/shared/ui/progress';
-import { formatAverage } from '../lib/format-average';
+
+interface ConfidenceTrendProps {
+  days: ConfidenceTrendDay[];
+  /** The text that stands in place of a trend without days. */
+  emptyText: string;
+}
 
 /** The average confidence of each day of the trend, from the earliest one. */
-export function ConfidenceTrend({ days }: { days: ConfidenceTrendDay[] }) {
+export function ConfidenceTrend({ days, emptyText }: ConfidenceTrendProps) {
   const { t, i18n } = useTranslation('checkIns');
   const headingId = useId();
   // The date is a calendar day, so the time zone of the browser must not move it.
@@ -20,7 +26,7 @@ export function ConfidenceTrend({ days }: { days: ConfidenceTrendDay[] }) {
         {t('digest.trend')}
       </h4>
       {days.length === 0 ? (
-        <p>{t('digest.noTrend')}</p>
+        <p>{emptyText}</p>
       ) : (
         <ul aria-labelledby={headingId} className="flex flex-col gap-2">
           {days.map(({ date, averageConfidence }) => (

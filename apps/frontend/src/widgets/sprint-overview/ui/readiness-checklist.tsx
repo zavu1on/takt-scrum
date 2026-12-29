@@ -13,7 +13,11 @@ function ReadinessRow({ item }: { item: SprintReadinessItem }) {
     item.id === 'allEstimated' && item.unestimated > 0
       ? t('overview.readiness.unestimated', { number: item.unestimated })
       : item.id === 'withinVelocity'
-        ? t('overview.readiness.velocity', { points: item.points, velocity: item.velocity })
+        ? t('overview.readiness.velocity', {
+            count: item.velocitySprints,
+            points: item.points,
+            velocity: item.velocity,
+          })
         : null;
   return (
     <li className="flex gap-3">

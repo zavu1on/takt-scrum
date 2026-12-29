@@ -22,7 +22,10 @@
   },
   "section": {
     "empty": "В спринте пока нет задач",
-    "velocity": "Velocity {{points}} SP",
+    "velocity_one": "Velocity за {{count}} спринт: {{points}} SP",
+    "velocity_few": "Velocity за {{count}} спринта: {{points}} SP",
+    "velocity_many": "Velocity за {{count}} спринтов: {{points}} SP",
+    "velocity_other": "Velocity за {{count}} спринта: {{points}} SP",
     "overload": "Оценка спринта превышает среднюю velocity на 20% и больше",
     "active": "Активный",
     "goal": "Цель: {{goal}}",
@@ -104,7 +107,10 @@
       "allEstimated": "Все задачи оценены",
       "withinVelocity": "Сумма SP в пределах velocity",
       "unestimated": "Без оценки: {{number}}",
-      "velocity": "{{points}} SP при velocity {{velocity}} SP",
+      "velocity_one": "{{points}} SP при velocity {{velocity}} SP за {{count}} спринт",
+      "velocity_few": "{{points}} SP при velocity {{velocity}} SP за {{count}} спринта",
+      "velocity_many": "{{points}} SP при velocity {{velocity}} SP за {{count}} спринтов",
+      "velocity_other": "{{points}} SP при velocity {{velocity}} SP за {{count}} спринта",
       "toBacklog": "К бэклогу"
     },
     "result": "Коммит: {{committed}} SP · Выполнено: {{completed}} SP"
@@ -140,5 +146,33 @@
     "summary": "Коммит: {{committed}} SP · Выполнено: {{completed}} SP · {{percent}}",
     "percent": "{{value}}%",
     "noPercent": "—"
+  },
+  "report": {
+    "title": "Отчёт по спринту",
+    "entered": "Вошло в спринт: {{points}} SP",
+    "ended": "Чем закончилось: {{points}} SP",
+    "estimates": "Коммит и добавленное посчитаны по оценке на момент попадания в спринт, а итог по последней оценке до завершения",
+    "issues_one": "{{count}} задача",
+    "issues_few": "{{count}} задачи",
+    "issues_many": "{{count}} задач",
+    "issues_other": "{{count}} задачи",
+    "row": "{{name}}: {{issues}} · {{points}} SP",
+    "rows": {
+      "committed": "Коммит",
+      "added": "Добавлено после старта",
+      "estimateChange": "Изменение оценок",
+      "completed": "Выполнено",
+      "carriedOver": "Перенесено",
+      "removed": "Убрано"
+    },
+    "points": "{{points}} SP",
+    "deleted": "Удалена",
+    "noEstimate": "Нет оценки",
+    "outcomes": {
+      "done": "Выполнена",
+      "carried_over": "Перенесена",
+      "removed": "Убрана"
+    },
+    "estimatePair": "{{before}} → {{after}} SP"
   }
 }

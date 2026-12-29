@@ -122,6 +122,7 @@ describe('IssueDragProvider', () => {
     const moves = serve({
       sections: [makeSprintSection(sprint, []), { kind: 'backlog', issues: [one, two] }],
       velocity: null,
+      velocitySprints: 0,
     });
     renderLists();
     await screen.findByText('TKT-1');
@@ -151,6 +152,7 @@ describe('IssueDragProvider', () => {
     const moves = serve({
       sections: [makeSprintSection(sprint, [one]), { kind: 'backlog', issues: [two] }],
       velocity: null,
+      velocitySprints: 0,
     });
     renderLists();
     await screen.findByText('TKT-1');
@@ -179,6 +181,7 @@ describe('IssueDragProvider', () => {
     const moves = serve({
       sections: [makeSprintSection(sprint, [one!, two!, three!]), { kind: 'backlog', issues: [] }],
       velocity: null,
+      velocitySprints: 0,
     });
     renderLists();
     await screen.findByText('TKT-1');
@@ -199,6 +202,7 @@ describe('IssueDragProvider', () => {
     const moves = serve({
       sections: [makeSprintSection(sprint, []), { kind: 'backlog', issues: [one] }],
       velocity: null,
+      velocitySprints: 0,
     });
     renderLists();
     await screen.findByText('TKT-1');
@@ -221,6 +225,7 @@ describe('IssueDragProvider', () => {
       const moves = serve({
         sections: [makeSprintSection(sprint, []), { kind: 'backlog', issues: [epic] }],
         velocity: null,
+        velocitySprints: 0,
       });
       renderLists();
       await screen.findByText('TKT-1');
@@ -250,6 +255,7 @@ describe('IssueDragProvider', () => {
         { kind: 'backlog', issues: [epic, makeIssue({ key: 'TKT-2' })] },
       ],
       velocity: null,
+      velocitySprints: 0,
     });
     renderLists();
     await screen.findByText('TKT-1');
@@ -288,6 +294,7 @@ describe('IssueDragProvider', () => {
           { kind: 'backlog', issues: backlogIssues },
         ],
         velocity: null,
+        velocitySprints: 0,
       });
       return { active, planned, moves };
     }
@@ -340,6 +347,7 @@ describe('IssueDragProvider', () => {
         { kind: 'backlog', issues: [makeIssue({ key: 'TKT-1' })] },
       ],
       velocity: null,
+      velocitySprints: 0,
     });
     renderLists();
     await screen.findByText('TKT-1');
@@ -358,6 +366,7 @@ describe('IssueDragProvider', () => {
         { kind: 'backlog', issues: [makeIssue({ key: 'TKT-1' })] },
       ],
       velocity: null,
+      velocitySprints: 0,
     });
     renderLists();
     await screen.findByText('TKT-1');

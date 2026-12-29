@@ -11,6 +11,7 @@ const backlogSection: BacklogResponse['sections'][number] = { kind: 'backlog', i
 const backlogOf = (sections: BacklogResponse['sections']): BacklogResponse => ({
   sections,
   velocity: null,
+  velocitySprints: 0,
 });
 
 describe('sprintStartBlocker', () => {
@@ -57,6 +58,7 @@ describe('openSprintSections', () => {
     const backlog: BacklogResponse = {
       sections: [active, planned, { kind: 'backlog', issues: [] }],
       velocity: null,
+      velocitySprints: 0,
     };
     expect(openSprintSections(backlog)).toEqual([active, planned]);
   });

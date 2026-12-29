@@ -1,15 +1,27 @@
+import type { VelocityReport } from '../application/use-cases/get-velocity-report.use-case.js';
 import {
   type ActiveSprintsResponse,
   type Sprint as SprintBody,
+  type SprintBurndownResponse,
   type SprintHistoryResponse,
   type SprintOverviewResponse,
+  type StartedSprintsResponse,
   activeSprintsResponseSchema,
+  sprintBurndownResponseSchema,
   sprintHistoryResponseSchema,
   sprintOverviewResponseSchema,
+  startedSprintsResponseSchema,
+  type VelocityReportResponse,
+  velocityReportResponseSchema,
 } from '@takt/contracts';
 import type { ActiveSprintCard } from '../application/use-cases/get-active-sprint-cards.use-case.js';
-import type { SprintOverview } from '../application/use-cases/get-sprint-overview.use-case.js';
+import type { SprintBurndownReport } from '../application/use-cases/get-sprint-burndown.use-case.js';
+import type {
+  SprintOverview,
+  SprintOverviewReport,
+} from '../application/use-cases/get-sprint-overview.use-case.js';
 import type { SprintDefaults } from '../application/use-cases/get-sprint-defaults.use-case.js';
+import type { SprintScopeLogEntry } from '../application/sprint-scope-log-reader.js';
 import type { SprintPulseReading } from '../domain/sprint-pulse-reading.js';
 import type { Sprint } from '../domain/sprint.js';
 
@@ -51,9 +63,67 @@ export function toSprintHistoryBody(sprints: Sprint[]): SprintHistoryResponse {
   });
 }
 
+export function toVelocityReportBody(report: VelocityReport): VelocityReportResponse {
+  return velocityReportResponseSchema.parse(report);
+}
+
+export function toStartedSprintsBody(sprints: Sprint[]): StartedSprintsResponse {
+  return startedSprintsResponseSchema.parse({ sprints: sprints.map(toSprintBody) });
+}
+
+/** The project key makes the issue keys. */
+function toScopeChangeBody({ change, issue, actor }: SprintScopeLogEntry, projectKey: string) {
+  return {
+    id: change.id,
+    kind: change.kind,
+    issue: { key: `${projectKey}-${issue.number}`, title: issue.title, deleted: issue.deleted },
+    pointsBefore: change.pointsBefore,
+    pointsAfter: change.pointsAfter,
+    actor,
+    occurredAt: change.occurredAt.toISOString(),
+  };
+}
+
+export function toSprintBurndownBody(
+  { sprint, burndown, scopeChanges }: SprintBurndownReport,
+  projectKey: string,
+): SprintBurndownResponse {
+  return sprintBurndownResponseSchema.parse({
+    sprint: toSprintBody(sprint),
+    unit: burndown.unit,
+    committed: burndown.committed,
+    unestimatedIssues: burndown.unestimatedIssues,
+    start: { date: burndown.start.date.toString(), remaining: burndown.start.remaining },
+    today: burndown.today?.toString() ?? null,
+    days: burndown.days.map((day) => ({ ...day, date: day.date.toString() })),
+    scopeChanges: scopeChanges.map((entry) => ({
+      ...toScopeChangeBody(entry, projectKey),
+      date: entry.date.toString(),
+    })),
+  });
+}
+
+function toReportBody(report: SprintOverviewReport | null, projectKey: string) {
+  if (report === null) {
+    return null;
+  }
+  return {
+    points: report.points,
+    issues: report.issues.map(({ issue, committed, outcome, firstPoints, lastPoints }) => ({
+      key: `${projectKey}-${issue.number}`,
+      title: issue.title,
+      deleted: issue.deleted,
+      committed,
+      outcome,
+      firstPoints,
+      lastPoints,
+    })),
+  };
+}
+
 /** Builds the body of the sprint page; the project key makes the issue keys. */
 export function toSprintOverviewBody(
-  { sprint, velocity, progress, scopeChanges }: SprintOverview,
+  { sprint, velocity, velocitySprints, progress, scopeChanges, report }: SprintOverview,
   projectKey: string,
 ): SprintOverviewResponse {
   return sprintOverviewResponseSchema.parse({
@@ -62,15 +132,9 @@ export function toSprintOverviewBody(
     finalPulse: toPulseReadingBody(sprint.finalPulse),
     progress,
     velocity,
-    scopeChanges: scopeChanges.map(({ change, issue, actor }) => ({
-      id: change.id,
-      kind: change.kind,
-      issue: { key: `${projectKey}-${issue.number}`, title: issue.title, deleted: issue.deleted },
-      pointsBefore: change.pointsBefore,
-      pointsAfter: change.pointsAfter,
-      actor,
-      occurredAt: change.occurredAt.toISOString(),
-    })),
+    velocitySprints,
+    scopeChanges: scopeChanges.map((entry) => toScopeChangeBody(entry, projectKey)),
+    report: toReportBody(report, projectKey),
   });
 }
 

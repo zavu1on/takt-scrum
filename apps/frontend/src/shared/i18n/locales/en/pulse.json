@@ -17,7 +17,9 @@
     "link": "Sprint pulse: {{score}} out of 100, {{zone}}"
   },
   "cardiogram": {
-    "description": "Cardiogram: the score by sprint day, today {{score}} out of 100"
+    "description": "Cardiogram: the score by sprint day, today {{score}} out of 100",
+    "completedDescription": "Cardiogram: the score by sprint day, {{score}} out of 100 at the finish",
+    "completedWithoutScore": "Cardiogram: the score by sprint day, no data at the finish"
   },
   "days": {
     "button": "Show by day",

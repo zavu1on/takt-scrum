@@ -31,6 +31,7 @@ function setup(points: (1 | 2 | 3 | 5 | 8 | 13 | 21)[] = [5, 3]) {
   const backlog: BacklogResponse = {
     sections: [section, { kind: 'backlog', issues: [] }],
     velocity: 20,
+    velocitySprints: 3,
   };
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -66,7 +67,11 @@ describe('StartSprintButton', () => {
       sprintIsStarted((request, id) => started.push({ request, id })),
       http.get('*/api/organizations/:orgId/projects/:key/backlog', () => {
         backlogRequests += 1;
-        return HttpResponse.json({ sections: [], velocity: null } satisfies BacklogResponse);
+        return HttpResponse.json({
+          sections: [],
+          velocity: null,
+          velocitySprints: 0,
+        } satisfies BacklogResponse);
       }),
     );
     const { user, section } = setup();

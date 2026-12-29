@@ -19,6 +19,7 @@ import { Clock } from './application/ports/clock.js';
 import { OrganizationCalendar } from './application/ports/organization-calendar.js';
 import { MovedIssues } from './application/ports/moved-issues.js';
 import { ListSprintConfidenceUseCase } from './application/use-cases/list-sprint-confidence.use-case.js';
+import { GetCompletedSprintTrendUseCase } from './application/use-cases/get-completed-sprint-trend.use-case.js';
 import { GetCheckInDraftUseCase } from './application/use-cases/get-check-in-draft.use-case.js';
 import { IssuesMovedIssues } from './infrastructure/issues-moved-issues.js';
 import { GetMyCheckInUseCase } from './application/use-cases/get-my-check-in.use-case.js';
@@ -31,7 +32,7 @@ import { CheckInsController } from './presentation/check-ins.controller.js';
 
 /**
  * Check-ins bounded context. Another context reads the confidence of a sprint through the exported
- * use case and learns about a sent check-in from `CheckInSentHandlers`; nothing else is public.
+ * use cases and learns about a sent check-in from `CheckInSentHandlers`; nothing else is public.
  */
 @Module({
   imports: [OrganizationsModule, ProjectsModule, SprintsModule, IssuesModule],
@@ -52,7 +53,8 @@ import { CheckInsController } from './presentation/check-ins.controller.js';
     GetCheckInDraftUseCase,
     GetMyCheckInUseCase,
     ListSprintConfidenceUseCase,
+    GetCompletedSprintTrendUseCase,
   ],
-  exports: [CheckInSentHandlers, ListSprintConfidenceUseCase],
+  exports: [CheckInSentHandlers, ListSprintConfidenceUseCase, GetCompletedSprintTrendUseCase],
 })
 export class CheckInsModule {}

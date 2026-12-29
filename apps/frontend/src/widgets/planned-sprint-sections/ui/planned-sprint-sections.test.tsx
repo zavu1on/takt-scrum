@@ -119,12 +119,17 @@ describe('PlannedSprintSections', () => {
   });
 
   describe('rows, totals and velocity', () => {
-    const sprintWith = (issues: ReturnType<typeof makeIssue>[], velocity: number | null = null) => {
+    const sprintWith = (
+      issues: ReturnType<typeof makeIssue>[],
+      velocity: number | null = null,
+      velocitySprints?: number,
+    ) => {
       signedIn();
       server.use(
         backlogSectionsAre(
           [makeSprintSection(makeSprint({ name: 'Спринт 1' }), issues), backlogSection],
           velocity,
+          velocitySprints,
         ),
       );
     };
@@ -151,7 +156,16 @@ describe('PlannedSprintSections', () => {
     it('shows the rounded velocity of the project in the header', async () => {
       sprintWith([makeIssue({ storyPoints: 3 }), makeIssue({ storyPoints: 5 })], 62 / 3);
       renderWithProviders('/o/acme/p/TKT/backlog');
-      expect(await sprint()).toHaveTextContent('Velocity 21 SP');
+      const region = await sprint();
+      expect(region).toHaveTextContent('2 задачи · 8 SP');
+      expect(region).toHaveTextContent('Velocity за 3 спринта: 21 SP');
+      expect(screen.getByRole('region', { name: 'Бэклог' })).not.toHaveTextContent('Velocity');
+    });
+
+    it('names the only completed sprint in the velocity', async () => {
+      sprintWith([makeIssue({ storyPoints: 3 })], 5, 1);
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      expect(await sprint()).toHaveTextContent('Velocity за 1 спринт: 5 SP');
     });
 
     it('shows neither the velocity nor the warning without a velocity', async () => {
@@ -177,11 +191,53 @@ describe('PlannedSprintSections', () => {
     });
 
     it('shows a zero velocity without a warning for an empty sprint', async () => {
-      sprintWith([], 0);
+      sprintWith([], 0, 1);
       renderWithProviders('/o/acme/p/TKT/backlog');
       const region = await sprint();
-      expect(region).toHaveTextContent('Velocity 0 SP');
+      expect(region).toHaveTextContent('Velocity за 1 спринт: 0 SP');
       expect(within(region).queryByText(warning)).not.toBeInTheDocument();
+    });
+
+    it('warns when an issue moved into the sprint reaches the threshold', async () => {
+      signedIn();
+      const planned = [makeIssue({ key: 'TKT-1', storyPoints: 21 })];
+      const rest = [makeIssue({ key: 'TKT-2', storyPoints: 3 })];
+      server.use(
+        backlogSectionsAre(
+          [
+            makeSprintSection(makeSprint({ name: 'Спринт 1' }), planned),
+            { kind: 'backlog', issues: rest },
+          ],
+          20,
+        ),
+        issueIsMoved(() => void planned.push(...rest.splice(0, 1))),
+      );
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      const region = await sprint();
+      expect(within(region).queryByText(warning)).not.toBeInTheDocument();
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Действия с задачей TKT-2' }),
+      );
+      await userEvent.click(
+        await screen.findByRole('menuitem', { name: 'Переместить в «Спринт 1»' }),
+      );
+      await waitFor(() => expect(region).toHaveTextContent('24 SP'));
+      expect(within(region).getByText(warning)).toBeInTheDocument();
+      expect(rowsOf(region)).toHaveLength(2);
+    });
+
+    it.each([
+      [1, 'Velocity over 1 sprint: 20 SP'],
+      [3, 'Velocity over 3 sprints: 20 SP'],
+    ])('names %i completed sprints and warns in English', async (count, text) => {
+      sprintWith([makeIssue({ storyPoints: 21 }), makeIssue({ storyPoints: 3 })], 20, count);
+      server.use(meAs(makeUser({ locale: 'en' })));
+      renderWithProviders('/o/acme/p/TKT/backlog', { locale: 'en' });
+      const region = await sprint();
+      expect(region).toHaveTextContent(text);
+      expect(
+        within(region).getByText('The sprint estimate is 20% or more above the average velocity'),
+      ).toBeInTheDocument();
     });
 
     it('drops the warning when an issue goes from the sprint to the backlog', async () => {
@@ -215,6 +271,7 @@ describe('PlannedSprintSections', () => {
           HttpResponse.json({
             sections: [makeSprintSection(sprintOne, issues), backlogSection],
             velocity: 20,
+            velocitySprints: 3,
           } satisfies BacklogResponse),
         ),
         issueIsMoved((issueId, request) => {
@@ -357,6 +414,7 @@ describe('PlannedSprintSections', () => {
               { kind: 'backlog', issues: inSprint ? [] : [moved] },
             ],
             velocity: null,
+            velocitySprints: 0,
           } satisfies BacklogResponse),
         ),
         issueIsMoved(() => {

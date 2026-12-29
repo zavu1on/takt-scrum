@@ -1,13 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import { SprintProgress } from '../../domain/sprint-progress.js';
+import {
+  type ReportedIssue,
+  SprintReport,
+  type SprintReportPoints,
+} from '../../domain/sprint-report.js';
 import type { SprintScopeChange } from '../../domain/sprint-scope-change.js';
 import { SprintStatuses } from '../../domain/sprint-statuses.js';
 import type { Sprint } from '../../domain/sprint.js';
 import { SprintNotFoundError } from '../../domain/sprints.errors.js';
 import { SprintScopeRepository } from '../ports/sprint-scope.repository.js';
-import { type SprintUser, SprintUserDirectory } from '../ports/sprint-user-directory.js';
 import { SprintRepository } from '../ports/sprint.repository.js';
 import { type SprintIssueRef, SprintIssuesGateway } from '../sprint-issues-gateway.js';
+import { type SprintScopeLogEntry, SprintScopeLogReader } from '../sprint-scope-log-reader.js';
 import { GetProjectVelocityUseCase } from './get-project-velocity.use-case.js';
 
 export interface GetSprintOverviewCommand {
@@ -15,21 +20,24 @@ export interface GetSprintOverviewCommand {
   number: number;
 }
 
-/** One entry of the scope log with its issue and its author. */
-export interface SprintScopeLogEntry {
-  change: SprintScopeChange;
-  issue: SprintIssueRef;
-  /** Null when the account of the author is deleted. */
-  actor: SprintUser | null;
+/** The report of a completed sprint with the number and the title of its issues. */
+export interface SprintOverviewReport {
+  points: SprintReportPoints;
+  /** By the number of the issue. */
+  issues: (ReportedIssue & { issue: SprintIssueRef })[];
 }
 
 /** Everything that the page of a sprint shows. */
 export interface SprintOverview {
   sprint: Sprint;
   velocity: number | null;
+  /** How many completed sprints the velocity covers. */
+  velocitySprints: number;
   progress: SprintProgress | null;
   /** From the newest entry to the oldest. */
   scopeChanges: SprintScopeLogEntry[];
+  /** Null unless the sprint is completed. */
+  report: SprintOverviewReport | null;
 }
 
 /** Reads one sprint of a project for its page. Takes no locks, because it only shows data. */
@@ -39,8 +47,8 @@ export class GetSprintOverviewUseCase {
     private readonly sprints: SprintRepository,
     private readonly velocity: GetProjectVelocityUseCase,
     private readonly issues: SprintIssuesGateway,
+    private readonly scopeLog: SprintScopeLogReader,
     private readonly scope: SprintScopeRepository,
-    private readonly users: SprintUserDirectory,
   ) {}
 
   /** @throws SprintNotFoundError when the project has no sprint with the number */
@@ -49,11 +57,18 @@ export class GetSprintOverviewUseCase {
     if (sprint === null) {
       throw new SprintNotFoundError(`The project has no sprint ${command.number}`);
     }
+    const velocity = await this.velocity.execute({ projectId: command.projectId });
+    const scopeChanges = await this.scopeLog.read(sprint.projectId, sprint.id);
     return {
       sprint,
-      velocity: await this.velocity.execute({ projectId: command.projectId }),
+      velocity: velocity.average,
+      velocitySprints: velocity.sprintCount,
       progress: await this.progressOf(sprint),
-      scopeChanges: await this.scopeLogOf(sprint),
+      scopeChanges,
+      report: await this.reportOf(
+        sprint,
+        scopeChanges.map((entry) => entry.change),
+      ),
     };
   }
 
@@ -65,19 +80,28 @@ export class GetSprintOverviewUseCase {
     return SprintProgress.of(await this.issues.progressIssues(sprint.projectId, sprint.id));
   }
 
-  private async scopeLogOf(sprint: Sprint): Promise<SprintScopeLogEntry[]> {
-    const changes = await this.scope.listChanges(sprint.id);
-    const [refs, users] = await Promise.all([
-      this.issues.issueRefs(sprint.projectId, [...new Set(changes.map((c) => c.issueId))]),
-      this.users.findByIds([...new Set(changes.map((c) => c.actorId))]),
-    ]);
-    const issues = new Map(refs.map((ref) => [ref.id, ref]));
-    const actors = new Map(users.map((user) => [user.userId, user]));
-    return changes.map((change) => ({
-      change,
-      // The database keeps the issue of an entry: issues are only soft deleted.
-      issue: issues.get(change.issueId)!,
-      actor: actors.get(change.actorId) ?? null,
+  /** Only a completed sprint has outcomes in its records. */
+  private async reportOf(
+    sprint: Sprint,
+    changes: readonly SprintScopeChange[],
+  ): Promise<SprintOverviewReport | null> {
+    if (sprint.status !== SprintStatuses.Completed) {
+      return null;
+    }
+    const report = SprintReport.of({ items: await this.scope.listItems(sprint.id), changes });
+    const refs = await this.issues.issueRefs(
+      sprint.projectId,
+      report.issues.map((issue) => issue.issueId),
+    );
+    const byId = new Map(refs.map((ref) => [ref.id, ref]));
+    // The database keeps the issue of a record: issues are only soft deleted.
+    const issues = report.issues.map((reported) => ({
+      ...reported,
+      issue: byId.get(reported.issueId)!,
     }));
+    return {
+      points: report.points,
+      issues: issues.toSorted((a, b) => a.issue.number - b.issue.number),
+    };
   }
 }

@@ -1,13 +1,18 @@
 import type {
   ActiveSprint,
+  BurndownDay,
   CompleteSprintRequest,
   CreateSprintRequest,
   Sprint,
+  SprintBurndownResponse,
   SprintDefaultsResponse,
   SprintHistoryItem,
   SprintOverviewResponse,
+  SprintReport,
   SprintScopeChange,
   StartSprintRequest,
+  VelocityReportResponse,
+  VelocityReportSprint,
 } from '@takt/contracts';
 import { http, HttpResponse } from 'msw';
 
@@ -117,8 +122,53 @@ export function makeSprintOverview(
     completedPoints: null,
     progress: { issues: 0, doneIssues: 0, points: 0, donePoints: 0, unestimatedIssues: 0 },
     velocity: null,
+    velocitySprints: 0,
     finalPulse: null,
     scopeChanges: [],
+    report: null,
+    ...overrides,
+  };
+}
+
+/** An issue of the report: committed with 5 SP and done, unless the test says otherwise. */
+export function makeReportIssue(
+  key: string,
+  overrides: Partial<SprintReport['issues'][number]> = {},
+): SprintReport['issues'][number] {
+  return {
+    key,
+    title: `Задача ${key}`,
+    deleted: false,
+    committed: true,
+    outcome: 'done',
+    firstPoints: 5,
+    lastPoints: 5,
+    ...overrides,
+  };
+}
+
+/** The report of the example «обычный спринт» of the spec. */
+export function makeSprintReport(overrides: Partial<SprintReport> = {}): SprintReport {
+  return {
+    points: {
+      committed: 10,
+      added: 3,
+      estimateChange: 2,
+      completed: 5,
+      carriedOver: 8,
+      removed: 2,
+    },
+    issues: [
+      makeReportIssue('TKT-1'),
+      makeReportIssue('TKT-2', { outcome: 'carried_over', firstPoints: 3, lastPoints: 5 }),
+      makeReportIssue('TKT-3', { outcome: 'removed', firstPoints: 2, lastPoints: 2 }),
+      makeReportIssue('TKT-4', {
+        committed: false,
+        outcome: 'carried_over',
+        firstPoints: 3,
+        lastPoints: 3,
+      }),
+    ],
     ...overrides,
   };
 }
@@ -143,6 +193,22 @@ export function makeScopeChange(overrides: Partial<SprintScopeChange> = {}): Spr
 /** Answers `GET .../sprints/:sprintNumber` with the given overview. */
 export const sprintOverviewIs = (overview: SprintOverviewResponse) =>
   http.get(OVERVIEW_PATH, () => HttpResponse.json(overview));
+
+// Only a number: `sprints/started` and other addresses under `sprints` must stay unhandled.
+const NUMBERED_SPRINT_URL = /\/api\/organizations\/[^/]+\/projects\/[^/]+\/sprints\/\d+$/;
+
+/** Answers `GET .../sprints/<number>` with a completed «Спринт 1». */
+export const completedSprintByNumberIs = () => {
+  const overview = makeSprintOverview();
+  return http.get(NUMBERED_SPRINT_URL, () =>
+    HttpResponse.json({
+      ...overview,
+      sprint: { ...overview.sprint, status: 'completed' },
+      completedPoints: 0,
+      progress: null,
+    } satisfies SprintOverviewResponse),
+  );
+};
 
 /** Answers `GET .../sprints/:sprintNumber` with an API error and an optional error code. */
 export const sprintOverviewFails = (status = 500, code?: string) =>
@@ -211,5 +277,138 @@ export const activeSprintsAre = (sprints: ActiveSprint[]) =>
 /** Answers `GET /api/organizations/:orgId/active-sprints` with an API error. */
 export const activeSprintsFail = (status = 500) =>
   http.get(ACTIVE_SPRINTS_PATH, () =>
+    HttpResponse.json({ statusCode: status, error: 'Error', message: 'Failed' }, { status }),
+  );
+
+const STARTED_PATH = '*/api/organizations/:orgId/projects/:key/sprints/started';
+
+/** Answers `GET .../sprints/started` with the sprints, the active one first. */
+export const startedSprintsAre = (sprints: Sprint[]) =>
+  http.get(STARTED_PATH, () => HttpResponse.json({ sprints }));
+
+/**
+ * Keeps `GET .../sprints/started` pending until `release()`. The handler that follows this one in
+ * `server.use` answers then. `asked` tells that a request has been sent.
+ */
+export function holdStartedSprints() {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const held = {
+    asked: false,
+    release,
+    handler: http.get(STARTED_PATH, async () => {
+      held.asked = true;
+      await gate;
+    }),
+  };
+  return held;
+}
+
+/** Answers `GET .../sprints/started` with an API error. */
+export const startedSprintsFail = (status = 500) =>
+  http.get(STARTED_PATH, () =>
+    HttpResponse.json({ statusCode: status, error: 'Error', message: 'Failed' }, { status }),
+  );
+
+const WEEK_IDEAL = [18, 16, 14, 12, 10, 10, 10, 8, 6, 4, 2, 0, 0, 0];
+const WEEK_REMAINING = [20, 15, 15, 18, 23, 21, 21, 21];
+
+/** The days of «Спринт 1», 4–17 January 2027, in the example «неделя работы» of the spec. */
+export function makeBurndownDays(
+  remaining: (number | null)[] = WEEK_REMAINING,
+): SprintBurndownResponse['days'] {
+  return WEEK_IDEAL.map((ideal, index): BurndownDay => ({
+    date: `2027-01-${String(4 + index).padStart(2, '0')}`,
+    working: index % 7 < 5,
+    ideal,
+    remaining: remaining[index] ?? null,
+  })) as SprintBurndownResponse['days'];
+}
+
+/** The burndown of «неделя работы» on 11 January: `TKT-4` was added on 7 January. */
+export function makeBurndown(
+  overrides: Partial<SprintBurndownResponse> = {},
+): SprintBurndownResponse {
+  return {
+    sprint: { ...makeSprintOverview().sprint, committedPoints: 20 },
+    unit: 'points',
+    committed: 20,
+    unestimatedIssues: 0,
+    start: { date: '2027-01-04', remaining: 20 },
+    today: '2027-01-11',
+    days: makeBurndownDays(),
+    scopeChanges: [{ ...makeScopeChange(), date: '2027-01-07' }],
+    ...overrides,
+  };
+}
+
+export const BURNDOWN_PATH =
+  '*/api/organizations/:orgId/projects/:key/sprints/:sprintNumber/burndown';
+
+/** Answers `GET .../sprints/:sprintNumber/burndown` with the burndown of the asked sprint. */
+export const burndownIs = (...burndowns: SprintBurndownResponse[]) =>
+  http.get(BURNDOWN_PATH, ({ params }) => {
+    const found = burndowns.find(
+      (burndown) => String(burndown.sprint.number) === params.sprintNumber,
+    );
+    return found ? HttpResponse.json(found) : new HttpResponse(null, { status: 404 });
+  });
+
+/** Answers `GET .../sprints/:sprintNumber/burndown` of any sprint with «неделя работы». */
+export const anyBurndownIs = () =>
+  http.get(BURNDOWN_PATH, ({ params }) => {
+    const burndown = makeBurndown();
+    return HttpResponse.json({
+      ...burndown,
+      sprint: { ...burndown.sprint, number: Number(params.sprintNumber) },
+    } satisfies SprintBurndownResponse);
+  });
+
+/** Answers `GET .../sprints/:sprintNumber/burndown` with an API error and an optional error code. */
+export const burndownFails = (status = 500, code?: string) =>
+  http.get(BURNDOWN_PATH, () =>
+    HttpResponse.json(
+      { statusCode: status, error: 'Error', message: code ?? 'Failed', code },
+      { status },
+    ),
+  );
+
+/** A sprint of the velocity report: «Спринт N» of the given number. */
+export function makeVelocitySprint(
+  number: number,
+  committedPoints: number,
+  completedPoints: number,
+  name = `Спринт ${number}`,
+): VelocityReportSprint {
+  return { number, name, committedPoints, completedPoints };
+}
+
+/** The report of the example «четыре спринта». */
+export function makeVelocityReport(
+  overrides: Partial<VelocityReportResponse> = {},
+): VelocityReportResponse {
+  return {
+    sprints: [
+      makeVelocitySprint(1, 20, 10),
+      makeVelocitySprint(2, 20, 20),
+      makeVelocitySprint(3, 22, 21),
+      makeVelocitySprint(4, 18, 22),
+    ],
+    average: 18.25,
+    ...overrides,
+  };
+}
+
+const VELOCITY_PATH = '*/api/organizations/:orgId/projects/:key/sprints/velocity';
+
+/** Answers `GET .../sprints/velocity` with the report. */
+export const velocityReportIs = (report: VelocityReportResponse = makeVelocityReport()) =>
+  http.get(VELOCITY_PATH, () => HttpResponse.json(report));
+
+/** Answers `GET .../sprints/velocity` with an API error. */
+export const velocityReportFails = (status = 500) =>
+  http.get(VELOCITY_PATH, () =>
     HttpResponse.json({ statusCode: status, error: 'Error', message: 'Failed' }, { status }),
   );

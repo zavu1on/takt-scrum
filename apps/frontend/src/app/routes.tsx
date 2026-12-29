@@ -16,9 +16,12 @@ import { OrgSettingsMembersPage } from '@/pages/org-settings-members';
 import { ProjectActiveSprintPage } from '@/pages/project-active-sprint';
 import { ProjectBacklogPage } from '@/pages/project-backlog';
 import { ProjectBoardPage } from '@/pages/project-board';
+import { ProjectReportsPage } from '@/pages/project-reports';
+import { ProjectRetroPage } from '@/pages/project-retro';
 import { ProjectSettingsPage } from '@/pages/project-settings';
 import { ProjectSprintPage } from '@/pages/project-sprint';
 import { ProjectSprintHistoryPage } from '@/pages/project-sprint-history';
+import { ProjectVelocityPage } from '@/pages/project-velocity';
 import { ProjectsPage } from '@/pages/projects';
 import { ResetPage } from '@/pages/reset';
 import { SettingsAccountPage } from '@/pages/settings-account';
@@ -34,6 +37,7 @@ import { ProjectLayout } from './project-layout';
 import { loadCurrentUser, redirectFromRoot, requireGuest, requireUser } from './route-guards';
 import { RootLayout } from './root-layout';
 import { OrgSettingsShell } from '@/widgets/org-settings-shell';
+import { ReportsShell } from '@/widgets/reports-shell';
 import { SettingsShell } from '@/widgets/settings-shell';
 
 export function createRoutes(queryClient: QueryClient): RouteObject[] {
@@ -89,9 +93,23 @@ export function createRoutes(queryClient: QueryClient): RouteObject[] {
                     { path: 'issues/:issueKey', Component: ProjectBacklogPage },
                     { path: 'board', Component: ProjectBoardPage },
                     { path: 'board/issues/:issueKey', Component: ProjectBoardPage },
-                    { path: 'sprints', Component: ProjectSprintHistoryPage },
                     { path: 'sprints/active', Component: ProjectActiveSprintPage },
                     { path: 'sprints/:sprintNumber', Component: ProjectSprintPage },
+                    { path: 'sprints/:sprintNumber/retro', Component: ProjectRetroPage },
+                    {
+                      // No path: the frame is shared by two addresses and stays between them.
+                      Component: ReportsShell,
+                      children: [
+                        {
+                          path: 'reports',
+                          children: [
+                            { index: true, Component: ProjectReportsPage },
+                            { path: 'velocity', Component: ProjectVelocityPage },
+                          ],
+                        },
+                        { path: 'sprints', Component: ProjectSprintHistoryPage },
+                      ],
+                    },
                     { path: 'settings', Component: ProjectSettingsPage },
                   ],
                 },

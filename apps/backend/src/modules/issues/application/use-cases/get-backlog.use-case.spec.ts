@@ -235,15 +235,21 @@ describe('GetBacklogUseCase', () => {
       expect(sections[1]?.issues.map((issue) => issue.id)).toEqual(['i1']);
     });
 
-    it('returns the velocity of the project from the port', async () => {
+    it('returns the velocity of the project and its number of sprints from the port', async () => {
       const sprints = new FakeBacklogSprints();
-      sprints.setVelocity('project-1', 20);
+      sprints.setVelocity('project-1', { average: 20, sprintCount: 2 });
       const getBacklog = new GetBacklogUseCase(
         new InMemoryBacklogQuery(new InMemoryIssueRepository()),
         sprints,
       );
-      expect((await getBacklog.execute({ projectId: 'project-1' })).velocity).toBe(20);
-      expect((await getBacklog.execute({ projectId: 'other' })).velocity).toBeNull();
+      expect(await getBacklog.execute({ projectId: 'project-1' })).toMatchObject({
+        velocity: 20,
+        velocitySprints: 2,
+      });
+      expect(await getBacklog.execute({ projectId: 'other' })).toMatchObject({
+        velocity: null,
+        velocitySprints: 0,
+      });
     });
   });
 });

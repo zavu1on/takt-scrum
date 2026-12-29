@@ -16,6 +16,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { OrganizationsModule } from './modules/organizations/organizations.module.js';
 import { ProjectsModule } from './modules/projects/projects.module.js';
 import { PulseModule } from './modules/pulse/pulse.module.js';
+import { RetroModule } from './modules/retro/retro.module.js';
 import { SprintsModule } from './modules/sprints/sprints.module.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
 import { StorageModule } from './storage/storage.module.js';
@@ -58,6 +59,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     CheckInsModule,
     PulseModule,
     NotificationsModule,
+    RetroModule,
     HealthModule,
   ],
   providers: [

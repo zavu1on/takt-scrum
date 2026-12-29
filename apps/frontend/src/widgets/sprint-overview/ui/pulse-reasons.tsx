@@ -1,8 +1,8 @@
 import type { PulseReason } from '@takt/contracts';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { formatAverage } from '@/shared/lib/format-average';
 import { Badge } from '@/shared/ui/badge';
-import { formatAverage } from '../lib/format-average';
 
 interface PulseReasonsProps {
   reasons: PulseReason[];

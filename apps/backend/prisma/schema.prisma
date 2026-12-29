@@ -30,6 +30,7 @@ model User {
   activityEvents      ActivityEvent[]
   scopeChanges        SprintScopeChange[]
   checkIns            CheckIn[]
+  retroCards          RetroCard[]
   notifications       Notification[]      @relation("NotificationRecipient")
   causedNotifications Notification[]      @relation("NotificationActor")
 
@@ -467,6 +468,7 @@ model Sprint {
   checkIns       CheckIn[]
   pulseSnapshots PulseSnapshot[]
   savedPulse     SprintPulse?
+  retro          Retro?
 
   @@unique([projectId, number])
   @@unique([projectId, id])
@@ -628,4 +630,41 @@ model SprintPulse {
   sprint Sprint @relation(fields: [sprintId], references: [id], onDelete: Cascade)
 
   @@map("sprint_pulses")
+}
+
+enum RetroColumn {
+  went_well
+  went_wrong
+  try_next
+
+  @@map("retro_column")
+}
+
+/// The retro of a sprint. The row appears with the first card, and `sprint_id` keeps it single.
+model Retro {
+  id             String @id @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  sprintId       String @unique @map("sprint_id") @db.Uuid
+
+  sprint Sprint      @relation(fields: [sprintId], references: [id], onDelete: Cascade)
+  cards  RetroCard[]
+
+  @@unique([organizationId, id])
+  @@map("retros")
+}
+
+/// Ids are UUID v7, so their order is the order of the creation.
+model RetroCard {
+  id             String      @id @db.Uuid
+  organizationId String      @map("organization_id") @db.Uuid
+  retroId        String      @map("retro_id") @db.Uuid
+  column         RetroColumn
+  text           String      @db.VarChar(500)
+  authorId       String      @map("author_id") @db.Uuid
+
+  retro  Retro @relation(fields: [organizationId, retroId], references: [organizationId, id], onDelete: Cascade)
+  author User  @relation(fields: [authorId], references: [id], onDelete: NoAction)
+
+  @@index([retroId, id])
+  @@map("retro_cards")
 }

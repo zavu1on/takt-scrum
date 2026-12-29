@@ -4,6 +4,9 @@ export {
   sprintHistoryQuery,
   sprintKeys,
   sprintOverviewQuery,
+  sprintBurndownQuery,
+  startedSprintsQuery,
+  velocityReportQuery,
 } from './api/sprint-queries';
 export { formatSprintDates } from './model/format-sprint-dates';
 export { displayVelocity, isSprintOverloaded } from './model/velocity';
@@ -29,3 +32,10 @@ export {
   sprintCompletionSummary,
   type SprintCompletionSummary,
 } from './model/sprint-completion';
+export { SprintBurndownChart } from './ui/sprint-burndown-chart';
+export { BurndownNotes } from './ui/burndown-notes';
+export { BurndownReadingLine } from './ui/burndown-reading-line';
+export { ScopeChangeItem } from './ui/scope-change-item';
+export { sprintReportRows, type SprintReportRowId } from './model/sprint-report';
+export { isSprintNumber } from './model/is-sprint-number';
+export { SprintNotFound } from './ui/sprint-not-found';

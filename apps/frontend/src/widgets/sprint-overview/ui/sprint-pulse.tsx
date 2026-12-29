@@ -1,13 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { PulseCardiogram, PulseScore, sprintPulseQuery } from '@/entities/pulse';
+import { PulseCardiogram, PulseDays, PulseScore, sprintPulseQuery } from '@/entities/pulse';
 import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 import { Card, CardContent } from '@/shared/ui/card';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { PulseBreakdown } from './pulse-breakdown';
-import { PulseDays } from './pulse-days';
 import { PulseReasons } from './pulse-reasons';
 
 interface SprintPulseProps {
@@ -35,8 +34,21 @@ export function SprintPulse({ organizationId, projectKey, sprintId, issueHref }:
           {pulse.data ? (
             <>
               <PulseScore pulse={pulse.data} />
-              <PulseCardiogram cardiogram={pulse.data.cardiogram} />
-              <PulseDays cardiogram={pulse.data.cardiogram} />
+              <PulseCardiogram
+                live
+                days={pulse.data.cardiogram.days}
+                currentDay={pulse.data.cardiogram.today}
+                description={t('cardiogram.description', {
+                  score: pulse.data.cardiogram.days.find(
+                    ({ date }) => date === pulse.data.cardiogram.today,
+                  )?.score,
+                })}
+              />
+              <PulseDays
+                days={pulse.data.cardiogram.days}
+                lastDay={pulse.data.cardiogram.today}
+                lastDayLabel={t('days.today')}
+              />
               <PulseReasons reasons={pulse.data.reasons} issueHref={issueHref} />
               <PulseBreakdown components={pulse.data.components} />
             </>

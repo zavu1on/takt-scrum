@@ -22,7 +22,8 @@
   },
   "section": {
     "empty": "No issues in this sprint yet",
-    "velocity": "Velocity {{points}} SP",
+    "velocity_one": "Velocity over {{count}} sprint: {{points}} SP",
+    "velocity_other": "Velocity over {{count}} sprints: {{points}} SP",
     "overload": "The sprint estimate is 20% or more above the average velocity",
     "active": "Active",
     "goal": "Goal: {{goal}}",
@@ -102,7 +103,8 @@
       "allEstimated": "All issues are estimated",
       "withinVelocity": "SP total is within velocity",
       "unestimated": "Without an estimate: {{number}}",
-      "velocity": "{{points}} SP at velocity {{velocity}} SP",
+      "velocity_one": "{{points}} SP at velocity {{velocity}} SP over {{count}} sprint",
+      "velocity_other": "{{points}} SP at velocity {{velocity}} SP over {{count}} sprints",
       "toBacklog": "Back to the backlog"
     },
     "result": "Committed: {{committed}} SP · Completed: {{completed}} SP"
@@ -134,5 +136,31 @@
     "summary": "Committed: {{committed}} SP · Completed: {{completed}} SP · {{percent}}",
     "percent": "{{value}}%",
     "noPercent": "—"
+  },
+  "report": {
+    "title": "Sprint report",
+    "entered": "Went into the sprint: {{points}} SP",
+    "ended": "How it ended: {{points}} SP",
+    "estimates": "Committed and added are counted by the estimate at the moment of entering the sprint, and the outcome by the last estimate before the completion",
+    "issues_one": "{{count}} issue",
+    "issues_other": "{{count}} issues",
+    "row": "{{name}}: {{issues}} · {{points}} SP",
+    "rows": {
+      "committed": "Committed",
+      "added": "Added after the start",
+      "estimateChange": "Estimate changes",
+      "completed": "Completed",
+      "carriedOver": "Carried over",
+      "removed": "Removed"
+    },
+    "points": "{{points}} SP",
+    "deleted": "Deleted",
+    "noEstimate": "No estimate",
+    "outcomes": {
+      "done": "Completed",
+      "carried_over": "Carried over",
+      "removed": "Removed"
+    },
+    "estimatePair": "{{before}} → {{after}} SP"
   }
 }

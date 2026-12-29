@@ -23,4 +23,16 @@ describe('SprintIssuesGateway', () => {
     expect(source.lockCalls).toBe(1);
     expect(issues).toEqual([{ issueId: 'issue-1', storyPoints: 5, done: false }]);
   });
+
+  it('passes the status histories of the bound source', async () => {
+    const source = new FakeSprintIssues();
+    const changes = [{ at: new Date('2027-01-05T09:00:00Z'), wasDone: false, isDone: true }];
+    source.historyOf({ issueId: 'issue-1', done: true, changes });
+    const gateway = new SprintIssuesGateway();
+    gateway.bind(source);
+
+    const histories = await gateway.statusHistories('project-1', ['issue-1']);
+
+    expect(histories).toEqual([{ issueId: 'issue-1', done: true, changes }]);
+  });
 });

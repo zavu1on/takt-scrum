@@ -12,14 +12,7 @@ import { SprintStatuses } from '../domain/sprint-statuses.js';
 export class InMemorySprintRepository extends SprintRepository {
   private readonly sprints: Sprint[] = [];
   private readonly scopes = new Map<string, readonly CommitmentEntry[]>();
-  private readonly completions = new Map<string, { points: number | null; completedAt: Date }>();
-
   private readonly savedCompletions = new Map<string, SprintCompletion>();
-
-  /** Test helper: records when a stored sprint was completed and with how many points. */
-  recordCompletion(sprintId: string, points: number | null, completedAt: Date): void {
-    this.completions.set(sprintId, { points, completedAt });
-  }
 
   add(sprint: Sprint): Promise<void> {
     this.sprints.push(sprint);
@@ -105,7 +98,6 @@ export class InMemorySprintRepository extends SprintRepository {
 
   saveCompletion(sprint: Sprint, completion: SprintCompletion): Promise<void> {
     this.savedCompletions.set(sprint.id, completion);
-    this.recordCompletion(sprint.id, sprint.completedPoints, sprint.completedAt!);
     return Promise.resolve();
   }
 
@@ -120,12 +112,8 @@ export class InMemorySprintRepository extends SprintRepository {
     );
   }
 
-  recentCompletedPoints(projectId: string, limit: number): Promise<(number | null)[]> {
-    return Promise.resolve(
-      this.completedNewestFirst(projectId)
-        .slice(0, limit)
-        .map((sprint) => this.completions.get(sprint.id)?.points ?? null),
-    );
+  listRecentCompleted(projectId: string, limit: number): Promise<Sprint[]> {
+    return Promise.resolve(this.completedNewestFirst(projectId).slice(0, limit));
   }
 
   /** @returns the highest number in the project, or 0 */
@@ -135,8 +123,7 @@ export class InMemorySprintRepository extends SprintRepository {
 
   /** The order of both reads of completed sprints: by completion time, the latest first, then by number. */
   private completedNewestFirst(projectId: string): Sprint[] {
-    const completedAt = (sprint: Sprint) =>
-      (this.completions.get(sprint.id)?.completedAt ?? sprint.completedAt)?.getTime() ?? -Infinity;
+    const completedAt = (sprint: Sprint) => sprint.completedAt?.getTime() ?? -Infinity;
     return this.inProject(projectId)
       .filter((sprint) => sprint.status === SprintStatuses.Completed)
       .sort((a, b) => {

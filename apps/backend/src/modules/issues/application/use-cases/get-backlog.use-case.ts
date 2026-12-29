@@ -16,6 +16,8 @@ export interface Backlog {
   sections: BacklogSection[];
   /** The average velocity of the project, or `null` when no sprint is completed. */
   velocity: number | null;
+  /** How many completed sprints the velocity covers. */
+  velocitySprints: number;
 }
 
 /** Reads the backlog of a project: the open sprints (the active one first), then the backlog section. */
@@ -60,7 +62,8 @@ export class GetBacklogUseCase {
         ...sprintSections,
         { kind: BacklogSectionKinds.Backlog as const, issues: unplanned },
       ],
-      velocity,
+      velocity: velocity.average,
+      velocitySprints: velocity.sprintCount,
     };
   }
 }

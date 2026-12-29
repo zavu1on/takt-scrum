@@ -197,7 +197,7 @@ describe('ActiveSprintSection', () => {
       ]),
       { kind: 'backlog' as const, issues: [] },
     ];
-    let backlog: BacklogResponse = { sections, velocity: null };
+    let backlog: BacklogResponse = { sections, velocity: null, velocitySprints: 0 };
     server.use(
       projectMembersAre([]),
       labelsAre([]),

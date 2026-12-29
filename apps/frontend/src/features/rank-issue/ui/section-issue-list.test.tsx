@@ -95,6 +95,7 @@ describe('SectionIssueList', () => {
         { kind: 'backlog', issues: [makeIssue({ key: 'TKT-3' })] },
       ],
       velocity: null,
+      velocitySprints: 0,
     });
     renderLists();
     const rows = within(await screen.findByRole('list', { name: 'Спринт 1' })).getAllByRole(
@@ -113,6 +114,7 @@ describe('SectionIssueList', () => {
           { kind: 'backlog', issues: [] },
         ],
         velocity: null,
+        velocitySprints: 0,
       });
     });
 
@@ -142,6 +144,7 @@ describe('SectionIssueList', () => {
         { kind: 'backlog', issues: [makeIssue({ key: 'TKT-3' })] },
       ],
       velocity: null,
+      velocitySprints: 0,
     });
     renderLists();
     const row = (await screen.findByText('TKT-2')).closest('li')!;
@@ -159,6 +162,7 @@ describe('SectionIssueList', () => {
           { kind: 'backlog', issues: [] },
         ],
         velocity: null,
+        velocitySprints: 0,
       });
       renderLists();
       const row = (await screen.findByText('TKT-3')).closest('li')!;
@@ -176,6 +180,7 @@ describe('SectionIssueList', () => {
           { kind: 'backlog', issues: [makeIssue({ key: 'TKT-3' })] },
         ],
         velocity: null,
+        velocitySprints: 0,
       });
       renderLists();
       const row = (await screen.findByText('TKT-2')).closest('li')!;
@@ -196,7 +201,7 @@ describe('SectionIssueList', () => {
 
     it('has rows with the handle and the menu, and opens the card on a click', async () => {
       const onOpenIssue = vi.fn<(key: string) => void>();
-      serve({ sections: sections(), velocity: null });
+      serve({ sections: sections(), velocity: null, velocitySprints: 0 });
       renderLists({ onOpenIssue });
       const row = (await screen.findByText('TKT-1')).closest('li')!;
       expect(screen.getByRole('button', { name: 'Переместить TKT-1' })).toBeInTheDocument();
@@ -210,6 +215,7 @@ describe('SectionIssueList', () => {
       const moves = serve({
         sections: [makeSprintSection(active, [one!, two!]), { kind: 'backlog', issues: [] }],
         velocity: null,
+        velocitySprints: 0,
       });
       renderLists();
       const row = (await screen.findByText('TKT-2')).closest('li')!;
@@ -220,7 +226,7 @@ describe('SectionIssueList', () => {
     });
 
     it('sends nothing for Alt+ArrowUp without rank_backlog', async () => {
-      const moves = serve({ sections: sections(), velocity: null });
+      const moves = serve({ sections: sections(), velocity: null, velocitySprints: 0 });
       renderLists({ canRank: false });
       const row = (await screen.findByText('TKT-2')).closest('li')!;
       row.focus();
@@ -244,6 +250,7 @@ describe('SectionIssueList', () => {
           { kind: 'backlog', issues: [makeIssue({ key: 'TKT-2' }), three] },
         ],
         velocity: null,
+        velocitySprints: 0,
       });
       renderLists();
       await userEvent.click(
@@ -265,6 +272,7 @@ describe('SectionIssueList', () => {
           { kind: 'backlog', issues: [makeIssue({ key: 'TKT-2' }), makeIssue({ key: 'TKT-3' })] },
         ],
         velocity: null,
+        velocitySprints: 0,
       });
       renderLists();
       await userEvent.click(
@@ -284,6 +292,7 @@ describe('SectionIssueList', () => {
           { kind: 'backlog', issues: [] },
         ],
         velocity: null,
+        velocitySprints: 0,
       });
       renderLists();
       await userEvent.click(
@@ -300,6 +309,7 @@ describe('SectionIssueList', () => {
           { kind: 'backlog', issues: [makeIssue({ key: 'TKT-1', type: 'epic' })] },
         ],
         velocity: null,
+        velocitySprints: 0,
       });
       renderLists();
       await screen.findByText('TKT-1');
@@ -310,6 +320,7 @@ describe('SectionIssueList', () => {
       serve({
         sections: [{ kind: 'backlog', issues: [makeIssue({ key: 'TKT-1' })] }],
         velocity: null,
+        velocitySprints: 0,
       });
       renderLists();
       await screen.findByText('TKT-1');
@@ -323,6 +334,7 @@ describe('SectionIssueList', () => {
           { kind: 'backlog', issues: [makeIssue({ key: 'TKT-2' })] },
         ],
         velocity: null,
+        velocitySprints: 0,
       });
       renderLists({ canRank: false });
       await screen.findByText('TKT-1');
@@ -338,6 +350,7 @@ describe('SectionIssueList', () => {
           { kind: 'backlog', issues: [makeIssue({ key: 'TKT-1' })] },
         ],
         velocity: null,
+        velocitySprints: 0,
       });
       renderLists({ onOpenIssue });
       await userEvent.click(

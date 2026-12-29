@@ -5,9 +5,11 @@ import type {
   CreateCheckInRequest,
   ProjectAccess,
   SprintOverviewResponse,
+  SprintBurndownResponse,
   SprintPulseResponse,
+  SprintReport,
 } from '@takt/contracts';
-import { focusManager } from '@tanstack/react-query';
+import { focusManager, QueryClient } from '@tanstack/react-query';
 import { delay, http, HttpResponse } from 'msw';
 import { onTestFinished } from 'vitest';
 import {
@@ -30,6 +32,7 @@ import {
 import { createQueryClient } from '@/app/query-client';
 import { checkInKeys } from '@/entities/check-in';
 import type { IssueCard } from '@/entities/issue';
+import { startedSprintsQuery } from '@/entities/sprint';
 import { commentsAre } from '@/test/comments';
 import { backlogIs, labelsAre, makeBoardIssue, makeIssueDetail } from '@/test/issues';
 import {
@@ -49,15 +52,25 @@ import {
 } from '@/test/projects';
 import { makeSprintPulse, SPRINT_PULSE_PATH, sprintPulseFails, sprintPulseIs } from '@/test/pulse';
 import { renderWithProviders } from '@/test/render';
+import { makeRetro, makeRetroCard, retroFails, retroIs } from '@/test/retro';
 import { server } from '@/test/server';
 import {
+  BURNDOWN_PATH,
+  burndownFails,
+  burndownIs,
+  holdStartedSprints,
+  makeBurndown,
+  makeBurndownDays,
+  makeReportIssue,
   makeScopeChange,
   makeSprintOverview,
+  makeSprintReport,
   sprintDefaultsAre,
   sprintHistoryIs,
   sprintIsCompleted,
   sprintOverviewFails,
   sprintOverviewIs,
+  startedSprintsAre,
 } from '@/test/sprints';
 import { makeUser, meAs } from '@/test/users';
 
@@ -352,7 +365,10 @@ describe('ProjectSprintPage', () => {
     progress: Partial<NonNullable<SprintOverviewResponse['progress']>> = {},
     velocity: number | null = 20,
   ) => {
-    const overview = makeSprintOverview({ velocity });
+    const overview = makeSprintOverview({
+      velocity,
+      velocitySprints: velocity === null ? 0 : 3,
+    });
     return {
       ...overview,
       sprint: {
@@ -382,7 +398,7 @@ describe('ProjectSprintPage', () => {
     expect(texts(items)).toEqual([
       'Выполнено: В спринте есть задачи',
       'Выполнено: Все задачи оценены',
-      'Выполнено: Сумма SP в пределах velocity13 SP при velocity 20 SP',
+      'Выполнено: Сумма SP в пределах velocity13 SP при velocity 20 SP за 3 спринта',
     ]);
     expect(screen.getByText('Запланирован')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Начать спринт' })).not.toBeInTheDocument();
@@ -413,8 +429,18 @@ describe('ProjectSprintPage', () => {
   ])('shows %i SP against velocity 20 as «%s»', async (points, state) => {
     const { items } = await openChecklist(plannedOverview({ points }));
     expect(items[2]!.textContent).toBe(
-      `${state}: Сумма SP в пределах velocity${points} SP при velocity 20 SP`,
+      `${state}: Сумма SP в пределах velocity${points} SP при velocity 20 SP за 3 спринта`,
     );
+  });
+
+  it.each([
+    [1, '13 SP at velocity 20 SP over 1 sprint'],
+    [3, '13 SP at velocity 20 SP over 3 sprints'],
+  ])('names %i completed sprints in the velocity item in English', async (count, detail) => {
+    signedIn({ ...plannedOverview(), velocitySprints: count });
+    server.use(meAs(makeUser({ locale: 'en' })));
+    renderWithProviders('/o/acme/p/TKT/sprints/2', { locale: 'en' });
+    expect(await screen.findByText(detail)).toBeInTheDocument();
   });
 
   it('leads to the backlog', async () => {
@@ -429,7 +455,9 @@ describe('ProjectSprintPage', () => {
       completedPoints,
       progress: null,
       velocity: 5,
+      velocitySprints: 3,
       scopeChanges: [makeScopeChange()],
+      report: makeSprintReport(),
     });
     return {
       ...overview,
@@ -437,12 +465,96 @@ describe('ProjectSprintPage', () => {
     };
   };
 
+  const retroBlock = () => screen.findByRole('region', { name: 'Ретро' });
+
+  it('offers to start the retro of a completed sprint without cards', async () => {
+    signedIn(completedOverview(5));
+    open();
+    const block = await retroBlock();
+
+    expect(
+      await within(block).findByText(
+        'Соберите карточки: что было хорошо, что мешало и что попробуем',
+      ),
+    ).toBeInTheDocument();
+    expect(within(block).getByRole('link', { name: 'Начать ретро' })).toHaveAttribute(
+      'href',
+      '/o/acme/p/TKT/sprints/1/retro',
+    );
+  });
+
+  it('leads to the retro without the offer when it already has a card', async () => {
+    signedIn(completedOverview(5));
+    server.use(retroIs(makeRetro({ cards: [makeRetroCard()] })));
+    open();
+    const block = await retroBlock();
+
+    expect(await within(block).findByRole('link', { name: 'Открыть ретро' })).toHaveAttribute(
+      'href',
+      '/o/acme/p/TKT/sprints/1/retro',
+    );
+    expect(screen.queryByRole('link', { name: 'Начать ретро' })).not.toBeInTheDocument();
+    expect(within(block).queryByText(/Соберите карточки/)).not.toBeInTheDocument();
+  });
+
+  it('gives a Viewer only the link to the retro', async () => {
+    signedIn(completedOverview(5), VIEWER);
+    server.use(retroIs(makeRetro()));
+    const { router } = open();
+    const block = await retroBlock();
+    const link = await within(block).findByRole('link', { name: 'Открыть ретро' });
+    expect(screen.queryByRole('link', { name: 'Начать ретро' })).not.toBeInTheDocument();
+
+    await userEvent.click(link);
+
+    expect(router.state.location.pathname).toBe('/o/acme/p/TKT/sprints/1/retro');
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Ретро: Спринт 1' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Начать ретро' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the link to the retro when the number of cards does not load', async () => {
+    signedIn(completedOverview(5));
+    server.use(retroFails(500));
+    open();
+    const block = await retroBlock();
+
+    expect(await within(block).findByRole('link', { name: 'Открыть ретро' })).toBeInTheDocument();
+    expect(screen.getByText('Коммит: 8 SP · Выполнено: 5 SP')).toBeInTheDocument();
+  });
+
+  it('shows a skeleton in place of the link while the retro loads', async () => {
+    signedIn(completedOverview(5));
+    server.use(
+      http.get('*/api/organizations/:orgId/projects/:key/sprints/:sprintNumber/retro', () =>
+        delay('infinite'),
+      ),
+    );
+    open();
+    const block = await retroBlock();
+
+    expect(block.querySelector('[aria-busy="true"]')).toBeInTheDocument();
+    expect(within(block).queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it.each(['planned', 'active'] as const)('has no «Ретро» block on a %s sprint', async (status) => {
+    const overview = makeSprintOverview();
+    signedIn({ ...overview, sprint: { ...overview.sprint, status } });
+    open();
+    await title();
+
+    expect(screen.queryByRole('region', { name: 'Ретро' })).not.toBeInTheDocument();
+  });
+
   it('shows only the result and the scope log of a completed sprint', async () => {
     signedIn(completedOverview(5));
     open();
     await title();
     expect(screen.getByText('Завершён')).toBeInTheDocument();
     expect(screen.getByText('Коммит: 8 SP · Выполнено: 5 SP')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Ретро' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Отчёт по спринту' })).toBeInTheDocument();
     expect(logItems()).toHaveLength(1);
     expect(screen.queryByText(/Сейчас:/)).not.toBeInTheDocument();
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
@@ -465,6 +577,11 @@ describe('ProjectSprintPage', () => {
     open();
     await title();
     expect(screen.getByText('Пульс: нет данных')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('region', { name: 'Отчёт по спринту' })).getByRole('heading', {
+        name: 'Вошло в спринт: 15 SP',
+      }),
+    ).toBeInTheDocument();
   });
 
   it('shows no completed points as 0', async () => {
@@ -1069,6 +1186,23 @@ describe('ProjectSprintPage: check-in form', () => {
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Чек-ин' })).not.toBeInTheDocument(),
     );
+  });
+
+  it('reads the burndown again after a refusal that leaves the sprint active', async () => {
+    const { form, queryClient } = await openForm(checkInSendFails(409, 'CHECK_IN_NOT_WORKING_DAY'));
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    const reads = watchBurndownReads();
+    server.use(
+      myCheckInIs({ canCheckIn: false }),
+      burndownIs(makeBurndown({ today: '2027-01-05', days: makeBurndownDays([20, 15]) })),
+    );
+    await fill(form, FILLED);
+    await submit(form);
+    expect(
+      await screen.findByText('Сегодня осталось 15 SP, по идеальной линии на конец дня 16 SP'),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(reads).toHaveLength(1);
   });
 
   it('keeps the form with its answers on any other error', async () => {
@@ -2833,5 +2967,838 @@ describe('ProjectSprintPage: live Pulse', () => {
     release();
     await waitFor(() => expect(section).toHaveTextContent('76 из 100'));
     expect(screen.queryByText('Не удалось загрузить пульс')).not.toBeInTheDocument();
+  });
+});
+
+/** The page of a completed «Спринт 1» with the given report. */
+const completedWithReport = (
+  report = makeSprintReport(),
+  extra: Partial<SprintOverviewResponse> = {},
+) => {
+  const overview = makeSprintOverview({ progress: null, completedPoints: 5, report, ...extra });
+  return {
+    ...overview,
+    sprint: { ...overview.sprint, status: 'completed' as const, committedPoints: 10 },
+  };
+};
+
+const reportSection = () => screen.getByRole('region', { name: 'Отчёт по спринту' });
+
+/** The report of «тихий спринт»: no changes of the scope and no changes of estimates. */
+const quietReport = (tkt2Points = 3, points: Partial<SprintReport['points']> = {}) =>
+  makeSprintReport({
+    points: {
+      committed: 10,
+      added: 0,
+      estimateChange: 0,
+      completed: 5,
+      carriedOver: 5,
+      removed: 0,
+      ...points,
+    },
+    issues: [
+      makeReportIssue('TKT-1'),
+      makeReportIssue('TKT-2', {
+        outcome: 'carried_over',
+        firstPoints: 3,
+        lastPoints: tkt2Points as 2 | 3,
+      }),
+      makeReportIssue('TKT-3', { outcome: 'carried_over', firstPoints: 2, lastPoints: 2 }),
+    ],
+  });
+
+/** Tells whether the second element comes after the first one in the document. */
+const follows = (first: HTMLElement, second: HTMLElement) =>
+  Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+describe('ProjectSprintPage: report of the completed sprint', () => {
+  it('shows the same sum for what went into the sprint and for how it ended', async () => {
+    signedIn(completedWithReport());
+    open();
+    await title();
+    const report = within(reportSection());
+    expect(report.getByRole('heading', { name: 'Вошло в спринт: 15 SP' })).toBeInTheDocument();
+    expect(report.getByRole('heading', { name: 'Чем закончилось: 15 SP' })).toBeInTheDocument();
+    expect(
+      report.getByText(
+        'Коммит и добавленное посчитаны по оценке на момент попадания в спринт, а итог по последней оценке до завершения',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('counts the issues and the points of each number', async () => {
+    signedIn(completedWithReport());
+    open();
+    await title();
+    const report = within(reportSection());
+    for (const row of [
+      'Коммит: 3 задачи · 10 SP',
+      'Добавлено после старта: 1 задача · 3 SP',
+      'Изменение оценок: 1 задача · +2 SP',
+      'Выполнено: 1 задача · 5 SP',
+      'Перенесено: 2 задачи · 8 SP',
+      'Убрано: 1 задача · 2 SP',
+    ]) {
+      expect(report.getByText(row)).toBeInTheDocument();
+    }
+  });
+
+  it('shows the commitment as both sums of a sprint without changes of the scope', async () => {
+    signedIn(completedWithReport(quietReport()));
+    open();
+    await title();
+    const report = within(reportSection());
+    expect(report.getByRole('heading', { name: 'Вошло в спринт: 10 SP' })).toBeInTheDocument();
+    expect(report.getByRole('heading', { name: 'Чем закончилось: 10 SP' })).toBeInTheDocument();
+    expect(report.getByText('Изменение оценок: 0 задач · 0 SP')).toBeInTheDocument();
+  });
+
+  it('writes a lower sum of estimates with the minus sign', async () => {
+    signedIn(completedWithReport(quietReport(2, { estimateChange: -1, carriedOver: 4 })));
+    open();
+    await title();
+    expect(
+      within(reportSection()).getByText('Изменение оценок: 1 задача · \u22121 SP'),
+    ).toBeInTheDocument();
+  });
+
+  it('counts the issues of a team that does not estimate', async () => {
+    const unestimated = { firstPoints: null, lastPoints: null };
+    signedIn(
+      completedWithReport(
+        makeSprintReport({
+          points: {
+            committed: 0,
+            added: 0,
+            estimateChange: 0,
+            completed: 0,
+            carriedOver: 0,
+            removed: 0,
+          },
+          issues: [
+            makeReportIssue('TKT-1', unestimated),
+            makeReportIssue('TKT-2', { outcome: 'carried_over', ...unestimated }),
+          ],
+        }),
+      ),
+    );
+    open();
+    await title();
+    const report = within(reportSection());
+    expect(report.getByText('Коммит: 2 задачи · 0 SP')).toBeInTheDocument();
+    expect(report.getByText('Выполнено: 1 задача · 0 SP')).toBeInTheDocument();
+    expect(report.getByText('Перенесено: 1 задача · 0 SP')).toBeInTheDocument();
+  });
+
+  it('puts the report between the final Pulse and the scope log', async () => {
+    signedIn(completedWithReport(makeSprintReport(), { scopeChanges: [makeScopeChange()] }));
+    open();
+    await title();
+    expect(follows(screen.getByText('Пульс: нет данных'), reportSection())).toBe(true);
+    expect(follows(reportSection(), screen.getByRole('region', { name: 'Изменения скоупа' }))).toBe(
+      true,
+    );
+  });
+
+  it.each(['active', 'planned'] as const)(
+    'has no report while the sprint is %s',
+    async (status) => {
+      const overview = makeSprintOverview();
+      signedIn({
+        ...overview,
+        sprint: { ...overview.sprint, status },
+        progress: status === 'active' ? overview.progress : null,
+      });
+      open();
+      await title();
+      expect(screen.queryByRole('region', { name: 'Отчёт по спринту' })).not.toBeInTheDocument();
+    },
+  );
+});
+
+const rowButton = (name: string) =>
+  within(reportSection()).getByRole('button', { name: new RegExp(`^${name}:`) });
+
+const rowList = (name: string) =>
+  within(reportSection()).getByRole('list', { name: new RegExp(`^${name}:`) });
+
+const rowItems = (name: string) => within(rowList(name)).getAllByRole('listitem');
+
+/** Renders the page of a completed sprint and waits for its report. */
+async function openReport(report = makeSprintReport()) {
+  signedIn(completedWithReport(report));
+  const view = open();
+  await title();
+  return view;
+}
+
+describe('ProjectSprintPage: issues behind the numbers of the report', () => {
+  it('opens the carried over issues with the estimates they were counted by', async () => {
+    await openReport();
+    const row = rowButton('Перенесено');
+    expect(row).toHaveAttribute('aria-expanded', 'false');
+    expect(rowList('Перенесено').closest('[inert]')).not.toBeNull();
+
+    await userEvent.click(row);
+
+    expect(row).toHaveAttribute('aria-expanded', 'true');
+    expect(row).toHaveAttribute('aria-controls', rowList('Перенесено').closest('[id]')!.id);
+    expect(rowList('Перенесено').closest('[inert]')).toBeNull();
+    const [second, fourth] = rowItems('Перенесено');
+    expect(rowItems('Перенесено')).toHaveLength(2);
+    expect(second).toHaveTextContent('TKT-2');
+    expect(second).toHaveTextContent('Задача TKT-2');
+    expect(within(second!).getByText('5 SP')).toBeInTheDocument();
+    expect(fourth).toHaveTextContent('TKT-4');
+    expect(within(fourth!).getByText('3 SP')).toBeInTheDocument();
+    expect(within(second!).getByRole('link', { name: 'TKT-2' })).toHaveAttribute(
+      'href',
+      '/o/acme/p/TKT/issues/TKT-2',
+    );
+  });
+
+  it('does not open a number without issues and leaves it out of the Tab order', async () => {
+    await openReport(
+      makeSprintReport({
+        points: {
+          committed: 5,
+          added: 0,
+          estimateChange: 0,
+          completed: 5,
+          carriedOver: 0,
+          removed: 0,
+        },
+        issues: [makeReportIssue('TKT-1')],
+      }),
+    );
+    const report = within(reportSection());
+    expect(report.getByText('Убрано: 0 задач · 0 SP')).toBeInTheDocument();
+    expect(report.queryByRole('button', { name: /^Убрано:/ })).not.toBeInTheDocument();
+    expect(report.getAllByRole('button')).toHaveLength(2);
+  });
+
+  it('opens a list and then the card of an issue with the keyboard', async () => {
+    const { router } = await openReport();
+    server.use(
+      http.get('*/api/organizations/:orgId/projects/:key/issues/TKT-3', () =>
+        HttpResponse.json(makeIssueDetail({ key: 'TKT-3', title: 'Задача TKT-3' })),
+      ),
+      commentsAre([]),
+      projectMembersAre([]),
+      labelsAre([]),
+      backlogIs([]),
+    );
+    const row = rowButton('Убрано');
+
+    row.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(row).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.tab();
+    expect(within(rowList('Убрано')).getByRole('link', { name: 'TKT-3' })).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+
+    expect(router.state.location.pathname).toBe('/o/acme/p/TKT/issues/TKT-3');
+    expect(await screen.findByRole('dialog', { name: /TKT-3/ })).toBeInTheDocument();
+  });
+
+  it('keeps an open list when another one opens', async () => {
+    await openReport();
+    await userEvent.click(rowButton('Коммит'));
+    await userEvent.click(rowButton('Перенесено'));
+    expect(rowButton('Коммит')).toHaveAttribute('aria-expanded', 'true');
+    expect(rowButton('Перенесено')).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('marks a deleted issue and does not link to its card', async () => {
+    await openReport(
+      makeSprintReport({
+        issues: [makeReportIssue('TKT-3', { outcome: 'removed', deleted: true })],
+      }),
+    );
+    await userEvent.click(rowButton('Убрано'));
+    const [item] = rowItems('Убрано');
+    expect(item).toHaveTextContent('TKT-3');
+    expect(item).toHaveTextContent('Задача TKT-3');
+    expect(within(item!).getByText('Удалена')).toBeInTheDocument();
+    expect(within(item!).queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('says that an issue of a list has no estimate', async () => {
+    await openReport(
+      makeSprintReport({
+        issues: [
+          makeReportIssue('TKT-5', {
+            committed: false,
+            outcome: 'carried_over',
+            firstPoints: null,
+            lastPoints: null,
+          }),
+        ],
+      }),
+    );
+    await userEvent.click(rowButton('Добавлено после старта'));
+    const [item] = rowItems('Добавлено после старта');
+    expect(item).toHaveTextContent('TKT-5');
+    expect(within(item!).getByText('Нет оценки')).toBeInTheDocument();
+  });
+
+  it('says how each committed and each added issue ended', async () => {
+    await openReport();
+    await userEvent.click(rowButton('Коммит'));
+    const [first, second, third] = rowItems('Коммит');
+    expect(rowItems('Коммит')).toHaveLength(3);
+    expect(within(first!).getByText('5 SP')).toBeInTheDocument();
+    expect(within(first!).getByText('Выполнена')).toBeInTheDocument();
+    expect(within(second!).getByText('3 SP')).toBeInTheDocument();
+    expect(within(second!).getByText('Перенесена')).toBeInTheDocument();
+    expect(within(third!).getByText('2 SP')).toBeInTheDocument();
+    expect(within(third!).getByText('Убрана')).toBeInTheDocument();
+
+    await userEvent.click(rowButton('Добавлено после старта'));
+    const [fourth] = rowItems('Добавлено после старта');
+    expect(within(fourth!).getByText('Перенесена')).toBeInTheDocument();
+  });
+
+  it('shows the first and the last estimate of the changed issues', async () => {
+    await openReport();
+    await userEvent.click(rowButton('Изменение оценок'));
+    const [item] = rowItems('Изменение оценок');
+    expect(rowItems('Изменение оценок')).toHaveLength(1);
+    expect(item).toHaveTextContent('TKT-2');
+    expect(within(item!).getByText('3 \u2192 5 SP')).toBeInTheDocument();
+  });
+
+  it('shows a dash for an estimate that appeared after the start', async () => {
+    await openReport(
+      makeSprintReport({
+        issues: [
+          makeReportIssue('TKT-5', {
+            committed: false,
+            outcome: 'carried_over',
+            firstPoints: null,
+            lastPoints: 2,
+          }),
+        ],
+      }),
+    );
+    await userEvent.click(rowButton('Изменение оценок'));
+    const [item] = rowItems('Изменение оценок');
+    expect(item).toHaveTextContent('TKT-5');
+    expect(within(item!).getByText('\u2014 \u2192 2 SP')).toBeInTheDocument();
+  });
+});
+
+const burndownSection = () => screen.findByRole('region', { name: 'Burndown' });
+
+const burndownChart = async () =>
+  within(await burndownSection()).findByRole('img', { name: /^Burndown/ });
+
+const burndownSlots = (element: HTMLElement, slot: string) => [
+  ...element.querySelectorAll(`[data-slot="burndown-${slot}"]`),
+];
+
+/** Signs in on the page of an active sprint with the given burndown. */
+function withBurndown(burndown = makeBurndown(), access: ProjectAccess = LEAD_ACCESS) {
+  signedIn({ ...makeSprintOverview(), sprint: burndown.sprint }, access);
+  server.use(burndownIs(burndown));
+}
+
+/** The addresses of the burndown requests of the test, filled as they are sent. */
+function watchBurndownReads() {
+  const reads: string[] = [];
+  const record = ({ request }: { request: Request }) => {
+    if (request.url.endsWith('/burndown')) reads.push(request.url);
+  };
+  server.events.on('request:start', record);
+  onTestFinished(() => server.events.removeListener('request:start', record));
+  return reads;
+}
+
+describe('ProjectSprintPage: burndown of the sprint', () => {
+  it('draws the low chart of the week without a legend, a table or a choice of the sprint', async () => {
+    withBurndown();
+    open();
+    const image = await burndownChart();
+    const [ideal] = burndownSlots(image, 'ideal');
+    expect(ideal).toHaveClass('[stroke-dasharray:4_4]');
+    // The scale goes from 0 to 23, so 20 SP and 0 SP are the ends of the ideal line.
+    expect(ideal!.getAttribute('points')).toMatch(new RegExp(`^0,${100 - (20 / 23) * 100} `));
+    expect(ideal!.getAttribute('points')).toMatch(/ 14,100$/);
+    const [remaining] = burndownSlots(image, 'remaining');
+    // The start point and the days from 4 to 11 January.
+    expect(remaining!.getAttribute('points')!.split(' ')).toHaveLength(9);
+    expect(
+      burndownSlots(image, 'diamond').map((diamond) => diamond.getAttribute('data-date')),
+    ).toEqual(['2027-01-07']);
+    expect(burndownSlots(image, 'off-day')).toHaveLength(4);
+    expect(image.querySelector('svg')!.parentElement).toHaveClass('h-28');
+
+    const section = await burndownSection();
+    expect(
+      within(section).getByRole('heading', { level: 3, name: 'Burndown' }),
+    ).toBeInTheDocument();
+    expect(within(section).queryByRole('list')).not.toBeInTheDocument();
+    expect(within(section).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(section).queryByRole('table')).not.toBeInTheDocument();
+    expect(within(section).queryByRole('combobox')).not.toBeInTheDocument();
+  });
+
+  it('shows the remaining and ideal of today in a line with the numbers of the description', async () => {
+    withBurndown();
+    open();
+    expect(await burndownChart()).toHaveAccessibleName(
+      'Burndown «Спринт 1»: сегодня осталось 21 SP, по идеальной линии на конец дня 8 SP',
+    );
+    expect(
+      within(await burndownSection()).getByText(
+        'Сегодня осталось 21 SP, по идеальной линии на конец дня 8 SP',
+      ),
+    ).toBeVisible();
+  });
+
+  it('stands between my check-in and the digest, after the Pulse', async () => {
+    withBurndown();
+    server.use(myCheckInIs({ canCheckIn: false, checkIn: makeCheckIn() }));
+    open();
+    const answers = await screen.findByRole('region', { name: 'Мой чек-ин' });
+    const section = await burndownSection();
+    expect(follows(await pulse(), answers)).toBe(true);
+    expect(follows(answers, section)).toBe(true);
+    expect(follows(section, await digest())).toBe(true);
+  });
+
+  it('shows the same burndown to a Viewer', async () => {
+    withBurndown(makeBurndown(), VIEWER);
+    open();
+    const image = await burndownChart();
+    expect(image).toHaveAccessibleName(
+      'Burndown «Спринт 1»: сегодня осталось 21 SP, по идеальной линии на конец дня 8 SP',
+    );
+    expect(burndownSlots(image, 'diamond')).toHaveLength(1);
+  });
+
+  it('ends the line at today on the first day', async () => {
+    withBurndown(
+      makeBurndown({ today: '2027-01-04', days: makeBurndownDays([20]), scopeChanges: [] }),
+    );
+    open();
+    const [remaining] = burndownSlots(await burndownChart(), 'remaining');
+    // The start point and 4 January.
+    expect(remaining!.getAttribute('points')!.split(' ')).toHaveLength(2);
+    expect(
+      screen.getByText('Сегодня осталось 20 SP, по идеальной линии на конец дня 18 SP'),
+    ).toBeInTheDocument();
+  });
+
+  it('goes on to today for an overdue sprint, with an ideal of 0', async () => {
+    const extra = ['2027-01-18', '2027-01-19'].map((date) => ({
+      date,
+      working: true,
+      ideal: 0,
+      remaining: 20,
+    }));
+    withBurndown(
+      makeBurndown({
+        today: '2027-01-19',
+        days: [
+          ...makeBurndownDays(Array<number>(14).fill(20)),
+          ...extra,
+        ] as SprintBurndownResponse['days'],
+        scopeChanges: [],
+      }),
+    );
+    open();
+    const image = await burndownChart();
+    expect(within(image).getByText('19 янв.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Сегодня осталось 20 SP, по идеальной линии на конец дня 0 SP'),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    ['2027-01-09', [20], 20],
+    ['2027-01-10', [20, 20], 0],
+  ])('says the ideal of %s for a sprint without working days', async (today, left, ideal) => {
+    const sprint = {
+      ...makeBurndown().sprint,
+      number: 2,
+      name: 'Спринт 2',
+      startDate: '2027-01-09',
+      endDate: '2027-01-10',
+    };
+    withBurndown(
+      makeBurndown({
+        sprint,
+        today,
+        start: { date: '2027-01-09', remaining: 20 },
+        days: [
+          { date: '2027-01-09', working: false, ideal: 20, remaining: left[0]! },
+          { date: '2027-01-10', working: false, ideal: 0, remaining: left[1] ?? null },
+        ] as SprintBurndownResponse['days'],
+        scopeChanges: [],
+      }),
+    );
+    open(2);
+    expect(
+      await screen.findByText(
+        `Сегодня осталось 20 SP, по идеальной линии на конец дня ${ideal} SP`,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('says «На завершении» for the burndown of a sprint that is already completed', async () => {
+    signedIn();
+    const burndown = makeBurndown();
+    server.use(
+      burndownIs({
+        ...burndown,
+        sprint: { ...burndown.sprint, status: 'completed' },
+        today: null,
+        days: makeBurndownDays([20, 15, 15, 18, 23, 21, 21, 21, 18, 16, 13]),
+      }),
+    );
+    open();
+    expect(
+      await screen.findByText('На завершении осталось 13 SP, по идеальной линии на конец дня 2 SP'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Активный')).toBeInTheDocument();
+  });
+
+  it.each(['planned', 'completed'] as const)(
+    'has no section and does not ask for the burndown on a %s sprint',
+    async (status) => {
+      const overview = makeSprintOverview();
+      signedIn({ ...overview, sprint: { ...overview.sprint, status } });
+      const reads = watchBurndownReads();
+      const view = open();
+      await title();
+      await waitFor(() => expect(view.queryClient.isFetching()).toBe(0));
+      expect(screen.queryByRole('region', { name: 'Burndown' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('img', { name: /^Burndown/ })).not.toBeInTheDocument();
+      expect(reads).toEqual([]);
+    },
+  );
+
+  it('counts issues and says why when the sprint has no estimates', async () => {
+    withBurndown(
+      makeBurndown({
+        unit: 'issues',
+        committed: 3,
+        unestimatedIssues: 3,
+        start: { date: '2027-01-04', remaining: 3 },
+        today: '2027-01-06',
+        days: makeBurndownDays([3, 2, 2]).map((day, index) => ({
+          ...day,
+          ideal: [2.7, 2.4, 2.1][index] ?? day.ideal,
+        })) as SprintBurndownResponse['days'],
+        scopeChanges: [],
+      }),
+    );
+    open();
+    const section = await burndownSection();
+    expect(
+      await within(section).findByText(
+        'Сегодня в остатке 2 задачи, по идеальной линии на конец дня 2,1 задачи',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(section).getByText('Задачи не оценены, поэтому burndown построен по числу задач'),
+    ).toBeInTheDocument();
+  });
+
+  it('counts 0 issues and says why when no issue is left', async () => {
+    withBurndown(
+      makeBurndown({
+        unit: 'issues',
+        committed: 3,
+        unestimatedIssues: 0,
+        start: { date: '2027-01-04', remaining: 3 },
+        today: '2027-01-05',
+        days: makeBurndownDays([3, 0]).map((day, index) => ({
+          ...day,
+          ideal: [2.7, 2.4][index] ?? day.ideal,
+        })) as SprintBurndownResponse['days'],
+      }),
+    );
+    open();
+    const section = await burndownSection();
+    expect(
+      await within(section).findByText(
+        'Сегодня в остатке 0 задач, по идеальной линии на конец дня 2,4 задачи',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(section).getByText(
+        'В спринте не осталось задач, поэтому burndown построен по числу задач',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('says how many issues have no estimate', async () => {
+    withBurndown(
+      makeBurndown({
+        unestimatedIssues: 1,
+        today: '2027-01-07',
+        days: makeBurndownDays([20, 20, 20, 20]),
+      }),
+    );
+    open();
+    const section = await burndownSection();
+    expect(
+      await within(section).findByText(
+        'Сегодня осталось 20 SP, по идеальной линии на конец дня 12 SP',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(section).getByText('Задач без оценки: 1. В остатке они считаются за 0 SP'),
+    ).toBeInTheDocument();
+  });
+});
+
+/** Moves the focus forward with «Tab» until it stands on the element. */
+async function tabTo(element: HTMLElement) {
+  for (let step = 0; step < 50 && document.activeElement !== element; step += 1) {
+    await userEvent.tab();
+  }
+  expect(element).toHaveFocus();
+}
+
+describe('ProjectSprintPage: the full burndown', () => {
+  async function followLink() {
+    withBurndown();
+    server.use(startedSprintsAre([makeBurndown().sprint]));
+    const view = open();
+    const link = within(await burndownSection()).getByRole('link', { name: 'Полный burndown' });
+    await tabTo(link);
+    await userEvent.keyboard('{Enter}');
+    return view;
+  }
+
+  it('opens the burndown of this sprint in the reports from the keyboard', async () => {
+    const { router } = await followLink();
+    expect(await screen.findByRole('list', { name: 'Легенда' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/o/acme/p/TKT/reports');
+    expect(router.state.location.search).toBe('?sprint=1');
+    expect(screen.getByRole('img', { name: /^Burndown «Спринт 1»/ })).toBeInTheDocument();
+  });
+
+  it('opens the burndown when the cached list of started sprints is older than the start', async () => {
+    const second = makeBurndown({
+      sprint: { ...makeBurndown().sprint, number: 2, name: 'Спринт 2' },
+    });
+    withBurndown(second);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    // Read before «Спринт 2» was started.
+    queryClient.setQueryData(startedSprintsQuery(acme.id, 'TKT').queryKey, {
+      sprints: [{ ...makeBurndown().sprint, status: 'completed' }],
+    });
+    const list = holdStartedSprints();
+    server.use(list.handler, startedSprintsAre([second.sprint]));
+    const { container } = renderWithProviders('/o/acme/p/TKT/sprints/2', { queryClient });
+    const link = within(await burndownSection()).getByRole('link', { name: 'Полный burndown' });
+    await tabTo(link);
+    await userEvent.keyboard('{Enter}');
+
+    await screen.findByRole('heading', { level: 2, name: 'Отчёты' });
+    await waitFor(() => expect(list.asked).toBe(true));
+    expect(screen.queryByText('Спринт не найден')).not.toBeInTheDocument();
+    expect(
+      container.querySelector('[aria-busy="true"] [data-slot="skeleton"]'),
+    ).toBeInTheDocument();
+    list.release();
+    expect(await screen.findByRole('img', { name: /^Burndown «Спринт 2»/ })).toBeInTheDocument();
+    expect(screen.queryByText('Спринт не найден')).not.toBeInTheDocument();
+  });
+
+  it('returns to the sprint page and its burndown with «Назад»', async () => {
+    const { router } = await followLink();
+    await screen.findByRole('list', { name: 'Легенда' });
+    await act(() => router.navigate(-1));
+    expect(await title()).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/o/acme/p/TKT/sprints/1');
+    expect(await burndownChart()).toBeInTheDocument();
+  });
+});
+
+describe('ProjectSprintPage: loading of the burndown', () => {
+  const link = (section: HTMLElement) =>
+    within(section).getByRole('link', { name: 'Полный burndown' });
+
+  it('shows a skeleton and the link while the rest of the page is ready', async () => {
+    signedIn(
+      makeSprintOverview({
+        progress: { issues: 3, doneIssues: 1, points: 8, donePoints: 5, unestimatedIssues: 0 },
+      }),
+    );
+    server.use(
+      http.get(BURNDOWN_PATH, async () => {
+        await delay('infinite');
+        return HttpResponse.json({});
+      }),
+    );
+    open();
+    const section = await burndownSection();
+    expect(section.querySelector('[aria-busy="true"] [data-slot="skeleton"]')).toBeInTheDocument();
+    expect(link(section)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Спринт 1' })).toBeInTheDocument();
+    expect(screen.getByText('SP: 5 из 8')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Открыть доску' })).toBeInTheDocument();
+  });
+
+  it('says that the burndown has not loaded next to the working page and loads it on a retry', async () => {
+    signedIn(
+      makeSprintOverview({
+        progress: { issues: 3, doneIssues: 1, points: 8, donePoints: 5, unestimatedIssues: 0 },
+      }),
+    );
+    server.use(burndownFails(500));
+    open();
+    const section = await burndownSection();
+    expect(await within(section).findByText('Не удалось загрузить burndown')).toBeInTheDocument();
+    expect(link(section)).toBeInTheDocument();
+    const restOfThePage = async () => {
+      expect(await pulse()).toHaveTextContent('100 из 100');
+      expect(screen.getByText('SP: 5 из 8')).toBeInTheDocument();
+      expect(await digest()).toBeInTheDocument();
+    };
+    await restOfThePage();
+    server.use(burndownIs(makeBurndown()));
+    await userEvent.click(within(section).getByRole('button', { name: 'Повторить' }));
+    expect(await burndownChart()).toBeInTheDocument();
+    expect(within(section).queryByText('Не удалось загрузить burndown')).not.toBeInTheDocument();
+    await restOfThePage();
+  });
+
+  it('explains that a sprint over 366 days has no burndown, without «Повторить»', async () => {
+    signedIn();
+    server.use(burndownFails(409, 'SPRINT_TOO_LONG'));
+    open();
+    const section = await burndownSection();
+    expect(
+      await within(section).findByText('Burndown не строится для спринта длиннее 366 дней'),
+    ).toBeInTheDocument();
+    expect(within(section).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(section).queryByText('Не удалось загрузить burndown')).not.toBeInTheDocument();
+    expect(link(section)).toBeInTheDocument();
+    expect(await pulse()).toHaveTextContent('100 из 100');
+    expect(screen.getByRole('link', { name: 'Открыть доску' })).toBeInTheDocument();
+  });
+
+  it('keeps the old chart and says nothing after a failed refetch', async () => {
+    onTestFinished(() => focusManager.setFocused(undefined));
+    signedIn();
+    server.use(burndownIs(makeBurndown()));
+    const view = open();
+    await burndownChart();
+    const reads = watchBurndownReads();
+    server.use(burndownFails(500));
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    await waitFor(() => expect(reads).toHaveLength(1));
+    await waitFor(() => expect(view.queryClient.isFetching()).toBe(0));
+    const section = await burndownSection();
+    expect(
+      within(section).getByText('Сегодня осталось 21 SP, по идеальной линии на конец дня 8 SP'),
+    ).toBeInTheDocument();
+    expect(within(section).getByRole('img', { name: /^Burndown/ })).toBeInTheDocument();
+    expect(within(section).queryByText('Не удалось загрузить burndown')).not.toBeInTheDocument();
+    expect(within(section).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('replaces the old chart with the explanation when the sprint has become too long', async () => {
+    onTestFinished(() => focusManager.setFocused(undefined));
+    signedIn();
+    server.use(burndownIs(makeBurndown()));
+    open();
+    await burndownChart();
+    server.use(burndownFails(409, 'SPRINT_TOO_LONG'));
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    expect(
+      await screen.findByText('Burndown не строится для спринта длиннее 366 дней'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: /^Burndown/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('ProjectSprintPage: freshness of the burndown', () => {
+  afterEach(() => vi.useRealTimers());
+
+  const WEEK_START = makeBurndown({
+    today: '2027-01-04',
+    days: makeBurndownDays([20]),
+    scopeChanges: [],
+  });
+  const AFTER_TKT_1 = makeBurndown({
+    today: '2027-01-05',
+    days: makeBurndownDays([20, 15]),
+    scopeChanges: [],
+  });
+  /** The page with the query client of the app. */
+  const openApp = () =>
+    renderWithProviders('/o/acme/p/TKT/sprints/1', { queryClient: createQueryClient() });
+
+  it('reads the burndown again on the return to the browser tab', async () => {
+    onTestFinished(() => focusManager.setFocused(undefined));
+    signedIn();
+    server.use(burndownIs(WEEK_START));
+    openApp();
+    expect(
+      await screen.findByText('Сегодня осталось 20 SP, по идеальной линии на конец дня 18 SP'),
+    ).toBeInTheDocument();
+    server.use(burndownIs(AFTER_TKT_1));
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    expect(
+      await screen.findByText('Сегодня осталось 15 SP, по идеальной линии на конец дня 16 SP'),
+    ).toBeInTheDocument();
+  });
+
+  it('asks for nothing more during a minute without actions', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    signedIn();
+    const reads = watchBurndownReads();
+    openApp();
+    await burndownChart();
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(reads).toHaveLength(1);
+  });
+
+  it('removes the section after the completion of the sprint on the page', async () => {
+    const overview = makeSprintOverview();
+    let completed = false;
+    signedIn();
+    server.use(
+      // Before the overview: its path `sprints/:sprintNumber` also matches `sprints/defaults`.
+      sprintDefaultsAre({ number: 2, startDate: '2027-01-18', endDate: '2027-01-31' }),
+      http.get('*/api/organizations/:orgId/projects/:key/sprints/:sprintNumber', () =>
+        HttpResponse.json(
+          completed
+            ? {
+                ...overview,
+                sprint: { ...overview.sprint, status: 'completed' },
+                completedPoints: 0,
+                progress: null,
+              }
+            : overview,
+        ),
+      ),
+      http.get('*/api/organizations/:orgId/projects/:key/board', () =>
+        HttpResponse.json({ sprint: overview.sprint, issues: [] }),
+      ),
+      backlogIs([]),
+      sprintIsCompleted(overview.sprint, () => {
+        completed = true;
+      }),
+    );
+    open();
+    await burndownChart();
+    await userEvent.click(screen.getByRole('button', { name: 'Завершить спринт' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Завершить «Спринт 1»' });
+    await within(dialog).findByText(/^Коммит:/);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Завершить спринт' }));
+
+    expect(await screen.findByText('Завершён')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Burndown' })).not.toBeInTheDocument();
   });
 });

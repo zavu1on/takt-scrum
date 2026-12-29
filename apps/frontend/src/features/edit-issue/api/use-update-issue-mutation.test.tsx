@@ -28,6 +28,7 @@ describe('useUpdateIssueMutation with a sprint section in the cache', () => {
     queryClient.setQueryData<BacklogResponse>(key, {
       sections: [planned, { kind: 'backlog', issues: [inBacklog] }],
       velocity: null,
+      velocitySprints: 0,
     });
     const wrapper = ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>

@@ -1,9 +1,24 @@
 import { Injectable } from '@nestjs/common';
+import type { SprintIssue as SprintIssueRow } from '../../../generated/prisma/client.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 import { SprintScopeRepository } from '../application/ports/sprint-scope.repository.js';
 import type { SprintScopeChange } from '../domain/sprint-scope-change.js';
 import { sprintScopeChangeMapper } from './sprint-scope-change.mapper.js';
 import { SprintScopeItem, type SprintScopeOutcomes } from '../domain/sprint-scope-item.js';
+
+// The Prisma enum and the domain enum hold the same literal values.
+function toItem(row: SprintIssueRow): SprintScopeItem {
+  return SprintScopeItem.restore({
+    sprintId: row.sprintId,
+    issueId: row.issueId,
+    organizationId: row.organizationId,
+    addedAt: row.addedAt,
+    removedAt: row.removedAt,
+    committed: row.committed,
+    pointsAtAdd: row.pointsAtAdd,
+    outcome: row.outcome as SprintScopeOutcomes | null,
+  });
+}
 
 @Injectable()
 export class PrismaSprintScopeRepository extends SprintScopeRepository {
@@ -15,19 +30,12 @@ export class PrismaSprintScopeRepository extends SprintScopeRepository {
     const row = await this.prisma.db.sprintIssue.findUnique({
       where: { sprintId_issueId: { sprintId, issueId } },
     });
-    if (row === null) {
-      return null;
-    }
-    return SprintScopeItem.restore({
-      sprintId: row.sprintId,
-      issueId: row.issueId,
-      organizationId: row.organizationId,
-      addedAt: row.addedAt,
-      removedAt: row.removedAt,
-      committed: row.committed,
-      pointsAtAdd: row.pointsAtAdd,
-      outcome: row.outcome as SprintScopeOutcomes | null,
-    });
+    return row === null ? null : toItem(row);
+  }
+
+  async listItems(sprintId: string): Promise<SprintScopeItem[]> {
+    const rows = await this.prisma.db.sprintIssue.findMany({ where: { sprintId } });
+    return rows.map(toItem);
   }
 
   async save(item: SprintScopeItem): Promise<void> {

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { averageVelocity, VELOCITY_SPRINT_COUNT } from '../../domain/velocity.js';
+import { Velocity, VELOCITY_SPRINT_COUNT } from '../../domain/velocity.js';
 import { SprintRepository } from '../ports/sprint.repository.js';
 
 export interface GetProjectVelocityCommand {
@@ -11,12 +11,12 @@ export interface GetProjectVelocityCommand {
 export class GetProjectVelocityUseCase {
   constructor(private readonly sprints: SprintRepository) {}
 
-  /** @returns the average completed points, or null when no sprint is completed */
-  async execute(command: GetProjectVelocityCommand): Promise<number | null> {
-    const points = await this.sprints.recentCompletedPoints(
+  /** @returns the velocity of the project; its average is null when no sprint is completed */
+  async execute(command: GetProjectVelocityCommand): Promise<Velocity> {
+    const sprints = await this.sprints.listRecentCompleted(
       command.projectId,
       VELOCITY_SPRINT_COUNT,
     );
-    return averageVelocity(points);
+    return Velocity.of(sprints.map((sprint) => sprint.completedPoints));
   }
 }

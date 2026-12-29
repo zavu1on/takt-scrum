@@ -1,6 +1,7 @@
 import type {
   SprintIssueRef,
   SprintIssuesSource,
+  SprintIssueStatusHistory,
   SprintIssueView,
 } from '../application/sprint-issues-gateway.js';
 import type { ProgressIssue } from '../domain/sprint-progress.js';
@@ -51,6 +52,23 @@ export class FakeSprintIssues implements SprintIssuesSource {
 
   issueRefs(_projectId: string, issueIds: readonly string[]): Promise<SprintIssueRef[]> {
     return Promise.resolve(issueIds.flatMap((id) => this.refs.get(id) ?? []));
+  }
+
+  private readonly histories = new Map<string, SprintIssueStatusHistory>();
+
+  /** Test helper: the status history of an issue; without it an issue is not done. */
+  historyOf(history: SprintIssueStatusHistory): void {
+    this.histories.set(history.issueId, history);
+  }
+
+  statusHistories(
+    _projectId: string,
+    issueIds: readonly string[],
+  ): Promise<SprintIssueStatusHistory[]> {
+    this.calls.push('statusHistories');
+    return Promise.resolve(
+      issueIds.map((id) => this.histories.get(id) ?? { issueId: id, done: false, changes: [] }),
+    );
   }
 
   lockBacklog(): Promise<void> {

@@ -910,6 +910,14 @@ describe('ProjectBoardPage: completion of the sprint', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/o/acme/p/TKT/sprints/1'));
     expect(await screen.findByText('Завершён')).toBeInTheDocument();
     expect(screen.getByText('Коммит: 8 SP · Выполнено: 5 SP')).toBeInTheDocument();
+
+    await userEvent.click(await screen.findByRole('link', { name: 'Начать ретро' }));
+
+    expect(router.state.location.pathname).toBe('/o/acme/p/TKT/sprints/1/retro');
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Ретро: Спринт 1' }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('Карточек пока нет')).toHaveLength(3);
   });
 });
 
