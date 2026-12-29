@@ -21,8 +21,8 @@ export interface SprintStaysInput {
 }
 
 /** Tells when the issues of a completed sprint were in it, by its commitment and its scope log. */
-export const SprintStays = {
-  of({ items, changes, startedAt, completedAt }: SprintStaysInput): SprintStay[] {
+export class SprintStays {
+  static of({ items, changes, startedAt, completedAt }: SprintStaysInput): SprintStay[] {
     const openSince = new Map<string, Date>(
       items.filter((item) => item.committed).map((item) => [item.issueId, startedAt]),
     );
@@ -39,5 +39,5 @@ export const SprintStays = {
     // The completion ends every stay that is still open.
     for (const [issueId, from] of openSince) stays.push({ issueId, from, to: completedAt });
     return stays;
-  },
-};
+  }
+}

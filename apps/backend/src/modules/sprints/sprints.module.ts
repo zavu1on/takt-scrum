@@ -96,7 +96,6 @@ import { SprintsController } from './presentation/sprints.controller.js';
     GetSprintUseCase,
     GetSprintScopeUseCase,
     ListSprintStaysUseCase,
-    ListSprintStaysUseCase,
     GetProjectVelocityUseCase,
     AddIssueToSprintScopeUseCase,
     RemoveIssueFromSprintScopeUseCase,

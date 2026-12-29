@@ -111,6 +111,10 @@ describe('IssueWorkHistory', () => {
       expect(daysOf(blocked(noon(14)))).toBe(2);
     });
 
+    it('counts up to the completion day when the block ends after the completion', () => {
+      expect(daysOf(blocked(noon(14)), unblocked(noon(20)))).toBe(2);
+    });
+
     it('counts from the start when the block began before it', () => {
       expect(daysOf(blocked(noon(28, '12')), unblocked(noon(5)))).toBe(2);
     });
