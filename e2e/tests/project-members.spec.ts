@@ -171,10 +171,8 @@ test('a member removed from the organization disappears from the members of the 
   const vera = await createAccount('Вера');
   await verifyEmail(vera);
   await joinOrganization(vera, acme, (emails) => inviteMembers(anna, acme, emails));
-  await addProjectMember(anna, acme, tkt, {
-    membershipId: await membershipIdOf(anna, acme, vera),
-    role: 'member',
-  });
+  const veraMembershipId = await membershipIdOf(anna, acme, vera);
+  await addProjectMember(anna, acme, tkt, { membershipId: veraMembershipId, role: 'member' });
 
   const page = await anna.openPage();
   await page.goto(`/o/${acme.slug}/p/TKT/settings`);
@@ -186,8 +184,15 @@ test('a member removed from the organization disappears from the members of the 
 
   await page.goto(`/o/${acme.slug}/settings/members`);
   await page.getByRole('button', { name: 'Удалить из организации: Вера' }).click();
+  // The open dialog hides the table from role locators, so the row looks gone before the answer.
+  const removed = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'DELETE' &&
+      response.url().endsWith(`/organizations/${acme.id}/members/${veraMembershipId}`),
+  );
   await page.getByRole('alertdialog').getByRole('button', { name: 'Удалить', exact: true }).click();
   await expect(page.getByRole('row').filter({ hasText: vera.user.email })).toBeHidden();
+  expect((await removed).ok()).toBe(true);
 
   await page.goto(`/o/${acme.slug}/p/TKT/settings`);
   const table = page.getByRole('table', { name: 'Участники проекта' });
