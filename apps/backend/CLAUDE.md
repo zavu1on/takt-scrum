@@ -13,6 +13,7 @@ NestJS 12 API на Express. Данные хранятся в PostgreSQL 16 че�
 | `pnpm --filter @takt/backend test:coverage:pulse` | Покрытие домена Пульса unit-тестами с порогом 80%, не входит в `pnpm check` и CI |
 | `pnpm --filter @takt/backend db:migrate`  | Создаёт и применяет миграцию (`prisma migrate dev`)      |
 | `pnpm --filter @takt/backend db:generate` | Генерирует Prisma Client в `src/generated/prisma`        |
+| `pnpm --filter @takt/backend seed:demo`   | Загружает демо-организацию в локальную базу (`pnpm seed:demo` из корня) |
 
 Один тестовый файл запускается так: `pnpm --filter @takt/backend exec vitest run --project unit src/modules/sprints/domain/sprint.spec.ts`.
 
@@ -81,6 +82,7 @@ apps/backend/
 │           ├── testing/
 │           │   └── in-memory-sprint.repository.ts     # fake порта для unit-тестов use case'ов
 │           └── sprints.module.ts                      # связывает порты с адаптерами
+├── seed/                               # команда загрузки демо-данных (раздел «Демо-данные»)
 └── test/
     ├── create-test-app.ts              # приложение для integration-тестов
     ├── global-setup.ts                 # PostgreSQL в Testcontainers и миграции
@@ -180,6 +182,12 @@ Integration-тест задачи (`pulse-snapshots.job.int-spec.ts`) читае
 - Маршрут с данными организации помечается `@OrganizationRoute()`. Декоратор подключает `OrganizationAccessGuard`: он ищет активное членство пользователя в организации из `:orgId` и отвечает `404` при его отсутствии, а `@RequireRoles` сужает допустимые роли. Новый маршрут без этой пометки не может читать данные организации, и тест изоляции в `tenant-isolation.int-spec.ts` должен включать каждый такой маршрут.
 - Порт `UnitOfWork` (`src/prisma/unit-of-work.ts`, адаптер `PrismaUnitOfWork`) выполняет несколько записей одной транзакцией: `unitOfWork.run(async () => { ... })`. Транзакционный клиент передаётся через `AsyncLocalStorage`, а не параметрами, поэтому репозитории должны обращаться к базе только через геттер `PrismaService.db`, который внутри `run` возвращает клиент транзакции, а вне её обычный клиент. Прямое использование `prisma.<model>` в адаптерах обходит транзакцию. Внутри `run` нет сетевых вызовов: письма и файлы ставятся в очередь и пишутся после фиксации. Для тестов use case'ов есть `ImmediateUnitOfWork` в `organizations/testing`.
 - Последствие действия, которое нельзя выполнять внутри транзакции (постановка задания, пометка сохранённого значения), оформляется вызовом `unitOfWork.afterCommit(key, work)`. Внутри `run` работа выполняется после фиксации самой внешней транзакции и вне её контекста, один раз на ключ, а `run` возвращается после её завершения. При откате она не выполняется, вне `run` выполняется сразу. Ошибка работы пишется в журнал с ключом и не меняет результат действия, поэтому то, что должно отменить действие, в `afterCommit` не кладётся. Решение записано в [ADR 08](../../docs/decisions/08-run-effects-after-transaction-commit.md).
+
+## Демо-данные
+
+Каталог `seed/` является инструментом разработки вне `src`: он вызывает use case'ы контекстов снаружи, как `test/`, и в сборку приложения не входит. Команда собирает `tsconfig.seed.json` в `seed/dist` и работает только с локальной базой разработки (`assert-local-development-database.ts`). Свои строки она узнаёт по постоянным UUID из `demo-identity.ts`, а `create-seed-context.ts` подменяет очереди, планировщик и хранилище, поэтому писем и фоновых заданий нет.
+
+`load-demo.ts` пересоздаёт демо-организацию, а `play-story.ts` превращает историю из `stories/` в вызовы use case'ов с прошедшим временем (`ServerClock.runAt`). Дни считаются в рабочих днях назад от дня запуска (`demo-days.ts`), и сам день запуска в историю не входит. Зоны и причины Пульса трёх активных спринтов проверяет `load-demo.int-spec.ts` на пяти моментах запуска, поэтому правка истории или формулы Пульса проверяется этим тестом. Все тесты, которые вызывают `loadDemo`, лежат в этом одном файле, потому что демо-организация в тестовой базе одна.
 
 ## Время сервера
 

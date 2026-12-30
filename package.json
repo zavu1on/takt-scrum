@@ -11,6 +11,7 @@
     "dev:backend": "pnpm --filter @takt/backend dev",
     "dev:frontend": "pnpm --filter @takt/frontend dev",
     "dev:contracts": "pnpm --filter @takt/contracts dev",
+    "seed:demo": "pnpm --filter @takt/backend seed:demo",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r --filter \"!@takt/e2e\" test",

@@ -91,7 +91,13 @@ function setUp() {
   const savedScore = async (sprintId: string) =>
     (await saved.find([sprintId])).get(sprintId)?.calculation?.score;
 
+  const runFor = (moment: string, organizationId: string) => {
+    clock.set(new Date(moment));
+    return useCase.execute({ organizationId });
+  };
+
   return {
+    runFor,
     sprints,
     issues,
     participants,
@@ -116,6 +122,18 @@ describe('TakePulseSnapshotsUseCase', () => {
     expect(result).toEqual({ taken: ['sprint-beta'], failures: [] });
     expect(await taken('sprint-beta')).toEqual([['2027-01-11', 100]]);
     expect(await taken('sprint-acme')).toEqual([]);
+  });
+
+  it('takes snapshots only of the named organization when one is given', async () => {
+    const { addSprint, runFor, taken, savedScore } = setUp();
+    addSprint('sprint-acme', 'acme', 'TKT');
+    addSprint('sprint-demo', 'demo', 'WEB');
+
+    const result = await runFor(MOSCOW_1800, 'demo');
+
+    expect(result).toEqual({ taken: ['sprint-demo'], failures: [] });
+    expect(await taken('sprint-acme')).toEqual([]);
+    expect(await savedScore('sprint-acme')).toBeUndefined();
   });
 
   it('leaves a sprint alone that already has the snapshot of today', async () => {

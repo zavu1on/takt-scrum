@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "seed/dist"
+  },
+  "include": ["seed/**/*.ts"],
+  "exclude": ["node_modules", "seed/dist", "**/*.spec.ts", "**/*.int-spec.ts"]
+}
