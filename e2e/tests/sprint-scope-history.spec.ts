@@ -116,9 +116,11 @@ test('lead changes the scope of the active sprint and sees it in the section and
 
   // Move TKT-1 back to the backlog with the row menu.
   await page.getByRole('button', { name: 'Действия с задачей TKT-1' }).click();
+  const returned = page.waitForResponse(isPut);
   await page.getByRole('menuitem', { name: 'Переместить в бэклог' }).click();
   await expect(sprintRows).toHaveCount(2);
   await expect(sprint.getByText('Коммит: 8 SP · Сейчас: 6 SP (\u22122)')).toBeVisible();
+  expect((await returned).status()).toBe(204);
 
   await page.reload();
   await expect(sprint.getByText('Коммит: 8 SP · Сейчас: 6 SP (\u22122)')).toBeVisible();

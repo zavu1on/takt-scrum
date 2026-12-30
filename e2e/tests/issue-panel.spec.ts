@@ -53,10 +53,19 @@ test('lead opens a card from the backlog, changes the properties and opens the l
 
   await expect(backlog.getByText('2 задачи · 8 SP')).toBeVisible();
   await card.getByRole('combobox', { name: 'Оценка: 3' }).click();
+  // The saves of one issue go one after another, so the last one proves the earlier ones too.
+  const pointsSaved = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'PATCH' &&
+      response.url().endsWith('/issues/TKT-1') &&
+      response.request().postDataJSON().storyPoints === 5,
+  );
   await page.getByRole('option', { name: '5', exact: true }).click();
   await expect(card.getByRole('combobox', { name: 'Оценка: 5' })).toBeVisible();
   await expect(firstRow).toHaveText(/Настроить CI\s*5$/);
   await expect(backlog.getByText('2 задачи · 10 SP')).toBeVisible();
+
+  expect((await pointsSaved).status()).toBe(200);
 
   const tab = await page.context().newPage();
   await tab.goto(`/o/${acme.slug}/p/TKT/issues/TKT-1`);
@@ -144,8 +153,19 @@ test('lead edits the title, the description and the criteria and sees them after
   await expect(card.getByRole('checkbox', { name: 'Есть тесты' })).toBeVisible();
   await card.getByRole('checkbox', { name: 'Сборка зелёная' }).click();
   await expect(card.getByRole('checkbox', { name: 'Сборка зелёная' })).toBeChecked();
+  // Only the deletion sends one criterion that is done. The saves are queued, so it is the last one.
+  const deletionSaved = page.waitForResponse((response) => {
+    if (response.request().method() !== 'PATCH' || !response.url().endsWith('/issues/TKT-1')) {
+      return false;
+    }
+    const criteria: { done: boolean }[] | undefined = response
+      .request()
+      .postDataJSON().acceptanceCriteria;
+    return criteria?.length === 1 && criteria[0]!.done;
+  });
   await card.getByRole('button', { name: 'Удалить критерий' }).nth(1).click();
   await expect(card.getByRole('checkbox', { name: 'Есть тесты' })).toBeHidden();
+  expect((await deletionSaved).status()).toBe(200);
 
   await page.reload();
   await expect(card.getByRole('heading', { name: 'Настроить CI в GitHub' })).toBeVisible();
@@ -201,10 +221,18 @@ test('lead assigns a member, picks an epic and creates a label, and a removed me
 
   await card.getByRole('combobox', { name: 'Метки: Нет меток' }).click();
   await page.getByRole('combobox', { name: 'Найти метку' }).fill('backend');
+  // The last save of the card. The earlier ones are queued before it.
+  const labelSaved = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'PATCH' &&
+      response.url().endsWith('/issues/TKT-1') &&
+      response.request().postDataJSON().labelIds !== undefined,
+  );
   await page.getByRole('option', { name: 'Создать метку «backend»' }).click();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('combobox', { name: 'Найти метку' })).toBeHidden();
   await expect(card.getByText('backend', { exact: true })).toBeVisible();
+  expect((await labelSaved).status()).toBe(200);
 
   const labels = await anna.api.get(
     `${BACKEND_URL}/api/organizations/${acme.id}/projects/${takt.key}/labels`,

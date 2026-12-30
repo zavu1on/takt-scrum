@@ -114,11 +114,16 @@ test('user stars projects and opens them, which changes the favorites and the re
 
   await panel.getByRole('link', { name: /TKT/ }).click();
   await expect(page).toHaveURL(`/o/${acme.slug}/p/TKT/backlog`);
+  const favoriteSaved = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'PUT' && response.url().endsWith('/projects/TKT/favorite'),
+  );
   await page.getByRole('button', { name: 'Добавить в избранное' }).click();
   await expect(
     page.getByRole('button', { name: 'Убрать из избранного', pressed: true }),
   ).toBeVisible();
   await expect(sidebarLinks).toHaveText([/TKT/, /WEB/]);
+  expect((await favoriteSaved).ok()).toBe(true);
 
   await page.goto(`/o/${acme.slug}/projects?tab=favorites`);
   await expect(panel.getByRole('link')).toHaveText([/TKT/, /WEB/]);

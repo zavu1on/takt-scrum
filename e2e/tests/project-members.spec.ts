@@ -50,16 +50,28 @@ test('lead adds an organization member to the project, changes the roles and rem
     'Product Owner',
   );
 
+  // The two changes are sent independently, so each of them is awaited before the reload.
+  const changed = (field: 'role' | 'scrumRole') =>
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === 'PATCH' &&
+        response.url().includes('/projects/TKT/members/') &&
+        response.request().postDataJSON()[field] !== undefined,
+    );
+  const roleSaved = changed('role');
   await veraRow.getByRole('combobox', { name: 'Роль: Вера', exact: true }).click();
   await page.getByRole('option', { name: 'Member' }).click();
   await expect(veraRow.getByRole('combobox', { name: 'Роль: Вера', exact: true })).toHaveText(
     'Member',
   );
+  const scrumRoleSaved = changed('scrumRole');
   await veraRow.getByRole('combobox', { name: 'Скрам-роль: Вера', exact: true }).click();
   await page.getByRole('option', { name: 'Scrum Master' }).click();
   await expect(veraRow.getByRole('combobox', { name: 'Скрам-роль: Вера', exact: true })).toHaveText(
     'Scrum Master',
   );
+  expect((await roleSaved).ok()).toBe(true);
+  expect((await scrumRoleSaved).ok()).toBe(true);
 
   await page.reload();
   await expect(veraRow.getByRole('combobox', { name: 'Роль: Вера', exact: true })).toHaveText(
