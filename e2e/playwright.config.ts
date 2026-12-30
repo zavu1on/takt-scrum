@@ -2,6 +2,8 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
+// Absolute, because other configs import this one from their own directory.
+const demoDir = fileURLToPath(new URL('demo', import.meta.url));
 
 // Readiness probes use [::1] on purpose: in this WSL setup a connection to an unbound
 // 127.0.0.1 port hangs for ~2.5 minutes instead of being refused, which stalls Playwright's
@@ -18,7 +20,18 @@ export default defineConfig({
     locale: 'ru-RU',
     trace: 'on-first-retry',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    // Loads the demo organization once for a run, and only when a test of `demo/` runs.
+    { name: 'demo-seed', testDir: demoDir, testMatch: 'seed.setup.ts' },
+    {
+      name: 'demo',
+      testDir: demoDir,
+      testMatch: '*.spec.ts',
+      dependencies: ['demo-seed'],
+      use: { ...devices['Desktop Chrome'] },
+    },
+  ],
   webServer: [
     {
       command: 'pnpm --filter @takt/backend dev',
