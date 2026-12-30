@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { storableTextSchema } from '../common/storable-text.js';
 
 export const LABEL_COLORS = [
   'violet',
@@ -24,7 +25,7 @@ export type Label = z.infer<typeof labelSchema>;
 
 /** The color is not sent: the server picks it from the palette. */
 export const createLabelRequestSchema = z.strictObject({
-  name: z.string().trim().min(1).max(LABEL_NAME_MAX),
+  name: storableTextSchema.trim().min(1).max(LABEL_NAME_MAX),
 });
 export type CreateLabelRequest = z.infer<typeof createLabelRequestSchema>;
 

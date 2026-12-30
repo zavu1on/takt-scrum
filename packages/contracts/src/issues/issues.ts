@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { storableTextSchema } from '../common/storable-text.js';
 import { labelSchema } from './labels.js';
 import { richTextDocSchema } from './rich-text.js';
 import { sprintSchema, sprintStatusSchema } from '../sprints/sprints.js';
@@ -28,7 +29,7 @@ export const storyPointsSchema = z.union([
 export type StoryPoints = z.infer<typeof storyPointsSchema>;
 
 export const ISSUE_TITLE_MAX = 255;
-export const issueTitleSchema = z.string().trim().min(1).max(ISSUE_TITLE_MAX);
+export const issueTitleSchema = storableTextSchema.trim().min(1).max(ISSUE_TITLE_MAX);
 
 /**
  * Epic with an estimate is rejected by the domain, not here, so the API
@@ -42,7 +43,7 @@ export const createIssueRequestSchema = z.strictObject({
 export type CreateIssueRequest = z.infer<typeof createIssueRequestSchema>;
 
 export const BLOCK_REASON_MAX = 500;
-export const blockReasonSchema = z.string().trim().min(1).max(BLOCK_REASON_MAX);
+export const blockReasonSchema = storableTextSchema.trim().min(1).max(BLOCK_REASON_MAX);
 
 /** Issue that blocks another one. Same shape as the epic reference. */
 export const issueBlockingIssueSchema = z.object({
@@ -84,7 +85,7 @@ export const ACCEPTANCE_CRITERIA_MAX_ITEMS = 50;
 export const ISSUE_LABELS_MAX = 10;
 
 export const acceptanceCriterionSchema = z.strictObject({
-  text: z.string().trim().min(1).max(ACCEPTANCE_CRITERION_MAX),
+  text: storableTextSchema.trim().min(1).max(ACCEPTANCE_CRITERION_MAX),
   done: z.boolean(),
 });
 export type AcceptanceCriterion = z.infer<typeof acceptanceCriterionSchema>;

@@ -1,10 +1,11 @@
 import { z } from 'zod';
+import { storableTextSchema } from '../common/storable-text.js';
 import { blockReasonSchema, issueSummarySchema, issueUserSchema } from '../issues/issues.js';
 import { sprintDateSchema } from '../sprints/sprints.js';
 
 export const CHECK_IN_TEXT_MAX = 2000;
 
-const checkInTextSchema = z.string().trim().min(1).max(CHECK_IN_TEXT_MAX);
+const checkInTextSchema = storableTextSchema.trim().min(1).max(CHECK_IN_TEXT_MAX);
 
 export const CHECK_IN_CONFIDENCE_LEVELS = [1, 2, 3, 4, 5] as const;
 export const checkInConfidenceSchema = z.literal(CHECK_IN_CONFIDENCE_LEVELS);

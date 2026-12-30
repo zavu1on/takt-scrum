@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { storableTextSchema } from '../common/storable-text.js';
 import { commentAuthorSchema } from '../issues/comments.js';
 
 export const RETRO_COLUMNS = ['went_well', 'went_wrong', 'try_next'] as const;
@@ -8,13 +9,7 @@ export type RetroColumn = z.infer<typeof retroColumnSchema>;
 export const RETRO_CARD_TEXT_MAX = 500;
 /** The most cards one retro may hold. */
 export const RETRO_CARDS_MAX = 200;
-export const retroCardTextSchema = z
-  .string()
-  // PostgreSQL cannot store this character and would answer with a server error.
-  .refine((text) => !text.includes('\u0000'), { message: 'The text must not contain NUL' })
-  .trim()
-  .min(1)
-  .max(RETRO_CARD_TEXT_MAX);
+export const retroCardTextSchema = storableTextSchema.trim().min(1).max(RETRO_CARD_TEXT_MAX);
 
 export const retroCardSchema = z.object({
   id: z.uuid(),

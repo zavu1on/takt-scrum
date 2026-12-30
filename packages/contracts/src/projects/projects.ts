@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { storableTextSchema } from '../common/storable-text.js';
 import { transliterate } from '../common/transliteration.js';
 
 export const PROJECT_KEY_MIN = 2;
@@ -53,10 +54,13 @@ export function projectKeyFromName(name: string): string {
 
 export const PROJECT_NAME_MIN = 2;
 export const PROJECT_NAME_MAX = 64;
-export const projectNameSchema = z.string().trim().min(PROJECT_NAME_MIN).max(PROJECT_NAME_MAX);
+export const projectNameSchema = storableTextSchema
+  .trim()
+  .min(PROJECT_NAME_MIN)
+  .max(PROJECT_NAME_MAX);
 
 export const PROJECT_DESCRIPTION_MAX = 2000;
-export const projectDescriptionSchema = z.string().trim().max(PROJECT_DESCRIPTION_MAX);
+export const projectDescriptionSchema = storableTextSchema.trim().max(PROJECT_DESCRIPTION_MAX);
 
 export const SPRINT_LENGTHS = [7, 14, 21, 28] as const;
 export const DEFAULT_SPRINT_LENGTH = 14;

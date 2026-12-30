@@ -1,17 +1,18 @@
 import { z } from 'zod';
+import { storableTextSchema } from '../common/storable-text.js';
 
 export const SPRINT_STATUSES = ['planned', 'active', 'completed'] as const;
 export const sprintStatusSchema = z.enum(SPRINT_STATUSES);
 export type SprintStatus = z.infer<typeof sprintStatusSchema>;
 
 export const SPRINT_NAME_MAX = 64;
-export const sprintNameSchema = z.string().trim().min(1).max(SPRINT_NAME_MAX);
+export const sprintNameSchema = storableTextSchema.trim().min(1).max(SPRINT_NAME_MAX);
 
 /** A calendar day `YYYY-MM-DD` in the organization time zone. */
 export const sprintDateSchema = z.iso.date();
 
 export const SPRINT_GOAL_MAX = 500;
-export const sprintGoalSchema = z.string().trim().min(1).max(SPRINT_GOAL_MAX);
+export const sprintGoalSchema = storableTextSchema.trim().min(1).max(SPRINT_GOAL_MAX);
 
 export const sprintSchema = z.object({
   id: z.uuid(),
