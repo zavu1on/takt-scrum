@@ -75,6 +75,15 @@ describe('PlannedSprintSections', () => {
     expect(sprint).toHaveTextContent('В спринте пока нет задач');
   });
 
+  it('keeps a long name without spaces whole in the heading', async () => {
+    const name = 'Ш'.repeat(64);
+    signedIn();
+    server.use(backlogSectionsAre([makeSprintSection(makeSprint({ name })), backlogSection]));
+    renderWithProviders('/o/acme/p/TKT/backlog');
+    const sprint = await screen.findByRole('region', { name: new RegExp(name) });
+    expect(within(sprint).getByRole('heading', { level: 2 })).toHaveTextContent(name);
+  });
+
   it('lists the sections in the order of the response', async () => {
     signedIn();
     server.use(

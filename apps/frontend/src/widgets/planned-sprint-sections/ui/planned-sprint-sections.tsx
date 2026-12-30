@@ -88,7 +88,9 @@ function SprintSection({
                   !open && '-rotate-90',
                 )}
               />
-              <span className="max-w-[calc(100%-1.75rem)]">{sprint.name}</span>
+              <span className="max-w-[calc(100%-1.75rem)] min-w-0 wrap-anywhere">
+                {sprint.name}
+              </span>
               <span className="text-sm font-normal text-muted-foreground">
                 {formatSprintDates(sprint.startDate, sprint.endDate, i18n.language)}
               </span>
