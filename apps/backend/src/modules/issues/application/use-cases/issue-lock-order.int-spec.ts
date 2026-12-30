@@ -676,6 +676,61 @@ describe('lock order of the issue use cases', () => {
       ).toBe(0);
     });
 
+    it('does not deadlock when a sprint starts while the assignee of its issues is removed from the project', async () => {
+      const { project, assignee, member, issueId } = await anAssignedIssue();
+      const sprintId = newId();
+      await prisma.sprint.create({
+        data: {
+          id: sprintId,
+          ...project,
+          number: 1,
+          name: 'Sprint 1',
+          startDate: new Date('2027-01-04'),
+          endDate: new Date('2027-01-17'),
+        },
+      });
+      const laterId = await anIssueRow(prisma, project, 2, { sprintId });
+      await prisma.issue.update({ where: { id: laterId }, data: { assigneeId: assignee.userId } });
+      // The start locks the issues by rank and the removal by id, so the two orders are opposite.
+      await prisma.issue.update({
+        where: { id: issueId },
+        data: { sprintId, backlogRank: 'i00003' },
+      });
+      expect(issueId < laterId).toBe(true);
+
+      // A third transaction holds the first issue by rank, so the start queues for it first.
+      let release!: () => void;
+      const released = new Promise<void>((resolve) => (release = resolve));
+      let held!: (pid: number) => void;
+      const holding = new Promise<number>((resolve) => (held = resolve));
+      const blocker = prisma.$transaction(async (tx) => {
+        const [row] = await tx.$queryRaw<{ pid: number }[]>`
+          SELECT pg_backend_pid() AS pid FROM issues WHERE id = ${laterId}::uuid FOR UPDATE`;
+        held(row!.pid);
+        await released;
+      });
+      const blockerPid = await holding;
+
+      const start = app.get(StartSprintUseCase).execute({
+        ...project,
+        sprintId,
+        goal: 'Ship it',
+        startDate: '2027-01-04',
+        endDate: '2027-01-17',
+      });
+      const startPid = await waiterOn(prisma, blockerPid);
+      const removal = app.get(RemoveProjectMemberUseCase).execute(member);
+      await waiterOn(prisma, startPid);
+      release();
+      const errors = await settle(start, removal, blocker);
+
+      expect(errors).toEqual([null, null, null]);
+      const sprint = await prisma.sprint.findUniqueOrThrow({ where: { id: sprintId } });
+      expect(sprint.status).toBe('active');
+      expect(await issueRow(issueId)).toMatchObject({ sprintId, assigneeId: null });
+      expect(await issueRow(laterId)).toMatchObject({ sprintId, assigneeId: null });
+    });
+
     /** Starts `Sprint 1` of the project with `TKT-n` in it. */
     const startSprintWith = async (
       project: { organizationId: string; projectId: string },

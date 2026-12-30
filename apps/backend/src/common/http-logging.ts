@@ -22,14 +22,17 @@ function comparable(segment: string): string {
 }
 
 /**
- * The path of a request as it may be written to the log: without the scheme, host and
- * query string, and with the invitation token hidden.
+ * The path of a request as it may be written to the log: without the scheme, host, query string
+ * and fragment, with `/` as the only separator and with the invitation token hidden.
  *
  * @example loggedPath('/api/invitations/abc/accept') // '/api/invitations/[Redacted]/accept'
  */
 export function loggedPath(originalUrl: string): string {
+  // Express reads `\` as `/` and still finds the route. The query and the fragment go first, so
+  // that nothing in them is read as a part of the address.
+  const address = originalUrl.split(/[?#]/, 1)[0]!.replaceAll('\\', '/');
   // The absolute form (`http://host/path`) would shift the segments, so its start is dropped.
-  const path = originalUrl.replace(/^[a-z][a-z\d+.-]*:\/\/[^/?]*/i, '').split('?', 1)[0]!;
+  const path = address.replace(/^[a-z][a-z\d+.-]*:\/\/[^/]*/i, '');
   const segments = path.split('/');
   const filled = segments.flatMap((segment, index) => (segment === '' ? [] : [index]));
   const [first, second, token] = filled;
