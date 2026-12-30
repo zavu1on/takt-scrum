@@ -99,10 +99,18 @@ test('the burndown of a completed SHOP sprint moves day by day', async ({ page }
   await page.getByRole('button', { name: 'Показать по дням' }).click();
   const table = page.getByRole('table', { name: 'Burndown по дням' });
   await expect(table).toBeVisible();
-  // The last cell of a row is what remained. The header row has no `td`.
-  const remaining = table.getByRole('row').locator('td:last-child');
+  // Pins what the last cell of a row is.
+  await expect(table.getByRole('columnheader')).toHaveText(['День', 'Идеал', 'Остаток']);
+  // Only the day rows have a row header, so the header row is not one of them.
+  const days = table.getByRole('row').filter({ has: page.getByRole('rowheader') });
   await expect
-    .poll(async () => new Set(await remaining.allTextContents()).size)
+    .poll(async () => {
+      const remaining = await Promise.all(
+        (await days.all()).map((day) => day.getByRole('cell').last().textContent()),
+      );
+      // A day without data shows a text, which is not a value.
+      return new Set(remaining.filter((text) => /^\d+(\.\d+)?$/.test(text ?? ''))).size;
+    })
     .toBeGreaterThanOrEqual(4);
 });
 
