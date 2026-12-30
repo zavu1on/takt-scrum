@@ -29,7 +29,7 @@ export async function loadDemo(
   const calendar = new WorkingCalendar(DEMO_ORGANIZATION.timezone, WorkingDays.default());
   // The moment of the run is read once, so a midnight during the load changes nothing.
   const days = DemoDays.of(now, calendar);
-  const members = await foundOrganization(app, days.moment(HISTORY_START, '08:00'));
+  const members = await foundOrganization(app, days.moment(HISTORY_START, '08:00'), now);
   await playStory(app, story, days, members);
 }
 
@@ -113,21 +113,27 @@ async function assertNothingForeignIsInTheWay(tx: Prisma.TransactionClient): Pro
   }
 }
 
-/** @returns the membership ids of the demo users by user id */
+/**
+ * @param visitedAt the last visit of every demo membership. The app opens the organization with the
+ * latest visit, so sign-in leads to the demo and not to another organization of the user.
+ * @returns the membership ids of the demo users by user id
+ */
 async function foundOrganization(
   app: INestApplicationContext,
-  now: Date,
+  foundedAt: Date,
+  visitedAt: Date,
 ): Promise<Map<string, string>> {
   const organization = Organization.found(
     { ...DEMO_ORGANIZATION, ownerId: DEMO_OWNER.id, ownerMembershipId: newId() },
-    now,
+    foundedAt,
   );
   const members = new Map(
     DEMO_USERS.map((user) => [
       user.id,
-      organization.admit(user.id, newId(), user.organizationRole, now).id,
+      organization.admit(user.id, newId(), user.organizationRole, foundedAt).id,
     ]),
   );
+  for (const member of organization.memberships) organization.recordVisit(member, visitedAt);
   await app.get(OrganizationRepository, { strict: false }).save(organization);
   return members;
 }

@@ -331,6 +331,30 @@ describe('loadDemo', () => {
       }),
     ).toBe(0);
   });
+
+  it('opens the demo after sign-in, also when the reader visited an own organization', async () => {
+    await load();
+    const cookie = await signIn(OLEG);
+    const own = await send('post', '/api/organizations', cookie)
+      .send({ name: 'Личное', slug: uniqueSlug() })
+      .expect(201);
+    await request(app.getHttpServer())
+      .put(`/api/organizations/${own.body.id}/visit`)
+      .set('Origin', ORIGIN)
+      .set('Cookie', cookie)
+      .expect(204);
+
+    await load();
+
+    // The app opens the first organization of the list after sign-in.
+    const mine = await send('get', '/api/organizations', await signIn(OLEG)).expect(200);
+    expect(mine.body[0]).toMatchObject({ slug: 'takt-demo' });
+    const memberships = await prisma.membership.findMany({
+      where: { organizationId: DEMO_ORGANIZATION.id },
+    });
+    expect(memberships).toHaveLength(5);
+    expect(memberships.filter((membership) => membership.lastVisitedAt === null)).toEqual([]);
+  });
 });
 
 /** A moment of a run, in the time of the demo organization. */
