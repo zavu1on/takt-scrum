@@ -113,4 +113,16 @@ describe('PATCH /api/me (integration)', () => {
 
     expect(apiErrorSchema.parse(res.body).statusCode).toBe(401);
   });
+
+  it.each([
+    ['NUL', 'а\u0000б'],
+    ['a lone surrogate', 'а\ud800б'],
+  ])('answers 400 for %s in the name and changes nothing', async (_title, name) => {
+    const { cookie, email } = await signUp();
+
+    await patch(cookie, { name }).expect(400);
+
+    expect((await stored(email)).name).toBe('Анна');
+    await patch(cookie, { name: 'аб' }).expect(200);
+  });
 });

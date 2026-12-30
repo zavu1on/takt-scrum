@@ -3023,4 +3023,139 @@ describe('issues (integration)', () => {
       expect(errorOf(res.body).code).toBe('PROJECT_NOT_FOUND');
     });
   });
+
+  describe('a text that cannot be stored', () => {
+    /** `TKT-1` of Anna with helpers to change it and to read it back. */
+    const oneIssue = async () => {
+      const w = await world();
+      await w.create(w.anna.cookie, { type: 'task', title: 'Форма входа' }).expect(201);
+      const url = `${w.issuesUrl()}/TKT-1`;
+      const patch = (body: object) => kit.send('patch', url, w.anna.cookie).send(body);
+      const block = (reason: string) =>
+        kit.send('put', `${url}/blocker`, w.anna.cookie).send({ reason, blockingIssueId: null });
+      const read = async () =>
+        parseCard((await kit.send('get', url, w.anna.cookie).expect(200)).body);
+      return { patch, block, read };
+    };
+
+    it.each([
+      ['NUL', 'а\u0000б'],
+      ['a lone surrogate', 'а\ud800б'],
+      ['NUL at the end', 'Форма входа\u0000'],
+    ])('answers 400 for %s in the title and creates no issue', async (_title, title) => {
+      const w = await world();
+
+      await w.create(w.anna.cookie, { type: 'task', title }).expect(400);
+
+      expect(await issueCount('TKT', w.org.id)).toBe(0);
+      await w.create(w.anna.cookie, { type: 'task', title: 'Форма входа' }).expect(201);
+    });
+
+    it('creates an issue with a whole emoji in the title', async () => {
+      const w = await world();
+
+      const res = await w.create(w.anna.cookie, { type: 'task', title: 'Запуск 🚀' }).expect(201);
+
+      expect(res.body.title).toBe('Запуск 🚀');
+      const stored = await kit.prisma.issue.findUniqueOrThrow({ where: { id: res.body.id } });
+      expect(stored.title).toBe('Запуск 🚀');
+    });
+
+    it.each([
+      ['NUL', 'the new title', (value: string) => ({ title: value }), 'а\u0000б'],
+      ['a lone surrogate', 'the new title', (value: string) => ({ title: value }), 'а\ud800б'],
+      [
+        'NUL',
+        'an acceptance criterion',
+        (value: string) => ({ acceptanceCriteria: [{ text: value, done: false }] }),
+        'а\u0000б',
+      ],
+      [
+        'a lone surrogate',
+        'an acceptance criterion',
+        (value: string) => ({ acceptanceCriteria: [{ text: value, done: false }] }),
+        'а\ud800б',
+      ],
+    ])('answers 400 for %s in %s and changes nothing', async (_char, _field, body, value) => {
+      const w = await oneIssue();
+      const before = await w.read();
+
+      await w.patch(body(value)).expect(400);
+
+      expect(await w.read()).toEqual(before);
+      await w.patch(body('аб')).expect(200);
+    });
+
+    it.each([
+      ['NUL', 'а\u0000б'],
+      ['a lone surrogate', 'а\ud800б'],
+    ])('answers 400 for %s in the block reason and blocks nothing', async (_title, reason) => {
+      const w = await oneIssue();
+      const before = await w.read();
+
+      await w.block(reason).expect(400);
+
+      expect(await w.read()).toEqual(before);
+      await w.block('аб').expect(200);
+    });
+
+    const inParagraph = (value: string) => ({
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: value }] }],
+    });
+
+    it.each([
+      ['NUL', 'the text of a paragraph', inParagraph, 'а\u0000б'],
+      ['a lone surrogate', 'the text of a paragraph', inParagraph, 'а\ud800б'],
+      [
+        'NUL',
+        'the language of a code block',
+        (value: string) => ({
+          type: 'doc',
+          content: [{ type: 'codeBlock', attrs: { language: value } }],
+        }),
+        'а\u0000б',
+      ],
+      [
+        'NUL',
+        'the address of a link',
+        (value: string) => ({
+          type: 'doc',
+          content: [
+            {
+              type: 'paragraph',
+              content: [
+                {
+                  type: 'text',
+                  text: 'x',
+                  marks: [{ type: 'link', attrs: { href: `https://example.com/${value}` } }],
+                },
+              ],
+            },
+          ],
+        }),
+        'а\u0000б',
+      ],
+      [
+        'NUL',
+        'the type of an ordered list',
+        (value: string) => ({
+          type: 'doc',
+          content: [{ type: 'orderedList', attrs: { type: value } }],
+        }),
+        'а\u0000б',
+      ],
+    ])(
+      'answers 400 for %s in %s of the description and keeps it',
+      async (_char, _field, doc, value) => {
+        const w = await oneIssue();
+        await w.patch({ description: inParagraph('Старое') }).expect(200);
+
+        await w.patch({ description: doc(value) }).expect(400);
+
+        expect((await w.read()).description).toEqual(inParagraph('Старое'));
+        await w.patch({ description: doc('аб') }).expect(200);
+      },
+    );
+  });
 });

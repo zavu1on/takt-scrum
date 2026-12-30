@@ -141,4 +141,16 @@ describe('labels (integration)', () => {
     expect(errorOf(read.body).code).toBe('PROJECT_NOT_FOUND');
     expect(errorOf(write.body).code).toBe('PROJECT_NOT_FOUND');
   });
+
+  it.each([
+    ['NUL', 'а\u0000б'],
+    ['a lone surrogate', 'а\ud800б'],
+  ])('answers 400 for %s in the name and creates nothing', async (_title, name) => {
+    const w = await world();
+
+    await w.create(w.anna.cookie, { name }).expect(400);
+
+    expect((await w.list(w.anna.cookie)).body).toEqual([]);
+    await w.create(w.anna.cookie, { name: 'аб' }).expect(201);
+  });
 });

@@ -745,4 +745,27 @@ describe('retro (integration)', () => {
       await expect(w.storedCards()).resolves.toEqual([]);
     });
   });
+
+  describe('a card text that cannot be stored', () => {
+    it('answers 400 for NUL in a new card and adds nothing', async () => {
+      const w = await world();
+      await w.sprint();
+
+      await w.add(w.vera.cookie, w.card('а\u0000б')).expect(400);
+
+      expect(await w.storedCards()).toEqual([]);
+      await w.add(w.vera.cookie, w.card('аб')).expect(201);
+    });
+
+    it('answers 400 for NUL in the new text of a card and keeps the old one', async () => {
+      const w = await world();
+      await w.sprint();
+      const cardId = await w.added(w.vera.cookie, 'Долгие сборки');
+
+      await w.edit(w.vera.cookie, cardId, 'а\u0000б').expect(400);
+
+      expect(await w.storedCards()).toMatchObject([{ text: 'Долгие сборки' }]);
+      await w.edit(w.vera.cookie, cardId, 'аб').expect(200);
+    });
+  });
 });

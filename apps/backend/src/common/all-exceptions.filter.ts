@@ -10,6 +10,7 @@ import {
 import type { ApiError } from '@takt/contracts';
 import type { Request, Response } from 'express';
 import { DomainError } from '../shared/domain/domain-error.js';
+import { loggedPath } from './http-logging.js';
 
 /** Tells the filter which HTTP status and `code` a domain error gets. */
 export interface DomainErrorMapping {
@@ -86,7 +87,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
   private fromUnknown(exception: unknown, req: Request): ApiError {
     this.logger.error(
-      `Unhandled exception on ${req.method} ${req.originalUrl}`,
+      `Unhandled exception on ${req.method} ${loggedPath(req.originalUrl)}`,
       exception instanceof Error ? exception.stack : String(exception),
     );
     return {

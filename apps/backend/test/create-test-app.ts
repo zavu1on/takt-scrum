@@ -1,8 +1,11 @@
 import type { INestApplication, ModuleMetadata } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
+import { PARAMS_PROVIDER_TOKEN } from 'nestjs-pino';
+import type { DestinationStream } from 'pino';
 import { APP_OPTIONS } from '../src/app-options.js';
 import { AppModule } from '../src/app.module.js';
+import { httpLoggerParams } from '../src/common/http-logging.js';
 import { AppConfig } from '../src/config/app-config.service.js';
 import type { Env } from '../src/config/env.js';
 import { configureApp } from '../src/configure-app.js';
@@ -22,6 +25,8 @@ export interface TestAppOptions {
   github?: false;
   /** Overrides `AppConfig.e2eClock` only: lets a request set the server time. */
   e2eClock?: boolean;
+  /** Stream that receives the log at the `info` level. Without it the log stays silent. */
+  logs?: DestinationStream;
   /** Extra modules, for example probe controllers. */
   imports?: ModuleMetadata['imports'];
 }
@@ -50,11 +55,20 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<INest
     override get e2eClock() {
       return options.e2eClock ?? super.e2eClock;
     }
+    override get logLevel() {
+      return options.logs === undefined ? super.logLevel : 'info';
+    }
   }
   builder.overrideProvider(AppConfig).useFactory({
     factory: (config: ConfigService<Env, true>) => new TestAppConfig(config),
     inject: [ConfigService],
   });
+  if (options.logs !== undefined) {
+    builder.overrideProvider(PARAMS_PROVIDER_TOKEN).useFactory({
+      factory: (config: AppConfig) => httpLoggerParams(config, options.logs),
+      inject: [AppConfig],
+    });
+  }
   const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication(APP_OPTIONS);
   configureApp(app);

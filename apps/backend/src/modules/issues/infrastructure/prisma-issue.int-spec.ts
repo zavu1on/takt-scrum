@@ -15,6 +15,7 @@ import { PrismaIssueActivityLog } from './prisma-issue-activity.log.js';
 import { PrismaIssueRepository } from './prisma-issue.repository.js';
 import { IssueActionHandlers } from '../application/issue-action-handlers.js';
 import { FakeSprintScope } from '../testing/fake-sprint-scope.js';
+import { FakeProjectLock } from '../testing/fake-project-lock.js';
 import { anIssue } from '../testing/issue.factory.js';
 import { FakeBacklogSprints } from '../testing/fake-backlog-sprints.js';
 
@@ -175,6 +176,7 @@ describe('PrismaIssueNumberSequence and PrismaIssueRepository', () => {
     const [tkt1, tkt2, tkt3, tkt4] = await seedIssues(project, 4);
     const move = new MoveIssueInBacklogUseCase(
       issues,
+      new FakeProjectLock(),
       new FakeBacklogSprints(),
       new FakeSprintScope(),
       unitOfWork,
@@ -209,6 +211,7 @@ describe('PrismaIssueNumberSequence and PrismaIssueRepository', () => {
     const [, tkt2] = await seedIssues(project, 2);
     const move = new MoveIssueInBacklogUseCase(
       issues,
+      new FakeProjectLock(),
       new FakeBacklogSprints(),
       new FakeSprintScope(),
       unitOfWork,

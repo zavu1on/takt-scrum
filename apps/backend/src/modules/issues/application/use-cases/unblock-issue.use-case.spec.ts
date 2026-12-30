@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { IssueRefByNumber } from '../../domain/issue-ref.js';
 import { IssueEventTypes } from '../../domain/issue-event.js';
 import { IssueNotFoundError } from '../../domain/issues.errors.js';
+import { FakeProjectLock } from '../../testing/fake-project-lock.js';
 import { FixedClock } from '../../testing/fixed-clock.js';
 import { ImmediateUnitOfWork } from '../../testing/immediate-unit-of-work.js';
 import { InMemoryIssueActivityLog } from '../../testing/in-memory-issue-activity.log.js';
@@ -28,6 +29,7 @@ describe('UnblockIssueUseCase', () => {
     });
     unblockIssue = new UnblockIssueUseCase(
       issues,
+      new FakeProjectLock(),
       new ImmediateUnitOfWork(),
       activity,
       new FixedClock(now),

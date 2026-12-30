@@ -1048,4 +1048,21 @@ describe('check-ins (integration)', () => {
       expect(codeOf(mine.body)).toBe('FORBIDDEN_PROJECT_ROLE');
     });
   });
+
+  describe('a text that cannot be stored', () => {
+    it.each(['doneText', 'planText', 'blockersText'])(
+      'answers 400 for NUL in %s and saves no check-in',
+      async (field) => {
+        const w = await world();
+        const sprintId = await w.sprint();
+
+        await w
+          .send(w.boris.cookie, sprintId, { body: { ...ANSWERS, [field]: 'а\u0000б' } })
+          .expect(400);
+
+        expect(await w.stored(sprintId)).toEqual([]);
+        await w.send(w.boris.cookie, sprintId, { body: { ...ANSWERS, [field]: 'аб' } }).expect(201);
+      },
+    );
+  });
 });

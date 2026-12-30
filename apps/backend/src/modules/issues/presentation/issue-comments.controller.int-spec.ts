@@ -385,4 +385,18 @@ describe('issue comments (integration)', () => {
       expect(apiErrorSchema.parse(res.body).code).toBe('COMMENT_NOT_FOUND');
     });
   });
+
+  describe('a text that cannot be stored', () => {
+    it.each([
+      ['NUL', 'а\u0000б'],
+      ['a lone surrogate', 'а\ud800б'],
+    ])('answers 400 for %s in a paragraph and adds no comment', async (_title, value) => {
+      const w = await world();
+
+      await w.post(w.anna.cookie, { body: paragraph(text(value)) }).expect(400);
+
+      expect((await w.list(w.anna.cookie).expect(200)).body).toEqual([]);
+      await w.post(w.anna.cookie, { body: paragraph(text('аб')) }).expect(201);
+    });
+  });
 });

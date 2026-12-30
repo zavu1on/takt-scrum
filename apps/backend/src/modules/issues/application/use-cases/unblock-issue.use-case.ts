@@ -8,6 +8,7 @@ import { IssueActionHandlers } from '../issue-action-handlers.js';
 import { Clock } from '../ports/clock.js';
 import { IssueActivityLog } from '../ports/issue-activity-log.js';
 import { IssueRepository } from '../ports/issue.repository.js';
+import { ProjectLock } from '../ports/project-lock.js';
 
 export interface UnblockIssueCommand {
   organizationId: string;
@@ -24,16 +25,22 @@ export interface UnblockIssueCommand {
 export class UnblockIssueUseCase {
   constructor(
     private readonly issues: IssueRepository,
+    private readonly projects: ProjectLock,
     private readonly unitOfWork: UnitOfWork,
     private readonly activity: IssueActivityLog,
     private readonly clock: Clock,
     private readonly actions: IssueActionHandlers,
   ) {}
 
-  /** @throws IssueNotFoundError when the project has no issue with this reference */
+  /**
+   * The project is locked first, then the issue row: the history event references the project row,
+   * and removing a project member locks that row before the issue rows.
+   * @throws IssueNotFoundError when the project has no issue with this reference
+   */
   async execute(command: UnblockIssueCommand): Promise<void> {
     const ref = IssueRef.parse(command.ref, command.projectKey);
     await this.unitOfWork.run(async () => {
+      await this.projects.holdShared(command.organizationId, command.projectId);
       const issue = await this.issues.findByRefForUpdate(command.projectId, ref);
       if (issue === null) throw new IssueNotFoundError('The issue is not found in the project');
       if (!issue.unblock()) return;

@@ -11,6 +11,7 @@ import { IssueNotFoundError } from '../../domain/issues.errors.js';
 import { FakeBacklogSprints } from '../../testing/fake-backlog-sprints.js';
 import { IssueActionHandlers, type IssueAction } from '../issue-action-handlers.js';
 import { FakeSprintScope } from '../../testing/fake-sprint-scope.js';
+import { FakeProjectLock } from '../../testing/fake-project-lock.js';
 import { FixedClock } from '../../testing/fixed-clock.js';
 import { ImmediateUnitOfWork } from '../../testing/immediate-unit-of-work.js';
 import { InMemoryIssueActivityLog } from '../../testing/in-memory-issue-activity.log.js';
@@ -40,6 +41,7 @@ describe('DeleteIssueUseCase', () => {
     });
     deleteIssue = new DeleteIssueUseCase(
       issues,
+      new FakeProjectLock(),
       sprints,
       scope,
       new ImmediateUnitOfWork(),

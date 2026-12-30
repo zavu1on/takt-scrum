@@ -1,5 +1,6 @@
 import { type CanActivate, type ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { PinoLogger } from 'nestjs-pino';
 import type { RequestWithSession } from '../../../auth/current-user.decorator.js';
 import { MembershipLookup } from '../application/ports/membership-lookup.js';
 import type { OrganizationRoles } from '../domain/organization-roles.js';
@@ -21,6 +22,7 @@ export class OrganizationAccessGuard implements CanActivate {
   constructor(
     private readonly memberships: MembershipLookup,
     private readonly reflector: Reflector,
+    private readonly logger: PinoLogger,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -38,6 +40,8 @@ export class OrganizationAccessGuard implements CanActivate {
 
     const membership = await this.memberships.findActive(orgId, user.id);
     if (membership === null) throw new OrganizationNotFoundError('Organization not found');
+    // Before the role check, so a refusal by role names the organization too.
+    this.logger.assign({ org_id: orgId });
 
     const roles = this.reflector.getAllAndOverride<OrganizationRoles[] | undefined>(
       REQUIRED_ROLES_KEY,

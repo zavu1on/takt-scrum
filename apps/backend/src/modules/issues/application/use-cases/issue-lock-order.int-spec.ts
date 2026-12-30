@@ -23,6 +23,9 @@ import type { RecordingPulseRecalculationQueue } from '../../../pulse/testing/re
 import { ProjectRepository } from '../../../projects/application/ports/project.repository.js';
 import { MarkAllNotificationsReadUseCase } from '../../../notifications/application/use-cases/mark-all-notifications-read.use-case.js';
 import { RemoveProjectMemberUseCase } from '../../../projects/application/use-cases/remove-project-member.use-case.js';
+import { ChangeProjectMemberUseCase } from '../../../projects/application/use-cases/change-project-member.use-case.js';
+import { LeaveOrganizationUseCase } from '../../../organizations/application/use-cases/leave-organization.use-case.js';
+import { ProjectRoles } from '../../../projects/domain/project-roles.js';
 import { anIssueRow } from '../../testing/issue-row.js';
 import { PrismaIssueActivityLog } from '../../infrastructure/prisma-issue-activity.log.js';
 import { PrismaIssueRepository } from '../../infrastructure/prisma-issue.repository.js';
@@ -39,6 +42,7 @@ import { BlockIssueUseCase } from './block-issue.use-case.js';
 import { DeleteIssueUseCase } from './delete-issue.use-case.js';
 import { MoveIssueInBacklogUseCase } from './move-issue-in-backlog.use-case.js';
 import { MoveIssueOnBoardUseCase } from './move-issue-on-board.use-case.js';
+import { UnblockIssueUseCase } from './unblock-issue.use-case.js';
 import { UpdateIssueUseCase } from './update-issue.use-case.js';
 
 const LOCK_METHODS = [
@@ -230,6 +234,7 @@ describe('lock order of the issue use cases', () => {
     );
     const remove = new DeleteIssueUseCase(
       pausedAfterFirstLock(real, rendezvous),
+      new FakeProjectLock(),
       new FakeBacklogSprints(),
       new FakeSprintScope(),
       unitOfWork,
@@ -263,6 +268,7 @@ describe('lock order of the issue use cases', () => {
     const rendezvous = new Rendezvous();
     const update = new UpdateIssueUseCase(
       pausedAfterFirstLock(real, rendezvous),
+      new FakeProjectLock(),
       new PrismaLabelRepository(prisma),
       new FakeAssigneePolicy(),
       new FakeBacklogSprints(),
@@ -274,6 +280,7 @@ describe('lock order of the issue use cases', () => {
     );
     const remove = new DeleteIssueUseCase(
       pausedAfterFirstLock(real, rendezvous),
+      new FakeProjectLock(),
       new FakeBacklogSprints(),
       new FakeSprintScope(),
       unitOfWork,
@@ -309,6 +316,7 @@ describe('lock order of the issue use cases', () => {
     const rendezvous = new Rendezvous();
     const removeFirst = new DeleteIssueUseCase(
       pausedAfterFirstLock(real, rendezvous),
+      new FakeProjectLock(),
       new FakeBacklogSprints(),
       new FakeSprintScope(),
       unitOfWork,
@@ -318,6 +326,7 @@ describe('lock order of the issue use cases', () => {
     );
     const removeSecond = new DeleteIssueUseCase(
       pausedAfterFirstLock(real, rendezvous),
+      new FakeProjectLock(),
       new FakeBacklogSprints(),
       new FakeSprintScope(),
       unitOfWork,
@@ -368,6 +377,7 @@ describe('lock order of the issue use cases', () => {
     });
     const move = new MoveIssueInBacklogUseCase(
       real,
+      new FakeProjectLock(),
       sprints,
       new FakeSprintScope(),
       unitOfWork,
@@ -544,6 +554,188 @@ describe('lock order of the issue use cases', () => {
       isBlocked: true,
       blockedReason: 'Ждём доступ',
       assigneeId: null,
+    });
+  });
+
+  describe('while the assignee of the issue loses the right to be one', () => {
+    /** `TKT-1` in `todo` with Boris as the assignee, and the lead who takes the right away. */
+    const anAssignedIssue = async () => {
+      const project = await aProject();
+      const lead = await aMember(project, 'lead');
+      const assignee = await aMember(project, 'member');
+      const issueId = await anIssueRow(prisma, project, 1);
+      await prisma.issue.update({ where: { id: issueId }, data: { assigneeId: assignee.userId } });
+      const member = {
+        organizationId: project.organizationId,
+        actorMembershipId: lead.membershipId,
+        actorUserId: lead.userId,
+        key: 'TKT',
+        membershipId: assignee.membershipId,
+      };
+      return { project, assignee, member, issueId };
+    };
+
+    /**
+     * Runs the change of the issue and the loss of the right so that each of them stops after its
+     * first lock and then goes on. @returns the errors of the two
+     */
+    const together = async (
+      change: () => Promise<unknown>,
+      loss: () => Promise<unknown>,
+      lossLock: 'findByKeyForUpdate' | 'findByMembershipsForUpdate' = 'findByKeyForUpdate',
+    ) => {
+      const rendezvous = new Rendezvous();
+      const spies = [
+        pauseAfterNextCall(app.get(IssueRepository), 'findByRefForUpdate', rendezvous),
+        pauseAfterNextCall(app.get(ProjectRepository), lossLock, rendezvous),
+      ];
+      const errors = await settle(change(), loss());
+      for (const spy of spies) spy.mockRestore();
+      return errors;
+    };
+
+    const issueRow = (id: string) => prisma.issue.findUniqueOrThrow({ where: { id } });
+
+    const update = (
+      project: { organizationId: string; projectId: string },
+      changes: { title?: string; status?: IssueStatuses },
+    ) => app.get(UpdateIssueUseCase).execute({ ...command(project), ref: 'TKT-1', changes });
+
+    it('does not deadlock when the title changes while the assignee is removed from the project', async () => {
+      const { project, member, issueId } = await anAssignedIssue();
+
+      const errors = await together(
+        () => update(project, { title: 'Форма входа' }),
+        () => app.get(RemoveProjectMemberUseCase).execute(member),
+      );
+
+      expect(errors).toEqual([null, null]);
+      expect(await issueRow(issueId)).toMatchObject({ title: 'Форма входа', assigneeId: null });
+    });
+
+    it('does not deadlock when the status changes while the assignee becomes a Viewer', async () => {
+      const { project, member, issueId } = await anAssignedIssue();
+
+      const errors = await together(
+        () => update(project, { status: IssueStatuses.InProgress }),
+        () => app.get(ChangeProjectMemberUseCase).execute({ ...member, role: ProjectRoles.Viewer }),
+      );
+
+      expect(errors).toEqual([null, null]);
+      expect(await issueRow(issueId)).toMatchObject({ status: 'in_progress', assigneeId: null });
+    });
+
+    it('does not deadlock when the status changes while the assignee leaves the organization', async () => {
+      const { project, assignee, issueId } = await anAssignedIssue();
+
+      // The lock of the organization row does not meet the change; the locks of the projects do.
+      const errors = await together(
+        () => update(project, { status: IssueStatuses.InProgress }),
+        () =>
+          app.get(LeaveOrganizationUseCase).execute({
+            organizationId: project.organizationId,
+            membershipId: assignee.membershipId,
+          }),
+        'findByMembershipsForUpdate',
+      );
+
+      expect(errors).toEqual([null, null]);
+      expect(await issueRow(issueId)).toMatchObject({ status: 'in_progress', assigneeId: null });
+    });
+
+    it('does not deadlock when the issue is unblocked while the assignee is removed from the project', async () => {
+      const { project, member, issueId } = await anAssignedIssue();
+      await prisma.issue.update({
+        where: { id: issueId },
+        data: { isBlocked: true, blockedReason: 'Ждём доступ' },
+      });
+
+      const errors = await together(
+        () => app.get(UnblockIssueUseCase).execute({ ...command(project), ref: 'TKT-1' }),
+        () => app.get(RemoveProjectMemberUseCase).execute(member),
+      );
+
+      expect(errors).toEqual([null, null]);
+      expect(await issueRow(issueId)).toMatchObject({ isBlocked: false, assigneeId: null });
+    });
+
+    it('does not deadlock when the issue is deleted while the assignee is removed from the project', async () => {
+      const { project, member, issueId } = await anAssignedIssue();
+
+      const errors = await together(
+        () => app.get(DeleteIssueUseCase).execute({ ...command(project), ref: 'TKT-1' }),
+        () => app.get(RemoveProjectMemberUseCase).execute(member),
+      );
+
+      expect(errors).toEqual([null, null]);
+      expect((await issueRow(issueId)).deletedAt).not.toBeNull();
+      expect(
+        await prisma.projectMember.count({
+          where: { projectId: project.projectId, membershipId: member.membershipId },
+        }),
+      ).toBe(0);
+    });
+
+    /** Starts `Sprint 1` of the project with `TKT-n` in it. */
+    const startSprintWith = async (
+      project: { organizationId: string; projectId: string },
+      issueId: string,
+    ) => {
+      const sprintId = newId();
+      await prisma.sprint.create({
+        data: {
+          id: sprintId,
+          ...project,
+          number: 1,
+          name: 'Sprint 1',
+          startDate: new Date('2027-01-04'),
+          endDate: new Date('2027-01-17'),
+        },
+      });
+      await prisma.issue.update({ where: { id: issueId }, data: { sprintId } });
+      await app.get(StartSprintUseCase).execute({
+        ...project,
+        sprintId,
+        goal: 'Ship it',
+        startDate: '2027-01-04',
+        endDate: '2027-01-17',
+      });
+      return sprintId;
+    };
+
+    const move = (
+      project: { organizationId: string; projectId: string },
+      issueId: string,
+      sprintId: string | null,
+    ) =>
+      app
+        .get(MoveIssueInBacklogUseCase)
+        .execute({ ...project, issueId, sprintId, afterIssueId: null, actorUserId: userId });
+
+    it('does not deadlock when the issue moves into the active sprint while the assignee is removed from the project', async () => {
+      const { project, member, issueId } = await anAssignedIssue();
+      const sprintId = await startSprintWith(project, await anIssueRow(prisma, project, 2));
+
+      const errors = await together(
+        () => move(project, issueId, sprintId),
+        () => app.get(RemoveProjectMemberUseCase).execute(member),
+      );
+
+      expect(errors).toEqual([null, null]);
+      expect(await issueRow(issueId)).toMatchObject({ sprintId, assigneeId: null });
+    });
+
+    it('does not deadlock when the issue leaves the active sprint while the assignee is removed from the project', async () => {
+      const { project, member, issueId } = await anAssignedIssue();
+      await startSprintWith(project, issueId);
+
+      const errors = await together(
+        () => move(project, issueId, null),
+        () => app.get(RemoveProjectMemberUseCase).execute(member),
+      );
+
+      expect(errors).toEqual([null, null]);
+      expect(await issueRow(issueId)).toMatchObject({ sprintId: null, assigneeId: null });
     });
   });
 
