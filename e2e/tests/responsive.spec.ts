@@ -218,6 +218,50 @@ for (const width of WIDTHS) {
     await expectNoHorizontalScroll(annaPage);
   });
 
+  test(`backlog with sprint names without spaces does not scroll horizontally at ${width}px`, async ({
+    createAccount,
+    verifyEmail,
+    createOrganization,
+    createProject,
+    createIssue,
+  }) => {
+    const anna = await createAccount('Анна');
+    await verifyEmail(anna);
+    const acme = await createOrganization(anna, 'Acme');
+    const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+    // The longest names of a sprint, without a place to break them.
+    const activeName = 'сверхдлинное'.repeat(6).slice(0, 64);
+    const plannedName = 'достопримечательность'.repeat(4).slice(0, 64);
+    const issue = await createIssue(anna, acme, takt, { type: 'task', title: 'Форма входа' });
+    const dates = { startDate: '2027-01-04', endDate: '2027-01-17' };
+    const activeId = await createSprint(anna, acme, takt, activeName, dates);
+    await moveIssue(anna, acme, takt, issue.id, activeId);
+    await startSprint(anna, acme, takt, activeId, { goal: 'Запустить', ...dates });
+    await createSprint(anna, acme, takt, plannedName, dates);
+
+    const page = await anna.openPage();
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`/o/${acme.slug}/p/${takt.key}/backlog`);
+    for (const name of [activeName, plannedName]) {
+      const sprint = page.getByRole('region', { name: new RegExp(`^${name} `) });
+      const title = sprint.getByRole('heading').getByText(name, { exact: true });
+      await title.scrollIntoViewIfNeeded();
+      await expectInsideWidth(title, width);
+      await expectNoClippedContent(title);
+    }
+    // The button is disabled while another sprint is active, and the reason stands next to it.
+    const planned = page.getByRole('region', { name: new RegExp(`^${plannedName} `) });
+    const start = planned.getByRole('button', { name: 'Начать спринт' });
+    const reason = planned.getByText('В проекте уже идёт спринт', { exact: true });
+    await expect(start).toBeDisabled();
+    for (const part of [start, reason]) {
+      await part.scrollIntoViewIfNeeded();
+      await expectInsideWidth(part, width);
+      await expectNoClippedContent(part);
+    }
+    await expectNoHorizontalScroll(page);
+  });
+
   test(`active sprint pages do not scroll horizontally at ${width}px`, async ({
     createAccount,
     verifyEmail,
@@ -874,8 +918,7 @@ test.describe('on a working day', () => {
           { done: [21, 21, 21, 21, 21] },
         );
       }
-      // Long, but with spaces: a name without them overflows the header even without velocity.
-      const plannedName = 'Следующий спринт с очень длинным названием про оплату и отчёты';
+      const plannedName = 'достопримечательность'.repeat(4).slice(0, 64);
       await write.createSprint('2027-01-10T07:00:00Z', plannedName);
 
       const page = await anna.openPage();
