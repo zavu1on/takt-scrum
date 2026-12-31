@@ -1,7 +1,7 @@
 ---
 id: 09
 title: Живые обновления через SSE
-status: proposed
+status: accepted
 date: 2026-12-31
 deciders: [mikhail]
 tags: [backend, frontend]
