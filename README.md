@@ -89,6 +89,7 @@ pnpm seed:demo
 | `pnpm test:frontend`                | Тесты фронтенда                                              |
 | `pnpm test:contracts`               | Тесты Zod-схем контрактов                                    |
 | `pnpm test:e2e`                     | Сквозные тесты Playwright                                    |
+| `pnpm lighthouse`                   | Замер скорости страниц на производственной сборке            |
 | `pnpm lint` / `pnpm lint:fix`       | Линтер (oxlint)                                              |
 | `pnpm format` / `pnpm format:check` | Форматирование (oxfmt)                                       |
 | `pnpm typecheck` / `pnpm build`     | Проверка типов и сборка всех пакетов                         |
@@ -109,3 +110,17 @@ Pre-commit-хук (lefthook) проверяет формат и линтер д�
 | E2E         | `e2e/tests`                                                              | Docker и `pnpm infra:up`, браузер Chromium       |
 
 Браузер для e2e ставится командой `pnpm --filter @takt/e2e exec playwright install chromium`. Playwright сам запускает backend и frontend, а уже запущенные серверы использует повторно.
+
+## Замер скорости
+
+`pnpm lighthouse` собирает приложение, загружает демо, поднимает собранные backend и frontend и измеряет Lighthouse в desktop-режиме страницы `/login`, главную «Takt Demo», а также бэклог, доску и активный спринт `SHOP`. Нужны `pnpm infra:up` и браузер Chromium.
+
+**Команда пересоздаёт демо-организацию**, поэтому все изменения внутри «Takt Demo» пропадают. Перед запуском остановите `pnpm dev:backend` и `pnpm dev:frontend`: если порт 3000 или 5000 занят, команда отказывается измерять.
+
+Каждая страница измеряется три раза, и по медианам команда печатает таблицу. Она завершается с ошибкой, если не выполнен хотя бы один порог:
+
+- Performance не меньше 90 и Accessibility не меньше 95;
+- CLS не больше 0,1;
+- LCP главной не больше 2,5 с.
+
+Заодно команда проверяет, что `/login` не загружает код доски и редактора текста. В `pnpm test:e2e` и в CI замер не входит. Результат Performance зависит от нагрузки машины.
