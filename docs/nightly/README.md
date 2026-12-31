@@ -12,4 +12,4 @@
 | M3  | Спринты и доска           | `merged` | `feature/sprints-and-board`       | [M3.md](M3.md) | #4  |
 | M4  | Ритм: чек-ины и Пульс     | `merged` | `feature/check-ins-and-pulse`     | [M4.md](M4.md) | #5  |
 | M5  | Отчёты и ретро            | `merged` | `feature/reports-and-retro`       | [M5.md](M5.md) | #6 |
-| M6  | Полировка и демо          | `in-progress` | `feature/polish-and-demo`         | [M6.md](M6.md) | —   |
+| M6  | Полировка и демо          | `pr-open` | `feature/polish-and-demo`         | [M6.md](M6.md) | —   |
