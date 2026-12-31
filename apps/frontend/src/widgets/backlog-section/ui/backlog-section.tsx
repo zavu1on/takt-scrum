@@ -159,7 +159,14 @@ export function BacklogSection({
   }
 
   return (
-    <section aria-labelledby={headingId} aria-busy={isPending} className="flex flex-col gap-3">
+    // The loaded section is a new element. A kept one would be pushed down by the sprint sections
+    // that appear above it, and the browser would count that as a layout shift.
+    <section
+      key={isPending ? 'loading' : 'ready'}
+      aria-labelledby={headingId}
+      aria-busy={isPending}
+      className="flex flex-col gap-3"
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 id={headingId} className="font-display text-xl leading-tight font-bold">
           {t('title')}
@@ -177,7 +184,9 @@ export function BacklogSection({
         )}
       </div>
       {renderBody()}
+      {/* A field opened by `N` during loading shows up once the issues have come. */}
       {canCreate &&
+        !isPending &&
         (isCreating ? (
           <QuickIssueInput
             organizationId={organizationId}

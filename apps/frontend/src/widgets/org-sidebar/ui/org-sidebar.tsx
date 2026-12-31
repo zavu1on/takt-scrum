@@ -17,10 +17,14 @@ import { SidebarProjects } from './sidebar-projects';
 import { cn } from '@/shared/lib/utils';
 import { useMediaQuery } from '@/shared/lib/use-media-query';
 import { Button } from '@/shared/ui/button';
+import { Skeleton } from '@/shared/ui/skeleton';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/shared/ui/sheet';
 
 /** From this width the sidebar stays on the page, below it opens over the page. */
 const WIDE_SCREEN = '(min-width: 1024px)';
+/** The column of the sidebar on a wide screen. The placeholder must take the same place. */
+const COLUMN =
+  'sticky top-13 h-[calc(100dvh-3.25rem)] w-60 shrink-0 overflow-y-auto border-r md:top-14 md:h-[calc(100dvh-3.5rem)]';
 
 interface SidebarState {
   isOpen: boolean;
@@ -115,7 +119,7 @@ function SidebarNavItem({
       end={end}
       className={({ isActive }) =>
         cn(
-          'flex h-9 items-center gap-2 rounded-md px-2.5 text-sm font-medium outline-none transition-colors duration-(--duration-micro) hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-4',
+          'flex h-9 items-center gap-2 rounded-md px-2.5 text-sm font-medium outline-none transition-colors duration-(--duration-micro) hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring [&_svg]:size-4',
           isActive ? 'bg-muted text-foreground' : 'text-muted-foreground',
         )
       }
@@ -159,6 +163,25 @@ function SidebarContent({
 }
 
 /**
+ * Holds the place of the sidebar while the organizations load, so the page does not move when it
+ * appears. A narrow screen has no column, so there is nothing to hold.
+ */
+export function OrgSidebarSkeleton() {
+  const isWide = useMediaQuery(WIDE_SCREEN);
+  if (!isWide) return null;
+  return (
+    <aside aria-busy="true" className={COLUMN}>
+      <div className="flex flex-col gap-4 p-2">
+        <Skeleton className="h-9 w-full" />
+        <Skeleton className="h-9 w-full" />
+        <Skeleton className="h-24 w-full" />
+        <Skeleton className="h-9 w-full" />
+      </div>
+    </aside>
+  );
+}
+
+/**
  * The sidebar of an organization page: the switcher and the navigation.
  * @param switcher The organization switcher, composed by the page layout.
  */
@@ -172,11 +195,7 @@ export function OrgSidebar({ switcher }: { switcher?: ReactNode }) {
   const content = <SidebarContent organization={organization} switcher={switcher} />;
 
   if (isWide) {
-    return (
-      <aside className="sticky top-13 h-[calc(100dvh-3.25rem)] w-60 shrink-0 overflow-y-auto border-r md:top-14 md:h-[calc(100dvh-3.5rem)]">
-        {content}
-      </aside>
-    );
+    return <aside className={COLUMN}>{content}</aside>;
   }
   return (
     <Sheet open={isOpen} onOpenChange={setOpen}>

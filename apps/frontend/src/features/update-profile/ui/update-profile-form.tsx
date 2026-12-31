@@ -96,7 +96,7 @@ export function UpdateProfileForm({ user }: UpdateProfileFormProps) {
             <span className="min-w-0 truncate">{user.email}</span>
             <Link
               to="/me/security"
-              className="shrink-0 rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="shrink-0 rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring"
             >
               {t('details.changeEmail')}
             </Link>

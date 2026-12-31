@@ -28,6 +28,7 @@
   --color-border-strong: var(--border-strong);
   --color-pulse: var(--pulse);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-soft: var(--destructive-soft);
   --color-success: var(--success);
   --color-success-text: var(--success-text);
   --color-warning: var(--warning);
@@ -158,9 +159,10 @@
   --accent-foreground: #14141b;
   --destructive: #ce2c31;
   --destructive-foreground: #ffffff;
+  --destructive-soft: #fdf0f0;
   --border: #dedcd5;
   --border-strong: #8c8a82;
-  --input: #dedcd5;
+  --input: #8c8a82;
   --ring: #4f3fe6;
   --pulse: #22c79a;
   --success: #22c79a;
@@ -222,9 +224,10 @@
   --accent-foreground: #ededf2;
   --destructive: #ff6369;
   --destructive-foreground: #0f0f14;
+  --destructive-soft: #3a1f27;
   --border: #2a2a36;
   --border-strong: #6b6b7b;
-  --input: #2a2a36;
+  --input: #6b6b7b;
   --ring: #7c70ff;
   --pulse: #2ee0ae;
   --success: #2ee0ae;
@@ -262,7 +265,7 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
   body {
     @apply bg-background text-foreground;

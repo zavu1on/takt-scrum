@@ -31,7 +31,7 @@ export function SprintHistory({ items, labelledBy }: SprintHistoryProps) {
           <h4 className="-mb-1 font-display text-lg leading-tight font-bold wrap-anywhere">
             <Link
               to={`../sprints/${sprint.number}`}
-              className="inline-flex min-h-11 max-w-full items-center rounded-sm py-2.5 underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="inline-flex min-h-11 max-w-full items-center rounded-sm py-2.5 underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring"
             >
               {sprint.name}
             </Link>

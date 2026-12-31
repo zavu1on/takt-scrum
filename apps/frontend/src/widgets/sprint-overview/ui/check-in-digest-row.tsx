@@ -27,7 +27,7 @@ export function CheckInDigestRow({ entry, issueHref }: CheckInDigestRowProps) {
         aria-expanded={expanded}
         aria-controls={expanded ? answersId : undefined}
         onClick={() => setExpanded((value) => !value)}
-        className="flex w-full items-center gap-2 rounded-sm py-2 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="flex w-full items-center gap-2 rounded-sm py-2 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring"
       >
         <UserAvatar
           user={{ id: author?.userId ?? checkIn.id, name, avatarUrl: author?.avatarUrl ?? null }}

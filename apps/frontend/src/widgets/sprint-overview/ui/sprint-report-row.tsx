@@ -31,7 +31,7 @@ export function SprintReportRow({ label, issues, details }: SprintReportRowProps
         aria-expanded={expanded}
         aria-controls={listId}
         onClick={() => setExpanded((value) => !value)}
-        className="flex w-full items-center justify-between gap-2 rounded-sm py-2 text-left text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="flex w-full items-center justify-between gap-2 rounded-sm py-2 text-left text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring"
       >
         <span className="min-w-0">{label}</span>
         <Chevron aria-hidden className="size-4 shrink-0 text-muted-foreground" />
@@ -59,7 +59,7 @@ function ReportIssueItem({ issue, details }: { issue: ReportIssue; details: stri
           <Link
             // The card opens over the backlog, because the issue may have left the board.
             to={`../issues/${encodeURIComponent(issue.key)}`}
-            className="shrink-0 rounded-sm font-medium underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="shrink-0 rounded-sm font-medium underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring"
           >
             {issue.key}
           </Link>

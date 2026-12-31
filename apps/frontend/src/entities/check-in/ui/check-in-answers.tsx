@@ -35,7 +35,7 @@ export function CheckInAnswers({ checkIn, issueHref }: CheckInAnswersProps) {
             <dd key={issue.id} className="wrap-anywhere">
               <Link
                 to={issueHref(issue.key)}
-                className="rounded-sm underline underline-offset-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                className="rounded-sm underline underline-offset-3 outline-none focus-visible:ring-3 focus-visible:ring-ring"
               >{`${issue.key} ${issue.title}`}</Link>
             </dd>
           ))}

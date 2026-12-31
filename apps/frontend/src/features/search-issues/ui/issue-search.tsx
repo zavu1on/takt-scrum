@@ -81,6 +81,7 @@ export function IssueSearch({ autoFocus, onDismiss, ref }: IssueSearchProps) {
         <PopoverAnchor asChild>
           <div>
             <CommandInput
+              asChild
               ref={ref}
               // Tells the card of an issue that an `Esc` here only leaves the field.
               data-header-search
@@ -93,7 +94,18 @@ export function IssueSearch({ autoFocus, onDismiss, ref }: IssueSearchProps) {
               onFocus={() => setOpen(true)}
               onBlur={onDismiss}
               autoFocus={autoFocus}
-            />
+            >
+              {/* cmdk always reports an open list. Only attributes of the child can override it. */}
+              <input
+                {...(showList
+                  ? {}
+                  : {
+                      'aria-expanded': false,
+                      'aria-controls': undefined,
+                      'aria-activedescendant': undefined,
+                    })}
+              />
+            </CommandInput>
           </div>
         </PopoverAnchor>
         <PopoverContent

@@ -71,7 +71,7 @@ function Column({
           ref={heading}
           id={headingId}
           tabIndex={-1}
-          className="rounded-sm font-display text-base font-bold outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="rounded-sm font-display text-base font-bold outline-none focus-visible:ring-3 focus-visible:ring-ring"
         >
           {t(`columns.${column}`)}
         </h3>

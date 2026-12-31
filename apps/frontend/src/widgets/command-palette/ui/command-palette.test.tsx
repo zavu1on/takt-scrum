@@ -107,6 +107,15 @@ describe('opening the command palette', () => {
     expect(screen.getByRole('combobox', { name: 'Поиск задач' })).toBeInTheDocument();
   });
 
+  it('names the button from its content, so the keys on it do not contradict the name', async () => {
+    openAt('/o/acme/projects');
+
+    const button = await trigger();
+    expect(button).toHaveAccessibleName('Командная палитра');
+    // An `aria-label` that does not contain the visible «Ctrl K» breaks WCAG 2.5.3.
+    expect(button).not.toHaveAttribute('aria-label');
+  });
+
   it('opens from the search field and hides its list, the text stays', async () => {
     server.use(issueSearchIs([makeSearchResult({ key: 'TKT-1', title: 'Падает вход' })]));
     openAt('/o/acme/projects');

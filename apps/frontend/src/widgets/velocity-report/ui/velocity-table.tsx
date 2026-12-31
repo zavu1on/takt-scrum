@@ -25,7 +25,7 @@ export function VelocityTable({ sprints }: { sprints: VelocityReportSprint[] }) 
               {/* Two levels up: from `reports/velocity` to the project. */}
               <Link
                 to={`../../sprints/${number}`}
-                className="rounded-sm underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                className="rounded-sm underline underline-offset-4 outline-none focus-visible:ring-3 focus-visible:ring-ring"
               >
                 {name}
               </Link>

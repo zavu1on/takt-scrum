@@ -43,16 +43,17 @@ export function BoardPulse({ organizationId, projectKey, sprint }: BoardPulsePro
   return (
     <Link
       to={`../sprints/${sprint.number}`}
-      aria-label={t('widget.link', { score: pulse.score, zone: t(`zone.${pulse.zone}`) })}
-      className="mt-2 flex min-h-14 w-fit max-w-full flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border px-3 py-2 transition-colors duration-micro outline-none hover:border-border-strong focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="mt-2 flex min-h-14 w-fit max-w-full flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border px-3 py-2 transition-colors duration-micro outline-none hover:border-border-strong focus-visible:ring-3 focus-visible:ring-ring"
     >
+      {/* The hidden words complete the name of the link. Flex layout drops the spaces between parts. */}
+      <span className="sr-only">{t('widget.prefix')}</span>{' '}
       <span className="flex items-center gap-2">
         <PulseHeart pulse={pulse} className="size-5" />
         <span className="font-display text-2xl leading-none font-bold tabular-nums">
           {pulse.score}
         </span>
-      </span>
-      <PulseZoneLabel zone={pulse.zone} />
+      </span>{' '}
+      <span className="sr-only">{t('widget.outOf')}</span> <PulseZoneLabel zone={pulse.zone} />
       <PulseCardiogram
         live
         variant="compact"

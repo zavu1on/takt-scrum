@@ -43,6 +43,12 @@ const COMMON_PAIRS: Pair[] = [
   ...AVATARS.map((bg) => ({ fg: 'white', bg, min: TEXT })),
   { fg: 'ring', bg: 'background', min: UI },
   { fg: 'border-strong', bg: 'card', min: UI },
+  // Red text on its soft surface: badges, destructive buttons, the blocker banner.
+  { fg: 'destructive', bg: 'destructive-soft', min: TEXT },
+  { fg: 'input', bg: 'card', min: UI },
+  { fg: 'input', bg: 'background', min: UI },
+  { fg: 'ring', bg: 'card', min: UI },
+  { fg: 'ring', bg: 'muted', min: UI },
 ];
 
 function parseBlock(source: string, selector: string): Tokens {

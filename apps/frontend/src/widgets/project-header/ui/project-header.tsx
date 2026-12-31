@@ -10,7 +10,7 @@ const TABS = ['backlog', 'board', 'sprint', 'reports', 'settings'] as const;
 
 const tabClassName = (isActive: boolean) =>
   cn(
-    'border-b-2 px-1 pb-2 text-sm font-medium outline-none transition-colors duration-(--duration-micro) focus-visible:ring-3 focus-visible:ring-ring/50',
+    'border-b-2 px-1 pb-2 text-sm font-medium outline-none transition-colors duration-(--duration-micro) focus-visible:ring-3 focus-visible:ring-ring',
     isActive
       ? 'border-foreground text-foreground'
       : 'border-transparent text-muted-foreground hover:text-foreground',

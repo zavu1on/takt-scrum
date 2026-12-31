@@ -1,5 +1,5 @@
 import { commentsAre } from '@/test/comments';
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Label } from '@takt/contracts';
 import { delay, http, HttpResponse } from 'msw';
@@ -90,6 +90,23 @@ beforeEach(() => {
 });
 
 describe('IssuePanel properties', () => {
+  it('shows each status by its name and an icon of its own, not by colour only', async () => {
+    const icons: string[] = [];
+    for (const [status, name] of [
+      ['in_progress', 'In Progress'],
+      ['review', 'Review'],
+      ['done', 'Done'],
+    ] as const) {
+      const panel = await openCard(makeIssueDetail({ key: 'TKT-1', status }));
+      expect(value(panel, 'Статус')).toHaveTextContent(name);
+      // The first icon of the value is the one next to the name.
+      icons.push(value(panel, 'Статус').querySelector('svg')!.innerHTML);
+      cleanup();
+    }
+
+    expect(new Set(icons).size).toBe(3);
+  });
+
   it('shows the chosen status and priority at once and sends only the changed field', async () => {
     const card = makeIssueDetail({ key: 'TKT-1', title: 'Настроить CI', storyPoints: 3 });
     const requests: UpdateIssueRequest[] = [];

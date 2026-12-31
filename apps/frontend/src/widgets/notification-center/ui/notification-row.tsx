@@ -82,7 +82,7 @@ export function NotificationRow({ notification, organization, onOpen }: Notifica
         ref={link}
         to={`/o/${organization.slug}/${path}`}
         onClick={open}
-        className="flex min-w-0 flex-1 gap-2.5 rounded-md py-2 pr-2 pl-4 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="flex min-w-0 flex-1 gap-2.5 rounded-md py-2 pr-2 pl-4 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring"
       >
         {picture()}
         <NotificationContent id={contentId} notification={notification} />

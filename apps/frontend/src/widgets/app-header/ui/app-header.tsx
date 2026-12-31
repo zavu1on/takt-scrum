@@ -198,7 +198,7 @@ export function AppHeader({
             {leading}
             <Link
               to="/"
-              className="rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring"
             >
               <Logo />
             </Link>

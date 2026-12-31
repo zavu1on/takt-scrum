@@ -91,7 +91,7 @@ export function ThemeCards({ value, onChange, ...props }: ThemeCardsProps) {
           <label
             key={theme}
             htmlFor={id}
-            className="group/theme flex cursor-pointer flex-col overflow-hidden rounded-lg border bg-card transition-[box-shadow,border-color] duration-(--duration-micro) hover:border-border-strong has-data-[state=checked]:border-primary has-data-[state=checked]:ring-2 has-data-[state=checked]:ring-primary has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
+            className="group/theme flex cursor-pointer flex-col overflow-hidden rounded-lg border bg-card transition-[box-shadow,border-color] duration-(--duration-micro) hover:border-border-strong has-data-[state=checked]:border-primary has-data-[state=checked]:ring-2 has-data-[state=checked]:ring-primary has-focus-visible:ring-3 has-focus-visible:ring-ring"
           >
             <span className="block h-20 overflow-hidden border-b">
               <Preview theme={theme} />

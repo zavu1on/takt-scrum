@@ -5,7 +5,7 @@ import { useRecordOrganizationVisit } from '@/features/record-organization-visit
 import { OrgNotFoundPage } from '@/pages/org-not-found';
 import { CommandPalette } from '@/widgets/command-palette';
 import { OrganizationSwitcher } from '@/widgets/organization-switcher';
-import { OrgSidebar, useOpenOrgSidebar } from '@/widgets/org-sidebar';
+import { OrgSidebar, OrgSidebarSkeleton, useOpenOrgSidebar } from '@/widgets/org-sidebar';
 import { ProjectHotkeys, useProjectNavigation } from '@/widgets/project-hotkeys';
 import { useHotkey } from '@/shared/lib/hotkeys';
 import { Skeleton } from '@/shared/ui/skeleton';
@@ -28,8 +28,13 @@ export function OrganizationLayout() {
 
   if (isPending) {
     return (
-      <div aria-busy="true" className="mx-auto w-full max-w-5xl px-4 py-8 md:px-6">
-        <Skeleton className="h-10 w-2/3 max-w-md" />
+      <div className="flex">
+        <OrgSidebarSkeleton />
+        <div aria-busy="true" className="min-w-0 flex-1">
+          <div className="mx-auto w-full max-w-5xl px-4 py-8 md:px-6">
+            <Skeleton className="h-10 w-2/3 max-w-md" />
+          </div>
+        </div>
       </div>
     );
   }

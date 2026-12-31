@@ -79,7 +79,7 @@ function SprintSection({
               aria-expanded={open}
               aria-controls={contentId}
               onClick={() => setOpen((value) => !value)}
-              className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-1 rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-1 rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring"
             >
               <ChevronDown
                 aria-hidden
@@ -167,7 +167,9 @@ export function PlannedSprintSections({
   onOpenIssue,
 }: PlannedSprintSectionsProps) {
   const { data } = useQuery(backlogQuery(organizationId, projectKey));
-  const sprints = data ? plannedSprintSections(data) : [];
+  // The button waits too: it would jump once the sections appear around it.
+  if (!data) return null;
+  const sprints = plannedSprintSections(data);
   if (!canManageSprints && sprints.length === 0) return null;
   return (
     <>
@@ -182,7 +184,7 @@ export function PlannedSprintSections({
           organizationId={organizationId}
           projectKey={projectKey}
           section={section}
-          backlog={data!}
+          backlog={data}
           canManageSprints={canManageSprints}
           canRank={canRank}
           openIssueKey={openIssueKey}

@@ -37,7 +37,12 @@
   },
   "error": {
     "title": "Something went wrong",
-    "unknown": "Unknown error"
+    "unknown": "Unknown error",
+    "pageLoad": {
+      "title": "The page could not be loaded",
+      "description": "Check your internet connection and reload the page.",
+      "reload": "Reload the page"
+    }
   },
   "brand": {
     "tagline": "Your team's rhythm"

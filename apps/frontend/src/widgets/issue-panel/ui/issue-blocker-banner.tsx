@@ -18,7 +18,7 @@ export function IssueBlockerBanner({ blocker, actions }: IssueBlockerBannerProps
   return (
     <section
       aria-labelledby={titleId}
-      className="flex flex-col gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm"
+      className="flex flex-col gap-2 rounded-lg border border-destructive/30 bg-destructive-soft p-3 text-sm"
     >
       <h3 id={titleId} className="font-medium text-destructive">
         {t('blocker.title')}

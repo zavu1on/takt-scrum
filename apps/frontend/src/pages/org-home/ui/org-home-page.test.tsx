@@ -1116,3 +1116,25 @@ describe('OrgHomePage: sending a check-in', () => {
     expect(within(card!).queryByRole('button')).not.toBeInTheDocument();
   });
 });
+
+const zoneLine = async (zone: string) =>
+  within(await section('Активные спринты')).findByText(new RegExp(zone));
+
+const iconOf = (line: HTMLElement) => line.querySelector('svg')!.innerHTML;
+
+describe('OrgHomePage: zones of the Pulse', () => {
+  it('names the zone of each active sprint in words and shows its icon, not the colour only', async () => {
+    signedIn({
+      sprints: [
+        makeActiveSprint({}, { pulse: { score: 92, zone: 'steady' } }),
+        makeActiveSprint({ key: 'WEB', name: 'Сайт' }, { pulse: { score: 70, zone: 'skip' } }),
+      ],
+    });
+    open();
+
+    const steady = await zoneLine('Ровный ритм');
+    const skip = await zoneLine('Сбивка');
+
+    expect(iconOf(steady)).not.toBe(iconOf(skip));
+  });
+});

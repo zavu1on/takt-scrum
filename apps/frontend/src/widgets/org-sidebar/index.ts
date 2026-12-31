@@ -1,5 +1,6 @@
 export {
   OrgSidebar,
+  OrgSidebarSkeleton,
   OrgSidebarProvider,
   OrgSidebarTrigger,
   useOpenOrgSidebar,

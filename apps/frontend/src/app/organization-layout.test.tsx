@@ -1,3 +1,4 @@
+import { afterEach, describe, expect, it } from 'vitest';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -45,6 +46,39 @@ describe('OrganizationLayout', () => {
     const { router } = renderWithProviders('/o/acme');
     expect(await screen.findByRole('heading', { name: 'Вход' })).toBeInTheDocument();
     expect(router.state.location.search).toBe('?redirectTo=%2Fo%2Facme');
+  });
+});
+
+describe('the place of the sidebar', () => {
+  let restoreViewport = () => {};
+  afterEach(() => restoreViewport());
+
+  it('is taken while the organizations load on a wide screen', async () => {
+    restoreViewport = setViewportWidth(1280);
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    const acme = makeOrganizationItem({ name: 'Acme', slug: 'acme' });
+    const visits: string[] = [];
+    server.use(
+      meAs(makeUser()),
+      http.get('*/api/organizations', async () => {
+        await released;
+        return HttpResponse.json([acme]);
+      }),
+      visitsAccepted((id) => visits.push(id)),
+    );
+    renderWithProviders('/o/acme');
+
+    const placeholder = await screen.findByRole('complementary');
+    expect(placeholder).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByRole('navigation', { name: 'Организация' })).toBeNull();
+
+    act(() => release());
+
+    const nav = await screen.findByRole('navigation', { name: 'Организация' });
+    expect(screen.getByRole('complementary')).toContainElement(nav);
+    // The visit is sent after the render. Left alone it would reach the handlers of the next test.
+    await vi.waitFor(() => expect(visits).toEqual([acme.id]));
   });
 });
 

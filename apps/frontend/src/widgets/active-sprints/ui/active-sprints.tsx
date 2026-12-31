@@ -60,7 +60,7 @@ function SprintCard({
           <Link
             ref={link}
             to={`/o/${organization.slug}/p/${project.key}/sprints/${sprint.number}`}
-            className="flex items-start gap-2 outline-none after:absolute after:inset-0 after:z-10 after:rounded-lg focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
+            className="flex items-start gap-2 outline-none after:absolute after:inset-0 after:z-10 after:rounded-lg focus-visible:after:ring-3 focus-visible:after:ring-ring"
           >
             <ProjectKeyBadge projectKey={project.key} className="shrink-0" />{' '}
             <span className="min-w-0 wrap-anywhere">{sprint.name}</span>

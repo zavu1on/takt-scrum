@@ -22,14 +22,17 @@ export function CommandPaletteTrigger() {
       variant="ghost"
       size="icon"
       className="lg:w-auto lg:gap-1.5 lg:px-2"
-      aria-label={t('title')}
       aria-keyshortcuts={ariaKeyShortcuts('mod+k')}
       aria-haspopup="dialog"
       aria-expanded={isOpen}
       onClick={() => setOpen(true)}
     >
       <SquareTerminal aria-hidden />
-      <Kbd className="hidden lg:inline-flex">{formatHotkey('mod+k')}</Kbd>
+      <span className="sr-only">{t('title')}</span>
+      {/* The keys are a hint for the eye. Screen readers get them from `aria-keyshortcuts`. */}
+      <Kbd aria-hidden className="hidden lg:inline-flex">
+        {formatHotkey('mod+k')}
+      </Kbd>
     </Button>
   );
 }

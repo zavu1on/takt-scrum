@@ -29,7 +29,7 @@ export function InvitationList({
               onClick={(event) => {
                 if (!isModifiedClick(event)) onOpen();
               }}
-              className="flex items-start gap-2.5 rounded-md py-2 pr-2 pl-4 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="flex items-start gap-2.5 rounded-md py-2 pr-2 pl-4 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring"
             >
               <Mail aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
               <span className="min-w-0 wrap-anywhere">
