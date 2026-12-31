@@ -87,3 +87,6 @@ export class SprintIssuesUnavailableError extends DomainError {
     super('Some issues are not open in the sprint');
   }
 }
+
+/** The example project is written only in the languages of `ExampleLocales`. */
+export class UnknownExampleLocaleError extends DomainError {}
