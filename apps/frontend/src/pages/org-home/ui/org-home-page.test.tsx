@@ -27,6 +27,7 @@ import {
   myIssuesFail,
 } from '@/test/issues';
 import {
+  exampleProjectIsCreated,
   makeProject,
   projectDetailIs,
   projectIsCreated,
@@ -150,6 +151,140 @@ describe('OrgHomePage', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/o/acme/p/TKT/backlog'));
   });
 
+  it('loads the example project and opens its backlog with the project in the sidebar', async () => {
+    onTestFinished(setViewportWidth(1280));
+    const example = makeProject({ key: 'PRM', name: 'Пример' });
+    const locales: string[] = [];
+    signedIn({ projects: [] });
+    server.use(
+      exampleProjectIsCreated('PRM', ({ locale }) => {
+        locales.push(locale);
+        server.use(projectsAre([example]));
+      }),
+      projectDetailIs(example),
+      // The record of the visit reloads the list too. It never answers, so only the load does.
+      http.put('*/api/organizations/:orgId/projects/:key/visit', () => delay('infinite')),
+      backlogIs([makeMyIssue({ key: 'PRM-4', title: 'Настроить базу данных занятий' })]),
+      labelsAre([]),
+      projectMembersAre([]),
+    );
+    const user = userEvent.setup();
+    // The client of the app keeps the empty list fresh, so only an invalidation reads it again.
+    const { router } = renderWithProviders('/o/acme', { queryClient: createQueryClient() });
+
+    await user.click(await screen.findByRole('button', { name: 'Загрузить пример' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/o/acme/p/PRM/backlog'));
+    const sidebar = await screen.findByRole('navigation', { name: 'Организация' });
+    expect(await within(sidebar).findByRole('link', { name: /Пример/ })).toBeInTheDocument();
+    expect(await screen.findByText('Настроить базу данных занятий')).toBeInTheDocument();
+    expect(locales).toEqual(['ru']);
+  });
+
+  it('asks for the English example in the English interface', async () => {
+    const locales: string[] = [];
+    signedIn({ projects: [] });
+    server.use(
+      meAs(makeUser({ name: 'Anna', locale: 'en' })),
+      exampleProjectIsCreated('EXM', ({ locale }) => locales.push(locale)),
+      projectDetailIs(makeProject({ key: 'EXM', name: 'Example' })),
+      projectVisitsAccepted(),
+      backlogIs([]),
+      labelsAre([]),
+      projectMembersAre([]),
+    );
+    const user = userEvent.setup();
+    const { router } = renderWithProviders('/o/acme', { locale: 'en' });
+
+    await user.click(await screen.findByRole('button', { name: 'Load example' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/o/acme/p/EXM/backlog'));
+    expect(locales).toEqual(['en']);
+  });
+
+  it('sends one request while the example is being created', async () => {
+    let requests = 0;
+    signedIn({ projects: [] });
+    server.use(
+      http.post('*/api/organizations/:orgId/projects/example', async () => {
+        requests += 1;
+        await delay('infinite');
+      }),
+    );
+    const user = userEvent.setup();
+    open();
+
+    const button = await screen.findByRole('button', { name: 'Загрузить пример' });
+    await user.click(button);
+    await waitFor(() => expect(requests).toBe(1));
+    expect(button).toBeDisabled();
+    expect(button.querySelector('.animate-spin')).not.toBeNull();
+    await user.click(button);
+
+    expect(requests).toBe(1);
+  });
+
+  it('keeps the user on the home and lets them try again after a server error', async () => {
+    let requests = 0;
+    signedIn({ projects: [] });
+    server.use(
+      http.post('*/api/organizations/:orgId/projects/example', () => {
+        requests += 1;
+        return HttpResponse.json(
+          { statusCode: 500, error: 'Internal Server Error', message: 'boom' },
+          { status: 500 },
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    const { router } = open();
+
+    const button = await screen.findByRole('button', { name: 'Загрузить пример' });
+    await user.click(button);
+
+    expect(
+      await screen.findByText('Не удалось загрузить пример. Попробуйте ещё раз'),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/o/acme');
+    expect(button).toBeEnabled();
+    await user.click(button);
+    await waitFor(() => expect(requests).toBe(2));
+  });
+
+  it('takes the buttons away from a member who lost the right to create projects', async () => {
+    const acme = makeOrganizationItem({ name: 'Acme', slug: 'acme', role: 'member' });
+    signedIn({ role: 'member', projects: [] });
+    server.use(
+      organizationsAre([acme]),
+      organizationDetailIs(makeOrganizationDetail(acme, { membersCanCreateProjects: true })),
+      http.post('*/api/organizations/:orgId/projects/example', () => {
+        // The flag was switched off after the page had been loaded.
+        server.use(
+          organizationDetailIs(makeOrganizationDetail(acme, { membersCanCreateProjects: false })),
+        );
+        return HttpResponse.json(
+          {
+            statusCode: 403,
+            error: 'Forbidden',
+            message: 'Forbidden',
+            code: 'PROJECT_CREATION_FORBIDDEN',
+          },
+          { status: 403 },
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    const { router } = open();
+
+    await user.click(await screen.findByRole('button', { name: 'Загрузить пример' }));
+
+    expect(await screen.findByText('Недостаточно прав для создания проекта')).toBeInTheDocument();
+    expect(await screen.findByText('Проектов пока нет')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Загрузить пример' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Создать проект' })).not.toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/o/acme');
+  });
+
   it('greets the user by name under the name of the organization', async () => {
     server.use(
       meAs(makeUser({ name: 'Анна' })),
@@ -176,6 +311,7 @@ describe('OrgHomePage', () => {
       screen.getByText('Проект может создать владелец или администратор организации'),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Создать проект' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Загрузить пример' })).not.toBeInTheDocument();
   });
 
   it('shows everything about an issue of mine in its row', async () => {
