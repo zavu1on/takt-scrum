@@ -49,6 +49,15 @@ test('Открытие сочетанием и Доска с клавиатур�
 
   await expect(page).toHaveURL(`/o/${acme.slug}/p/TKT/board`);
   await expect(palette(page)).toBeHidden();
+  const main = page.getByRole('main');
+  await expect(main).toBeFocused();
+  await expect(main).toHaveCSS('outline-style', 'none');
+
+  // The same page again: the address does not change, but the focus still comes back to main.
+  await openPalette(page);
+  await typeAndRun(page, 'дос', 'Доска');
+  await expect(palette(page)).toBeHidden();
+  await expect(main).toBeFocused();
 });
 
 test('Палитра из текстового поля: список поиска скрыт, а текст остаётся', async ({
