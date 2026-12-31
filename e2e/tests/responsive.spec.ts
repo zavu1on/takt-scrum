@@ -1303,6 +1303,57 @@ test.describe('in a sprint of a whole year', () => {
   });
 });
 
+for (const width of WIDTHS) {
+  test(`hotkey cheat sheet and project choice fit the window at ${width}px`, async ({
+    createAccount,
+    verifyEmail,
+    createOrganization,
+    createProject,
+  }) => {
+    const anna = await createAccount('Анна');
+    await verifyEmail(anna);
+    const acme = await createOrganization(anna, 'Acme');
+    const longName = `Takt${'сверхдлинный'.repeat(5)}`.slice(0, 60);
+    await createProject(anna, acme, { name: longName, key: 'TKT' });
+
+    const height = 800;
+    const page = await anna.openPage();
+    await page.setViewportSize({ width, height });
+    await page.goto(`/o/${acme.slug}`);
+    await expect(page.getByRole('heading', { name: 'Acme' })).toBeVisible();
+
+    await page.getByRole('banner').getByRole('button', { name: 'Анна' }).click();
+    await page.getByRole('menuitem', { name: 'Горячие клавиши' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Горячие клавиши' });
+    await expect(sheet).toBeVisible();
+    await expectInsideWidth(sheet, width);
+    const box = await sheet.boundingBox();
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(height);
+    // The list of keys is longer than the window, so the dialog scrolls inside itself.
+    expect(
+      await sheet.evaluate((element) => element.scrollHeight - element.clientHeight),
+    ).toBeGreaterThan(0);
+    const lastRow = sheet.getByRole('listitem').last();
+    await expect(lastRow).not.toBeInViewport();
+    await lastRow.scrollIntoViewIfNeeded();
+    await expect(lastRow).toBeInViewport({ ratio: 1 });
+    await expectNoInnerHorizontalScroll(sheet);
+    await expectNoHorizontalScroll(page);
+
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    await page.keyboard.press('n');
+    const choice = page.getByRole('dialog', { name: 'Выберите проект' });
+    const option = choice.getByRole('option', { name: /TKT/ });
+    await expect(option).toBeVisible();
+    await expectInsideWidth(choice, width);
+    await expectInsideWidth(option, width);
+    await expectNoInnerHorizontalScroll(choice);
+    await expectNoHorizontalScroll(page);
+  });
+}
+
 test('new project dialog fits a phone and keeps the Create button visible', async ({
   createAccount,
   verifyEmail,
