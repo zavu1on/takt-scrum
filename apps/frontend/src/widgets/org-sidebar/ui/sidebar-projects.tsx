@@ -17,7 +17,7 @@ import { Button } from '@/shared/ui/button';
 import { Skeleton } from '@/shared/ui/skeleton';
 
 const ITEM_CLASS =
-  'flex h-9 items-center gap-2 rounded-md px-2.5 text-sm font-medium outline-none transition-colors duration-(--duration-micro) hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50';
+  'flex h-9 items-center gap-2 rounded-md px-2.5 text-sm font-medium outline-none transition-colors duration-(--duration-micro) hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring';
 
 interface SidebarProjectsProps {
   organization: { id: string; slug: string; role: OrganizationRole };
@@ -48,7 +48,7 @@ export function SidebarProjects({ organization, onNavigate }: SidebarProjectsPro
           id="sidebar-projects-heading"
           to={`/o/${organization.slug}/projects`}
           onClick={onNavigate}
-          className="rounded-md px-2.5 py-1 text-xs font-medium tracking-wide text-muted-foreground uppercase outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="rounded-md px-2.5 py-1 text-xs font-medium tracking-wide text-muted-foreground uppercase outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring"
         >
           {t('title')}
         </Link>

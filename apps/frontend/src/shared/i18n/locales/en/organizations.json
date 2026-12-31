@@ -16,6 +16,8 @@
     "empty": {
       "title": "Create your first project",
       "create": "Create project",
+      "loadExample": "Load example",
+      "loadExampleFailed": "Could not load the example. Please try again",
       "noneTitle": "No projects yet",
       "noneDescription": "An owner or an admin of the organization can create a project"
     },
@@ -169,6 +171,10 @@
         "actions": "Actions"
       },
       "you": "You",
+      "alone": {
+        "title": "Invite your team",
+        "invite": "Invite colleagues"
+      },
       "joined": "Joined {{date}}",
       "empty": "No one found",
       "resetFilters": "Reset filters",

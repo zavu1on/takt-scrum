@@ -6,6 +6,7 @@ import { RetroCardText } from '../../domain/retro-card-text.js';
 import type { RetroColumns } from '../../domain/retro-columns.js';
 import { RetroRepository } from '../ports/retro.repository.js';
 import { RetroSprints } from '../ports/retro-sprints.js';
+import { RetroChangeHandlers } from '../retro-change-handlers.js';
 import { findCompletedSprint } from './completed-sprint.js';
 import { type RetroCardView, RetroCardViews } from './retro-card-views.js';
 
@@ -28,6 +29,7 @@ export class AddRetroCardUseCase {
     private readonly retros: RetroRepository,
     private readonly views: RetroCardViews,
     private readonly unitOfWork: UnitOfWork,
+    private readonly changeHandlers: RetroChangeHandlers,
   ) {}
 
   async execute(command: AddRetroCardCommand): Promise<RetroCardView> {
@@ -46,6 +48,10 @@ export class AddRetroCardUseCase {
         authorId: command.userId,
       });
       await this.retros.addCard(added);
+      await this.changeHandlers.notify({
+        organizationId: command.organizationId,
+        projectId: command.projectId,
+      });
       return added;
     });
     const actor = new RetroActor(command.userId, command.isLead, command.canJoinRetro);

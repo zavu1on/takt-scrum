@@ -1,6 +1,6 @@
 import type { IncomingInvitationsResponse } from '@takt/contracts';
 import { Check, ChevronsUpDown, Loader2, Plus } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
@@ -84,12 +84,17 @@ function InvitationRow({
   );
 }
 
+interface OrganizationSwitcherProps {
+  /** Whether the menu is open. The layout holds it, so a hotkey can open the menu too. */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}
+
 /** The sidebar switcher: the current organization, the other ones, incoming invitations and «Создать организацию». */
-export function OrganizationSwitcher() {
+export function OrganizationSwitcher({ open, onOpenChange }: OrganizationSwitcherProps) {
   const { t } = useTranslation('organizations');
   const { t: tInvitations } = useTranslation('invitations');
   const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
   const invitationsLabelId = useId();
   const { organization: current } = useCurrentOrganization();
   const { data: organizations = [] } = useOrganizations();
@@ -98,7 +103,7 @@ export function OrganizationSwitcher() {
   if (!current) return null;
 
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
+    <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
         <Button variant="outline" className="h-11 w-full justify-start gap-2 px-2">
           <OrganizationLogo organization={current} decorative className="size-6 text-[10px]" />
@@ -140,7 +145,7 @@ export function OrganizationSwitcher() {
                   key={invitation.id}
                   invitation={invitation}
                   onAccepted={(slug) => {
-                    setOpen(false);
+                    onOpenChange(false);
                     void navigate(`/o/${slug}`);
                   }}
                 />

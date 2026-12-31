@@ -16,6 +16,7 @@ import type { BacklogResponse } from '@takt/contracts';
 import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { issueKeys, moveTarget } from '@/entities/issue';
+import { usePauseHotkeys } from '@/shared/lib/hotkeys';
 import { isEmptyData, sectionIdOf, type DragData } from '../lib/drag-data';
 import { refuseInsideZones } from '../lib/refuse-zones';
 import { rankAnnouncements } from '../lib/rank-announcements';
@@ -48,6 +49,8 @@ export function IssueDragProvider({
     null,
   );
   const [overSectionId, setOverSectionId] = useState<string | null>(null);
+  // A hotkey would move the focus or the page away from the lifted row.
+  usePauseHotkeys(active !== null);
   // Sprint sections do not take an epic. The drop over one has no target, or the nearest row of the
   // backlog would take it and the epic would be moved there.
   const sprintZones = useRef(new Set<HTMLElement>());

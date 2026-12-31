@@ -3,6 +3,7 @@ import { UnitOfWork } from '../../../../prisma/unit-of-work.js';
 import { RetroActor } from '../../domain/retro-actor.js';
 import { RetroRepository } from '../ports/retro.repository.js';
 import { RetroSprints } from '../ports/retro-sprints.js';
+import { RetroChangeHandlers } from '../retro-change-handlers.js';
 import { findCompletedSprint } from './completed-sprint.js';
 import { lockCard } from './locked-card.js';
 
@@ -23,6 +24,7 @@ export class DeleteRetroCardUseCase {
     private readonly sprints: RetroSprints,
     private readonly retros: RetroRepository,
     private readonly unitOfWork: UnitOfWork,
+    private readonly changeHandlers: RetroChangeHandlers,
   ) {}
 
   async execute(command: DeleteRetroCardCommand): Promise<void> {
@@ -32,6 +34,10 @@ export class DeleteRetroCardUseCase {
       const card = await lockCard(this.retros, command.organizationId, sprint.id, command.cardId);
       card.assertDeletableBy(actor);
       await this.retros.deleteCard(card.id);
+      await this.changeHandlers.notify({
+        organizationId: command.organizationId,
+        projectId: command.projectId,
+      });
     });
   }
 }

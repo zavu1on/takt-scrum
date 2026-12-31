@@ -8,6 +8,7 @@ import {
   SprintNotFoundError,
   SprintNotPlannedError,
 } from '../../domain/sprints.errors.js';
+import { FakeProjectLock } from '../../testing/fake-project-lock.js';
 import { FakeSprintIssues } from '../../testing/fake-sprint-issues.js';
 import { FixedClock } from '../../testing/fixed-clock.js';
 import { InMemorySprintRepository } from '../../testing/in-memory-sprint.repository.js';
@@ -24,7 +25,13 @@ describe('StartSprintUseCase', () => {
   const build = () => {
     const gateway = new SprintIssuesGateway();
     gateway.bind(issues);
-    return new StartSprintUseCase(sprints, gateway, new FixedClock(now), new ImmediateUnitOfWork());
+    return new StartSprintUseCase(
+      new FakeProjectLock(),
+      sprints,
+      gateway,
+      new FixedClock(now),
+      new ImmediateUnitOfWork(),
+    );
   };
 
   const start = (overrides: { sprintId?: string; projectId?: string; goal?: string } = {}) =>

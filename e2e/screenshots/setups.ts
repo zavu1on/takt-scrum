@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, request, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import { OLEG } from '../demo/account';
 import { extractLink, waitForInvitation, waitForMail } from '../support/mailpit';
 import { insertPulseSnapshots } from '../support/pulse-snapshots';
 
@@ -1131,6 +1132,14 @@ async function openRetro(
 }
 
 /** Setups by name, referenced from the `setup` field of a route in the routes file. */
+/**
+ * Signs in as the Owner of the demo organization. The demo must be loaded with `pnpm seed:demo`
+ * before the run: the desktop and mobile projects run in parallel and must not reload it.
+ */
+async function signInToDemo(page: Page) {
+  await expectOk(await post(page.request, '/auth/sign-in/email', OLEG), 'sign-in to the demo');
+}
+
 export const screenshotSetups: Record<string, ScreenshotSetup> = {
   /** Signed-in user with a pending invitation from another organization. */
   'incoming-invitation': async (page, path) => {
@@ -1712,4 +1721,89 @@ export const screenshotSetups: Record<string, ScreenshotSetup> = {
     openM5(page, path, () =>
       page.getByRole('region', { name: 'Burndown', exact: true }).getByRole('img'),
     ),
+
+  /** Home of the demo organization with the cards of its active sprints. */
+  'demo-home': async (page, path) => {
+    await signInToDemo(page);
+    return openLoaded(page, path, page.getByText('WEB: новогодняя акция'));
+  },
+
+  /** Board of the demo project MOB with the Pulse widget. */
+  'demo-board': async (page, path) => {
+    await signInToDemo(page);
+    return openLoaded(page, path, page.getByText('Push-уведомления о статусе заказа'));
+  },
+
+  /** Active sprint of the demo project MOB with the Pulse and the team digest. */
+  'demo-sprint': async (page, path) => {
+    await signInToDemo(page);
+    await page.goto(path);
+    await expect(page.getByRole('region', { name: 'Дайджест команды' })).toBeVisible();
+    // `/sprints/active` redirects, so the hash goes to the final address to avoid a reload.
+    return `${new URL(page.url()).pathname}#shot`;
+  },
+
+  /** Hotkey cheat sheet over the demo board, opened with `?`. */
+  'demo-cheat-sheet': async (page, path) => {
+    await signInToDemo(page);
+    const resolved = await openLoaded(
+      page,
+      path,
+      page.getByText('Push-уведомления о статусе заказа'),
+    );
+    await page.keyboard.press('?');
+    await expect(page.getByRole('dialog', { name: 'Горячие клавиши' })).toBeVisible();
+    return resolved;
+  },
+
+  /** Command palette over the demo board with found issues. */
+  'demo-palette': async (page, path) => {
+    await signInToDemo(page);
+    const resolved = await openLoaded(
+      page,
+      path,
+      page.getByText('Push-уведомления о статусе заказа'),
+    );
+    await page.keyboard.press('Control+k');
+    const palette = page.getByRole('dialog', { name: 'Командная палитра' });
+    await palette.getByRole('combobox').fill('оплат');
+    await expect(palette.getByRole('option').filter({ hasText: /оплат/i }).first()).toBeVisible();
+    return resolved;
+  },
+
+  /** Retro board of the last completed sprint of the demo project SHOP. */
+  'demo-retro': async (page, path) => {
+    await signInToDemo(page);
+    return openLoaded(page, path, page.getByRole('heading', { name: 'Что попробуем' }));
+  },
+
+  /** Empty home of a new organization with the button «Загрузить пример». */
+  'empty-home': async (page, path) => {
+    const org = await ownOrganization(page);
+    return openLoaded(
+      page,
+      path.replace(':orgSlug', org.slug),
+      page.getByRole('button', { name: 'Загрузить пример' }),
+    );
+  },
+
+  /** Backlog of the example project, loaded with the button on the empty home. */
+  'example-backlog': async (page) => {
+    const org = await ownOrganization(page);
+    await page.goto(`/o/${org.slug}`);
+    await page.getByRole('button', { name: 'Загрузить пример' }).click();
+    await page.waitForURL(/\/backlog$/);
+    const path = new URL(page.url()).pathname;
+    return openLoaded(page, path, page.getByText('PRM-4', { exact: true }));
+  },
+
+  /** Members of an organization with one person, with the block «Пригласите команду». */
+  'lone-members': async (page, path) => {
+    const org = await ownOrganization(page);
+    return openLoaded(
+      page,
+      path.replace(':orgSlug', org.slug),
+      page.getByText('Пригласите команду'),
+    );
+  },
 };

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  createExampleProjectRequestSchema,
   createProjectRequestSchema,
+  exampleProjectResponseSchema,
   projectKeyFromName,
   projectKeySchema,
   projectResponseSchema,
@@ -167,5 +169,32 @@ describe('updateProjectMemberRequestSchema', () => {
     ['an extra field', { role: 'member', extra: 1 }],
   ])('rejects %s', (_name, body) => {
     expect(updateProjectMemberRequestSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('createExampleProjectRequestSchema', () => {
+  it.each(['ru', 'en'])('accepts the locale %s', (locale) => {
+    expect(createExampleProjectRequestSchema.safeParse({ locale }).success).toBe(true);
+  });
+
+  it.each([
+    ['locale de', { locale: 'de' }],
+    ['no locale', {}],
+    ['an extra field', { locale: 'ru', extra: 1 }],
+  ])('rejects %s', (_name, body) => {
+    expect(createExampleProjectRequestSchema.safeParse(body).success).toBe(false);
+  });
+});
+
+describe('exampleProjectResponseSchema', () => {
+  it('accepts a project key', () => {
+    expect(exampleProjectResponseSchema.safeParse({ key: 'PRM' }).success).toBe(true);
+  });
+
+  it.each([
+    ['no key', {}],
+    ['a lowercase key', { key: 'prm' }],
+  ])('rejects %s', (_name, body) => {
+    expect(exampleProjectResponseSchema.safeParse(body).success).toBe(false);
   });
 });

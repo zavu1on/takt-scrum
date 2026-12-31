@@ -73,4 +73,13 @@ describe('issue search (integration)', () => {
 
     expect(apiErrorSchema.parse(res.body).statusCode).toBe(400);
   });
+
+  it('answers 400 for NUL in the text', async () => {
+    const w = await world();
+
+    const res = await w.search(w.anna.cookie, 'a\u0000b').expect(400);
+
+    expect(apiErrorSchema.parse(res.body).statusCode).toBe(400);
+    await w.search(w.anna.cookie, 'ab').expect(200);
+  });
 });

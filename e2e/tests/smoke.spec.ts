@@ -8,8 +8,12 @@ test('unknown route renders the 404 page', async ({ page }) => {
 test('selected theme survives a reload', async ({ signedInPage: { page } }) => {
   await page.goto('/onboarding');
   await page.getByRole('button', { name: 'Анна' }).click();
+  const saved = page.waitForResponse(
+    (response) => response.url().endsWith('/api/me') && response.request().method() === 'PATCH',
+  );
   await page.getByRole('menuitemradio', { name: 'Тёмная тема' }).click();
   await expect(page.locator('html')).toHaveClass(/dark/);
+  expect((await saved).ok()).toBe(true);
 
   await page.reload();
   await expect(page.locator('html')).toHaveClass(/dark/);

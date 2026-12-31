@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { BacklogIssue, BacklogResponse } from '@takt/contracts';
 import { createMemoryRouter } from 'react-router';
@@ -96,6 +96,21 @@ describe('ActiveSprintSection', () => {
     expect(section).toHaveTextContent('Цель: Запустить онбординг');
     expect(section).toHaveTextContent('TKT-1');
     expect(screen.queryByText('Спринт 2')).toBeNull();
+  });
+
+  it('keeps a long name without spaces whole in the heading', async () => {
+    const name = 'Ш'.repeat(64);
+    server.use(
+      projectMembersAre([]),
+      labelsAre([]),
+      backlogSectionsAre([
+        makeSprintSection(makeSprint({ name, status: 'active' })),
+        { kind: 'backlog', issues: [] },
+      ]),
+    );
+    renderSection();
+    const section = await screen.findByRole('region', { name: new RegExp(name) });
+    expect(within(section).getByRole('heading', { level: 2 })).toHaveTextContent(name);
   });
 
   it('has no start button, velocity and warning even above the velocity', async () => {

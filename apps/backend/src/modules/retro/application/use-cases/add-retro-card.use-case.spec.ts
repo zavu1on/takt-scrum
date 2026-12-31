@@ -9,6 +9,7 @@ import {
 import { InMemoryRetroAuthors } from '../../testing/in-memory-retro-authors.js';
 import { InMemoryRetroSprints } from '../../testing/in-memory-retro-sprints.js';
 import { InMemoryRetroRepository } from '../../testing/in-memory-retro.repository.js';
+import { RetroChangeHandlers, type RetroChange } from '../retro-change-handlers.js';
 import { AddRetroCardUseCase } from './add-retro-card.use-case.js';
 import { GetRetroUseCase } from './get-retro.use-case.js';
 import { RetroCardViews } from './retro-card-views.js';
@@ -19,6 +20,7 @@ describe('AddRetroCardUseCase', () => {
   let sprints: InMemoryRetroSprints;
   let addCard: AddRetroCardUseCase;
   let getRetro: GetRetroUseCase;
+  let changed: RetroChange[];
 
   beforeEach(() => {
     sprints = new InMemoryRetroSprints();
@@ -26,7 +28,12 @@ describe('AddRetroCardUseCase', () => {
     const authors = new InMemoryRetroAuthors();
     authors.add({ userId: 'vera', name: 'Вера', avatarUrl: null });
     const views = new RetroCardViews(authors);
-    addCard = new AddRetroCardUseCase(sprints, retros, views, new ImmediateUnitOfWork());
+    changed = [];
+    const handlers = new RetroChangeHandlers();
+    handlers.register(async (change) => {
+      changed.push(change);
+    });
+    addCard = new AddRetroCardUseCase(sprints, retros, views, new ImmediateUnitOfWork(), handlers);
     getRetro = new GetRetroUseCase(sprints, retros, views);
   });
 
@@ -91,5 +98,23 @@ describe('AddRetroCardUseCase', () => {
     await expect(addCard.execute(command('Долгие сборки', 99))).rejects.toThrow(
       RetroSprintNotFoundError,
     );
+  });
+
+  it('tells the other contexts that the retro of the project changed', async () => {
+    addSprint(1);
+
+    await addCard.execute(command('Долгие сборки'));
+
+    expect(changed).toEqual([{ organizationId: 'org-1', projectId: 'project-1' }]);
+  });
+
+  it('tells nothing about a card that is refused', async () => {
+    addSprint(1, false);
+
+    await expect(addCard.execute(command('Долгие сборки'))).rejects.toThrow(
+      RetroSprintNotCompletedError,
+    );
+
+    expect(changed).toEqual([]);
   });
 });

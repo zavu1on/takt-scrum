@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { useEffect, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useLocation } from 'react-router';
 import { IssueTypeIcon, issueDetailQuery } from '@/entities/issue';
 import { ApiRequestError } from '@/shared/api/http';
 import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
@@ -9,6 +10,7 @@ import { Button } from '@/shared/ui/button';
 import { Sheet, SheetContent, SheetTitle } from '@/shared/ui/sheet';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { BlockIssuePopover } from '@/features/block-issue';
+import { CopyIssueReference } from '@/features/copy-issue-reference';
 import { EditableTitle, useUpdateIssueMutation } from '@/features/edit-issue';
 import { IssueActionsMenu } from './issue-actions-menu';
 import { IssueCardBody } from './issue-card-body';
@@ -41,7 +43,8 @@ function PanelSkeleton() {
 
 /**
  * The card of an issue over the backlog. The panel is not modal: the backlog stays usable, and a
- * click on another row switches the card. `Esc` and the close button call `onClose`.
+ * click on another row switches the card. `Esc` and the close button call `onClose`, but an `Esc`
+ * in the header search only brings the focus back to the card.
  */
 export function IssuePanel({
   organizationId,
@@ -81,6 +84,13 @@ export function IssuePanel({
     if (!issueChanged && active !== document.body && !contentRef.current?.contains(active)) return;
     focusPanel();
   }, [issue, hasCard]);
+
+  // A move to the card from the command palette asks for the focus, also when the card is open.
+  const { key: visit, state } = useLocation();
+  const focusAsked = (state as { focusCard?: boolean } | null)?.focusCard === true;
+  useEffect(() => {
+    if (focusAsked) focusPanel();
+  }, [visit, focusAsked]);
 
   const cardKey = card?.key;
   useEffect(() => {
@@ -132,6 +142,8 @@ export function IssuePanel({
       <SheetContent
         ref={contentRef}
         showCloseButton={false}
+        // The card is not modal, so the hotkeys of the page keep working next to it.
+        data-hotkeys-passthrough
         aria-labelledby={headerId}
         aria-describedby={undefined}
         aria-busy={isPending}
@@ -146,6 +158,19 @@ export function IssuePanel({
         onInteractOutside={(event) => event.preventDefault()}
         onEscapeKeyDown={(event) => {
           event.preventDefault();
+          // A dialog opened over the card takes `Esc` away from it only after one more render.
+          // Until then this handler still gets the `Esc` pressed in that dialog.
+          // The delete confirmation is an `alertdialog`.
+          const dialog =
+            event.target instanceof Element &&
+            event.target.closest('[role="dialog"], [role="alertdialog"]');
+          if (dialog && dialog !== contentRef.current) return;
+          // An `Esc` in the header search only leaves the field. Radix calls this handler only when
+          // the card is the top layer, so the list of results is already hidden by then.
+          if (event.target instanceof Element && event.target.closest('[data-header-search]')) {
+            focusPanel();
+            return;
+          }
           // An `Esc` in an inline editor cancels the editor, and the editor handles it itself.
           if (event.target instanceof Element && event.target.closest('[data-inline-editor]'))
             return;
@@ -160,7 +185,10 @@ export function IssuePanel({
             </span>
           )}
           <div className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
-            <span className="text-sm font-medium text-muted-foreground">{issueKey}</span>
+            <div className="flex items-center gap-1">
+              <span className="text-sm font-medium text-muted-foreground">{issueKey}</span>
+              {card && <CopyIssueReference issueKey={card.key} />}
+            </div>
             {card ? (
               <EditableTitle
                 key={card.id}

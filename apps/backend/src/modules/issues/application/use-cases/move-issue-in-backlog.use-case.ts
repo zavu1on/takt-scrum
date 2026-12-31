@@ -21,6 +21,7 @@ import { BacklogSprints } from '../ports/backlog-sprints.js';
 import { Clock } from '../ports/clock.js';
 import { IssueActivityLog } from '../ports/issue-activity-log.js';
 import { IssueRepository } from '../ports/issue.repository.js';
+import { ProjectLock } from '../ports/project-lock.js';
 import { SprintScope } from '../ports/sprint-scope.js';
 
 export interface MoveIssueInBacklogCommand {
@@ -43,6 +44,7 @@ export interface MoveIssueInBacklogCommand {
 export class MoveIssueInBacklogUseCase {
   constructor(
     private readonly issues: IssueRepository,
+    private readonly projects: ProjectLock,
     private readonly sprints: BacklogSprints,
     private readonly sprintScope: SprintScope,
     private readonly unitOfWork: UnitOfWork,
@@ -52,8 +54,10 @@ export class MoveIssueInBacklogUseCase {
   ) {}
 
   /**
-   * The project lock is taken first, the same one that creating an issue takes. Moves and
-   * creations of the project then run one after another and read the ranks of the previous one.
+   * The project row is locked first: the history events reference it, and removing a project
+   * member locks that row before the issue rows.
+   * The backlog lock comes next, the same one that creating an issue takes. Moves and creations
+   * of the project then run one after another and read the ranks of the previous one.
    * The row of the moved issue is locked next, the same order as deleting an issue.
    * @throws IssueCannotFollowItselfError when the anchor is the issue itself
    * @throws IssueNotFoundError when the issue is not in the project
@@ -67,6 +71,7 @@ export class MoveIssueInBacklogUseCase {
       throw new IssueCannotFollowItselfError('An issue cannot be put after itself');
     }
     await this.unitOfWork.run(async () => {
+      await this.projects.holdShared(command.organizationId, command.projectId);
       await this.issues.lockBacklog(command.projectId);
       // The row lock keeps a concurrent type change from turning the issue into an epic mid-move.
       const issue = await this.issues.findByRefForUpdate(

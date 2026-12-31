@@ -10,14 +10,14 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'unit',
-          include: ['src/**/*.spec.ts'],
+          include: ['src/**/*.spec.ts', 'seed/**/*.spec.ts'],
         },
       },
       {
         extends: true,
         test: {
           name: 'integration',
-          include: ['src/**/*.int-spec.ts'],
+          include: ['src/**/*.int-spec.ts', 'seed/**/*.int-spec.ts'],
           globalSetup: ['test/global-setup.ts'],
           setupFiles: ['test/setup-env.ts'],
           testTimeout: 30_000,

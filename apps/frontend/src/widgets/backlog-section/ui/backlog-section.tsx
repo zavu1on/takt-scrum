@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
-import { useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { QuickIssueInput, useNewIssueHotkey } from '@/features/create-issue';
+import { QuickIssueInput } from '@/features/create-issue';
 import { backlogQuery, sectionTotals } from '@/entities/issue';
 import {
   emptyBacklogFilter,
@@ -10,8 +10,10 @@ import {
   useResolvedBacklogFilter,
 } from '@/features/filter-issues';
 import { SectionIssueList } from '@/features/rank-issue';
+import { useHotkey, useHotkeysSetting } from '@/shared/lib/hotkeys';
 import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
+import { Kbd } from '@/shared/ui/kbd';
 import { Skeleton } from '@/shared/ui/skeleton';
 
 const SKELETON_ROWS = 5;
@@ -31,6 +33,11 @@ interface BacklogSectionProps {
   focusIssueKey?: string;
   /** Puts the focus on the first row once, like after the open issue was deleted. */
   focusList?: boolean;
+  /**
+   * Opens the field of a new issue each time the number grows, like after `N` was pressed on another
+   * page of the project.
+   */
+  newIssueRequest?: number;
 }
 
 function BacklogSkeleton() {
@@ -53,18 +60,32 @@ export function BacklogSection({
   onOpenIssue,
   focusIssueKey,
   focusList,
+  newIssueRequest = 0,
 }: BacklogSectionProps) {
   const { t } = useTranslation('backlog');
   const headingId = useId();
   const [isCreating, setCreating] = useState(false);
   const fieldRef = useRef<HTMLInputElement>(null);
   const createButtonRef = useRef<HTMLButtonElement>(null);
+  const { enabled: hotkeysEnabled } = useHotkeysSetting();
 
-  useNewIssueHotkey(() => {
-    // An open field only takes the focus back, a closed one mounts focused.
+  // An open field only takes the focus back, a closed one mounts focused.
+  function openField() {
     if (fieldRef.current) fieldRef.current.focus();
     else setCreating(true);
-  }, canCreate);
+  }
+
+  const openRequested = useEffectEvent(openField);
+  useEffect(() => {
+    if (newIssueRequest > 0) openRequested();
+  }, [newIssueRequest]);
+
+  useHotkey(
+    'n',
+    openField,
+    // The field would open behind the card of an issue.
+    { enabled: canCreate && !openIssueKey },
+  );
   const { data, isPending, isError, isRefetching, refetch } = useQuery(
     backlogQuery(organizationId, projectKey),
   );
@@ -82,14 +103,8 @@ export function BacklogSection({
   function renderEmpty() {
     return (
       <p className="px-3 py-6 text-center text-muted-foreground">
-        {canCreate ? (
-          <Trans
-            t={t}
-            i18nKey="empty.withCreate"
-            components={{
-              kbd: <kbd className="rounded-sm border bg-muted px-1.5 py-0.5 font-sans text-xs" />,
-            }}
-          />
+        {canCreate && hotkeysEnabled ? (
+          <Trans t={t} i18nKey="empty.withCreate" components={{ kbd: <Kbd /> }} />
         ) : (
           t('empty.readOnly')
         )}
@@ -144,7 +159,14 @@ export function BacklogSection({
   }
 
   return (
-    <section aria-labelledby={headingId} aria-busy={isPending} className="flex flex-col gap-3">
+    // The loaded section is a new element. A kept one would be pushed down by the sprint sections
+    // that appear above it, and the browser would count that as a layout shift.
+    <section
+      key={isPending ? 'loading' : 'ready'}
+      aria-labelledby={headingId}
+      aria-busy={isPending}
+      className="flex flex-col gap-3"
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 id={headingId} className="font-display text-xl leading-tight font-bold">
           {t('title')}
@@ -162,7 +184,9 @@ export function BacklogSection({
         )}
       </div>
       {renderBody()}
+      {/* A field opened by `N` during loading shows up once the issues have come. */}
       {canCreate &&
+        !isPending &&
         (isCreating ? (
           <QuickIssueInput
             organizationId={organizationId}

@@ -2,6 +2,7 @@ import { hash, verify } from '@node-rs/argon2';
 import {
   type AuthErrorCode,
   type OAuthErrorCode,
+  isStorableText,
   localeSchema,
   NAME_MAX_LENGTH,
   PASSWORD_MAX_LENGTH,
@@ -49,7 +50,28 @@ export interface AuthDeps {
 
 const EMAIL_VERIFICATION_EXPIRES_IN_SECONDS = 24 * 60 * 60;
 const RESET_PASSWORD_EXPIRES_IN_SECONDS = 60 * 60;
+// Only the hash of a password is stored, so any character is allowed there.
+const PASSWORD_FIELDS = new Set(['password', 'newPassword', 'currentPassword']);
 const RECOVERY_PATHS = ['/send-verification-email', '/request-password-reset'];
+
+/**
+ * Looks for a string that the database cannot store. Password fields are skipped. The walk uses a
+ * stack and no recursion, so a deeply nested body cannot overflow the call stack.
+ */
+function hasUnstorableText(body: unknown): boolean {
+  const stack: unknown[] = [body];
+  while (stack.length > 0) {
+    const value = stack.pop();
+    if (typeof value === 'string') {
+      if (!isStorableText(value)) return true;
+    } else if (typeof value === 'object' && value !== null) {
+      for (const [key, child] of Object.entries(value)) {
+        if (!PASSWORD_FIELDS.has(key)) stack.push(child);
+      }
+    }
+  }
+  return false;
+}
 
 /** Builds the limiter key from the socket IP (set by `clientIpMiddleware`) and the email. */
 function loginAttemptKey(ctx: { headers?: Headers; body?: unknown }): string | undefined {
@@ -243,6 +265,13 @@ export function createAuth(deps: AuthDeps) {
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        // Must stay first: the code below already reads the database with values of the body.
+        if (hasUnstorableText(ctx.body)) {
+          throw new APIError('BAD_REQUEST', {
+            code: 'VALIDATION_ERROR',
+            message: 'The text must not contain NUL or a lone surrogate',
+          });
+        }
         if (ctx.path === '/sign-in/email') {
           const key = loginAttemptKey(ctx);
           if (key === undefined) return;

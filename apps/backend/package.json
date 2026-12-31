@@ -18,6 +18,7 @@
     "test:coverage:pulse": "vitest run --project unit src/modules/pulse/domain --coverage.enabled --coverage.include='src/modules/pulse/domain/**/*.ts' --coverage.reporter=text --coverage.thresholds.lines=80 --coverage.thresholds.branches=80 --coverage.thresholds.functions=80 --coverage.thresholds.statements=80",
     "pretest:int": "prisma generate",
     "test:int": "vitest run --project integration",
+    "seed:demo": "(test -d src/generated/prisma || prisma generate) && tsc -p tsconfig.seed.json && node seed/dist/seed/main.js",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",

@@ -113,6 +113,29 @@ async function addMember(
   expect(accepted.ok(), `accept failed: ${accepted.status()}`).toBe(true);
 }
 
+test('the only member is asked to invite the team and goes to the invitations', async ({
+  createAccount,
+  verifyEmail,
+  createOrganization,
+}) => {
+  const anna = await createAccount('Анна');
+  await verifyEmail(anna);
+  const acme = await createOrganization(anna, 'Acme');
+
+  const page = await anna.openPage();
+  await page.goto(`/o/${acme.slug}/settings/members`);
+  const main = page.getByRole('main');
+  const row = main.getByRole('row').filter({ hasText: anna.user.email });
+  await expect(row.getByText('Вы', { exact: true })).toBeVisible();
+  await expect(main.getByRole('heading', { name: 'Пригласите команду' })).toBeVisible();
+  await expect(main.getByRole('searchbox')).toHaveCount(0);
+  await expect(main.getByRole('combobox')).toHaveCount(0);
+
+  await main.getByRole('link', { name: 'Пригласить коллег' }).click();
+  await expect(page).toHaveURL(`/o/${acme.slug}/settings/invitations`);
+  await expect(page.getByText('Приглашений пока нет', { exact: true })).toBeVisible();
+});
+
 test('owner transfers the ownership to a member and can leave the organization', async ({
   createAccount,
   verifyEmail,

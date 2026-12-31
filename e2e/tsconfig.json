@@ -7,5 +7,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["*.ts", "tests", "screenshots"]
+  "include": ["*.ts", "tests", "demo", "lighthouse", "screenshots"]
 }

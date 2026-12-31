@@ -21,7 +21,7 @@ export function MyCheckIn({ checkIn, issueHref, headingRef }: MyCheckInProps) {
         ref={headingRef}
         id={headingId}
         tabIndex={-1}
-        className="self-start rounded-sm font-display text-lg leading-tight font-bold outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="self-start rounded-sm font-display text-lg leading-tight font-bold outline-none focus-visible:ring-3 focus-visible:ring-ring"
       >
         {t('answers.title')}
       </h3>

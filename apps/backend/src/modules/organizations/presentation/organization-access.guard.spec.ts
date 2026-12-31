@@ -1,5 +1,6 @@
 import { Controller, Get, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import type { PinoLogger } from 'nestjs-pino';
 import { describe, expect, it } from 'vitest';
 import { Membership } from '../domain/membership.js';
 import { MembershipStatuses, OrganizationRoles } from '../domain/organization-roles.js';
@@ -37,7 +38,9 @@ const member = (userId: string, role: OrganizationRoles, status = MembershipStat
 
 describe('OrganizationAccessGuard', () => {
   const lookup = new InMemoryMembershipLookup();
-  const guard = new OrganizationAccessGuard(lookup, new Reflector());
+  // `assign` works only inside a request; the log fields are tested in `http-logging.int-spec.ts`.
+  const logger = { assign: () => {} } as unknown as PinoLogger;
+  const guard = new OrganizationAccessGuard(lookup, new Reflector(), logger);
 
   const run = (handler: keyof ProbeController, params: { orgId?: string }, userId = ANNA) => {
     const request: Record<string, unknown> = { params, authUser: { id: userId } };

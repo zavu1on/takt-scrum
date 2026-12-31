@@ -19,6 +19,7 @@ import {
   IssueUpdatedEvent,
 } from '../../domain/issue-event.js';
 import { Label } from '../../domain/label.js';
+import { FakeProjectLock } from '../../testing/fake-project-lock.js';
 import { FakeBacklogSprints } from '../../testing/fake-backlog-sprints.js';
 import { FakeSprintScope } from '../../testing/fake-sprint-scope.js';
 import { FixedClock } from '../../testing/fixed-clock.js';
@@ -57,6 +58,7 @@ describe('UpdateIssueUseCase', () => {
     });
     updateIssue = new UpdateIssueUseCase(
       issues,
+      new FakeProjectLock(),
       labels,
       policy,
       sprints,

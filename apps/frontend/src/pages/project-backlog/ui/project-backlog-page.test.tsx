@@ -587,6 +587,33 @@ describe('ProjectBacklogPage', () => {
       await userEvent.keyboard(' ');
     }
 
+    it.each([
+      ['dropped', ' '],
+      ['cancelled', '{Escape}'],
+    ])('keeps the hotkeys silent while a row is lifted, until it is %s', async (_, end) => {
+      serve({
+        sections: [
+          makeSprintSection(sprint),
+          { kind: 'backlog', issues: [makeIssue({ key: 'TKT-1' })] },
+        ],
+        velocity: null,
+        velocitySprints: 0,
+      });
+      const { router } = renderWithProviders('/o/acme/p/TKT/backlog');
+      const handle = await screen.findByRole('button', { name: 'Переместить TKT-1' });
+      handle.focus();
+      await userEvent.keyboard(' ');
+
+      await userEvent.keyboard('ngd');
+
+      expect(screen.queryByRole('textbox', { name: 'Новая задача' })).not.toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/o/acme/p/TKT/backlog');
+
+      await userEvent.keyboard(end);
+      await userEvent.keyboard('n');
+      expect(await screen.findByRole('textbox', { name: 'Новая задача' })).toHaveFocus();
+    });
+
     it('puts the filter panel above the first sprint section', async () => {
       serve({
         sections: [makeSprintSection(sprint), { kind: 'backlog', issues: [] }],
@@ -1026,6 +1053,68 @@ describe('ProjectBacklogPage', () => {
       await userEvent.click(await screen.findByRole('option', { name: '5' }));
 
       await waitFor(() => expect(region).toHaveTextContent('Коммит: 8 SP · Сейчас: 10 SP (+2)'));
+    });
+  });
+
+  describe('while the backlog loads', () => {
+    function held() {
+      let release = () => {};
+      const released = new Promise<void>((resolve) => (release = resolve));
+      server.use(
+        meAs(makeUser()),
+        organizationsAre([acme]),
+        visitsAccepted(),
+        organizationDetailIs(makeOrganizationDetail(acme)),
+        projectsAre([tkt]),
+        projectDetailIs(tkt, LEAD_ACCESS),
+        projectVisitsAccepted(),
+        projectMembersAre([]),
+        labelsAre([]),
+        http.get('*/api/organizations/:orgId/projects/:key/backlog', async () => {
+          await released;
+          return HttpResponse.json({
+            sections: [
+              makeSprintSection(makeSprint({ name: 'Спринт 1' })),
+              { kind: 'backlog', issues: [] },
+            ],
+            velocity: null,
+            velocitySprints: 0,
+          } satisfies BacklogResponse);
+        }),
+      );
+      return () => release();
+    }
+
+    it('shows one skeleton of the backlog, and the sprints and their button come with the issues', async () => {
+      const release = held();
+      renderWithProviders('/o/acme/p/TKT/backlog');
+
+      const skeleton = await screen.findByRole('region', { name: 'Бэклог' });
+      expect(skeleton).toHaveAttribute('aria-busy', 'true');
+      expect(screen.getAllByRole('region', { name: /Бэклог|Спринт/ })).toEqual([skeleton]);
+      expect(screen.queryByRole('button', { name: 'Создать спринт' })).not.toBeInTheDocument();
+
+      release();
+
+      expect(await screen.findByRole('region', { name: /Спринт 1/ })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Создать спринт' })).toBeInTheDocument();
+      const loaded = screen.getByRole('region', { name: 'Бэклог' });
+      expect(loaded).toHaveAttribute('aria-busy', 'false');
+      // A new element: a kept one would be pushed down by the sections that appear above it.
+      expect(loaded).not.toBe(skeleton);
+    });
+
+    it('opens the field of a new issue after `N` once the issues have come', async () => {
+      const release = held();
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      await screen.findByRole('region', { name: 'Бэклог' });
+
+      await userEvent.keyboard('n');
+      expect(screen.queryByRole('textbox', { name: 'Новая задача' })).not.toBeInTheDocument();
+
+      release();
+
+      expect(await screen.findByRole('textbox', { name: 'Новая задача' })).toHaveFocus();
     });
   });
 });

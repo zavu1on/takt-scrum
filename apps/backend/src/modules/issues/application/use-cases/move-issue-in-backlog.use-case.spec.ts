@@ -10,6 +10,7 @@ import {
 import { IssueTypes } from '../../domain/issue-enums.js';
 import { FakeSprintScope } from '../../testing/fake-sprint-scope.js';
 import { IssueEventTypes } from '../../domain/issue-event.js';
+import { FakeProjectLock } from '../../testing/fake-project-lock.js';
 import { FixedClock } from '../../testing/fixed-clock.js';
 import { InMemoryIssueActivityLog } from '../../testing/in-memory-issue-activity.log.js';
 import { FakeIssueNumberSequence } from '../../testing/fake-issue-number-sequence.js';
@@ -55,6 +56,7 @@ describe('MoveIssueInBacklogUseCase', () => {
     });
     moveIssue = new MoveIssueInBacklogUseCase(
       issues,
+      new FakeProjectLock(),
       sprints,
       scope,
       new ImmediateUnitOfWork(),

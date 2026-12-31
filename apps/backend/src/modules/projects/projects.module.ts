@@ -80,6 +80,8 @@ import { ProjectsController } from './presentation/projects.controller.js';
     ListProjectMembersForShareUseCase,
     ListProjectKeysUseCase,
     ProjectMemberExitHandlers,
+    CheckProjectKeyAvailabilityUseCase,
+    CreateProjectUseCase,
   ],
 })
 export class ProjectsModule implements OnModuleInit {

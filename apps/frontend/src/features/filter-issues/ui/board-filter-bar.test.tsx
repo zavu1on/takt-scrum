@@ -45,17 +45,24 @@ async function openList(name: string) {
 describe('BoardFilterBar', () => {
   it('offers the assignees as avatars and the types, epics and labels as lists', async () => {
     render(<Harness />);
-    expect(
-      within(avatars())
-        .getAllByRole('button')
-        .map((button) => button.getAttribute('aria-label')),
-    ).toEqual(['Без исполнителя', 'Анна', 'Вера']);
+    expect(within(avatars()).getAllByRole('button')).toEqual([
+      avatar('Без исполнителя'),
+      avatar('Анна'),
+      avatar('Вера'),
+    ]);
     await openList('Тип');
     expect(optionNames()).toEqual(['Epic', 'Story', 'Task', 'Bug']);
     await openList('Эпик');
     expect(optionNames()).toEqual(['Без эпика', 'TKT-1 Онбординг']);
     await openList('Метка');
     expect(optionNames()).toEqual(['backend', 'api']);
+  });
+
+  it('names an assignee from its content, so the initials do not contradict the name', () => {
+    render(<Harness />);
+
+    // An `aria-label` that does not contain the visible «ВЕ» breaks WCAG 2.5.3.
+    expect(avatar('Вера')).not.toHaveAttribute('aria-label');
   });
 
   it('turns an avatar on and off', async () => {

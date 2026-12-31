@@ -1111,7 +1111,8 @@ describe('ProjectBoardPage: mini cardiogram', () => {
     const { pulse } = await openMiniChart();
 
     expect(pulse.querySelector('time')).not.toBeInTheDocument();
-    expect(pulse).not.toHaveTextContent('100');
+    // The top label of the scale. The hidden words of the name say «из 100», which is not a label.
+    expect(within(pulse).queryByText('100')).not.toBeInTheDocument();
     expect(within(pulse).queryByRole('img')).not.toBeInTheDocument();
   });
 });
@@ -1181,6 +1182,8 @@ describe('ProjectBoardPage: from the Pulse widget to the reasons', () => {
   it('is reached by Tab, is named with the score and the zone and opens by Enter', async () => {
     const { pulse, router } = await openAt79();
     expect(pulse).toHaveAccessibleName('Пульс спринта: 79 из 100, Сбивка');
+    // An `aria-label` would have to contain the visible «79 Сбивка» as one string (WCAG 2.5.3).
+    expect(pulse).not.toHaveAttribute('aria-label');
     const user = userEvent.setup();
     for (let step = 0; step < 40 && document.activeElement !== pulse; step += 1) await user.tab();
     expect(pulse).toHaveFocus();

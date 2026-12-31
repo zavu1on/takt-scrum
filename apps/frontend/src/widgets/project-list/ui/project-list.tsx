@@ -34,7 +34,7 @@ function ProjectRow({
     <li className="relative">
       <Link
         to={`/o/${organization.slug}/p/${project.key}/backlog`}
-        className="flex min-h-14 flex-col gap-1 rounded-lg px-3 py-2 pr-14 outline-none transition-colors duration-(--duration-micro) hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 md:flex-row md:items-center md:gap-3"
+        className="flex min-h-14 flex-col gap-1 rounded-lg px-3 py-2 pr-14 outline-none transition-colors duration-(--duration-micro) hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring md:flex-row md:items-center md:gap-3"
       >
         <span className="flex min-w-0 items-center gap-3 md:w-64 md:shrink-0">
           <ProjectKeyBadge projectKey={project.key} className="min-w-10 justify-center" />

@@ -33,13 +33,14 @@ superseded_by: null
 | `--foreground` | `#14141B` | `#EDEDF2` | `ink` / `text` |
 | `--muted` | `#ECEBE6` | `#1F1F29` | `n-100` / `surface-raised` |
 | `--muted-foreground` | **`#6B6A64`** | `#9A9AA8` | новый текстовый оттенок / `text-muted` |
-| `--border`, `--input` | `#DEDCD5` | `#2A2A36` | `n-200` / `border` |
-| `--border-strong` | **`#8C8A82`** | **`#6B6B7B`** | граница элементов управления, 3:1 на `card` |
+| `--border` | `#DEDCD5` | `#2A2A36` | `n-200` / `border` |
+| `--border-strong`, `--input` | **`#8C8A82`** | **`#6B6B7B`** | граница элементов управления и полей ввода, 3:1 на `card` и `background` |
 | `--primary` | `#4F3FE6` | `#7C70FF` | `takt-indigo` |
 | `--primary-foreground` | `#FFFFFF` | **`#0F0F14`** | белый на тёмном primary даёт 3.7:1 |
 | `--ring` | `#4F3FE6` | `#7C70FF` | фокус |
 | `--destructive` | **`#CE2C31`** | **`#FF6369`** | `#E5484D` как текст даёт 3.9:1 |
 | `--destructive-foreground` | `#FFFFFF` | **`#0F0F14`** | белый на тёмном destructive даёт 2.9:1 |
+| `--destructive-soft` | **`#FDF0F0`** | **`#3A1F27`** | непрозрачная подложка под красный текст: 4.69:1 и 5.15:1 |
 | `--pulse` | `#22C79A` | `#2EE0AE` | только заливки и графика |
 | `--success` / `--success-text` | `#22C79A` / **`#167A52`** | `#2EE0AE` / `#2EE0AE` | `#1FA971` как текст даёт 3.0:1 |
 | `--warning` / `--warning-text` / `--warning-soft` | `#F5A524` / **`#8A5A00`** / `#FEF3DC` | `#F5A524` / `#F5C46B` / `#2A2214` | баннер подтверждения |
@@ -57,10 +58,12 @@ superseded_by: null
 - `foreground/background`, `foreground/card`;
 - `muted-foreground/background`, `muted-foreground/card`, `muted-foreground/muted`;
 - `primary-foreground/primary`, `primary/card` (ссылки);
-- `destructive/card`, `destructive-foreground/destructive`;
+- `destructive/card`, `destructive-foreground/destructive`, `destructive/destructive-soft`;
 - `success-text/card`, `warning-text/warning-soft`, `warning-foreground/warning`;
 - `white/avatar-1…8`;
-- UI-пары с порогом 3:1: `ring/background`, `border-strong/card`.
+- UI-пары с порогом 3:1: `ring/background`, `ring/card`, `ring/muted`, `border-strong/card`, `input/card`, `input/background`.
+
+Индикатор фокуса и красные рамки ошибки в фокусе рисуются цветом токена без прозрачности, иначе кольцо не держит 3:1.
 
 ### Шрифты, радиусы, тени
 

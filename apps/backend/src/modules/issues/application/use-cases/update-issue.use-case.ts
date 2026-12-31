@@ -30,6 +30,7 @@ import { IssueActivityLog } from '../ports/issue-activity-log.js';
 import { AssigneePolicy } from '../ports/assignee-policy.js';
 import { IssueRepository } from '../ports/issue.repository.js';
 import { LabelRepository } from '../ports/label.repository.js';
+import { ProjectLock } from '../ports/project-lock.js';
 import { SprintScope } from '../ports/sprint-scope.js';
 
 /** Fields of one change as the request carries them. A missing field stays as it is. */
@@ -62,6 +63,7 @@ export interface UpdateIssueCommand {
 export class UpdateIssueUseCase {
   constructor(
     private readonly issues: IssueRepository,
+    private readonly projects: ProjectLock,
     private readonly labels: LabelRepository,
     private readonly assignees: AssigneePolicy,
     private readonly sprints: BacklogSprints,
@@ -73,10 +75,12 @@ export class UpdateIssueUseCase {
   ) {}
 
   /**
-   * The locks go from the referenced row to the referencing one: the project row `FOR SHARE`
-   * (as the removal of a project member takes it), the backlog of the project when the status
-   * changes to a status other than done, the epic row `FOR SHARE`, then the issue row
-   * `FOR UPDATE`. `DeleteIssueUseCase` locks in the same direction, so they never wait for each other.
+   * The locks go from the referenced row to the referencing one: the project row `FOR SHARE`,
+   * the backlog of the project when the status changes to a status other than done, the epic row
+   * `FOR SHARE`, then the issue row `FOR UPDATE`. `DeleteIssueUseCase` locks in the same
+   * direction, so they never wait for each other.
+   * The project is locked on every change: the history event references the project row, and
+   * taking the right to be an assignee away locks that row before the issue rows.
    * @throws IssueNotFoundError when the project has no issue with this reference
    * @throws AssigneeNotEligibleError when the assignee is not a Lead or a Member of the project
    * @throws EpicNotFoundError when the epic is not an epic of the project
@@ -90,6 +94,7 @@ export class UpdateIssueUseCase {
     const { changes } = command;
     const checked = this.checkFields(changes);
     await this.unitOfWork.run(async () => {
+      await this.projects.holdShared(command.organizationId, command.projectId);
       if (typeof changes.assigneeId === 'string') {
         const eligible = await this.assignees.isEligible(
           command.organizationId,

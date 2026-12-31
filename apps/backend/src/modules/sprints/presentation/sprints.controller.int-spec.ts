@@ -583,6 +583,18 @@ describe('sprints (integration)', () => {
       expect(errorOf(res.body).code).toBe('ORGANIZATION_NOT_FOUND');
       await rowOf(sprintId).then((row) => expect(row.status).toBe('planned'));
     });
+
+    it('answers 400 for NUL in the goal and leaves the sprint planned', async () => {
+      const w = await world();
+      const sprintId = await planned(w);
+      await addIssue(w, sprintId, 'A', 5);
+
+      await start(w, w.anna.cookie, sprintId, startBody({ goal: 'а\u0000б' })).expect(400);
+
+      await stillPlanned(sprintId);
+      await start(w, w.anna.cookie, sprintId, startBody({ goal: 'аб' })).expect(200);
+      expect(await rowOf(sprintId)).toMatchObject({ status: 'active', goal: 'аб' });
+    });
   });
 
   describe('POST /sprints/:sprintId/complete', () => {
@@ -1021,6 +1033,17 @@ describe('sprints (integration)', () => {
       expect(errorOf(atTkt.body).code).toBe('SPRINT_NOT_FOUND');
       expect(errorOf(atBet.body).code).toBe('PROJECT_NOT_FOUND');
       expect((await sprintRow(sprintId)).status).toBe('active');
+    });
+
+    it('answers 400 for NUL in the name of the next sprint and changes nothing', async () => {
+      const w = await world();
+      const { sprintId } = await activeSprint(w, [3, 'in_progress']);
+      const before = await stored(w);
+
+      await complete(w, sprintId, { ...NEXT, newSprintName: 'а\u0000б' }).expect(400);
+
+      expect(await stored(w)).toEqual(before);
+      await complete(w, sprintId, { ...NEXT, newSprintName: 'аб' }).expect(200);
     });
   });
 
@@ -2338,6 +2361,17 @@ describe('sprints (integration)', () => {
       await act(quiet);
 
       expect(await equalityOf(quiet.w)).toEqual(expected);
+    });
+  });
+
+  describe('a name that cannot be stored', () => {
+    it('answers 400 for NUL in the name and creates no sprint', async () => {
+      const w = await world();
+
+      await w.create(w.anna.cookie, sprint('а\u0000б', '2027-01-04', '2027-01-17')).expect(400);
+
+      expect(await sprintCount(w.org.id)).toBe(0);
+      await w.create(w.anna.cookie, sprint('аб', '2027-01-04', '2027-01-17')).expect(201);
     });
   });
 });

@@ -1,8 +1,9 @@
 import type { MemberResponse, OrganizationRole } from '@takt/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { Search } from 'lucide-react';
+import { Search, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { canManageMember, filterMembers, membersQuery, type MemberFilter } from '@/entities/member';
 import { RoleBadge, useCurrentOrganization } from '@/entities/organization';
 import { useCurrentUser } from '@/entities/session';
@@ -158,9 +159,25 @@ function MemberCards({ rows }: { rows: RowProps[] }) {
   );
 }
 
+function InviteTeam({ slug }: { slug: string }) {
+  const { t } = useTranslation('organizations');
+  return (
+    <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed px-4 py-8 text-center">
+      <h3 className="font-medium">{t('settings.members.alone.title')}</h3>
+      <Button asChild>
+        <Link to={`/o/${slug}/settings/invitations`}>
+          <UserPlus data-icon="inline-start" />
+          {t('settings.members.alone.invite')}
+        </Link>
+      </Button>
+    </div>
+  );
+}
+
 /**
  * The «Участники» section: search, a role filter and the members as a table, or as cards below 768px.
  * The role select and the remove action appear only in rows the viewer manages.
+ * A lone member sees «Пригласите команду» instead of the search and the filter.
  */
 export function MembersTable() {
   const { t } = useTranslation('organizations');
@@ -183,7 +200,9 @@ export function MembersTable() {
   }
 
   const viewer = { role: organization.role, userId: user.id };
-  const visible = filterMembers(members.data, filter);
+  // A lone member has nothing to search, and an earlier search must not hide their row.
+  const isAlone = members.data.length === 1;
+  const visible = isAlone ? members.data : filterMembers(members.data, filter);
   const rows = visible.map((member) => ({
     member,
     organizationId: organization.id,
@@ -194,38 +213,40 @@ export function MembersTable() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <div className="relative flex-1">
-          <Search
-            className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden
-          />
-          <Input
-            type="search"
-            className="pl-8"
-            aria-label={t('settings.members.searchLabel')}
-            placeholder={t('settings.members.searchPlaceholder')}
-            value={filter.query}
-            onChange={(event) => setFilter({ ...filter, query: event.target.value })}
-          />
+      {!isAlone && (
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="relative flex-1">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
+            <Input
+              type="search"
+              className="pl-8"
+              aria-label={t('settings.members.searchLabel')}
+              placeholder={t('settings.members.searchPlaceholder')}
+              value={filter.query}
+              onChange={(event) => setFilter({ ...filter, query: event.target.value })}
+            />
+          </div>
+          <Select
+            value={filter.role}
+            onValueChange={(role) => setFilter({ ...filter, role: role as MemberFilter['role'] })}
+          >
+            <SelectTrigger className="w-full sm:w-44" aria-label={t('settings.members.roleFilter')}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{t('settings.members.allRoles')}</SelectItem>
+              {ROLE_FILTERS.map((role) => (
+                <SelectItem key={role} value={role}>
+                  {t(`roles.${role}`)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
-        <Select
-          value={filter.role}
-          onValueChange={(role) => setFilter({ ...filter, role: role as MemberFilter['role'] })}
-        >
-          <SelectTrigger className="w-full sm:w-44" aria-label={t('settings.members.roleFilter')}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{t('settings.members.allRoles')}</SelectItem>
-            {ROLE_FILTERS.map((role) => (
-              <SelectItem key={role} value={role}>
-                {t(`roles.${role}`)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      )}
       {rows.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed p-8 text-center">
           <p className="font-medium">{t('settings.members.empty')}</p>
@@ -238,6 +259,7 @@ export function MembersTable() {
       ) : (
         <MemberCards rows={rows} />
       )}
+      {isAlone && <InviteTeam slug={organization.slug} />}
     </div>
   );
 }

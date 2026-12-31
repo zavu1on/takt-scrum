@@ -641,4 +641,19 @@ describe('projects (integration)', () => {
       },
     );
   });
+
+  describe('a text that cannot be stored', () => {
+    it.each([
+      ['name', { name: 'а\u0000б' }],
+      ['description', { description: 'а\u0000б' }],
+    ])('answers 400 for NUL in the %s and creates nothing', async (_field, bad) => {
+      const { owner, org } = await anOrganization();
+      const good = { name: 'Takt', key: 'TKT', description: 'аб' };
+
+      await create(owner.cookie, org.id, { ...good, ...bad }).expect(400);
+
+      expect(await kit.prisma.project.count({ where: { organizationId: org.id } })).toBe(0);
+      await create(owner.cookie, org.id, good).expect(201);
+    });
+  });
 });

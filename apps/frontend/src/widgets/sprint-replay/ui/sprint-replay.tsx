@@ -75,7 +75,7 @@ export function SprintReplay({ organizationId, projectKey, sprintNumber }: Sprin
               aria-expanded={open}
               aria-controls={contentId}
               onClick={() => setOpen((value) => !value)}
-              className="flex w-full items-center justify-between gap-2 rounded-sm text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="flex w-full items-center justify-between gap-2 rounded-sm text-left outline-none focus-visible:ring-3 focus-visible:ring-ring"
             >
               {t('replay.title')}
               <ChevronDown

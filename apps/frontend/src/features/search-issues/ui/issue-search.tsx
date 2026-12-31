@@ -1,21 +1,20 @@
-import { useQuery } from '@tanstack/react-query';
 import type { IssueSearchResult } from '@takt/contracts';
-import { useState, type KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import { IssueTypeIcon, issueSearchQuery } from '@/entities/issue';
 import { useCurrentOrganization } from '@/entities/organization';
-import { useDebouncedValue } from '@/shared/lib/use-debounced-value';
 import { Command, CommandInput, CommandItem, CommandList } from '@/shared/ui/command';
 import { Popover, PopoverAnchor, PopoverContent } from '@/shared/ui/popover';
-
-const DEBOUNCE_MS = 250;
+import { useIssueSearch } from '../model/use-issue-search';
+import { IssueResultRow } from './issue-result-row';
 
 interface IssueSearchProps {
   /** Moves the focus into the field when it appears. */
   autoFocus?: boolean;
   /** Called when the field loses the focus or `Esc` is pressed on an empty field. */
   onDismiss?: () => void;
+  /** The input of the field, for the callers that move the focus into it. */
+  ref?: Ref<HTMLInputElement>;
 }
 
 function Status({ children, role }: { children: string; role?: 'alert' | 'status' }) {
@@ -26,39 +25,20 @@ function Status({ children, role }: { children: string; role?: 'alert' | 'status
   );
 }
 
-function ResultRow({ result }: { result: IssueSearchResult }) {
-  return (
-    <>
-      <IssueTypeIcon type={result.type} />
-      <span className="shrink-0 font-medium">{result.key}</span>{' '}
-      <span className="min-w-0 flex-1 truncate">
-        {result.title}
-        {' · '}
-        <span className="text-muted-foreground">{result.project.name}</span>
-      </span>
-    </>
-  );
-}
-
 /**
  * Search field of the header: lists the issues of the current organization while the user types and opens the chosen one.
  * Renders nothing outside `/o/:orgSlug/*`.
  */
-export function IssueSearch({ autoFocus, onDismiss }: IssueSearchProps) {
+export function IssueSearch({ autoFocus, onDismiss, ref }: IssueSearchProps) {
   const { t } = useTranslation('issue');
   const navigate = useNavigate();
   const { organization } = useCurrentOrganization();
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState('');
-  const trimmed = text.trim();
-  const debounced = useDebouncedValue(trimmed, DEBOUNCE_MS);
-  const hasText = trimmed !== '';
-
-  const { data, isError, isPlaceholderData } = useQuery({
-    ...issueSearchQuery(organization?.id ?? '', debounced),
-    enabled: Boolean(organization) && debounced !== '',
-  });
+  const hasText = text.trim() !== '';
+  const rootRef = useRef<HTMLDivElement>(null);
+  const { data, isError, isCurrent } = useIssueSearch(text);
 
   if (!organization) return null;
 
@@ -81,15 +61,15 @@ export function IssueSearch({ autoFocus, onDismiss }: IssueSearchProps) {
     // Enter is handled here, not by cmdk: cmdk reads the selected row from the DOM, which has no
     // selected row for a moment after the list changes. Only the answer to the current text counts.
     event.preventDefault();
-    const current =
-      trimmed === debounced && !isPlaceholderData
-        ? data?.find((result) => result.id === activeValue)
-        : undefined;
+    const current = isCurrent ? data?.find((result) => result.id === activeValue) : undefined;
     if (current) openIssue(current);
   }
 
   return (
     <Command
+      ref={rootRef}
+      // Without it cmdk takes `Ctrl+K`, which opens the command palette, as «previous row».
+      vimBindings={false}
       label={t('issueSearch.label')}
       shouldFilter={false}
       value={activeValue}
@@ -101,6 +81,10 @@ export function IssueSearch({ autoFocus, onDismiss }: IssueSearchProps) {
         <PopoverAnchor asChild>
           <div>
             <CommandInput
+              asChild
+              ref={ref}
+              // Tells the card of an issue that an `Esc` here only leaves the field.
+              data-header-search
               placeholder={t('issueSearch.placeholder')}
               value={text}
               onValueChange={(value) => {
@@ -110,21 +94,36 @@ export function IssueSearch({ autoFocus, onDismiss }: IssueSearchProps) {
               onFocus={() => setOpen(true)}
               onBlur={onDismiss}
               autoFocus={autoFocus}
-            />
+            >
+              {/* cmdk always reports an open list. Only attributes of the child can override it. */}
+              <input
+                {...(showList
+                  ? {}
+                  : {
+                      'aria-expanded': false,
+                      'aria-controls': undefined,
+                      'aria-activedescendant': undefined,
+                    })}
+              />
+            </CommandInput>
           </div>
         </PopoverAnchor>
         <PopoverContent
           align="start"
-          className="w-(--radix-popover-trigger-width) min-w-72 p-1"
+          // Above the header, which rises over the card of an issue while the field has the focus.
+          className="z-52 w-(--radix-popover-trigger-width) min-w-72 p-1"
+          // The list does not keep `Ctrl/Cmd+K` silent, although it is a dialog for Radix.
+          data-hotkeys-passthrough
           onOpenAutoFocus={(event) => event.preventDefault()}
           onInteractOutside={(event) => {
-            if (event.target instanceof Element && event.target.closest('[cmdk-root]'))
-              event.preventDefault();
+            // Only its own field keeps the list open, the command palette has a field too.
+            const root = event.target instanceof Element && event.target.closest('[cmdk-root]');
+            if (root && root === rootRef.current) event.preventDefault();
           }}
           // Keeps the focus in the field when a result is clicked.
           onMouseDown={(event) => event.preventDefault()}
         >
-          <CommandList>
+          <CommandList data-hotkeys-passthrough>
             {isError ? (
               <Status role="alert">{t('issueSearch.error')}</Status>
             ) : !data ? (
@@ -134,7 +133,7 @@ export function IssueSearch({ autoFocus, onDismiss }: IssueSearchProps) {
             ) : (
               data.map((result) => (
                 <CommandItem key={result.id} value={result.id} onSelect={() => openIssue(result)}>
-                  <ResultRow result={result} />
+                  <IssueResultRow result={result} />
                 </CommandItem>
               ))
             )}

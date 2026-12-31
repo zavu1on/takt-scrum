@@ -36,6 +36,7 @@ describe('AppHeader', () => {
     expect(within(menu).getByText('Анна')).toBeInTheDocument();
     expect(within(menu).getByText('anna@example.com')).toBeInTheDocument();
     expect(within(menu).getByRole('menuitem', { name: 'Настройки' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Горячие клавиши' })).toBeInTheDocument();
     expect(within(menu).getByRole('menuitemradio', { name: 'Светлая тема' })).toBeInTheDocument();
     expect(within(menu).getByRole('menuitem', { name: 'Выйти' })).toBeInTheDocument();
   });
@@ -60,6 +61,8 @@ describe('AppHeader', () => {
     const trigger = await screen.findByRole('button', { name: 'Анна' });
     trigger.focus();
     await userEvent.keyboard('{Enter}{ArrowDown}');
+    expect(screen.getByRole('menuitem', { name: 'Горячие клавиши' })).toHaveFocus();
+    await userEvent.keyboard('{ArrowDown}');
     expect(screen.getByRole('menuitemradio', { name: 'Светлая тема' })).toHaveFocus();
 
     await userEvent.keyboard('{Escape}');
@@ -179,5 +182,59 @@ describe('AppHeader search', () => {
     await act(() => router.navigate('/me/profile'));
 
     expect(await screen.findByRole('button', { name: 'Анна' })).toBeInTheDocument();
+  });
+});
+
+describe('AppHeader hotkey /', () => {
+  let reset: () => void;
+  afterEach(() => reset());
+
+  function signedIn() {
+    server.use(
+      meAs(makeUser()),
+      organizationsAre([makeOrganizationItem({ name: 'Acme', slug: 'acme' })]),
+      visitsAccepted(),
+      projectsAre([]),
+    );
+  }
+
+  it('moves the focus into the empty search field', async () => {
+    reset = setViewportWidth(1280);
+    signedIn();
+    renderWithProviders('/o/acme/projects');
+    const field = await screen.findByRole('combobox', { name: 'Поиск задач' });
+
+    await userEvent.keyboard('/');
+
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue('');
+  });
+
+  it('keeps the text typed before', async () => {
+    reset = setViewportWidth(1280);
+    signedIn();
+    server.use(http.get('*/api/organizations/:orgId/issues/search', () => HttpResponse.json([])));
+    renderWithProviders('/o/acme/projects');
+    const field = await screen.findByRole('combobox', { name: 'Поиск задач' });
+    await userEvent.type(field, 'вход');
+    await userEvent.click(document.body);
+
+    await userEvent.keyboard('/');
+
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue('вход');
+  });
+
+  it('expands the field on a narrow screen', async () => {
+    reset = setViewportWidth(390);
+    signedIn();
+    renderWithProviders('/o/acme/projects');
+    await screen.findByRole('button', { name: 'Поиск задач' });
+
+    await userEvent.keyboard('/');
+
+    const field = screen.getByRole('combobox', { name: 'Поиск задач' });
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue('');
   });
 });

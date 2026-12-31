@@ -45,6 +45,23 @@ describe('IssueSearch', () => {
     server.use(organizationsAre([ACME]));
   });
 
+  it('reports a collapsed list and points at no list until the results are shown', async () => {
+    server.use(issueSearchIs([TKT_1]));
+    renderSearch();
+    const input = await field();
+    expect(input).toHaveAttribute('aria-expanded', 'false');
+    expect(input).not.toHaveAttribute('aria-controls');
+
+    await userEvent.type(input, 'вход');
+    const list = await screen.findByRole('listbox');
+    expect(input).toHaveAttribute('aria-expanded', 'true');
+    expect(input).toHaveAttribute('aria-controls', list.id);
+
+    await userEvent.keyboard('{Escape}');
+    expect(input).toHaveAttribute('aria-expanded', 'false');
+    expect(input).not.toHaveAttribute('aria-controls');
+  });
+
   it('lists the found issues while typing, without Enter', async () => {
     server.use(issueSearchIs([TKT_1, WEB_1]));
     renderSearch();

@@ -17,6 +17,7 @@ import { IssueActionHandlers } from '../issue-action-handlers.js';
 import { Clock } from '../ports/clock.js';
 import { IssueActivityLog } from '../ports/issue-activity-log.js';
 import { IssueRepository } from '../ports/issue.repository.js';
+import { ProjectLock } from '../ports/project-lock.js';
 import { SprintScope } from '../ports/sprint-scope.js';
 
 export interface DeleteIssueCommand {
@@ -37,6 +38,7 @@ export interface DeleteIssueCommand {
 export class DeleteIssueUseCase {
   constructor(
     private readonly issues: IssueRepository,
+    private readonly projects: ProjectLock,
     private readonly sprints: BacklogSprints,
     private readonly sprintScope: SprintScope,
     private readonly unitOfWork: UnitOfWork,
@@ -46,7 +48,9 @@ export class DeleteIssueUseCase {
   ) {}
 
   /**
-   * The backlog lock comes first, so deletions of a project run one after another and two issues
+   * The project is locked first: the history events reference the project row, and removing a
+   * project member locks that row before the issue rows.
+   * The backlog lock comes next, so deletions of a project run one after another and two issues
    * that block each other cannot wait for each other. The issue row follows, then the rows of the
    * epic children and blocked issues, which the update and block use cases lock before their own.
    * @throws IssueNotFoundError when the project has no issue with this reference, or it is deleted
@@ -54,6 +58,7 @@ export class DeleteIssueUseCase {
   async execute(command: DeleteIssueCommand): Promise<void> {
     const ref = IssueRef.parse(command.ref, command.projectKey);
     await this.unitOfWork.run(async () => {
+      await this.projects.holdShared(command.organizationId, command.projectId);
       await this.issues.lockBacklog(command.projectId);
       const issue = await this.issues.findByRefForUpdate(command.projectId, ref);
       if (issue === null) throw new IssueNotFoundError('The issue is not found in the project');

@@ -378,4 +378,29 @@ describe('organizations (integration)', () => {
       expect((await list(boris.cookie).expect(200)).body).toEqual([]);
     });
   });
+
+  describe('a name that cannot be stored', () => {
+    it('answers 400 for NUL in the name of a new organization and creates nothing', async () => {
+      const cookie = await signUp();
+      const slug = uniqueSlug();
+
+      await create(cookie, { name: 'а\u0000б', slug }).expect(400);
+
+      expect((await list(cookie).expect(200)).body).toEqual([]);
+      await create(cookie, { name: 'аб', slug }).expect(201);
+    });
+
+    it('answers 400 for NUL in the new name and keeps the old one', async () => {
+      const { createOrganization, send } = kit();
+      const cookie = await signUp();
+      const org = await createOrganization(cookie);
+      const rename = (name: string) =>
+        send('patch', `/api/organizations/${org.id}`, cookie).send({ name });
+
+      await rename('а\u0000б').expect(400);
+
+      expect((await list(cookie).expect(200)).body).toMatchObject([{ name: 'Acme' }]);
+      await rename('аб').expect(200);
+    });
+  });
 });

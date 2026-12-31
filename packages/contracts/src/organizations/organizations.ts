@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { timezoneSchema } from '../auth/auth.js';
+import { storableTextSchema } from '../common/storable-text.js';
 import { transliterate } from '../common/transliteration.js';
 import { AVATAR_MIME_TYPES } from '../profile/profile.js';
 
@@ -32,8 +33,7 @@ export function slugify(name: string): string {
 
 export const ORGANIZATION_NAME_MIN = 2;
 export const ORGANIZATION_NAME_MAX = 64;
-export const organizationNameSchema = z
-  .string()
+export const organizationNameSchema = storableTextSchema
   .trim()
   .min(ORGANIZATION_NAME_MIN)
   .max(ORGANIZATION_NAME_MAX);

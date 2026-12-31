@@ -90,7 +90,7 @@ export function EditableTitle({ title, canEdit, ref, onSave }: EditableTitleProp
       <button
         ref={triggerRef}
         type="button"
-        className="-mx-1 rounded-md px-1 text-left break-words hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+        className="-mx-1 rounded-md px-1 text-left break-words hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none"
         onClick={() => {
           reset({ title });
           setEditing(true);

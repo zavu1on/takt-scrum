@@ -49,6 +49,7 @@ const ROUTES: {
   },
   { method: 'get', path: '/api/organizations/:orgId/projects', adminOnly: false },
   { method: 'post', path: '/api/organizations/:orgId/projects', adminOnly: false },
+  { method: 'post', path: '/api/organizations/:orgId/projects/example', adminOnly: false },
   { method: 'get', path: '/api/organizations/:orgId/projects/key-availability', adminOnly: false },
   { method: 'get', path: '/api/organizations/:orgId/projects/:projectKey', adminOnly: false },
   { method: 'get', path: '/api/organizations/:orgId/issues/search', adminOnly: false },
@@ -257,6 +258,11 @@ const ROUTES: {
   {
     method: 'get',
     path: '/api/organizations/:orgId/projects/:projectKey/board',
+    adminOnly: false,
+  },
+  {
+    method: 'get',
+    path: '/api/organizations/:orgId/projects/:projectKey/updates',
     adminOnly: false,
   },
   {

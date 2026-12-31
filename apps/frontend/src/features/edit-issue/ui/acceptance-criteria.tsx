@@ -134,7 +134,7 @@ export function AcceptanceCriteria({ criteria, canEdit, onChange }: AcceptanceCr
                 <>
                   <button
                     type="button"
-                    className="-mx-1 min-w-0 flex-1 rounded-md px-1 text-left break-words hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                    className="-mx-1 min-w-0 flex-1 rounded-md px-1 text-left break-words hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-none"
                     onClick={() => setEditing(index)}
                   >
                     {criterion.text}

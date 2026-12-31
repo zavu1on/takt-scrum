@@ -1,6 +1,7 @@
 import { ChevronDown } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useHotkey, useHotkeysSetting } from '@/shared/lib/hotkeys';
 import { Button } from '@/shared/ui/button';
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/shared/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover';
@@ -32,6 +33,8 @@ interface PickerProps {
   items: (close: () => void) => ReactNode;
   /** Shown when no item matches the search. */
   emptyText?: string;
+  /** The letter that opens the list from anywhere on the page, like `s`. */
+  hotkey?: string;
 }
 
 /**
@@ -48,9 +51,22 @@ export function Picker({
   indicator = <ChevronDown aria-hidden className="text-muted-foreground" />,
   items,
   emptyText,
+  hotkey,
 }: PickerProps) {
   const { t } = useTranslation('issue');
   const [open, setOpen] = useState(false);
+  const { enabled } = useHotkeysSetting();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  useHotkey(
+    hotkey ?? '',
+    () => {
+      // The list opens next to the trigger, so the trigger comes into view first.
+      triggerRef.current?.scrollIntoView({ block: 'nearest' });
+      setOpen(true);
+    },
+    { enabled: Boolean(hotkey) },
+  );
   return (
     <Popover
       open={open}
@@ -61,6 +77,8 @@ export function Picker({
     >
       <PopoverTrigger asChild>
         <Button
+          ref={triggerRef}
+          aria-keyshortcuts={enabled ? hotkey?.toUpperCase() : undefined}
           variant="ghost"
           size="sm"
           role="combobox"
@@ -71,8 +89,17 @@ export function Picker({
           {indicator}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-64 gap-0 p-0">
-        <Command filter={keywordFilter} label={searchLabel}>
+      <PopoverContent
+        align="start"
+        className="w-64 gap-0 p-0"
+        // Without a search field nothing is tabbable, and the arrows would not reach the list.
+        onOpenAutoFocus={(event) => {
+          if (searchLabel) return;
+          event.preventDefault();
+          listRef.current?.focus();
+        }}
+      >
+        <Command ref={listRef} filter={keywordFilter} label={searchLabel}>
           {searchLabel && <CommandInput value={query} onValueChange={onQueryChange} />}
           <CommandList>
             {emptyText && <CommandEmpty>{emptyText}</CommandEmpty>}

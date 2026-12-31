@@ -161,3 +161,55 @@ describe('OrganizationSwitcher incoming invitations', () => {
     expect(within(button).queryByText('1')).not.toBeInTheDocument();
   });
 });
+
+describe('OrganizationSwitcher hotkey O', () => {
+  beforeEach(() => {
+    server.use(
+      meAs(makeUser()),
+      organizationsAre([acme, beta]),
+      incomingInvitationsAre([]),
+      http.get('*/api/organizations/:id/members', () => HttpResponse.json([])),
+      visitsAccepted(),
+    );
+  });
+
+  it('opens the menu with the focus in it and moves to the chosen organization', async () => {
+    const { router } = renderWithProviders('/o/acme');
+    await switcherButton(/Acme/);
+
+    await userEvent.keyboard('o');
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getByRole('menuitem', { name: 'Acme' })).toHaveFocus();
+    await userEvent.keyboard('{ArrowDown}{Enter}');
+
+    expect(router.state.location.pathname).toBe('/o/beta');
+    expect(await switcherButton(/Beta/)).toBeInTheDocument();
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('closes on Esc and stays at the address', async () => {
+    const { router } = renderWithProviders('/o/acme');
+    await switcherButton(/Acme/);
+
+    await userEvent.keyboard('o');
+    await screen.findByRole('menu');
+    await userEvent.keyboard('{Escape}');
+
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/o/acme');
+  });
+
+  it('opens the sidebar and the menu on a narrow window', async () => {
+    reset();
+    reset = setViewportWidth(768);
+    renderWithProviders('/o/acme');
+    await screen.findByRole('button', { name: 'Меню' });
+
+    await userEvent.keyboard('o');
+
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getByRole('menuitem', { name: 'Acme' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Beta' })).toBeInTheDocument();
+    expect(menu).toContainElement(document.activeElement as HTMLElement);
+  });
+});

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { storableTextSchema } from '../common/storable-text.js';
 import { issueTypeSchema } from './issues.js';
 
 /** Maximum number of results returned by the issue search. */
@@ -7,7 +8,7 @@ export const ISSUE_SEARCH_LIMIT = 20;
 export const ISSUE_SEARCH_TEXT_MAX = 255;
 
 export const issueSearchQuerySchema = z.object({
-  q: z.string().trim().min(1).max(ISSUE_SEARCH_TEXT_MAX),
+  q: storableTextSchema.trim().min(1).max(ISSUE_SEARCH_TEXT_MAX),
 });
 export type IssueSearchQuery = z.infer<typeof issueSearchQuerySchema>;
 

@@ -79,7 +79,7 @@ function SprintSection({
               aria-expanded={open}
               aria-controls={contentId}
               onClick={() => setOpen((value) => !value)}
-              className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-1 rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="flex w-full flex-wrap items-baseline gap-x-3 gap-y-1 rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring"
             >
               <ChevronDown
                 aria-hidden
@@ -88,7 +88,9 @@ function SprintSection({
                   !open && '-rotate-90',
                 )}
               />
-              <span className="max-w-[calc(100%-1.75rem)]">{sprint.name}</span>
+              <span className="max-w-[calc(100%-1.75rem)] min-w-0 wrap-anywhere">
+                {sprint.name}
+              </span>
               <span className="text-sm font-normal text-muted-foreground">
                 {formatSprintDates(sprint.startDate, sprint.endDate, i18n.language)}
               </span>
@@ -164,7 +166,10 @@ export function PlannedSprintSections({
   openIssueKey,
   onOpenIssue,
 }: PlannedSprintSectionsProps) {
-  const { data } = useQuery(backlogQuery(organizationId, projectKey));
+  const { data, isFetched } = useQuery(backlogQuery(organizationId, projectKey));
+  // The button waits for the first load too: it would jump once the sections appear around it.
+  // Not `isPending`: a retry after a failure is pending again and would close an open dialog.
+  if (!isFetched) return null;
   const sprints = data ? plannedSprintSections(data) : [];
   if (!canManageSprints && sprints.length === 0) return null;
   return (
@@ -174,19 +179,20 @@ export function PlannedSprintSections({
           <CreateSprintButton organizationId={organizationId} projectKey={projectKey} />
         </div>
       )}
-      {sprints.map((section) => (
-        <SprintSection
-          key={section.sprint.id}
-          organizationId={organizationId}
-          projectKey={projectKey}
-          section={section}
-          backlog={data!}
-          canManageSprints={canManageSprints}
-          canRank={canRank}
-          openIssueKey={openIssueKey}
-          onOpenIssue={onOpenIssue}
-        />
-      ))}
+      {data &&
+        sprints.map((section) => (
+          <SprintSection
+            key={section.sprint.id}
+            organizationId={organizationId}
+            projectKey={projectKey}
+            section={section}
+            backlog={data}
+            canManageSprints={canManageSprints}
+            canRank={canRank}
+            openIssueKey={openIssueKey}
+            onOpenIssue={onOpenIssue}
+          />
+        ))}
     </>
   );
 }

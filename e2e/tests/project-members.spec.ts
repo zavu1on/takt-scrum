@@ -50,16 +50,28 @@ test('lead adds an organization member to the project, changes the roles and rem
     'Product Owner',
   );
 
+  // The two changes are sent independently, so each of them is awaited before the reload.
+  const changed = (field: 'role' | 'scrumRole') =>
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === 'PATCH' &&
+        response.url().includes('/projects/TKT/members/') &&
+        response.request().postDataJSON()[field] !== undefined,
+    );
+  const roleSaved = changed('role');
   await veraRow.getByRole('combobox', { name: 'Роль: Вера', exact: true }).click();
   await page.getByRole('option', { name: 'Member' }).click();
   await expect(veraRow.getByRole('combobox', { name: 'Роль: Вера', exact: true })).toHaveText(
     'Member',
   );
+  const scrumRoleSaved = changed('scrumRole');
   await veraRow.getByRole('combobox', { name: 'Скрам-роль: Вера', exact: true }).click();
   await page.getByRole('option', { name: 'Scrum Master' }).click();
   await expect(veraRow.getByRole('combobox', { name: 'Скрам-роль: Вера', exact: true })).toHaveText(
     'Scrum Master',
   );
+  expect((await roleSaved).ok()).toBe(true);
+  expect((await scrumRoleSaved).ok()).toBe(true);
 
   await page.reload();
   await expect(veraRow.getByRole('combobox', { name: 'Роль: Вера', exact: true })).toHaveText(
@@ -159,10 +171,8 @@ test('a member removed from the organization disappears from the members of the 
   const vera = await createAccount('Вера');
   await verifyEmail(vera);
   await joinOrganization(vera, acme, (emails) => inviteMembers(anna, acme, emails));
-  await addProjectMember(anna, acme, tkt, {
-    membershipId: await membershipIdOf(anna, acme, vera),
-    role: 'member',
-  });
+  const veraMembershipId = await membershipIdOf(anna, acme, vera);
+  await addProjectMember(anna, acme, tkt, { membershipId: veraMembershipId, role: 'member' });
 
   const page = await anna.openPage();
   await page.goto(`/o/${acme.slug}/p/TKT/settings`);
@@ -174,8 +184,15 @@ test('a member removed from the organization disappears from the members of the 
 
   await page.goto(`/o/${acme.slug}/settings/members`);
   await page.getByRole('button', { name: 'Удалить из организации: Вера' }).click();
+  // The open dialog hides the table from role locators, so the row looks gone before the answer.
+  const removed = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'DELETE' &&
+      response.url().endsWith(`/organizations/${acme.id}/members/${veraMembershipId}`),
+  );
   await page.getByRole('alertdialog').getByRole('button', { name: 'Удалить', exact: true }).click();
   await expect(page.getByRole('row').filter({ hasText: vera.user.email })).toBeHidden();
+  expect((await removed).ok()).toBe(true);
 
   await page.goto(`/o/${acme.slug}/p/TKT/settings`);
   const table = page.getByRole('table', { name: 'Участники проекта' });

@@ -17,6 +17,12 @@ test('user changes a confirmed email through links to the old and the new addres
   await expect(page.getByText('Email не подтверждён')).toHaveCount(0);
   const emailRow = page.getByRole('group', { name: 'Email' });
   await emailRow.getByRole('button', { name: 'Изменить' }).click();
+  // While the row expands, its submit button moves, and a click can miss it. The first and the last
+  // element are both fully visible only when the row has its full height.
+  await expect(emailRow.getByText('Новый email')).toBeInViewport({ ratio: 1 });
+  await expect(emailRow.getByRole('button', { name: 'Отправить ссылку' })).toBeInViewport({
+    ratio: 1,
+  });
   await emailRow.getByLabel('Новый email').fill(newEmail);
   await emailRow.getByRole('button', { name: 'Отправить ссылку' }).click();
   await expect(page.getByText('Проверьте почту, чтобы подтвердить смену email')).toBeVisible();

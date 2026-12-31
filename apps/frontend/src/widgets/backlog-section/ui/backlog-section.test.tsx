@@ -139,6 +139,17 @@ describe('BacklogSection', () => {
     expect(screen.queryByText('N')).not.toBeInTheDocument();
   });
 
+  it('shows no hint about N in an empty backlog when the hotkeys are off', async () => {
+    localStorage.setItem('takt-hotkeys', 'off');
+    signedIn();
+    server.use(backlogIs([]));
+    renderWithProviders('/o/acme/p/TKT/backlog');
+    const text = await screen.findByText('Бэклог пуст');
+    expect(text).toHaveTextContent(/^Бэклог пуст$/);
+    expect(screen.queryByText('N')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Создать задачу' })).toBeInTheDocument();
+  });
+
   it('shows a Viewer the issues and the totals without «Создать задачу»', async () => {
     signedIn(VIEWER);
     server.use(backlogIs([makeIssue({ key: 'TKT-1', title: 'Первая', storyPoints: 2 })]));

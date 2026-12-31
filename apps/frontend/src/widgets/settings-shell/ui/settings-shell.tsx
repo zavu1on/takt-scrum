@@ -42,7 +42,7 @@ export function SettingsShell() {
               viewTransition
               className={({ isActive }) =>
                 cn(
-                  'shrink-0 rounded-md border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap outline-none transition-colors duration-(--duration-micro) focus-visible:ring-3 focus-visible:ring-ring/50 md:border-b-0 md:border-l-2 md:rounded-l-none',
+                  'shrink-0 rounded-md border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap outline-none transition-colors duration-(--duration-micro) focus-visible:ring-3 focus-visible:ring-ring md:border-b-0 md:border-l-2 md:rounded-l-none',
                   isActive
                     ? 'border-primary text-foreground md:bg-accent'
                     : 'border-transparent text-muted-foreground hover:text-foreground md:hover:bg-accent/60',

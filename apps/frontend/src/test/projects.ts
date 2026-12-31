@@ -1,5 +1,6 @@
 import {
   PROJECT_PERMISSIONS,
+  type CreateExampleProjectRequest,
   type CreateProjectRequest,
   type ProjectAccess,
   type ProjectKeyAvailabilityResponse,
@@ -110,6 +111,16 @@ export const projectIsCreated = (onCreate?: (request: CreateProjectRequest) => v
       },
       { status: 201 },
     );
+  });
+
+/** Answers `POST /api/organizations/:orgId/projects/example` with the key and reports the request. */
+export const exampleProjectIsCreated = (
+  key: string,
+  onCreate?: (request: CreateExampleProjectRequest) => void,
+) =>
+  http.post('*/api/organizations/:orgId/projects/example', async ({ request }) => {
+    onCreate?.((await request.json()) as CreateExampleProjectRequest);
+    return HttpResponse.json({ key }, { status: 201 });
   });
 
 /** Answers `POST /api/organizations/:orgId/projects` with an API error. */

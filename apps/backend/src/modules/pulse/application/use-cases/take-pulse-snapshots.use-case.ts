@@ -33,9 +33,17 @@ export class TakePulseSnapshotsUseCase {
     private readonly config: PulseConfig,
   ) {}
 
-  async execute(): Promise<TakePulseSnapshotsResult> {
+  /**
+   * @param scope limits the run to one organization. The scheduled job gives none; a caller that
+   * writes a past day gives one, so the sprints of others get no snapshot of that day.
+   */
+  async execute(scope?: { organizationId: string }): Promise<TakePulseSnapshotsResult> {
     const now = this.clock.now();
-    const active = await this.sprints.listActive();
+    const all = await this.sprints.listActive();
+    const active =
+      scope === undefined
+        ? all
+        : all.filter((sprint) => sprint.organizationId === scope.organizationId);
     const keys = await this.projects.keys(active.map((sprint) => sprint.projectId));
     const calendars = await this.calendars.ofAll([...new Set(active.map((s) => s.organizationId))]);
     const due = active.flatMap((sprint) => {

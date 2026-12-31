@@ -5,6 +5,7 @@ export {
   projectQuery,
   projectsQuery,
 } from './api/project-queries';
+export { useProjectUpdates } from './api/use-project-updates';
 export { canCreateProjects } from './model/can-create-projects';
 export { hasProjectPermission } from './model/has-project-permission';
 export { NO_SCRUM_ROLE, projectMemberErrorKey } from './model/project-member-error';

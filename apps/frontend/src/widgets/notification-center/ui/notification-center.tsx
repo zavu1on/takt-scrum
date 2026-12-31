@@ -83,7 +83,7 @@ function Center({ organization }: { organization: { id: string; slug: string } }
             ref={title}
             id={titleId}
             tabIndex={-1}
-            className="-mx-1 rounded-sm px-1 font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="-mx-1 rounded-sm px-1 font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring"
           >
             {t('title')}
           </h2>

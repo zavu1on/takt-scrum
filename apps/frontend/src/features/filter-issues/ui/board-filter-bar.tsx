@@ -72,10 +72,10 @@ export function BoardFilterBar({ filter, onChange, options, currentUserId }: Boa
           <ToggleGroupItem
             key={member.userId}
             value={member.userId}
-            aria-label={member.name}
             title={member.name}
             className={AVATAR_ITEM}
           >
+            <span className="sr-only">{member.name}</span>
             <UserAvatar
               decorative
               className="size-8"

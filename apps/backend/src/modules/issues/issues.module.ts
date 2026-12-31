@@ -83,6 +83,10 @@ import { PrismaIssueNumberSequence } from './infrastructure/prisma-issue-number-
 import { PrismaIssueRepository } from './infrastructure/prisma-issue.repository.js';
 import { PrismaMyIssuesQuery } from './infrastructure/prisma-my-issues.query.js';
 import { ProjectsVisibleProjects } from './infrastructure/projects-visible-projects.js';
+import { ExampleProjects } from './application/ports/example-projects.js';
+import { CreateExampleProjectUseCase } from './application/use-cases/create-example-project.use-case.js';
+import { ProjectsExampleProjects } from './infrastructure/projects-example-projects.js';
+import { ExampleProjectController } from './presentation/example-project.controller.js';
 import { LabelsController } from './presentation/labels.controller.js';
 import { IssueHistoryController } from './presentation/issue-history.controller.js';
 import { IssueCommentsController } from './presentation/issue-comments.controller.js';
@@ -100,6 +104,7 @@ import { MyIssuesController } from './presentation/my-issues.controller.js';
     IssueSearchController,
     BoardController,
     MyIssuesController,
+    ExampleProjectController,
   ],
   providers: [
     IssueActionHandlers,
@@ -138,6 +143,8 @@ import { MyIssuesController } from './presentation/my-issues.controller.js';
     EditCommentUseCase,
     DeleteCommentUseCase,
     CreateIssueUseCase,
+    { provide: ExampleProjects, useClass: ProjectsExampleProjects },
+    CreateExampleProjectUseCase,
     UpdateIssueUseCase,
     BlockIssueUseCase,
     LockBacklogUseCase,

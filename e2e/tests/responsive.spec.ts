@@ -191,6 +191,42 @@ for (const width of WIDTHS) {
     await expectNoHorizontalScroll(annaPage);
   });
 
+  test(`empty home and a lone member do not scroll horizontally at ${width}px`, async ({
+    createAccount,
+    verifyEmail,
+    createOrganization,
+  }) => {
+    const anna = await createAccount('Анна');
+    await verifyEmail(anna);
+    const acme = await createOrganization(anna, 'Acme');
+
+    const annaPage = await anna.openPage();
+    await annaPage.setViewportSize({ width, height: 800 });
+    await annaPage.goto(`/o/${acme.slug}`);
+    const main = annaPage.getByRole('main');
+    for (const name of ['Создать проект', 'Загрузить пример']) {
+      const button = main.getByRole('button', { name });
+      await expect(button).toBeVisible();
+      await expectInsideWidth(button, width);
+      await expectNoClippedContent(button);
+    }
+    await expectNoHorizontalScroll(annaPage);
+
+    await annaPage.goto(`/o/${acme.slug}/settings/members`);
+    // Members switch to cards below 768px.
+    const member =
+      width < 768
+        ? main.getByRole('list', { name: 'Участники организации' }).getByRole('listitem')
+        : main.getByRole('row').filter({ hasText: anna.user.email });
+    await expect(member).toHaveCount(1);
+    await expect(member.getByText('Анна', { exact: true })).toBeVisible();
+    await expect(main.getByRole('heading', { name: 'Пригласите команду' })).toBeVisible();
+    const invite = main.getByRole('link', { name: 'Пригласить коллег' });
+    await expect(invite).toBeVisible();
+    await expectInsideWidth(invite, width);
+    await expectNoHorizontalScroll(annaPage);
+  });
+
   test(`backlog with long titles does not scroll horizontally at ${width}px`, async ({
     createAccount,
     verifyEmail,
@@ -216,6 +252,50 @@ for (const width of WIDTHS) {
     await expect(rows.last()).toBeVisible();
     await expect(rows.first()).toContainText(longTitle);
     await expectNoHorizontalScroll(annaPage);
+  });
+
+  test(`backlog with sprint names without spaces does not scroll horizontally at ${width}px`, async ({
+    createAccount,
+    verifyEmail,
+    createOrganization,
+    createProject,
+    createIssue,
+  }) => {
+    const anna = await createAccount('Анна');
+    await verifyEmail(anna);
+    const acme = await createOrganization(anna, 'Acme');
+    const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+    // The longest names of a sprint, without a place to break them.
+    const activeName = 'сверхдлинное'.repeat(6).slice(0, 64);
+    const plannedName = 'достопримечательность'.repeat(4).slice(0, 64);
+    const issue = await createIssue(anna, acme, takt, { type: 'task', title: 'Форма входа' });
+    const dates = { startDate: '2027-01-04', endDate: '2027-01-17' };
+    const activeId = await createSprint(anna, acme, takt, activeName, dates);
+    await moveIssue(anna, acme, takt, issue.id, activeId);
+    await startSprint(anna, acme, takt, activeId, { goal: 'Запустить', ...dates });
+    await createSprint(anna, acme, takt, plannedName, dates);
+
+    const page = await anna.openPage();
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`/o/${acme.slug}/p/${takt.key}/backlog`);
+    for (const name of [activeName, plannedName]) {
+      const sprint = page.getByRole('region', { name: new RegExp(`^${name} `) });
+      const title = sprint.getByRole('heading').getByText(name, { exact: true });
+      await title.scrollIntoViewIfNeeded();
+      await expectInsideWidth(title, width);
+      await expectNoClippedContent(title);
+    }
+    // The button is disabled while another sprint is active, and the reason stands next to it.
+    const planned = page.getByRole('region', { name: new RegExp(`^${plannedName} `) });
+    const start = planned.getByRole('button', { name: 'Начать спринт' });
+    const reason = planned.getByText('В проекте уже идёт спринт', { exact: true });
+    await expect(start).toBeDisabled();
+    for (const part of [start, reason]) {
+      await part.scrollIntoViewIfNeeded();
+      await expectInsideWidth(part, width);
+      await expectNoClippedContent(part);
+    }
+    await expectNoHorizontalScroll(page);
   });
 
   test(`active sprint pages do not scroll horizontally at ${width}px`, async ({
@@ -874,8 +954,7 @@ test.describe('on a working day', () => {
           { done: [21, 21, 21, 21, 21] },
         );
       }
-      // Long, but with spaces: a name without them overflows the header even without velocity.
-      const plannedName = 'Следующий спринт с очень длинным названием про оплату и отчёты';
+      const plannedName = 'достопримечательность'.repeat(4).slice(0, 64);
       await write.createSprint('2027-01-10T07:00:00Z', plannedName);
 
       const page = await anna.openPage();
@@ -1258,6 +1337,122 @@ test.describe('in a sprint of a whole year', () => {
     expect(diameter).toMatch(/px$/);
     expect(Number.parseFloat(diameter)).toBeGreaterThanOrEqual(4);
   });
+});
+
+for (const width of WIDTHS) {
+  test(`hotkey cheat sheet and project choice fit the window at ${width}px`, async ({
+    createAccount,
+    verifyEmail,
+    createOrganization,
+    createProject,
+  }) => {
+    const anna = await createAccount('Анна');
+    await verifyEmail(anna);
+    const acme = await createOrganization(anna, 'Acme');
+    const longName = `Takt${'сверхдлинный'.repeat(5)}`.slice(0, 60);
+    await createProject(anna, acme, { name: longName, key: 'TKT' });
+
+    const height = 800;
+    const page = await anna.openPage();
+    await page.setViewportSize({ width, height });
+    await page.goto(`/o/${acme.slug}`);
+    await expect(page.getByRole('heading', { name: 'Acme' })).toBeVisible();
+
+    await page.getByRole('banner').getByRole('button', { name: 'Анна' }).click();
+    await page.getByRole('menuitem', { name: 'Горячие клавиши' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Горячие клавиши' });
+    await expect(sheet).toBeVisible();
+    await expectInsideWidth(sheet, width);
+    const box = await sheet.boundingBox();
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(height);
+    // The list of keys is longer than the window, so the dialog scrolls inside itself.
+    expect(
+      await sheet.evaluate((element) => element.scrollHeight - element.clientHeight),
+    ).toBeGreaterThan(0);
+    const lastRow = sheet.getByRole('listitem').last();
+    await expect(lastRow).not.toBeInViewport();
+    await lastRow.scrollIntoViewIfNeeded();
+    await expect(lastRow).toBeInViewport({ ratio: 1 });
+    await expectNoInnerHorizontalScroll(sheet);
+    await expectNoHorizontalScroll(page);
+
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    await page.keyboard.press('n');
+    const choice = page.getByRole('dialog', { name: 'Выберите проект' });
+    const option = choice.getByRole('option', { name: /TKT/ });
+    await expect(option).toBeVisible();
+    await expectInsideWidth(choice, width);
+    await expectInsideWidth(option, width);
+    await expectNoInnerHorizontalScroll(choice);
+    await expectNoHorizontalScroll(page);
+  });
+}
+
+for (const width of WIDTHS) {
+  test(`command palette with long names fits the window at ${width}px`, async ({
+    createAccount,
+    verifyEmail,
+    createOrganization,
+    createProject,
+    createIssue,
+  }) => {
+    const anna = await createAccount('Анна');
+    await verifyEmail(anna);
+    const acme = await createOrganization(anna, 'Acme');
+    await createOrganization(anna, `Beta${'сверхдлинная'.repeat(5)}`);
+    const longName = `Takt${'сверхдлинный'.repeat(5)}`.slice(0, 60);
+    const takt = await createProject(anna, acme, { name: longName, key: 'TKT' });
+    const longTitle = `Очень длинное название задачи ${'сверхдлинное'.repeat(12)} без пробелов в конце`;
+    await createIssue(anna, acme, takt, { type: 'bug', title: longTitle });
+
+    const height = 800;
+    const page = await anna.openPage();
+    await page.setViewportSize({ width, height });
+    await page.goto(`/o/${acme.slug}`);
+    await expect(page.getByRole('heading', { name: 'Acme' })).toBeVisible();
+    const button = page.getByRole('banner').getByRole('button', { name: 'Командная палитра' });
+    await expect(button).toBeInViewport({ ratio: 1 });
+    // The hint with the keys shows from 1024px.
+    await expect(button.getByText('Ctrl K')).toBeVisible({ visible: width >= 1024 });
+    await expectNoHorizontalScroll(page);
+
+    await button.click();
+    const palette = page.getByRole('dialog', { name: 'Командная палитра' });
+    const expectPaletteFits = async () => {
+      await expectInsideWidth(palette, width);
+      const box = await palette.boundingBox();
+      expect(box!.y).toBeGreaterThanOrEqual(0);
+      expect(box!.y + box!.height).toBeLessThanOrEqual(height);
+      await expectNoInnerHorizontalScroll(palette);
+      await expectNoHorizontalScroll(page);
+    };
+    await expect(palette.getByRole('option', { name: /TKT/ })).toBeVisible();
+    await expect(palette.getByRole('option', { name: /^Beta/ })).toBeAttached();
+    await expectPaletteFits();
+
+    await palette.getByRole('combobox').fill('название');
+    await expect(palette.getByRole('option', { name: /^TKT-1 / })).toBeVisible();
+    await expectPaletteFits();
+  });
+}
+
+test('the header keeps the search field next to the palette button on a wide screen', async ({
+  createAccount,
+  verifyEmail,
+  createOrganization,
+}) => {
+  const anna = await createAccount('Анна');
+  await verifyEmail(anna);
+  const acme = await createOrganization(anna, 'Acme');
+
+  const page = await anna.openPage();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`/o/${acme.slug}/projects`);
+  const header = page.getByRole('banner');
+  await expect(header.getByRole('combobox', { name: 'Поиск задач' })).toBeVisible();
+  await expect(header.getByRole('button', { name: 'Командная палитра' })).toContainText('Ctrl K');
 });
 
 test('new project dialog fits a phone and keeps the Create button visible', async ({

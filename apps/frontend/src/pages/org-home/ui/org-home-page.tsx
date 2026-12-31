@@ -91,7 +91,12 @@ function OrganizationHome({
       );
     }
     if (projects.every((project) => project.archivedAt !== null)) {
-      return <NoProjects onCreate={canCreate ? () => setDialogOpen(true) : undefined} />;
+      return (
+        <NoProjects
+          organization={organization}
+          onCreate={canCreate ? () => setDialogOpen(true) : undefined}
+        />
+      );
     }
     return (
       <>

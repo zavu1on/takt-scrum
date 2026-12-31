@@ -11,5 +11,5 @@
     "sourceMap": true,
     "incremental": false
   },
-  "include": ["src", "test", "prisma.config.ts", "vitest.config.ts"]
+  "include": ["src", "test", "seed/**/*.ts", "prisma.config.ts", "vitest.config.ts"]
 }

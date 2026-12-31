@@ -10,8 +10,10 @@
     "screenshots": "playwright test -c playwright.screenshots.config.ts"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.65.2",
     "@types/node": "catalog:",
+    "lighthouse": "^13.9.1",
     "typescript": "catalog:"
   }
 }

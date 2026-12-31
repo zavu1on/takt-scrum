@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
@@ -7,11 +6,13 @@ import { OriginGuard } from './auth/origin.guard.js';
 import { SessionGuard } from './auth/session.guard.js';
 import { AuthModule } from './auth/auth.module.js';
 import { ClockModule } from './clock/clock.module.js';
+import { httpLoggerParams } from './common/http-logging.js';
 import { AppConfigModule } from './config/app-config.module.js';
 import { AppConfig } from './config/app-config.service.js';
 import { HealthModule } from './health/health.module.js';
 import { CheckInsModule } from './modules/check-ins/check-ins.module.js';
 import { IssuesModule } from './modules/issues/issues.module.js';
+import { LiveUpdatesModule } from './modules/live-updates/live-updates.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { OrganizationsModule } from './modules/organizations/organizations.module.js';
 import { ProjectsModule } from './modules/projects/projects.module.js';
@@ -27,19 +28,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     AppConfigModule,
     LoggerModule.forRootAsync({
       inject: [AppConfig],
-      useFactory: (config: AppConfig) => ({
-        pinoHttp: {
-          level: config.logLevel,
-          genReqId: (req, res) => {
-            const incoming = req.headers['x-request-id'];
-            const id = typeof incoming === 'string' && incoming !== '' ? incoming : randomUUID();
-            res.setHeader('x-request-id', id);
-            return id;
-          },
-          customProps: (req) => ({ request_id: req.id }),
-          transport: config.nodeEnv === 'development' ? { target: 'pino-pretty' } : undefined,
-        },
-      }),
+      useFactory: (config: AppConfig) => httpLoggerParams(config),
     }),
     ThrottlerModule.forRootAsync({
       inject: [AppConfig],
@@ -60,6 +49,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     PulseModule,
     NotificationsModule,
     RetroModule,
+    LiveUpdatesModule,
     HealthModule,
   ],
   providers: [

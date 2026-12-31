@@ -2,6 +2,11 @@
   "name": "@takt/frontend",
   "private": true,
   "type": "module",
+  "sideEffects": [
+    "**/*.css",
+    "src/main.tsx",
+    "src/shared/i18n/**"
+  ],
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",

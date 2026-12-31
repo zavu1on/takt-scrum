@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { storableTextSchema } from '../common/storable-text.js';
 
 export const RICH_TEXT_MAX_BYTES = 65_536;
 /** Max levels of nested `content` arrays under the doc node. Nested lists use two levels each. */
@@ -7,7 +8,7 @@ export const RICH_TEXT_MAX_DEPTH = 32;
 // The package has no DOM or Node typings, so links are checked by prefix instead of `URL`.
 const ALLOWED_HREF = /^(?:https?:\/\/|mailto:)\S+$/i;
 
-const optionalNullableString = z.string().nullable().optional();
+const optionalNullableString = storableTextSchema.nullable().optional();
 
 // The editor writes exactly these values. Tiptap renders stored attrs over its own config,
 // so any other value would let a member add reverse tabnabbing or overlay styles.
@@ -16,9 +17,9 @@ const LINK_REL = 'noopener noreferrer nofollow';
 const linkMarkSchema = z.strictObject({
   type: z.literal('link'),
   attrs: z.strictObject({
-    href: z
-      .string()
-      .regex(ALLOWED_HREF, { message: 'Only http, https and mailto links are allowed' }),
+    href: storableTextSchema.regex(ALLOWED_HREF, {
+      message: 'Only http, https and mailto links are allowed',
+    }),
     target: z.literal('_blank').nullable().optional(),
     rel: z.literal(LINK_REL).nullable().optional(),
     class: z.null().optional(),
@@ -33,7 +34,7 @@ const markSchema = z.union([...simpleMarkSchemas, linkMarkSchema]);
 
 const textNodeSchema = z.strictObject({
   type: z.literal('text'),
-  text: z.string().min(1),
+  text: storableTextSchema.min(1),
   marks: z.array(markSchema).optional(),
 });
 
@@ -43,7 +44,7 @@ export const mentionNodeSchema = z.strictObject({
   type: z.literal('mention'),
   attrs: z.strictObject({
     id: z.uuid(),
-    label: z.string().min(1).max(100),
+    label: storableTextSchema.min(1).max(100),
     mentionSuggestionChar: z.literal('@').nullable().optional(),
   }),
 });
@@ -66,9 +67,9 @@ const buildStructureSchema = <const Inline extends z.ZodType>(inlineNodeSchema: 
 
   const codeBlockNodeSchema = z.strictObject({
     type: z.literal('codeBlock'),
-    attrs: z.strictObject({ language: z.string().nullable().optional() }).optional(),
+    attrs: z.strictObject({ language: optionalNullableString }).optional(),
     content: z
-      .array(z.strictObject({ type: z.literal('text'), text: z.string().min(1) }))
+      .array(z.strictObject({ type: z.literal('text'), text: storableTextSchema.min(1) }))
       .optional(),
   });
 

@@ -87,7 +87,7 @@ function PulseReasonItem({
             <li key={issue.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <Link
                 to={issueHref(issue.key)}
-                className="min-w-0 rounded-sm font-medium wrap-anywhere underline underline-offset-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                className="min-w-0 rounded-sm font-medium wrap-anywhere underline underline-offset-3 outline-none focus-visible:ring-3 focus-visible:ring-ring"
               >
                 {`${issue.key} ${issue.title}`}
               </Link>
