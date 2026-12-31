@@ -8,8 +8,14 @@ import {
   type ReactNode,
 } from 'react';
 
-/** One key, like `'n'` or `'?'`, or a sequence of two keys, like `['g', 'b']`. */
+/**
+ * One key, like `'n'` or `'?'`, a sequence of two keys, like `['g', 'b']`, or the combination
+ * `'mod+k'`, where `mod` is `Cmd` on macOS and `Ctrl` elsewhere.
+ */
 export type HotkeyKeys = string | readonly [string, string];
+
+/** The only combination with a modifier. It also works in text fields and with the keys off. */
+export type HotkeyCombo = 'mod+k';
 
 const TEXT_TARGET = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 const STORAGE_KEY = 'takt-hotkeys';
@@ -28,13 +34,13 @@ function hasBlockingLayer() {
   );
 }
 
-/** Whether the event belongs to someone else: a text field, the browser or another listener. */
-function isTaken(event: KeyboardEvent) {
-  if (event.defaultPrevented || event.isComposing) return true;
+/** Whether a single key belongs to a text field or to the browser. */
+function isTypingOrShortcut(event: KeyboardEvent) {
   if (event.ctrlKey || event.metaKey || event.altKey) return true;
-  if (event.target instanceof Element && event.target.closest(TEXT_TARGET)) return true;
-  return hasBlockingLayer();
+  return event.target instanceof Element && event.target.closest(TEXT_TARGET) !== null;
 }
+
+const isApplePlatform = () => /^(Mac|iP)/.test(navigator.platform);
 
 /**
  * Reads the key in any keyboard layout. A Latin letter is taken as printed, any other letter by the
@@ -49,6 +55,32 @@ function readKey(event: KeyboardEvent): string | null {
   if (event.code === 'Slash') return event.shiftKey ? '?' : '/';
   if (!/^\p{L}$/u.test(event.key)) return null;
   return /^Key([A-Z])$/.exec(event.code)?.[1]?.toLowerCase() ?? null;
+}
+
+/**
+ * Whether the event is the combination. `Ctrl+K` does not count on macOS, where it deletes text.
+ * A key of an input method does not count either, and a repeated key only with `allowRepeat`.
+ */
+export function matchesHotkey(
+  event: KeyboardEvent,
+  combo: HotkeyCombo,
+  { allowRepeat = false } = {},
+): boolean {
+  if (event.repeat && !allowRepeat) return false;
+  if (event.isComposing || event.shiftKey || event.altKey) return false;
+  const apple = isApplePlatform();
+  if (event.metaKey !== apple || event.ctrlKey === apple) return false;
+  return `mod+${readKey(event)}` === combo;
+}
+
+/** The label of the combination for the current platform: «Ctrl K» or «⌘ K». */
+export function formatHotkey(combo: HotkeyCombo): string {
+  return `${isApplePlatform() ? '⌘' : 'Ctrl'} ${combo.slice('mod+'.length).toUpperCase()}`;
+}
+
+/** The value of `aria-keyshortcuts` for the combination on the current platform. */
+export function ariaKeyShortcuts(combo: HotkeyCombo): string {
+  return `${isApplePlatform() ? 'Meta' : 'Control'}+${combo.slice('mod+'.length).toUpperCase()}`;
 }
 
 type Register = (keys: string, handler: () => void) => () => void;
@@ -99,7 +131,6 @@ export function HotkeysProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
-    if (!enabled) return;
     // The first key of a sequence while the second one is awaited.
     let prefix: string | null = null;
     let timer: ReturnType<typeof setTimeout>;
@@ -109,7 +140,18 @@ export function HotkeysProvider({ children }: { children: ReactNode }) {
       const first = prefix;
       prefix = null;
       clearTimeout(timer);
-      if (pauses.size > 0 || isTaken(event)) return;
+      if (pauses.size > 0 || event.defaultPrevented || event.isComposing || hasBlockingLayer()) {
+        return;
+      }
+      if (matchesHotkey(event, 'mod+k')) {
+        const open = registry.get('mod+k')?.at(-1);
+        if (open) {
+          event.preventDefault();
+          open();
+        }
+        return;
+      }
+      if (!enabled || isTypingOrShortcut(event)) return;
       const key = readKey(event);
       if (key === null) return;
       const isLetter = /^[a-z]$/.test(key);

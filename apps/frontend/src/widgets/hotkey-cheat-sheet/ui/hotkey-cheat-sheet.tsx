@@ -2,7 +2,7 @@ import { useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMatch } from 'react-router';
 import { useCurrentOrganization } from '@/entities/organization';
-import { useHotkey, useHotkeysSetting } from '@/shared/lib/hotkeys';
+import { formatHotkey, useHotkey, useHotkeysSetting } from '@/shared/lib/hotkeys';
 import { Checkbox } from '@/shared/ui/checkbox';
 import {
   Dialog,
@@ -14,11 +14,12 @@ import {
 import { Kbd } from '@/shared/ui/kbd';
 import { Label } from '@/shared/ui/label';
 
-// The keys of a row are pressed together, `next` follows them.
+// The keys of a row are pressed together, `next` follows them. `combo` is labelled by the platform.
 const GROUPS = [
   {
     name: 'groups.organization',
     shortcuts: [
+      { action: 'actions.palette', combo: 'mod+k' },
       { action: 'actions.newIssue', keys: ['N'] },
       { action: 'actions.search', keys: ['/'] },
       { action: 'actions.organizations', keys: ['O'] },
@@ -69,9 +70,11 @@ function ShortcutGroup({ group }: { group: (typeof GROUPS)[number] }) {
           <li key={shortcut.action} className="flex items-center justify-between gap-3 py-1.5">
             <span className="min-w-0">{t(shortcut.action)}</span>
             <span className="flex shrink-0 items-center gap-1">
-              {shortcut.keys.map((key) => (
-                <Kbd key={key}>{key}</Kbd>
-              ))}
+              {('combo' in shortcut ? formatHotkey(shortcut.combo).split(' ') : shortcut.keys).map(
+                (key) => (
+                  <Kbd key={key}>{key}</Kbd>
+                ),
+              )}
               {'next' in shortcut && (
                 <>
                   <span className="text-xs text-muted-foreground">{t('then')}</span>
@@ -97,6 +100,7 @@ export function HotkeyCheatSheet({ open, onOpenChange }: HotkeyCheatSheetProps) 
   const { organization } = useCurrentOrganization();
   const { enabled, setEnabled } = useHotkeysSetting();
   const checkboxId = useId();
+  const noteId = useId();
   // The wizard of a new organization has a slug too, but it has no hotkeys.
   const onOrganizationPage = Boolean(useMatch('/o/:orgSlug/*'));
   useHotkey('?', () => onOpenChange(true), {
@@ -123,13 +127,19 @@ export function HotkeyCheatSheet({ open, onOpenChange }: HotkeyCheatSheetProps) 
           <DialogTitle>{t('title')}</DialogTitle>
           <DialogDescription>{t('description')}</DialogDescription>
         </DialogHeader>
-        <div className="flex items-center gap-2">
+        <div className="flex items-start gap-2">
           <Checkbox
             id={checkboxId}
+            aria-describedby={noteId}
             checked={enabled}
             onCheckedChange={(checked) => setEnabled(checked === true)}
           />
-          <Label htmlFor={checkboxId}>{t('enabled')}</Label>
+          <div className="flex min-w-0 flex-col gap-1">
+            <Label htmlFor={checkboxId}>{t('enabled')}</Label>
+            <p id={noteId} className="text-xs text-muted-foreground">
+              {t('paletteAlwaysWorks', { keys: formatHotkey('mod+k') })}
+            </p>
+          </div>
         </div>
         {GROUPS.map((group) => (
           <ShortcutGroup key={group.name} group={group} />

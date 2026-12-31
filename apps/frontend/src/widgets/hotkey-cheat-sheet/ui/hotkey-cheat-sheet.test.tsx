@@ -57,6 +57,9 @@ const rows = (dialog: HTMLElement, group: string) =>
     .map((row) => row.textContent);
 
 describe('HotkeyCheatSheet', () => {
+  // The platform of the combination is mocked in some tests.
+  afterEach(() => vi.restoreAllMocks());
+
   it('opens on «?» and names every key and its action by place', async () => {
     openAt('/o/acme');
     await loaded();
@@ -64,6 +67,7 @@ describe('HotkeyCheatSheet', () => {
 
     const dialog = await sheet();
     expect(rows(dialog, 'Любая страница организации')).toEqual([
+      'Командная палитраCtrlK',
       'Новая задачаN',
       'Поиск задач/',
       'Переключатель организацийO',
@@ -150,6 +154,32 @@ describe('HotkeyCheatSheet', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Анна' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Горячие клавиши' }));
   }
+
+  it.each([
+    ['Linux x86_64', 'Ctrl K'],
+    ['MacIntel', '⌘ K'],
+  ])('says on %s that «%s» works with the keys off', async (platform, keys) => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
+    openAt('/o/acme');
+    await loaded();
+    await userEvent.keyboard('?');
+
+    const note = `Командная палитра (${keys}) работает всегда`;
+    expect(await checkbox()).toHaveAccessibleDescription(note);
+    expect(within(await sheet()).getByText(note)).toBeVisible();
+  });
+
+  it('keeps the command palette with the keys off', async () => {
+    openAt('/o/acme');
+    await loaded();
+    await userEvent.keyboard('?');
+    await userEvent.click(await checkbox());
+    await userEvent.keyboard('{Escape}');
+
+    await userEvent.keyboard('{Control>}k{/Control}');
+
+    expect(await screen.findByRole('dialog', { name: 'Командная палитра' })).toBeInTheDocument();
+  });
 
   it('turns the keys off with the checkbox', async () => {
     const { router } = openAt('/o/acme/p/TKT/backlog');

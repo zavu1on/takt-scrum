@@ -1,7 +1,14 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
-import { HotkeysProvider, useHotkey, usePauseHotkeys, type HotkeyKeys } from '.';
+import {
+  ariaKeyShortcuts,
+  formatHotkey,
+  HotkeysProvider,
+  useHotkey,
+  usePauseHotkeys,
+  type HotkeyKeys,
+} from '.';
 
 function Hotkey({ keys, onKey }: { keys: HotkeyKeys; onKey: () => void }) {
   useHotkey(keys, onKey);
@@ -216,5 +223,93 @@ describe('paused hotkeys', () => {
     rerender(tree(n, [false]));
     await userEvent.keyboard('n');
     expect(n).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('mod+k', () => {
+  const onPlatform = (platform: string) =>
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
+  const press = (init: KeyboardEventInit) =>
+    fireEvent.keyDown(document.body, { key: 'k', code: 'KeyK', ...init });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  it.each([
+    ['Linux x86_64', { ctrlKey: true }, 1],
+    ['Linux x86_64', { metaKey: true }, 0],
+    ['MacIntel', { metaKey: true }, 1],
+    // `Ctrl+K` deletes to the end of the line on macOS.
+    ['MacIntel', { ctrlKey: true }, 0],
+    ['Linux x86_64', { ctrlKey: true, shiftKey: true }, 0],
+    ['Linux x86_64', { ctrlKey: true, altKey: true }, 0],
+    ['Linux x86_64', {}, 0],
+  ])('on %s with %o runs %i times', (platform, init, times) => {
+    onPlatform(platform);
+    const [palette] = setup(['mod+k']);
+    press(init);
+    expect(palette).toHaveBeenCalledTimes(times);
+  });
+
+  it('works on the Russian layout', () => {
+    const [palette] = setup(['mod+k']);
+    press({ key: 'л', ctrlKey: true });
+    expect(palette).toHaveBeenCalledTimes(1);
+  });
+
+  it('works in a text field and with the hotkeys turned off', async () => {
+    localStorage.setItem('takt-hotkeys', 'off');
+    const [palette, n] = setup(['mod+k', 'n'], <input aria-label="Поиск" />);
+    await userEvent.keyboard('n{Control>}k{/Control}');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Поиск' }), '{Control>}k{/Control}');
+    expect(palette).toHaveBeenCalledTimes(2);
+    expect(n).not.toHaveBeenCalled();
+  });
+
+  it.each([{ repeat: true }, { isComposing: true }])('ignores it with %o', (init) => {
+    const [palette] = setup(['mod+k']);
+    press({ ctrlKey: true, ...init });
+    expect(palette).not.toHaveBeenCalled();
+  });
+
+  it('ignores it when another listener has already handled it', async () => {
+    const [palette] = setup(
+      ['mod+k'],
+      <button onKeyDown={(event) => event.preventDefault()}>Кнопка</button>,
+    );
+    screen.getByRole('button', { name: 'Кнопка' }).focus();
+    await userEvent.keyboard('{Control>}k{/Control}');
+    expect(palette).not.toHaveBeenCalled();
+  });
+
+  it.each(['dialog', 'alertdialog', 'menu', 'listbox'])(
+    'stays silent while a %s is open',
+    async (role) => {
+      const [palette] = setup(
+        ['mod+k'],
+        <div role={role}>
+          <input aria-label="Поле" />
+        </div>,
+      );
+      await userEvent.type(screen.getByRole('textbox', { name: 'Поле' }), '{Control>}k{/Control}');
+      expect(palette).not.toHaveBeenCalled();
+    },
+  );
+
+  it('stays silent during a pause', async () => {
+    const [palette] = setup(['mod+k'], <Pause paused />);
+    await userEvent.keyboard('{Control>}k{/Control}');
+    expect(palette).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Linux x86_64', 'Ctrl K', 'Control+K'],
+    ['MacIntel', '⌘ K', 'Meta+K'],
+  ])('is named on %s as «%s»', (platform, label, aria) => {
+    onPlatform(platform);
+    expect(formatHotkey('mod+k')).toBe(label);
+    expect(ariaKeyShortcuts('mod+k')).toBe(aria);
   });
 });

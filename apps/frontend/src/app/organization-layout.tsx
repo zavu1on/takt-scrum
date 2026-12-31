@@ -3,9 +3,10 @@ import { Outlet, useLocation } from 'react-router';
 import { useCurrentOrganization } from '@/entities/organization';
 import { useRecordOrganizationVisit } from '@/features/record-organization-visit';
 import { OrgNotFoundPage } from '@/pages/org-not-found';
+import { CommandPalette } from '@/widgets/command-palette';
 import { OrganizationSwitcher } from '@/widgets/organization-switcher';
 import { OrgSidebar, useOpenOrgSidebar } from '@/widgets/org-sidebar';
-import { ProjectHotkeys } from '@/widgets/project-hotkeys';
+import { ProjectHotkeys, useProjectNavigation } from '@/widgets/project-hotkeys';
 import { useHotkey } from '@/shared/lib/hotkeys';
 import { Skeleton } from '@/shared/ui/skeleton';
 
@@ -20,6 +21,7 @@ export function OrganizationLayout() {
   if (switcherPath !== null && switcherPath !== pathname) setSwitcherPath(null);
   const setSwitcherOpen = (open: boolean) => setSwitcherPath(open ? pathname : null);
   const openSidebar = useOpenOrgSidebar();
+  const navigation = useProjectNavigation();
   useHotkey('o', () => openSidebar(() => setSwitcherOpen(true)), {
     enabled: Boolean(organization),
   });
@@ -42,7 +44,12 @@ export function OrganizationLayout() {
       <div className="min-w-0 flex-1">
         <Outlet />
       </div>
-      <ProjectHotkeys />
+      <ProjectHotkeys navigation={navigation} />
+      <CommandPalette
+        organization={organization}
+        projectKey={navigation.currentKey}
+        onNewIssue={navigation.canCreateIssue ? () => navigation.open('newIssue') : undefined}
+      />
     </div>
   );
 }

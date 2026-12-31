@@ -1,0 +1,26 @@
+{
+  "title": "Command palette",
+  "description": "Find a command and run it",
+  "placeholder": "Find a command",
+  "groups": {
+    "actions": "Actions",
+    "currentProject": "Current project",
+    "sections": "Sections",
+    "projects": "Projects",
+    "organizations": "Organizations",
+    "theme": "Theme",
+    "issues": "Issues"
+  },
+  "commands": {
+    "newIssue": "New issue",
+    "backlog": "Backlog",
+    "board": "Board",
+    "sprint": "Sprint",
+    "reports": "Reports",
+    "projectSettings": "Project settings",
+    "home": "Home",
+    "projects": "Projects",
+    "organizationSettings": "Organization settings"
+  },
+  "projectsError": "Could not load the projects"
+}

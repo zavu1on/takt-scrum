@@ -2,6 +2,7 @@
   "title": "Keyboard shortcuts",
   "description": "All keys and what they do",
   "enabled": "Enable keyboard shortcuts",
+  "paletteAlwaysWorks": "The command palette ({{keys}}) always works",
   "then": "then",
   "groups": {
     "organization": "Any page of the organization",
@@ -10,6 +11,7 @@
     "board": "Board"
   },
   "actions": {
+    "palette": "Command palette",
     "newIssue": "New issue",
     "search": "Search issues",
     "organizations": "Organization switcher",

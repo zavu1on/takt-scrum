@@ -1,0 +1,26 @@
+{
+  "title": "Командная палитра",
+  "description": "Поиск и выбор команды",
+  "placeholder": "Найти команду",
+  "groups": {
+    "actions": "Действия",
+    "currentProject": "Текущий проект",
+    "sections": "Разделы",
+    "projects": "Проекты",
+    "organizations": "Организации",
+    "theme": "Тема",
+    "issues": "Задачи"
+  },
+  "commands": {
+    "newIssue": "Новая задача",
+    "backlog": "Бэклог",
+    "board": "Доска",
+    "sprint": "Спринт",
+    "reports": "Отчёты",
+    "projectSettings": "Настройки проекта",
+    "home": "Главная",
+    "projects": "Проекты",
+    "organizationSettings": "Настройки организации"
+  },
+  "projectsError": "Не удалось загрузить проекты"
+}

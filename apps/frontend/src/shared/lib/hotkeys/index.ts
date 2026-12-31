@@ -1,4 +1,8 @@
 export {
+  ariaKeyShortcuts,
+  formatHotkey,
+  matchesHotkey,
+  type HotkeyCombo,
   HotkeysProvider,
   useHotkey,
   useHotkeysSetting,
