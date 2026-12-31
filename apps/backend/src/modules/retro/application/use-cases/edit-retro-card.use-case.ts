@@ -4,6 +4,7 @@ import { RetroActor } from '../../domain/retro-actor.js';
 import { RetroCardText } from '../../domain/retro-card-text.js';
 import { RetroRepository } from '../ports/retro.repository.js';
 import { RetroSprints } from '../ports/retro-sprints.js';
+import { RetroChangeHandlers } from '../retro-change-handlers.js';
 import { findCompletedSprint } from './completed-sprint.js';
 import { lockCard } from './locked-card.js';
 import { type RetroCardView, RetroCardViews } from './retro-card-views.js';
@@ -27,6 +28,7 @@ export class EditRetroCardUseCase {
     private readonly retros: RetroRepository,
     private readonly views: RetroCardViews,
     private readonly unitOfWork: UnitOfWork,
+    private readonly changeHandlers: RetroChangeHandlers,
   ) {}
 
   async execute(command: EditRetroCardCommand): Promise<RetroCardView> {
@@ -37,6 +39,10 @@ export class EditRetroCardUseCase {
       const locked = await lockCard(this.retros, command.organizationId, sprint.id, command.cardId);
       locked.edit(actor, text);
       await this.retros.saveText(locked);
+      await this.changeHandlers.notify({
+        organizationId: command.organizationId,
+        projectId: command.projectId,
+      });
       return locked;
     });
     const [view] = await this.views.build(command.organizationId, [card], actor);

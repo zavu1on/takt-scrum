@@ -13,6 +13,7 @@ import { ReplaySprints } from './application/ports/replay-sprints.js';
 import { RetroAuthors } from './application/ports/retro-authors.js';
 import { RetroRepository } from './application/ports/retro.repository.js';
 import { RetroSprints } from './application/ports/retro-sprints.js';
+import { RetroChangeHandlers } from './application/retro-change-handlers.js';
 import { AddRetroCardUseCase } from './application/use-cases/add-retro-card.use-case.js';
 import { DeleteRetroCardUseCase } from './application/use-cases/delete-retro-card.use-case.js';
 import { EditRetroCardUseCase } from './application/use-cases/edit-retro-card.use-case.js';
@@ -30,8 +31,8 @@ import { SprintsRetroSprints } from './infrastructure/sprints-retro-sprints.js';
 import { RetroController } from './presentation/retro.controller.js';
 
 /**
- * Retro bounded context: the board of a completed sprint and the facts shown above it. Nothing of
- * it is public.
+ * Retro bounded context: the board of a completed sprint and the facts shown above it. Other
+ * contexts import it only to register in `RetroChangeHandlers`.
  */
 @Module({
   imports: [
@@ -52,6 +53,7 @@ import { RetroController } from './presentation/retro.controller.js';
     { provide: ReplayCardiogram, useClass: PulseReplayCardiogram },
     { provide: ReplayConfidence, useClass: CheckInsReplayConfidence },
     { provide: ReplayIssues, useClass: IssuesReplayIssues },
+    RetroChangeHandlers,
     RetroCardViews,
     GetSprintReplayUseCase,
     GetRetroUseCase,
@@ -59,5 +61,6 @@ import { RetroController } from './presentation/retro.controller.js';
     EditRetroCardUseCase,
     DeleteRetroCardUseCase,
   ],
+  exports: [RetroChangeHandlers],
 })
 export class RetroModule {}

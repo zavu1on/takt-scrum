@@ -261,6 +261,11 @@ const ROUTES: {
     adminOnly: false,
   },
   {
+    method: 'get',
+    path: '/api/organizations/:orgId/projects/:projectKey/updates',
+    adminOnly: false,
+  },
+  {
     method: 'put',
     path: '/api/organizations/:orgId/projects/:projectKey/issues/:issueRef/board-status',
     adminOnly: false,

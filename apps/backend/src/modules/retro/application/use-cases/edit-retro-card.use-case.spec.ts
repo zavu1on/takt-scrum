@@ -12,12 +12,14 @@ import {
 import { InMemoryRetroAuthors } from '../../testing/in-memory-retro-authors.js';
 import { InMemoryRetroSprints } from '../../testing/in-memory-retro-sprints.js';
 import { InMemoryRetroRepository } from '../../testing/in-memory-retro.repository.js';
+import { RetroChangeHandlers, type RetroChange } from '../retro-change-handlers.js';
 import { EditRetroCardUseCase } from './edit-retro-card.use-case.js';
 import { RetroCardViews } from './retro-card-views.js';
 
 describe('EditRetroCardUseCase', () => {
   let retros: InMemoryRetroRepository;
   let editCard: EditRetroCardUseCase;
+  let changed: RetroChange[];
 
   beforeEach(async () => {
     const sprints = new InMemoryRetroSprints();
@@ -27,11 +29,17 @@ describe('EditRetroCardUseCase', () => {
     retros = new InMemoryRetroRepository();
     const authors = new InMemoryRetroAuthors();
     authors.add({ userId: 'vera', name: 'Вера', avatarUrl: null });
+    changed = [];
+    const handlers = new RetroChangeHandlers();
+    handlers.register(async (change) => {
+      changed.push(change);
+    });
     editCard = new EditRetroCardUseCase(
       sprints,
       retros,
       new RetroCardViews(authors),
       new ImmediateUnitOfWork(),
+      handlers,
     );
     const retro = await retros.openForUpdate({
       id: 'retro-1',
@@ -99,5 +107,19 @@ describe('EditRetroCardUseCase', () => {
     await expect(editCard.execute({ ...command, sprintNumber: 99 })).rejects.toThrow(
       RetroSprintNotFoundError,
     );
+  });
+
+  it('tells the other contexts that the retro of the project changed', async () => {
+    await editCard.execute(command);
+
+    expect(changed).toEqual([{ organizationId: 'org-1', projectId: 'project-1' }]);
+  });
+
+  it('tells nothing about a change that is refused', async () => {
+    await expect(editCard.execute({ ...command, userId: 'anna' })).rejects.toThrow(
+      RetroCardNotAuthorError,
+    );
+
+    expect(changed).toEqual([]);
   });
 });
