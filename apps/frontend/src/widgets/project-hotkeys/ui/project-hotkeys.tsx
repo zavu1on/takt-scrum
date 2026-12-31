@@ -33,9 +33,11 @@ export function ProjectHotkeys() {
   // The backlog itself handles `N` while no card covers it.
   const onBacklog = useMatch('/o/:orgSlug/p/:projectKey/backlog') !== null;
   const onBacklogCard = useMatch('/o/:orgSlug/p/:projectKey/issues/:issueKey') !== null;
-  const { search } = useLocation();
-  // The target of the dialog, which asks for a project when there is no current one.
-  const [pending, setPending] = useState<Target | null>(null);
+  const { pathname, search } = useLocation();
+  // The target of the dialog, which asks for a project when there is no current one. The dialog
+  // belongs to the address it was opened at, so «Back» and «Forward» close it.
+  const [pending, setPending] = useState<{ target: Target; pathname: string } | null>(null);
+  if (pending && pending.pathname !== pathname) setPending(null);
 
   function openIn(key: string, target: Target) {
     const base = `/o/${organization?.slug}/p/${key}`;
@@ -52,7 +54,7 @@ export function ProjectHotkeys() {
 
   function open(target: Target) {
     if (currentKey) openIn(currentKey, target);
-    else setPending(target);
+    else setPending({ target, pathname });
   }
 
   // Without a current project the dialog asks for one, and the backlog then checks the permission.
@@ -70,7 +72,7 @@ export function ProjectHotkeys() {
       organizationId={organization.id}
       open={pending !== null}
       onOpenChange={(isOpen) => !isOpen && setPending(null)}
-      onSelect={(key) => pending && openIn(key, pending)}
+      onSelect={(key) => pending && openIn(key, pending.target)}
     />
   );
 }

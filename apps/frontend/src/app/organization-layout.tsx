@@ -17,6 +17,7 @@ export function OrganizationLayout() {
   // The menu is open for one address only, so it does not come back after a navigation.
   const { pathname } = useLocation();
   const [switcherPath, setSwitcherPath] = useState<string | null>(null);
+  if (switcherPath !== null && switcherPath !== pathname) setSwitcherPath(null);
   const setSwitcherOpen = (open: boolean) => setSwitcherPath(open ? pathname : null);
   const openSidebar = useOpenOrgSidebar();
   useHotkey('o', () => openSidebar(() => setSwitcherOpen(true)), {

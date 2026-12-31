@@ -587,6 +587,33 @@ describe('ProjectBacklogPage', () => {
       await userEvent.keyboard(' ');
     }
 
+    it.each([
+      ['dropped', ' '],
+      ['cancelled', '{Escape}'],
+    ])('keeps the hotkeys silent while a row is lifted, until it is %s', async (_, end) => {
+      serve({
+        sections: [
+          makeSprintSection(sprint),
+          { kind: 'backlog', issues: [makeIssue({ key: 'TKT-1' })] },
+        ],
+        velocity: null,
+        velocitySprints: 0,
+      });
+      const { router } = renderWithProviders('/o/acme/p/TKT/backlog');
+      const handle = await screen.findByRole('button', { name: 'Переместить TKT-1' });
+      handle.focus();
+      await userEvent.keyboard(' ');
+
+      await userEvent.keyboard('ngd');
+
+      expect(screen.queryByRole('textbox', { name: 'Новая задача' })).not.toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/o/acme/p/TKT/backlog');
+
+      await userEvent.keyboard(end);
+      await userEvent.keyboard('n');
+      expect(await screen.findByRole('textbox', { name: 'Новая задача' })).toHaveFocus();
+    });
+
     it('puts the filter panel above the first sprint section', async () => {
       serve({
         sections: [makeSprintSection(sprint), { kind: 'backlog', issues: [] }],

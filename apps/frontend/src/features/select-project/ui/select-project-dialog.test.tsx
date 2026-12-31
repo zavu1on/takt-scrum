@@ -86,6 +86,19 @@ describe('the project dialog', () => {
 });
 
 describe('a chosen project without edit_issues', () => {
+  it('says why once in StrictMode', async () => {
+    signedIn({ role: 'viewer', scrumRole: null, permissions: ['view'] });
+    const { router } = renderWithProviders('/o/acme', { strict: true });
+    await screen.findByRole('heading', { level: 1 });
+
+    await userEvent.keyboard('n');
+    await userEvent.click(await screen.findByRole('option', { name: /TKT/ }));
+
+    await screen.findByText('В этом проекте вы не можете создавать задачи');
+    expect(screen.getAllByText('В этом проекте вы не можете создавать задачи')).toHaveLength(1);
+    expect(router.state.location.state).toBeNull();
+  });
+
   it('opens the backlog without the field and says why', async () => {
     signedIn({ role: 'viewer', scrumRole: null, permissions: ['view'] });
     const { router } = await openPage();

@@ -33,8 +33,11 @@ interface BacklogSectionProps {
   focusIssueKey?: string;
   /** Puts the focus on the first row once, like after the open issue was deleted. */
   focusList?: boolean;
-  /** Opens the field of a new issue, like after `N` was pressed on another page of the project. */
-  openNewIssue?: boolean;
+  /**
+   * Opens the field of a new issue each time the number grows, like after `N` was pressed on another
+   * page of the project.
+   */
+  newIssueRequest?: number;
 }
 
 function BacklogSkeleton() {
@@ -57,7 +60,7 @@ export function BacklogSection({
   onOpenIssue,
   focusIssueKey,
   focusList,
-  openNewIssue,
+  newIssueRequest = 0,
 }: BacklogSectionProps) {
   const { t } = useTranslation('backlog');
   const headingId = useId();
@@ -74,8 +77,8 @@ export function BacklogSection({
 
   const openRequested = useEffectEvent(openField);
   useEffect(() => {
-    if (openNewIssue) openRequested();
-  }, [openNewIssue]);
+    if (newIssueRequest > 0) openRequested();
+  }, [newIssueRequest]);
 
   useHotkey(
     'n',

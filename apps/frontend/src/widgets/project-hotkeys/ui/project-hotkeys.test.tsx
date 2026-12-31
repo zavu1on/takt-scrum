@@ -1,5 +1,6 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import type { ProjectAccess } from '@takt/contracts';
 import { commentsAre } from '@/test/comments';
 import { incomingInvitationsAre } from '@/test/invitations';
@@ -8,6 +9,7 @@ import {
   boardSprintIs,
   issueDetailIs,
   labelsAre,
+  makeIssue,
   makeIssueDetail,
   makeSprint,
   myIssuesAre,
@@ -30,7 +32,7 @@ import {
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
 import { activeSprintsAre, makeSprintOverview, sprintOverviewIs } from '@/test/sprints';
-import { makeUser, meAs } from '@/test/users';
+import { makeUser, meAs, meHeld } from '@/test/users';
 import { setViewportWidth } from '@/test/viewport';
 
 const acme = makeOrganizationItem({ name: 'Acme', slug: 'acme' });
@@ -171,6 +173,41 @@ describe('hotkey N', () => {
     expect(screen.queryByRole('textbox', { name: 'Новая задача' })).not.toBeInTheDocument();
   });
 
+  it('shows the field only after the history entry dropped the request, without the session', async () => {
+    signedIn();
+    const { router } = renderWithProviders('/o/acme/p/TKT/board');
+    await screen.findByRole('heading', { name: 'Спринт 1' });
+    const session = meHeld(makeUser());
+    server.use(session.handler);
+
+    await userEvent.keyboard('n');
+
+    expect(await newIssueField()).toHaveFocus();
+    expect(router.state.location.state).toBeNull();
+    session.release();
+  });
+
+  it('opens the field again on a second N from a card of the backlog', async () => {
+    signedIn();
+    server.use(
+      backlogIs([makeIssue({ key: 'TKT-1', title: 'Форма входа' })]),
+      issueDetailIs(makeIssueDetail({ key: 'TKT-1', title: 'Форма входа' })),
+    );
+    const { router } = renderWithProviders('/o/acme/p/TKT/issues/TKT-1');
+    await screen.findByRole('dialog', { name: /TKT-1/ });
+    await userEvent.keyboard('n');
+    await newIssueField();
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(screen.getByText('Форма входа'));
+    await screen.findByRole('dialog', { name: /TKT-1/ });
+
+    await userEvent.keyboard('n');
+
+    expect(await newIssueField()).toHaveFocus();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(router.state.location.state).toBeNull();
+  });
+
   it('does nothing for a Viewer on the board', async () => {
     signedIn(VIEWER);
     const { router } = renderWithProviders('/o/acme/p/TKT/board');
@@ -193,5 +230,25 @@ describe('a project that does not exist', () => {
 
     expect(await screen.findByRole('dialog', { name: 'Выберите проект' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/o/acme/p/NOPE/backlog');
+  });
+});
+
+describe('the project dialog and the history', () => {
+  it('closes on «Back» and stays closed on «Forward»', async () => {
+    signedIn();
+    server.use(http.get('*/api/organizations/:id/members', () => HttpResponse.json([])));
+    const { router } = renderWithProviders('/o/acme');
+    await screen.findByRole('heading', { level: 1 });
+    await act(() => router.navigate('/o/acme/projects'));
+    await screen.findByRole('heading', { level: 1 });
+    await userEvent.keyboard('n');
+    await screen.findByRole('dialog', { name: 'Выберите проект' });
+
+    await act(() => router.navigate(-1));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await act(() => router.navigate(1));
+
+    expect(router.state.location.pathname).toBe('/o/acme/projects');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

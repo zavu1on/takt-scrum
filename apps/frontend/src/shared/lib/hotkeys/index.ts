@@ -1,1 +1,7 @@
-export { HotkeysProvider, useHotkey, useHotkeysSetting, type HotkeyKeys } from './hotkeys';
+export {
+  HotkeysProvider,
+  useHotkey,
+  useHotkeysSetting,
+  usePauseHotkeys,
+  type HotkeyKeys,
+} from './hotkeys';

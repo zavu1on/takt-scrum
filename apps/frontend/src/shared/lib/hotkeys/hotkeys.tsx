@@ -38,7 +38,8 @@ function isTaken(event: KeyboardEvent) {
 
 /**
  * Reads the key in any keyboard layout. A Latin letter is taken as printed, any other letter by the
- * place of the key, so `N` works on the Russian layout. The Russian layout prints `.` and `,` on the
+ * place of the key, so `N` works on the Russian layout. Punctuation is not read by its place, because
+ * on Dvorak `.` sits where `E` is. The Russian layout prints `.` and `,` on the
  * key of `/` and `?`, and the user presses it by the label.
  * @returns The name the key is registered under, or `null` when it cannot be a hotkey.
  */
@@ -46,17 +47,22 @@ function readKey(event: KeyboardEvent): string | null {
   if (event.key === '/' || event.key === '?') return event.key;
   if (/^[a-z]$/i.test(event.key)) return event.key.toLowerCase();
   if (event.code === 'Slash') return event.shiftKey ? '?' : '/';
+  if (!/^\p{L}$/u.test(event.key)) return null;
   return /^Key([A-Z])$/.exec(event.code)?.[1]?.toLowerCase() ?? null;
 }
 
 type Register = (keys: string, handler: () => void) => () => void;
+/** Stops the dispatcher until the returned function is called. */
+type Pause = () => () => void;
 
 interface HotkeysSetting {
   enabled: boolean;
   setEnabled: (enabled: boolean) => void;
 }
 
-const HotkeysContext = createContext<(HotkeysSetting & { register: Register }) | null>(null);
+const HotkeysContext = createContext<
+  (HotkeysSetting & { register: Register; pause: Pause }) | null
+>(null);
 
 /** Holds the registry of hotkeys and the only `keydown` listener of the app. */
 export function HotkeysProvider({ children }: { children: ReactNode }) {
@@ -69,11 +75,19 @@ export function HotkeysProvider({ children }: { children: ReactNode }) {
       else registry.delete(keys);
     };
   });
+  // One token for each active pause, so one user does not end the pause of another.
+  const [pauses] = useState(() => new Set<object>());
+  const [pause] = useState(() => () => {
+    const token = {};
+    pauses.add(token);
+    return () => void pauses.delete(token);
+  });
   // WCAG 2.1.4 asks for a way to turn single-letter keys off. The choice stays in this browser.
   const [enabled, setEnabledState] = useState(() => localStorage.getItem(STORAGE_KEY) !== 'off');
   const value = useMemo(
     () => ({
       register,
+      pause,
       enabled,
       setEnabled(next: boolean) {
         if (next) localStorage.removeItem(STORAGE_KEY);
@@ -81,7 +95,7 @@ export function HotkeysProvider({ children }: { children: ReactNode }) {
         setEnabledState(next);
       },
     }),
-    [register, enabled],
+    [register, pause, enabled],
   );
 
   useEffect(() => {
@@ -95,7 +109,7 @@ export function HotkeysProvider({ children }: { children: ReactNode }) {
       const first = prefix;
       prefix = null;
       clearTimeout(timer);
-      if (isTaken(event)) return;
+      if (pauses.size > 0 || isTaken(event)) return;
       const key = readKey(event);
       if (key === null) return;
       const isLetter = /^[a-z]$/.test(key);
@@ -122,7 +136,7 @@ export function HotkeysProvider({ children }: { children: ReactNode }) {
       document.removeEventListener('keydown', onKeyDown);
       clearTimeout(timer);
     };
-  }, [enabled, registry]);
+  }, [enabled, registry, pauses]);
 
   return <HotkeysContext value={value}>{children}</HotkeysContext>;
 }
@@ -157,4 +171,16 @@ export function useHotkey(
     if (!enabled) return;
     return register(id, () => run());
   }, [enabled, id, register]);
+}
+
+/**
+ * Keeps all hotkeys silent while `paused` is true, like during a drag with the keyboard. Does nothing
+ * without `HotkeysProvider`, where there are no hotkeys to pause.
+ */
+export function usePauseHotkeys(paused: boolean) {
+  const pause = use(HotkeysContext)?.pause;
+
+  useEffect(() => {
+    if (paused) return pause?.();
+  }, [paused, pause]);
 }

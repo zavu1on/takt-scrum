@@ -12,11 +12,13 @@ import {
 import {
   backlogIs,
   issueDetailIs,
+  issueSearchIs,
   issueUpdates,
   boardSprintIs,
   labelsAre,
   makeIssue,
   makeIssueDetail,
+  makeSearchResult,
   makeSprint,
   type UpdateIssueRequest,
 } from '@/test/issues';
@@ -32,6 +34,7 @@ import {
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
 import { makeUser, meAs } from '@/test/users';
+import { setViewportWidth } from '@/test/viewport';
 import { activeSprintsAre, makeSprintOverview, sprintOverviewIs } from '@/test/sprints';
 import type { IssueCard } from '@/entities/issue';
 
@@ -212,6 +215,71 @@ describe('IssuePanel property keys', () => {
     expect(panel.querySelector('kbd')).not.toBeInTheDocument();
     expect(panel.querySelector('[aria-keyshortcuts]')).not.toBeInTheDocument();
     expect(within(panel).getByRole('button', { name: 'Скопировать ключ' })).toBeInTheDocument();
+  });
+});
+
+describe('Esc in the header search over the card', () => {
+  const search = () => screen.getByRole('combobox', { name: 'Поиск задач' });
+
+  let reset: () => void;
+  beforeEach(() => {
+    reset = setViewportWidth(1280);
+  });
+  afterEach(() => reset());
+
+  it.each([1280, 390])('returns the focus to the card at %i px', async (width) => {
+    reset();
+    reset = setViewportWidth(width);
+    const { panel, router } = await openCard();
+    await userEvent.keyboard('/');
+    expect(search()).toHaveFocus();
+
+    await userEvent.keyboard('{Escape}');
+
+    expect(panel).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(PATH);
+    expect(panel).toContainElement(document.activeElement as HTMLElement);
+
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/o/acme/p/TKT/backlog'));
+  });
+
+  it('hides the list of results first, then leaves the field, then closes the card', async () => {
+    server.use(issueSearchIs([makeSearchResult({ key: 'TKT-7', title: 'Падает вход' })]));
+    const { panel, router } = await openCard();
+    await userEvent.keyboard('/');
+    await userEvent.keyboard('вход');
+    await screen.findByRole('option', { name: /TKT-7/ });
+
+    await userEvent.keyboard('{Escape}');
+
+    expect(screen.queryByRole('option', { name: /TKT-7/ })).not.toBeInTheDocument();
+    expect(search()).toHaveFocus();
+    expect(search()).toHaveValue('вход');
+
+    await userEvent.keyboard('{Escape}');
+
+    expect(router.state.location.pathname).toBe(PATH);
+    expect(panel).toContainElement(document.activeElement as HTMLElement);
+    expect(search()).toHaveValue('вход');
+
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/o/acme/p/TKT/backlog'));
+  });
+
+  it('keeps the unsaved text of an editor in the card', async () => {
+    const { panel, router } = await openCard();
+    await userEvent.click(within(panel).getByRole('button', { name: 'Добавьте описание' }));
+    const editor = within(panel).getByRole('textbox', { name: 'Описание' });
+    await userEvent.type(editor, 'черновик');
+    search().focus();
+
+    await userEvent.keyboard('{Escape}');
+
+    expect(router.state.location.pathname).toBe(PATH);
+    expect(editor).toHaveTextContent('черновик');
   });
 });
 

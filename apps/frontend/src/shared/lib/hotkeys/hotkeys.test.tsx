@@ -1,10 +1,15 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
-import { HotkeysProvider, useHotkey, type HotkeyKeys } from '.';
+import { HotkeysProvider, useHotkey, usePauseHotkeys, type HotkeyKeys } from '.';
 
 function Hotkey({ keys, onKey }: { keys: HotkeyKeys; onKey: () => void }) {
   useHotkey(keys, onKey);
+  return null;
+}
+
+function Pause({ paused }: { paused: boolean }) {
+  usePauseHotkeys(paused);
   return null;
 }
 
@@ -75,6 +80,16 @@ describe('hotkeys', () => {
     const shiftKey = hotkey === '?';
     fireEvent.keyDown(document.body, { key, code, shiftKey });
     expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  // Dvorak prints punctuation where the US layout has letters.
+  it.each([
+    ['e', '.', 'KeyE'],
+    ['w', ',', 'KeyW'],
+  ])('does not read «%s» from the key «%s» at %s', (hotkey, key, code) => {
+    const [spy] = setup([hotkey]);
+    fireEvent.keyDown(document.body, { key, code });
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it.each(['dialog', 'alertdialog', 'menu', 'listbox'])(
@@ -174,4 +189,32 @@ describe('hotkey sequences', () => {
       expect(status).toHaveBeenCalledTimes(1);
     },
   );
+});
+
+describe('paused hotkeys', () => {
+  function tree(onKey: () => void, pauses: boolean[]) {
+    return (
+      <HotkeysProvider>
+        <Hotkey keys="n" onKey={onKey} />
+        {pauses.map((paused, i) => (
+          <Pause key={i} paused={paused} />
+        ))}
+      </HotkeysProvider>
+    );
+  }
+
+  it('stays silent while any user of the pause asks for it, also after one of them leaves', async () => {
+    const n = vi.fn<() => void>();
+    const { rerender } = render(tree(n, [true, true]));
+    await userEvent.keyboard('n');
+
+    rerender(tree(n, [false, true]));
+    await userEvent.keyboard('n');
+    expect(n).not.toHaveBeenCalled();
+
+    // The second one is unmounted while it still pauses.
+    rerender(tree(n, [false]));
+    await userEvent.keyboard('n');
+    expect(n).toHaveBeenCalledTimes(1);
+  });
 });

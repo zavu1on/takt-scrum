@@ -42,7 +42,8 @@ function PanelSkeleton() {
 
 /**
  * The card of an issue over the backlog. The panel is not modal: the backlog stays usable, and a
- * click on another row switches the card. `Esc` and the close button call `onClose`.
+ * click on another row switches the card. `Esc` and the close button call `onClose`, but an `Esc`
+ * in the header search only brings the focus back to the card.
  */
 export function IssuePanel({
   organizationId,
@@ -149,6 +150,12 @@ export function IssuePanel({
         onInteractOutside={(event) => event.preventDefault()}
         onEscapeKeyDown={(event) => {
           event.preventDefault();
+          // An `Esc` in the header search only leaves the field. Radix calls this handler only when
+          // the card is the top layer, so the list of results is already hidden by then.
+          if (event.target instanceof Element && event.target.closest('[data-header-search]')) {
+            focusPanel();
+            return;
+          }
           // An `Esc` in an inline editor cancels the editor, and the editor handles it itself.
           if (event.target instanceof Element && event.target.closest('[data-inline-editor]'))
             return;

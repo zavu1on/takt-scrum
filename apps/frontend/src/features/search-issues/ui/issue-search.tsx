@@ -104,6 +104,8 @@ export function IssueSearch({ autoFocus, onDismiss, ref }: IssueSearchProps) {
           <div>
             <CommandInput
               ref={ref}
+              // Tells the card of an issue that an `Esc` here only leaves the field.
+              data-header-search
               placeholder={t('issueSearch.placeholder')}
               value={text}
               onValueChange={(value) => {
