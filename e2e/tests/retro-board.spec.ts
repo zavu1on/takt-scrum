@@ -319,7 +319,13 @@ test.describe('retro of several members', () => {
     await completeSprint1(anna, acme, takt);
 
     const page = await anna.openPage();
+    // Without the stream of the changes the return to the window is the only way to see the card.
+    await page.route('**/projects/TKT/updates', (route) => route.abort());
+    const blocked = page.waitForEvent('requestfailed', (request) =>
+      request.url().endsWith('/updates'),
+    );
     await page.goto(`/o/${acme.slug}/p/TKT/sprints/1/retro`);
+    await blocked;
     const draft = newCardField(page, 'Что попробуем');
     await draft.fill('Кэш сборки');
 
@@ -329,13 +335,14 @@ test.describe('retro of several members', () => {
     await field.fill('Долгие сборки');
     await field.press('Control+Enter');
     await expect(cardsOf(veraPage, 'Что мешало')).toContainText(['Долгие сборки']);
-    // The board has no live updates.
     await expect(cardsOf(page, 'Что мешало')).toHaveCount(0);
+    await expect(page.getByRole('alert')).toHaveCount(0);
 
     await comeBackToTheWindow(page);
 
     await expect(cardsOf(page, 'Что мешало')).toContainText(['Долгие сборки']);
     await expect(draft).toHaveValue('Кэш сборки');
+    await expect(page.getByRole('alert')).toHaveCount(0);
   });
 
   test('the card of a member who left the organization is marked', async ({
