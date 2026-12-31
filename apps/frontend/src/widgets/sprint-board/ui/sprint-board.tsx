@@ -54,7 +54,11 @@ export function SprintBoard({
   // sprint even when the board loses it: the dialog has to report that someone has completed it.
   const [completing, setCompleting] = useState<Sprint | null>(null);
   const columnsRef = useRef<HTMLDivElement>(null);
-  const hasSprint = board.sprint !== null;
+  // The board as it was when a card was lifted. Nothing may move under the hand, so it is drawn
+  // until the drop. The reads go on, and the drop shows the latest of them.
+  const [held, setHeld] = useState<BoardResponse | null>(null);
+  const shown = held ?? board;
+  const hasSprint = shown.sprint !== null;
 
   useEffect(() => {
     if (!focusIssueKey) return;
@@ -65,9 +69,9 @@ export function SprintBoard({
       ?.focus();
   }, [focusIssueKey, hasSprint]);
 
-  const sprint = completing ?? board.sprint;
+  const sprint = completing ?? shown.sprint;
   if (!sprint) return <NoActiveSprint />;
-  const visible = board.issues.filter((issue) => matchesBoardFilter(issue, filter));
+  const visible = shown.issues.filter((issue) => matchesBoardFilter(issue, filter));
   return (
     <div className="flex flex-col gap-4">
       <SprintBoardHeader
@@ -84,10 +88,15 @@ export function SprintBoard({
         options={options}
         currentUserId={user?.id}
       />
-      {board.issues.length > 0 && visible.length === 0 && (
+      {shown.issues.length > 0 && visible.length === 0 && (
         <p className="text-muted-foreground">{t('filters.noMatch')}</p>
       )}
-      <BoardDndProvider organizationId={organizationId} projectKey={projectKey} canMove={canMove}>
+      <BoardDndProvider
+        organizationId={organizationId}
+        projectKey={projectKey}
+        canMove={canMove}
+        onDragChange={(dragging) => setHeld(dragging ? board : null)}
+      >
         <div ref={columnsRef} className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
           {BOARD_COLUMNS.map((status) => {
             const inColumn = (issue: (typeof visible)[number]) =>
@@ -98,7 +107,7 @@ export function SprintBoard({
                 <BoardColumn
                   status={status}
                   shown={issues.length}
-                  count={board.issues.filter(inColumn).length}
+                  count={shown.issues.filter(inColumn).length}
                   isFiltered={isActive}
                 >
                   {issues.map((issue) => (

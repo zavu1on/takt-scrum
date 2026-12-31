@@ -68,10 +68,10 @@ apps/frontend/src/
 │   ├── api/http.ts                 # apiFetch: fetch и проверка ответа Zod-схемой
 │   ├── i18n/                       # экземпляр i18next, словари locales/{ru,en}/*.json
 │   ├── ui/                         # компоненты shadcn и свои (logo, expandable)
-│   ├── lib/                        # утилиты, например cn, theme, timezones
+│   ├── lib/                        # утилиты, например cn, theme, timezones, event-stream
 │   ├── hooks/
 │   └── config/
-└── test/                           # renderWithProviders, MSW server, setup
+└── test/                           # renderWithProviders, MSW server, подмена EventSource, setup
 ```
 
 Правила FSD:
@@ -88,6 +88,7 @@ apps/frontend/src/
 - Серверное состояние хранится только в TanStack Query. Query-хуки и queryKey-фабрика сущности лежат в `entities/<entity>/api`, мутации лежат в `features/<feature>/api`.
 - Все запросы идут через `apiFetch` из `@/shared/api/http` со схемой ответа из `@takt/contracts`. Прямой `fetch` в компонентах запрещён.
 - После мутации инвалидируются ключи затронутых сущностей через их queryKey-фабрику.
+- Чужие изменения доска и ретро получают из потока проекта через `useProjectUpdates` из `@/entities/project` ([ADR 09](../../docs/decisions/09-live-updates-over-sse.md)). Сообщение потока называет только вид изменённых данных, и `onChange` инвалидирует ключ той страницы, которая открыта. Опрос по таймеру и свой `EventSource` не заводятся: соединение, его паузы и закрытие в скрытой вкладке держит хук `shared/lib/event-stream`, а новый вид данных добавляется в `projectUpdateSchema`. В тестах `EventSource` заменён классом из `src/test/event-source.ts`, и тест сам открывает соединение, шлёт сообщение и обрывает его.
 - Глобальное клиентское состояние (например, тема) хранится в React Context в `app` или `shared`. Текущая организация не хранится в Context: хук `useCurrentOrganization()` из `entities/organization` читает slug из адреса `/o/:orgSlug/*` и находит организацию в кеше `organizationsQuery`. Локальное состояние живёт в `useState` компонента.
 - Формы строятся на React Hook Form с `zodResolver`. Схема формы берётся из `@takt/contracts` или строится на её основе в `model/` фичи.
 - Защищённые маршруты проверяют сессию в loader'ах React Router. Клиент Better Auth создаётся через `createAuthClient` из `better-auth/react`.

@@ -26,6 +26,8 @@ interface BoardDndProviderProps {
   projectKey: string;
   /** Tells whether the user has the `move_issues` permission. Without it nothing can be dragged. */
   canMove: boolean;
+  /** Called with `true` when a card is lifted and with `false` when it is dropped or let go. */
+  onDragChange?: (dragging: boolean) => void;
   children: ReactNode;
 }
 
@@ -46,6 +48,7 @@ export function BoardDndProvider({
   organizationId,
   projectKey,
   canMove,
+  onDragChange,
   children,
 }: BoardDndProviderProps) {
   const { t } = useTranslation(['board', 'issue']);
@@ -71,10 +74,16 @@ export function BoardDndProvider({
 
   function handleDragStart({ active }: DragStartEvent) {
     setLifted((active.data.current as DragCardData | undefined)?.issue ?? null);
+    onDragChange?.(true);
+  }
+
+  function release() {
+    setLifted(null);
+    onDragChange?.(false);
   }
 
   function handleDragEnd({ active, over }: DragEndEvent) {
-    setLifted(null);
+    release();
     const card = active.data.current as DragCardData | undefined;
     const status = over?.id as BoardStatus | undefined;
     if (!card || !status || !BOARD_STATUSES.includes(status)) return;
@@ -92,7 +101,7 @@ export function BoardDndProvider({
         accessibility={boardAnnouncements(t)}
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
-        onDragCancel={() => setLifted(null)}
+        onDragCancel={release}
       >
         {children}
         {/* No drop animation: the card is not yet in its new column at the drop, so the copy

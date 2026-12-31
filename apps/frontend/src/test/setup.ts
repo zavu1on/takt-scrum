@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { afterAll, afterEach, beforeEach } from 'vitest';
 import { i18n } from '@/shared/i18n';
 import { checkInDigestIs, checkInDraftIs, myCheckInIs, todayCheckInsAre } from './check-ins';
+import { FakeEventSource } from './event-source';
 import { sprintPulseIs } from './pulse';
 import { retroIs, sprintReplayIs } from './retro';
 import { server } from './server';
@@ -56,9 +57,13 @@ afterEach(() => {
   toast.dismiss();
   server.resetHandlers();
   localStorage.clear();
+  FakeEventSource.instances = [];
   document.documentElement.classList.remove('dark');
 });
 afterAll(() => server.close());
+
+// jsdom does not implement EventSource, which the board and the retro use for live updates.
+globalThis.EventSource = FakeEventSource as unknown as typeof EventSource;
 
 // jsdom does not implement matchMedia.
 Object.defineProperty(window, 'matchMedia', {

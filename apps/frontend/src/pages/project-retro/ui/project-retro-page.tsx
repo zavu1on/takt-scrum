@@ -1,10 +1,10 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { useCurrentOrganization } from '@/entities/organization';
-import { hasProjectPermission, projectQuery } from '@/entities/project';
-import { retroQuery } from '@/entities/retro';
+import { hasProjectPermission, projectQuery, useProjectUpdates } from '@/entities/project';
+import { retroKeys, retroQuery } from '@/entities/retro';
 import { isSprintNumber, SprintNotFound } from '@/entities/sprint';
 import { ApiRequestError } from '@/shared/api/http';
 import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
@@ -63,6 +63,17 @@ export function ProjectRetroPage() {
   const retro = useQuery({
     ...retroQuery(organization?.id ?? '', projectKey, sprintNumber),
     enabled: Boolean(organization) && validNumber,
+  });
+  const queryClient = useQueryClient();
+  useProjectUpdates({
+    organizationId: organization?.id ?? '',
+    projectKey,
+    kind: 'retro',
+    enabled: Boolean(retro.data),
+    onChange: () =>
+      void queryClient.invalidateQueries({
+        queryKey: retroKeys.board(organization?.id ?? '', projectKey, sprintNumber),
+      }),
   });
   if (!organization) return null;
   const unknown = retro.error instanceof ApiRequestError && retro.error.status === 404;

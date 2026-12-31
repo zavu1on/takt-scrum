@@ -1,9 +1,9 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams } from 'react-router';
-import { boardQuery } from '@/entities/issue';
+import { boardQuery, issueKeys } from '@/entities/issue';
 import { organizationQuery, useCurrentOrganization } from '@/entities/organization';
-import { hasProjectPermission, projectQuery } from '@/entities/project';
+import { hasProjectPermission, projectQuery, useProjectUpdates } from '@/entities/project';
 import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 import { Skeleton } from '@/shared/ui/skeleton';
@@ -53,6 +53,17 @@ export function ProjectBoardPage() {
     readAt: board.dataUpdatedAt,
     // A read that is still running is not started again.
     refresh: () => void board.refetch({ cancelRefetch: false }),
+  });
+  const queryClient = useQueryClient();
+  useProjectUpdates({
+    organizationId,
+    projectKey,
+    kind: 'board',
+    enabled: Boolean(board.data),
+    onChange: () =>
+      void queryClient.invalidateQueries({
+        queryKey: issueKeys.board(organizationId, projectKey),
+      }),
   });
   if (!organization) return null;
   // The board needs both: its cards, and the time zone of the organization for the header.
