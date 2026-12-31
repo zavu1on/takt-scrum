@@ -7,6 +7,7 @@ import {
   projectResponseSchema,
   projectsResponseSchema,
 } from '@takt/contracts';
+import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createTestApp } from '../../../../test/create-test-app.js';
 import { organizationTestKit } from '../../../../test/organization-test-helpers.js';
@@ -46,6 +47,25 @@ describe('example project (integration)', () => {
   };
 
   describe('POST /api/organizations/:orgId/projects/example', () => {
+    it('describes the request body with the languages ru and en in the OpenAPI document', async () => {
+      const res = await request(app.getHttpServer()).get('/api/docs-json').expect(200);
+
+      const path = '/api/organizations/{orgId}/projects/example';
+      expect(res.body.paths[path].post.requestBody).toEqual({
+        required: true,
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              properties: { locale: { type: 'string', enum: ['ru', 'en'] } },
+              required: ['locale'],
+              additionalProperties: false,
+            },
+          },
+        },
+      });
+    });
+
     it('creates the project "Пример" with the key PRM and the creator as its Lead', async () => {
       const w = await world();
 
@@ -57,6 +77,8 @@ describe('example project (integration)', () => {
       ]);
       expect(projectResponseSchema.parse(await w.get('/PRM'))).toMatchObject({
         name: 'Пример',
+        description:
+          'Сервис записи на занятия. Клиенты смотрят расписание, записываются на занятия и получают напоминания.',
         defaultSprintDays: 14,
         myRole: 'lead',
       });
@@ -170,6 +192,9 @@ describe('example project (integration)', () => {
       expect(res.body).toEqual({ key: 'EXM' });
       const project = projectResponseSchema.parse(await w.get('/EXM'));
       expect(project.name).toBe('Example');
+      expect(project.description).toBe(
+        'A class booking service. Clients see the schedule, book classes and get reminders.',
+      );
       const titles = (await w.backlog('EXM')).sections[0]!.issues.map((issue) => issue.title);
       expect(titles.slice(0, 4)).toEqual([
         'Class schedule',
@@ -191,9 +216,11 @@ describe('example project (integration)', () => {
     ])('rejects %s with VALIDATION_ERROR and creates nothing', async (_title, body) => {
       const w = await world();
 
-      const res = await w.create(body).expect(400);
+      const res = await w.create(body).set('x-request-id', 'bad-language').expect(400);
 
-      expect(apiErrorSchema.parse(res.body).code).toBe('VALIDATION_ERROR');
+      const error = apiErrorSchema.parse(res.body);
+      expect(error.code).toBe('VALIDATION_ERROR');
+      expect(error.requestId).toBe('bad-language');
       expect(await w.projectCount()).toBe(0);
     });
   });

@@ -1,5 +1,5 @@
-import { Body, Controller, Post } from '@nestjs/common';
-import { ApiCreatedResponse, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Post, UseFilters } from '@nestjs/common';
+import { ApiBody, type ApiBodyOptions, ApiCreatedResponse, ApiTags } from '@nestjs/swagger';
 import {
   type ExampleProjectResponse,
   createExampleProjectRequestSchema,
@@ -15,13 +15,22 @@ import {
 import type { ExampleCreatorRole } from '../application/ports/example-projects.js';
 import { CreateExampleProjectUseCase } from '../application/use-cases/create-example-project.use-case.js';
 import type { ExampleLocales } from '../domain/example-backlog.js';
-import { UnknownExampleLocaleError } from '../domain/issues.errors.js';
+import {
+  InvalidExampleRequestException,
+  InvalidExampleRequestFilter,
+} from './invalid-example-request.js';
 
 const CREATOR_ROLES: Record<OrganizationRoles, ExampleCreatorRole> = {
   [OrganizationRoles.Owner]: 'owner',
   [OrganizationRoles.Admin]: 'admin',
   [OrganizationRoles.Member]: 'member',
 };
+
+// `@Body` has no schema here, so Swagger gets it from `@ApiBody`. The conversion is the one that
+// Swagger itself applies to `@Body({ schema })`.
+const REQUEST_BODY_SCHEMA = createExampleProjectRequestSchema['~standard'].jsonSchema.input({
+  target: 'openapi-3.0',
+}) as Extract<ApiBodyOptions, { schema: unknown }>['schema'];
 
 @ApiTags('projects')
 @Controller('organizations/:orgId/projects/example')
@@ -30,6 +39,8 @@ export class ExampleProjectController {
   constructor(private readonly createExample: CreateExampleProjectUseCase) {}
 
   @Post()
+  @UseFilters(InvalidExampleRequestFilter)
+  @ApiBody({ required: true, schema: REQUEST_BODY_SCHEMA })
   @ApiCreatedResponse({ standardSchema: exampleProjectResponseSchema })
   create(
     @CurrentUser() user: AuthenticatedUser,
@@ -40,7 +51,7 @@ export class ExampleProjectController {
   ): Promise<ExampleProjectResponse> {
     const request = createExampleProjectRequestSchema.safeParse(body);
     if (!request.success) {
-      throw new UnknownExampleLocaleError('The body must be { locale: "ru" | "en" }');
+      throw new InvalidExampleRequestException('The body must be { locale: "ru" | "en" }');
     }
     return this.createExample.execute({
       organizationId: actor.organizationId,

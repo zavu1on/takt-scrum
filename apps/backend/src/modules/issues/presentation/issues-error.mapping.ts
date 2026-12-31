@@ -27,14 +27,12 @@ import {
   IssueNotOnBoardError,
   InvalidIssueTitleError,
   InvalidStoryPointsError,
-  UnknownExampleLocaleError,
 } from '../domain/issues.errors.js';
 
-type IssueErrorMapping = DomainErrorMapping & { code?: IssueErrorCode | 'VALIDATION_ERROR' };
+type IssueErrorMapping = DomainErrorMapping & { code?: IssueErrorCode };
 
 /** HTTP status and `code` of the domain errors of the issues context. */
 export const ISSUE_ERROR_MAPPINGS: readonly IssueErrorMapping[] = [
-  { error: UnknownExampleLocaleError, statusCode: 400, code: 'VALIDATION_ERROR' },
   { error: InvalidIssueTitleError, statusCode: 400 },
   { error: InvalidStoryPointsError, statusCode: 400 },
   { error: EpicCannotBeEstimatedError, statusCode: 400, code: 'EPIC_CANNOT_BE_ESTIMATED' },
