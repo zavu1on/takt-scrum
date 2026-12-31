@@ -163,5 +163,12 @@
     "loading": "Searching…",
     "empty": "Nothing found",
     "error": "Search failed"
+  },
+  "copy": {
+    "key": "Copy key",
+    "link": "Copy link",
+    "keyCopied": "Key {{key}} copied",
+    "linkCopied": "Link copied",
+    "failed": "Could not copy"
   }
 }

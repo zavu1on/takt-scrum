@@ -1,5 +1,6 @@
 import { commentsAre } from '@/test/comments';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ProjectAccess } from '@takt/contracts';
 import {
   makeOrganizationDetail,
@@ -51,6 +52,19 @@ const value = (panel: HTMLElement, name: string) => {
 };
 
 describe('IssuePanel', () => {
+  it('opens the cheat sheet on «?» and stays open after Esc closes the sheet', async () => {
+    const panel = await openCard(makeIssueDetail({ key: 'TKT-1', title: 'Настроить CI' }));
+    const focused = document.activeElement;
+    await userEvent.keyboard('?');
+    expect(await screen.findByRole('dialog', { name: 'Горячие клавиши' })).toBeInTheDocument();
+
+    await userEvent.keyboard('{Escape}');
+
+    expect(screen.queryByRole('dialog', { name: 'Горячие клавиши' })).not.toBeInTheDocument();
+    expect(panel).toBeInTheDocument();
+    await waitFor(() => expect(focused).toHaveFocus());
+  });
+
   it('shows a new issue with the default values', async () => {
     const panel = await openCard(
       makeIssueDetail({ key: 'TKT-1', type: 'task', title: 'Настроить CI', storyPoints: 3 }),

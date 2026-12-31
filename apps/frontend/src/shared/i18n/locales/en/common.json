@@ -44,6 +44,7 @@
   },
   "userMenu": {
     "settings": "Settings",
+    "hotkeys": "Keyboard shortcuts",
     "theme": "Theme"
   },
   "settings": {

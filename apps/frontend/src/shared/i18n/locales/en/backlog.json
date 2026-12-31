@@ -23,7 +23,8 @@
     "retry": "Retry"
   },
   "create": {
-    "button": "Create issue"
+    "button": "Create issue",
+    "denied": "You cannot create issues in this project"
   },
   "quick": {
     "label": "New issue",

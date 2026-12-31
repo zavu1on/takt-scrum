@@ -14,6 +14,8 @@ interface RenderOptions {
   locale?: Locale | null;
   /** The client of the app. By default one without retries and with an instantly stale cache. */
   queryClient?: QueryClient;
+  /** Renders in React StrictMode, like the app does. */
+  strict?: boolean;
 }
 
 export function renderWithProviders(
@@ -23,6 +25,7 @@ export function renderWithProviders(
     queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
     }),
+    strict = false,
   }: RenderOptions = {},
 ) {
   if (locale) {
@@ -39,6 +42,7 @@ export function renderWithProviders(
         <RouterProvider router={router} />
       </QueryClientProvider>
     </ThemeProvider>,
+    { reactStrictMode: strict },
   );
   return { ...result, router, queryClient };
 }

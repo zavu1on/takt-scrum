@@ -17,14 +17,31 @@ import {
   TypePicker,
   useUpdateIssueMutation,
 } from '@/features/edit-issue';
+import { useHotkeysSetting } from '@/shared/lib/hotkeys';
 import { Button } from '@/shared/ui/button';
+import { Kbd } from '@/shared/ui/kbd';
 import { IssueBlockerBanner } from './issue-blocker-banner';
 import { IssueComments } from './issue-comments';
 
-function Property({ name, children }: { name: string; children: ReactNode }) {
+interface PropertyProps {
+  name: string;
+  /** The letter of the key that opens the list, when the key works. */
+  hint?: string;
+  children: ReactNode;
+}
+
+function Property({ name, hint, children }: PropertyProps) {
   return (
     <>
-      <dt className="text-muted-foreground">{name}</dt>
+      <dt className="flex items-center justify-between gap-1 text-muted-foreground">
+        {name}
+        {hint && (
+          // The trigger of the list already tells the key to screen readers.
+          <Kbd aria-hidden className="hidden md:inline-flex">
+            {hint}
+          </Kbd>
+        )}
+      </dt>
       <dd className="flex min-w-0 flex-wrap items-center gap-1.5">{children}</dd>
     </>
   );
@@ -65,6 +82,9 @@ export function IssueCardBody({
   const { t } = useTranslation('issue');
   const { t: tBacklog } = useTranslation('backlog');
   const update = useUpdateIssueMutation(organizationId, projectKey, card.key);
+  const { enabled: hotkeysEnabled } = useHotkeysSetting();
+  // Only a property that can be changed renders a list, and only the list has a key.
+  const hint = (letter: string) => (canEdit && hotkeysEnabled ? letter : undefined);
   const isEpic = card.type === 'epic';
   const dash = <span className="text-muted-foreground">{t('notApplicable')}</span>;
 
@@ -123,10 +143,12 @@ export function IssueCardBody({
           }
         />
       )}
-      <dl className="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 text-sm">
-        <Property name={t('fields.status')}>
+      {/* The wider column from 768 px has room for the key hint next to the longest name. */}
+      <dl className="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 text-sm md:grid-cols-[7.5rem_minmax(0,1fr)]">
+        <Property name={t('fields.status')} hint={hint('S')}>
           {canEdit ? (
             <StatusPicker
+              hotkey="s"
               value={card.status}
               onChange={(next) => update.mutate({ changes: { status: next } })}
             >
@@ -136,9 +158,10 @@ export function IssueCardBody({
             status
           )}
         </Property>
-        <Property name={t('fields.priority')}>
+        <Property name={t('fields.priority')} hint={hint('P')}>
           {canEdit ? (
             <PriorityPicker
+              hotkey="p"
               value={card.priority}
               onChange={(next) => update.mutate({ changes: { priority: next } })}
             >
@@ -160,11 +183,12 @@ export function IssueCardBody({
             type
           )}
         </Property>
-        <Property name={t('fields.estimate')}>
+        <Property name={t('fields.estimate')} hint={isEpic ? undefined : hint('E')}>
           {isEpic ? (
             dash
           ) : canEdit ? (
             <EstimatePicker
+              hotkey="e"
               value={card.storyPoints}
               onChange={(next) => update.mutate({ changes: { storyPoints: next } })}
             >
@@ -174,9 +198,10 @@ export function IssueCardBody({
             estimate
           )}
         </Property>
-        <Property name={t('fields.assignee')}>
+        <Property name={t('fields.assignee')} hint={hint('A')}>
           {canEdit ? (
             <AssigneePicker
+              hotkey="a"
               organizationId={organizationId}
               projectKey={projectKey}
               value={card.assignee}
@@ -211,10 +236,11 @@ export function IssueCardBody({
             epicValue
           )}
         </Property>
-        <Property name={t('fields.labels')}>
+        <Property name={t('fields.labels')} hint={hint('L')}>
           {labelChips}
           {canEdit && (
             <LabelPicker
+              hotkey="l"
               organizationId={organizationId}
               projectKey={projectKey}
               value={card.labels}

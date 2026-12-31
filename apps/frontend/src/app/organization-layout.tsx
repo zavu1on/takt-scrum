@@ -1,15 +1,27 @@
-import { Outlet } from 'react-router';
+import { useState } from 'react';
+import { Outlet, useLocation } from 'react-router';
 import { useCurrentOrganization } from '@/entities/organization';
 import { useRecordOrganizationVisit } from '@/features/record-organization-visit';
 import { OrgNotFoundPage } from '@/pages/org-not-found';
 import { OrganizationSwitcher } from '@/widgets/organization-switcher';
-import { OrgSidebar } from '@/widgets/org-sidebar';
+import { OrgSidebar, useOpenOrgSidebar } from '@/widgets/org-sidebar';
+import { ProjectHotkeys } from '@/widgets/project-hotkeys';
+import { useHotkey } from '@/shared/lib/hotkeys';
 import { Skeleton } from '@/shared/ui/skeleton';
 
 /** Layout of `/o/:orgSlug/*`: finds the organization by slug, records the visit and shows the page. */
 export function OrganizationLayout() {
   const { organization, isPending } = useCurrentOrganization();
   useRecordOrganizationVisit(organization?.id);
+
+  // The menu is open for one address only, so it does not come back after a navigation.
+  const { pathname } = useLocation();
+  const [switcherPath, setSwitcherPath] = useState<string | null>(null);
+  const setSwitcherOpen = (open: boolean) => setSwitcherPath(open ? pathname : null);
+  const openSidebar = useOpenOrgSidebar();
+  useHotkey('o', () => openSidebar(() => setSwitcherOpen(true)), {
+    enabled: Boolean(organization),
+  });
 
   if (isPending) {
     return (
@@ -21,10 +33,15 @@ export function OrganizationLayout() {
   if (!organization) return <OrgNotFoundPage />;
   return (
     <div className="flex">
-      <OrgSidebar switcher={<OrganizationSwitcher />} />
+      <OrgSidebar
+        switcher={
+          <OrganizationSwitcher open={switcherPath === pathname} onOpenChange={setSwitcherOpen} />
+        }
+      />
       <div className="min-w-0 flex-1">
         <Outlet />
       </div>
+      <ProjectHotkeys />
     </div>
   );
 }

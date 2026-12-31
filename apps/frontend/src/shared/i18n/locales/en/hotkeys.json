@@ -1,0 +1,32 @@
+{
+  "title": "Keyboard shortcuts",
+  "description": "All keys and what they do",
+  "enabled": "Enable keyboard shortcuts",
+  "then": "then",
+  "groups": {
+    "organization": "Any page of the organization",
+    "card": "Issue card",
+    "backlog": "Backlog",
+    "board": "Board"
+  },
+  "actions": {
+    "newIssue": "New issue",
+    "search": "Search issues",
+    "organizations": "Organization switcher",
+    "toBacklog": "Project backlog",
+    "toBoard": "Project board",
+    "toSprint": "Active sprint",
+    "toReports": "Project reports",
+    "sheet": "Keyboard shortcuts",
+    "copyKey": "Copy the issue key",
+    "assignee": "Assignee",
+    "status": "Status",
+    "priority": "Priority",
+    "estimate": "Estimate",
+    "labels": "Labels",
+    "moveUp": "Move the issue up",
+    "moveDown": "Move the issue down",
+    "moveRight": "Move the card right",
+    "moveLeft": "Move the card left"
+  }
+}

@@ -1,1 +1,6 @@
-export { OrgSidebar, OrgSidebarProvider, OrgSidebarTrigger } from './ui/org-sidebar';
+export {
+  OrgSidebar,
+  OrgSidebarProvider,
+  OrgSidebarTrigger,
+  useOpenOrgSidebar,
+} from './ui/org-sidebar';

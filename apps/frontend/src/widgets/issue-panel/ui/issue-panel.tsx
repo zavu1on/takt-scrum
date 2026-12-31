@@ -9,6 +9,7 @@ import { Button } from '@/shared/ui/button';
 import { Sheet, SheetContent, SheetTitle } from '@/shared/ui/sheet';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { BlockIssuePopover } from '@/features/block-issue';
+import { CopyIssueReference } from '@/features/copy-issue-reference';
 import { EditableTitle, useUpdateIssueMutation } from '@/features/edit-issue';
 import { IssueActionsMenu } from './issue-actions-menu';
 import { IssueCardBody } from './issue-card-body';
@@ -132,6 +133,8 @@ export function IssuePanel({
       <SheetContent
         ref={contentRef}
         showCloseButton={false}
+        // The card is not modal, so the hotkeys of the page keep working next to it.
+        data-hotkeys-passthrough
         aria-labelledby={headerId}
         aria-describedby={undefined}
         aria-busy={isPending}
@@ -160,7 +163,10 @@ export function IssuePanel({
             </span>
           )}
           <div className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
-            <span className="text-sm font-medium text-muted-foreground">{issueKey}</span>
+            <div className="flex items-center gap-1">
+              <span className="text-sm font-medium text-muted-foreground">{issueKey}</span>
+              {card && <CopyIssueReference issueKey={card.key} />}
+            </div>
             {card ? (
               <EditableTitle
                 key={card.id}

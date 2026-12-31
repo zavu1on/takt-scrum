@@ -1,6 +1,15 @@
 import type { OrganizationRole } from '@takt/contracts';
 import { Home, Menu, Settings } from 'lucide-react';
-import { createContext, use, useMemo, useState, type ComponentType, type ReactNode } from 'react';
+import {
+  createContext,
+  use,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavLink, useLocation, useMatch } from 'react-router';
 import { useCurrentOrganization } from '@/entities/organization';
@@ -16,6 +25,8 @@ const WIDE_SCREEN = '(min-width: 1024px)';
 interface SidebarState {
   isOpen: boolean;
   setOpen: (open: boolean) => void;
+  /** Runs once, when the sidebar has opened over the page and taken the focus. */
+  afterOpenRef: RefObject<(() => void) | null>;
 }
 
 const SidebarContext = createContext<SidebarState | null>(null);
@@ -31,14 +42,34 @@ export function OrgSidebarProvider({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   // The sheet is open for one address only, so any navigation closes it.
   const [openPath, setOpenPath] = useState<string | null>(null);
+  const afterOpenRef = useRef<(() => void) | null>(null);
   const value = useMemo<SidebarState>(
     () => ({
       isOpen: openPath === pathname,
       setOpen: (open) => setOpenPath(open ? pathname : null),
+      afterOpenRef,
     }),
     [openPath, pathname],
   );
   return <SidebarContext value={value}>{children}</SidebarContext>;
+}
+
+/**
+ * Opens the sidebar over the page, and then runs `onReady`. On a wide screen the sidebar is on the
+ * page already, so `onReady` runs at once.
+ */
+export function useOpenOrgSidebar(): (onReady: () => void) => void {
+  const isWide = useMediaQuery(WIDE_SCREEN);
+  const { setOpen, afterOpenRef } = useSidebarState();
+  return (onReady) => {
+    if (isWide) {
+      onReady();
+      return;
+    }
+    // A layer that mounts together with the sheet would lose the focus to it.
+    afterOpenRef.current = onReady;
+    setOpen(true);
+  };
 }
 
 /** The menu button of the header. It shows only on a narrow screen of an organization page. */
@@ -135,7 +166,7 @@ export function OrgSidebar({ switcher }: { switcher?: ReactNode }) {
   const { t } = useTranslation('organizations');
   const { organization } = useCurrentOrganization();
   const isWide = useMediaQuery(WIDE_SCREEN);
-  const { isOpen, setOpen } = useSidebarState();
+  const { isOpen, setOpen, afterOpenRef } = useSidebarState();
 
   if (!organization) return null;
   const content = <SidebarContent organization={organization} switcher={switcher} />;
@@ -149,7 +180,14 @@ export function OrgSidebar({ switcher }: { switcher?: ReactNode }) {
   }
   return (
     <Sheet open={isOpen} onOpenChange={setOpen}>
-      <SheetContent side="left" className="pt-10">
+      <SheetContent
+        side="left"
+        className="pt-10"
+        onOpenAutoFocus={() => {
+          afterOpenRef.current?.();
+          afterOpenRef.current = null;
+        }}
+      >
         <SheetHeader className="sr-only">
           <SheetTitle>{t('sidebar.title')}</SheetTitle>
           <SheetDescription>{t('sidebar.title')}</SheetDescription>

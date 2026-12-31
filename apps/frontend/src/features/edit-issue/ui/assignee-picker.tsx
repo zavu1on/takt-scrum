@@ -14,6 +14,8 @@ interface AssigneePickerProps {
   onChange: (assignee: IssueUser | null) => void;
   /** What the trigger shows. */
   children: ReactNode;
+  /** The letter that opens the list. */
+  hotkey?: string;
 }
 
 /**
@@ -26,6 +28,7 @@ export function AssigneePicker({
   value,
   onChange,
   children,
+  hotkey,
 }: AssigneePickerProps) {
   const { t } = useTranslation('issue');
   const { data: members = [] } = useQuery(projectMembersQuery(organizationId, projectKey));
@@ -33,6 +36,7 @@ export function AssigneePicker({
   return (
     <Picker
       field={t('fields.assignee')}
+      hotkey={hotkey}
       valueText={value?.name ?? t('empty.assignee')}
       searchLabel={t('assignee.search')}
       emptyText={t('assignee.empty')}

@@ -1,5 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams } from 'react-router';
+import { toast } from 'sonner';
 import { useCurrentOrganization } from '@/entities/organization';
 import { BacklogFilterPanel } from '@/features/filter-issues';
 import { IssueDragProvider } from '@/features/rank-issue';
@@ -14,10 +17,15 @@ import { IssuePanel } from '@/widgets/issue-panel';
  * `.../issues/:issueKey` the card of the issue opens over it.
  */
 export function ProjectBacklogPage() {
+  const { t } = useTranslation('backlog');
   const { projectKey = '', issueKey } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const state = location.state as { focusIssueKey?: string; focusList?: boolean } | null;
+  const state = location.state as {
+    focusIssueKey?: string;
+    focusList?: boolean;
+    newIssue?: boolean;
+  } | null;
   const focusIssueKey = state?.focusIssueKey;
   // The address parameters hold the backlog filter, so every move between the list and a card keeps them.
   const { search } = location;
@@ -27,6 +35,16 @@ export function ProjectBacklogPage() {
     ...projectQuery(organization?.id ?? '', projectKey),
     enabled: Boolean(organization),
   });
+  const canCreate = hasProjectPermission(project, 'edit_issues');
+  const newIssue = state?.newIssue === true && project !== undefined;
+  // The request is used once: without this, a reload and «Back» would open the field again.
+  // It runs after the effects of the sections, which have read the request by then.
+  useEffect(() => {
+    if (!newIssue) return;
+    void navigate({ pathname: location.pathname, search }, { replace: true });
+    // The `id` keeps one message when StrictMode runs the effect twice.
+    if (!canCreate) toast.info(t('create.denied'), { id: 'new-issue-denied' });
+  }, [newIssue, canCreate, navigate, location.pathname, search, t]);
   if (!organization) return null;
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-6 md:px-6">
@@ -50,7 +68,8 @@ export function ProjectBacklogPage() {
         <BacklogSection
           organizationId={organization.id}
           projectKey={projectKey}
-          canCreate={hasProjectPermission(project, 'edit_issues')}
+          canCreate={canCreate}
+          openNewIssue={newIssue && canCreate}
           canRank={hasProjectPermission(project, 'rank_backlog')}
           openIssueKey={issueKey}
           onOpenIssue={(key) => void navigate({ pathname: toIssue(key), search })}

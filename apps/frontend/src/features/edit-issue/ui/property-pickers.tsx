@@ -9,13 +9,21 @@ interface ValuePickerProps<V> {
   onChange: (value: V) => void;
   /** What the trigger shows. */
   children: ReactNode;
+  /** The letter that opens the list. */
+  hotkey?: string;
 }
 
-export function StatusPicker({ value, onChange, children }: ValuePickerProps<IssueCard['status']>) {
+export function StatusPicker({
+  value,
+  onChange,
+  children,
+  hotkey,
+}: ValuePickerProps<IssueCard['status']>) {
   const { t } = useTranslation('issue');
   return (
     <Picker
       field={t('fields.status')}
+      hotkey={hotkey}
       valueText={t(`status.${value}`)}
       items={(close) =>
         ISSUE_STATUSES.map((status) => (
@@ -44,11 +52,13 @@ export function PriorityPicker({
   value,
   onChange,
   children,
+  hotkey,
 }: ValuePickerProps<IssueCard['priority']>) {
   const { t } = useTranslation('issue');
   return (
     <Picker
       field={t('fields.priority')}
+      hotkey={hotkey}
       valueText={t(`priority.${value}`)}
       items={(close) =>
         ISSUE_PRIORITIES.map((priority) => (
@@ -106,6 +116,7 @@ export function EstimatePicker({
   value,
   onChange,
   children,
+  hotkey,
 }: ValuePickerProps<IssueCard['storyPoints']>) {
   const { t } = useTranslation('issue');
   const options = [null, ...STORY_POINTS_SCALE] as const;
@@ -114,6 +125,7 @@ export function EstimatePicker({
   return (
     <Picker
       field={t('fields.estimate')}
+      hotkey={hotkey}
       valueText={text(value)}
       items={(close) =>
         options.map((points) => (

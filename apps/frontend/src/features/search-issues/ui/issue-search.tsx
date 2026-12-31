@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import type { IssueSearchResult } from '@takt/contracts';
-import { useState, type KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { IssueTypeIcon, issueSearchQuery } from '@/entities/issue';
@@ -16,6 +16,8 @@ interface IssueSearchProps {
   autoFocus?: boolean;
   /** Called when the field loses the focus or `Esc` is pressed on an empty field. */
   onDismiss?: () => void;
+  /** The input of the field, for the callers that move the focus into it. */
+  ref?: Ref<HTMLInputElement>;
 }
 
 function Status({ children, role }: { children: string; role?: 'alert' | 'status' }) {
@@ -44,7 +46,7 @@ function ResultRow({ result }: { result: IssueSearchResult }) {
  * Search field of the header: lists the issues of the current organization while the user types and opens the chosen one.
  * Renders nothing outside `/o/:orgSlug/*`.
  */
-export function IssueSearch({ autoFocus, onDismiss }: IssueSearchProps) {
+export function IssueSearch({ autoFocus, onDismiss, ref }: IssueSearchProps) {
   const { t } = useTranslation('issue');
   const navigate = useNavigate();
   const { organization } = useCurrentOrganization();
@@ -101,6 +103,7 @@ export function IssueSearch({ autoFocus, onDismiss }: IssueSearchProps) {
         <PopoverAnchor asChild>
           <div>
             <CommandInput
+              ref={ref}
               placeholder={t('issueSearch.placeholder')}
               value={text}
               onValueChange={(value) => {
@@ -115,7 +118,8 @@ export function IssueSearch({ autoFocus, onDismiss }: IssueSearchProps) {
         </PopoverAnchor>
         <PopoverContent
           align="start"
-          className="w-(--radix-popover-trigger-width) min-w-72 p-1"
+          // Above the header, which rises over the card of an issue while the field has the focus.
+          className="z-52 w-(--radix-popover-trigger-width) min-w-72 p-1"
           onOpenAutoFocus={(event) => event.preventDefault()}
           onInteractOutside={(event) => {
             if (event.target instanceof Element && event.target.closest('[cmdk-root]'))

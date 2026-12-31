@@ -1,18 +1,29 @@
+import { useState } from 'react';
 import { Outlet } from 'react-router';
 import { EmailVerification } from '@/features/email-verification';
+import { HotkeysProvider } from '@/shared/lib/hotkeys';
 import { AppHeader } from '@/widgets/app-header';
+import { HotkeyCheatSheet } from '@/widgets/hotkey-cheat-sheet';
 import { NotificationCenter } from '@/widgets/notification-center';
 import { OrgSidebarProvider, OrgSidebarTrigger } from '@/widgets/org-sidebar';
 
 /** Layout of the signed-in pages: the header, the email verification banner and the page. */
 export function AppLayout() {
+  const [cheatSheetOpen, setCheatSheetOpen] = useState(false);
   return (
-    <OrgSidebarProvider>
-      <AppHeader leading={<OrgSidebarTrigger />} actions={<NotificationCenter />} />
-      <EmailVerification />
-      <main>
-        <Outlet />
-      </main>
-    </OrgSidebarProvider>
+    <HotkeysProvider>
+      <OrgSidebarProvider>
+        <AppHeader
+          leading={<OrgSidebarTrigger />}
+          actions={<NotificationCenter />}
+          onOpenHotkeys={() => setCheatSheetOpen(true)}
+        />
+        <EmailVerification />
+        <main>
+          <Outlet />
+        </main>
+      </OrgSidebarProvider>
+      <HotkeyCheatSheet open={cheatSheetOpen} onOpenChange={setCheatSheetOpen} />
+    </HotkeysProvider>
   );
 }

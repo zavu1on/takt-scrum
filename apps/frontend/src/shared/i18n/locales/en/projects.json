@@ -134,5 +134,14 @@
       "cancel": "Cancel",
       "failed": "Could not remove the member"
     }
+  },
+  "select": {
+    "title": "Choose a project",
+    "description": "Search projects by key or name",
+    "search": "Search by key or name",
+    "empty": "No projects yet",
+    "noMatch": "Nothing found",
+    "error": "Could not load the projects",
+    "retry": "Retry"
   }
 }

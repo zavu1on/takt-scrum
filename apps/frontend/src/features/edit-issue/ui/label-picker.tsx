@@ -16,13 +16,21 @@ interface LabelPickerProps {
   value: Label[];
   /** Called with the whole list of labels after a mark is set or cleared. */
   onChange: (labels: Label[]) => void;
+  /** The letter that opens the list. */
+  hotkey?: string;
 }
 
 /**
  * The list of labels of the project with marks, a search and the «Создать метку» item for a name
  * that no label has. A mark is saved at once, and the list stays open for the next one.
  */
-export function LabelPicker({ organizationId, projectKey, value, onChange }: LabelPickerProps) {
+export function LabelPicker({
+  organizationId,
+  projectKey,
+  value,
+  onChange,
+  hotkey,
+}: LabelPickerProps) {
   const { t } = useTranslation('issue');
   const [query, setQuery] = useState('');
   const { data: labels = [] } = useQuery(projectLabelsQuery(organizationId, projectKey));
@@ -43,6 +51,7 @@ export function LabelPicker({ organizationId, projectKey, value, onChange }: Lab
   return (
     <Picker
       field={t('fields.labels')}
+      hotkey={hotkey}
       valueText={names || t('empty.labels')}
       searchLabel={t('labels.search')}
       emptyText={offer ? undefined : t('labels.empty')}
