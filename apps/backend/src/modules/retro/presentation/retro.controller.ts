@@ -13,6 +13,7 @@ import {
   updateRetroCardRequestSchema,
 } from '@takt/contracts';
 import { CurrentUser, type AuthenticatedUser } from '../../../auth/current-user.decorator.js';
+import { LiveReadThrottle } from '../../../common/live-read-throttle.js';
 import type { ActiveMembership } from '../../organizations/application/ports/membership-lookup.js';
 import { CurrentMembership } from '../../organizations/presentation/organization-access.decorators.js';
 import type { ResolvedProjectAccess } from '../../projects/application/use-cases/resolve-project-access.use-case.js';
@@ -52,6 +53,7 @@ export class RetroController {
   ) {}
 
   @Get()
+  @LiveReadThrottle()
   @ApiOkResponse({ standardSchema: retroResponseSchema })
   async read(
     @CurrentUser() user: AuthenticatedUser,

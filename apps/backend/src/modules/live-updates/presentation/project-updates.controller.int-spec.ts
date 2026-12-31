@@ -1,12 +1,13 @@
 import type { INestApplication } from '@nestjs/common';
 import { apiErrorSchema, boardResponseSchema } from '@takt/contracts';
 import request from 'supertest';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DAY_SECONDS } from '../../../../test/auth-helpers.js';
 import { createTestApp } from '../../../../test/create-test-app.js';
 import { organizationTestKit } from '../../../../test/organization-test-helpers.js';
 import { listeningUrl, ProjectStream } from '../../../../test/project-stream.js';
 import { IssueActionHandlers } from '../../issues/application/issue-action-handlers.js';
+import { ProjectChanges } from '../application/ports/project-changes.js';
 
 const BOARD = '{"kind":"board"}';
 const RETRO = '{"kind":"retro"}';
@@ -239,6 +240,33 @@ describe('project updates stream (integration)', () => {
 
       expect(await stream.next()).toBe(RETRO);
       await expect(stream.next(200)).rejects.toThrow('No message');
+    });
+  });
+
+  describe('a client that leaves', () => {
+    it('leaves no subscription of the project after it breaks the connection', async () => {
+      const w = await world();
+      const changes = app.get(ProjectChanges);
+      const subscribe = changes.subscribe.bind(changes);
+      const removed = vi.fn<(projectId: string) => void>();
+      const spy = vi.spyOn(changes, 'subscribe').mockImplementation((projectId, subscriber) => {
+        const remove = subscribe(projectId, subscriber);
+        return () => {
+          removed(projectId);
+          remove();
+        };
+      });
+      try {
+        const stream = await open(w.url, w.anna.cookie);
+        const [projectId] = spy.mock.calls[0]!;
+        expect(removed).not.toHaveBeenCalled();
+
+        stream.close();
+
+        await vi.waitFor(() => expect(removed).toHaveBeenCalledWith(projectId));
+      } finally {
+        spy.mockRestore();
+      }
     });
   });
 

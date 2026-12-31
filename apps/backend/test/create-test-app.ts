@@ -25,6 +25,8 @@ export interface TestAppOptions {
   github?: false;
   /** Overrides `AppConfig.e2eClock` only: lets a request set the server time. */
   e2eClock?: boolean;
+  /** Overrides `AppConfig.throttleLimit` only: the global limit of requests per route and IP. */
+  throttleLimit?: number;
   /** Stream that receives the log at the `info` level. Without it the log stays silent. */
   logs?: DestinationStream;
   /** Extra modules, for example probe controllers. */
@@ -54,6 +56,9 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<INest
     }
     override get e2eClock() {
       return options.e2eClock ?? super.e2eClock;
+    }
+    override get throttleLimit() {
+      return options.throttleLimit ?? super.throttleLimit;
     }
     override get logLevel() {
       return options.logs === undefined ? super.logLevel : 'info';
