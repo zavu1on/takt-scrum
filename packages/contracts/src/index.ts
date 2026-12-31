@@ -27,3 +27,4 @@ export * from './pulse/pulse-reading.js';
 export * from './pulse/pulse.js';
 export * from './retro/retro.js';
 export * from './retro/sprint-replay.js';
+export * from './live-updates/project-update.js';

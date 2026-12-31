@@ -2,7 +2,7 @@
 
 ## 1. [contracts] Сообщение потока
 
-- [ ] 1.1 [contracts] Добавить `projectUpdateSchema` с полем `kind` (`board` или `retro`) по design D2 и экспортировать схему и тип (covers live-updates: Сообщение о доске, Сообщение о ретро). `verify: pnpm --filter @takt/contracts test && pnpm --filter @takt/contracts build && pnpm typecheck`
+- [x] 1.1 [contracts] Добавить `projectUpdateSchema` с полем `kind` (`board` или `retro`) по design D2 и экспортировать схему и тип (covers live-updates: Сообщение о доске, Сообщение о ретро). `verify: pnpm --filter @takt/contracts test && pnpm --filter @takt/contracts build && pnpm typecheck`
 
 ## 2. [backend] Поток изменений проекта
 
