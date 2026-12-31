@@ -325,6 +325,56 @@ test('Фокус в поиске на доске и Поиск при откры
   await expectOnTop(result);
 });
 
+test('Esc в поиске при открытой карточке возвращает фокус в карточку и не закрывает её', async ({
+  createAccount,
+  verifyEmail,
+  createOrganization,
+  createProject,
+  createIssue,
+}) => {
+  const anna = await createAccount('Анна');
+  await verifyEmail(anna);
+  const acme = await createOrganization(anna, 'Acme');
+  const takt = await createProject(anna, acme, { name: 'Takt', key: 'TKT' });
+  await createIssue(anna, acme, takt, { type: 'bug', title: 'Падает вход' });
+
+  const page = await anna.openPage();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`/o/${acme.slug}/p/TKT/issues/TKT-1`);
+  const title = card(page).getByRole('heading', { name: 'Падает вход' });
+  await expect(title).toBeFocused();
+
+  await page.keyboard.press('/');
+  await expect(searchField(page)).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(title).toBeFocused();
+  await expect(searchField(page)).not.toBeFocused();
+  await expect(card(page)).toBeVisible();
+  await expect(page).toHaveURL(`/o/${acme.slug}/p/TKT/issues/TKT-1`);
+
+  await page.keyboard.press('/');
+  await expect(searchField(page)).toBeFocused();
+  await page.keyboard.type('вход');
+  const result = page.getByRole('option', { name: /TKT-1 Падает вход/ });
+  await expect(result).toBeVisible();
+
+  // The first `Esc` only hides the list of results.
+  await page.keyboard.press('Escape');
+  await expect(result).toBeHidden();
+  await expect(searchField(page)).toHaveValue('вход');
+  await expect(searchField(page)).toBeFocused();
+  await expect(card(page)).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(title).toBeFocused();
+  await expect(card(page)).toBeVisible();
+  await expect(page).toHaveURL(`/o/${acme.slug}/p/TKT/issues/TKT-1`);
+
+  await page.keyboard.press('Escape');
+  await expect(card(page)).toBeHidden();
+  await expect(page).toHaveURL(`/o/${acme.slug}/p/TKT/backlog`);
+});
+
 test('Узкий экран: «/» раскрывает поиск в шапке', async ({
   createAccount,
   verifyEmail,
