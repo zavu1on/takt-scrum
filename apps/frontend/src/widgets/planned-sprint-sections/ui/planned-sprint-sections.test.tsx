@@ -1,6 +1,7 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { focusManager } from '@tanstack/react-query';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import {
   makeOrganizationDetail,
   makeOrganizationItem,
@@ -9,6 +10,7 @@ import {
   visitsAccepted,
 } from '@/test/organizations';
 import {
+  backlogFails,
   backlogIs,
   backlogSectionsAre,
   issueIsMoved,
@@ -27,7 +29,7 @@ import {
 } from '@/test/projects';
 import { renderWithProviders } from '@/test/render';
 import { server } from '@/test/server';
-import { makeSprintOverview, sprintOverviewIs } from '@/test/sprints';
+import { makeSprintOverview, sprintDefaultsAre, sprintOverviewIs } from '@/test/sprints';
 import { makeUser, meAs } from '@/test/users';
 import { moveIssue } from '@/entities/issue';
 import type { BacklogResponse, ProjectAccess } from '@takt/contracts';
@@ -56,6 +58,15 @@ function signedIn(access: ProjectAccess = LEAD_ACCESS) {
 }
 
 const backlogSection: BacklogResponse['sections'][number] = { kind: 'backlog', issues: [] };
+
+const createButton = () => screen.queryByRole('button', { name: 'Создать спринт' });
+
+/** A backlog request that gets no answer. */
+const backlogHangs = () =>
+  http.get('*/api/organizations/:orgId/projects/:key/backlog', async () => {
+    await delay('infinite');
+    return HttpResponse.error();
+  });
 
 describe('PlannedSprintSections', () => {
   it('shows an empty planned sprint with its dates, totals and empty text', async () => {
@@ -125,6 +136,80 @@ describe('PlannedSprintSections', () => {
     renderWithProviders('/o/acme/p/TKT/backlog');
     expect(await screen.findByRole('region', { name: /Спринт 1/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Создать спринт' })).not.toBeInTheDocument();
+  });
+
+  describe('when the backlog cannot be loaded', () => {
+    it('keeps the create button for a user who manages sprints', async () => {
+      signedIn();
+      server.use(backlogFails());
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      await screen.findByRole('button', { name: 'Повторить' });
+
+      expect(await screen.findByRole('button', { name: 'Создать спринт' })).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /Страница спринта/ })).not.toBeInTheDocument();
+    });
+
+    it('keeps the create button while the retry is in flight', async () => {
+      signedIn();
+      server.use(backlogFails());
+      renderWithProviders('/o/acme/p/TKT/backlog');
+      const retry = await screen.findByRole('button', { name: 'Повторить' });
+      await screen.findByRole('button', { name: 'Создать спринт' });
+      server.use(backlogHangs());
+
+      await userEvent.click(retry);
+
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: 'Повторить' })).not.toBeInTheDocument(),
+      );
+      expect(createButton()).toBeInTheDocument();
+    });
+
+    it('keeps the open dialog and its text while the window focus refetches', async () => {
+      signedIn();
+      server.use(
+        backlogFails(),
+        sprintDefaultsAre({ number: 1, startDate: '2027-01-04', endDate: '2027-01-17' }),
+      );
+      const { queryClient } = renderWithProviders('/o/acme/p/TKT/backlog');
+      await screen.findByRole('button', { name: 'Повторить' });
+      await userEvent.click(await screen.findByRole('button', { name: 'Создать спринт' }));
+      const name = await screen.findByLabelText('Название');
+      await userEvent.clear(name);
+      await userEvent.type(name, 'Релиз 1.0');
+      server.use(backlogHangs());
+
+      act(() => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      });
+      await waitFor(() => expect(queryClient.isFetching()).toBeGreaterThan(0));
+
+      expect(screen.getByRole('dialog', { name: 'Новый спринт' })).toBeInTheDocument();
+      expect(screen.getByLabelText('Название')).toHaveValue('Релиз 1.0');
+      focusManager.setFocused(undefined);
+    });
+
+    it('shows no create button to a user without the permission', async () => {
+      signedIn(DEVELOPER);
+      server.use(backlogFails());
+      const { queryClient } = renderWithProviders('/o/acme/p/TKT/backlog');
+      await screen.findByRole('button', { name: 'Повторить' });
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+
+      expect(createButton()).not.toBeInTheDocument();
+    });
+
+    it('shows no create button while the first load is in flight', async () => {
+      signedIn();
+      server.use(backlogHangs());
+      const { queryClient } = renderWithProviders('/o/acme/p/TKT/backlog');
+      await screen.findByRole('region', { name: 'Бэклог' });
+      // Only the backlog request is left, so the permissions of the project are already known.
+      await waitFor(() => expect(queryClient.isFetching()).toBe(1));
+
+      expect(createButton()).not.toBeInTheDocument();
+    });
   });
 
   describe('rows, totals and velocity', () => {

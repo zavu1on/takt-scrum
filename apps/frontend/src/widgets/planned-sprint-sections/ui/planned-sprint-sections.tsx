@@ -166,10 +166,11 @@ export function PlannedSprintSections({
   openIssueKey,
   onOpenIssue,
 }: PlannedSprintSectionsProps) {
-  const { data } = useQuery(backlogQuery(organizationId, projectKey));
-  // The button waits too: it would jump once the sections appear around it.
-  if (!data) return null;
-  const sprints = plannedSprintSections(data);
+  const { data, isFetched } = useQuery(backlogQuery(organizationId, projectKey));
+  // The button waits for the first load too: it would jump once the sections appear around it.
+  // Not `isPending`: a retry after a failure is pending again and would close an open dialog.
+  if (!isFetched) return null;
+  const sprints = data ? plannedSprintSections(data) : [];
   if (!canManageSprints && sprints.length === 0) return null;
   return (
     <>
@@ -178,19 +179,20 @@ export function PlannedSprintSections({
           <CreateSprintButton organizationId={organizationId} projectKey={projectKey} />
         </div>
       )}
-      {sprints.map((section) => (
-        <SprintSection
-          key={section.sprint.id}
-          organizationId={organizationId}
-          projectKey={projectKey}
-          section={section}
-          backlog={data}
-          canManageSprints={canManageSprints}
-          canRank={canRank}
-          openIssueKey={openIssueKey}
-          onOpenIssue={onOpenIssue}
-        />
-      ))}
+      {data &&
+        sprints.map((section) => (
+          <SprintSection
+            key={section.sprint.id}
+            organizationId={organizationId}
+            projectKey={projectKey}
+            section={section}
+            backlog={data}
+            canManageSprints={canManageSprints}
+            canRank={canRank}
+            openIssueKey={openIssueKey}
+            onOpenIssue={onOpenIssue}
+          />
+        ))}
     </>
   );
 }

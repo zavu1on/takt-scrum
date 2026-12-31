@@ -1,10 +1,9 @@
 import type { TFunction } from 'i18next';
-import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMatches, type Params } from 'react-router';
 import { useCurrentOrganization } from '@/entities/organization';
+import { useDocumentTitle } from '@/shared/lib/use-document-title';
 
-const APP_NAME = 'Takt';
 const NAMESPACES = [
   'common',
   'auth',
@@ -28,13 +27,7 @@ const isPageHandle = (handle: unknown): handle is PageHandle =>
   typeof handle === 'object' && handle !== null && 'title' in handle;
 
 function Title({ parts }: { parts: (string | undefined)[] }) {
-  // A name that is not loaded yet makes the title «Takt», not a title with a hole.
-  const title = parts.every(Boolean) ? [...parts, APP_NAME].join(' · ') : APP_NAME;
-
-  useEffect(() => {
-    document.title = title;
-  }, [title]);
-
+  useDocumentTitle(parts);
   return null;
 }
 
