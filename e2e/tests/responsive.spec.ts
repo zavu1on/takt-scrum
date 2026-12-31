@@ -191,6 +191,42 @@ for (const width of WIDTHS) {
     await expectNoHorizontalScroll(annaPage);
   });
 
+  test(`empty home and a lone member do not scroll horizontally at ${width}px`, async ({
+    createAccount,
+    verifyEmail,
+    createOrganization,
+  }) => {
+    const anna = await createAccount('Анна');
+    await verifyEmail(anna);
+    const acme = await createOrganization(anna, 'Acme');
+
+    const annaPage = await anna.openPage();
+    await annaPage.setViewportSize({ width, height: 800 });
+    await annaPage.goto(`/o/${acme.slug}`);
+    const main = annaPage.getByRole('main');
+    for (const name of ['Создать проект', 'Загрузить пример']) {
+      const button = main.getByRole('button', { name });
+      await expect(button).toBeVisible();
+      await expectInsideWidth(button, width);
+      await expectNoClippedContent(button);
+    }
+    await expectNoHorizontalScroll(annaPage);
+
+    await annaPage.goto(`/o/${acme.slug}/settings/members`);
+    // Members switch to cards below 768px.
+    const member =
+      width < 768
+        ? main.getByRole('list', { name: 'Участники организации' }).getByRole('listitem')
+        : main.getByRole('row').filter({ hasText: anna.user.email });
+    await expect(member).toHaveCount(1);
+    await expect(member.getByText('Анна', { exact: true })).toBeVisible();
+    await expect(main.getByRole('heading', { name: 'Пригласите команду' })).toBeVisible();
+    const invite = main.getByRole('link', { name: 'Пригласить коллег' });
+    await expect(invite).toBeVisible();
+    await expectInsideWidth(invite, width);
+    await expectNoHorizontalScroll(annaPage);
+  });
+
   test(`backlog with long titles does not scroll horizontally at ${width}px`, async ({
     createAccount,
     verifyEmail,

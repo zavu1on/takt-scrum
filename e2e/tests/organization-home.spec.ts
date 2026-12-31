@@ -222,6 +222,7 @@ test('a new organization: a member waits for a project, and the owner creates th
     veraPage.getByText('Проект может создать владелец или администратор организации'),
   ).toBeVisible();
   await expect(veraPage.getByRole('button', { name: 'Создать проект' })).toHaveCount(0);
+  await expect(veraPage.getByRole('button', { name: 'Загрузить пример' })).toHaveCount(0);
 
   const page = await anna.openPage();
   await page.goto(`/o/${acme.slug}`);
@@ -240,6 +241,61 @@ test('a new organization: a member waits for a project, and the owner creates th
   await homeLink(page).click();
   await expect(myIssues(page).getByText('Незакрытых задач нет')).toBeVisible();
   await expect(activeSprints(page).getByText('Активных спринтов нет')).toBeVisible();
+});
+
+test('the owner loads the example from the empty home and starts its first sprint', async ({
+  createAccount,
+  verifyEmail,
+  createOrganization,
+}) => {
+  const anna = await createAccount('Анна');
+  await verifyEmail(anna);
+  const acme = await createOrganization(anna, 'Acme');
+
+  const page = await anna.openPage();
+  await page.goto(`/o/${acme.slug}`);
+  await expect(page.getByRole('heading', { name: 'Создайте первый проект' })).toBeVisible();
+  await page.getByRole('button', { name: 'Загрузить пример' }).click();
+
+  await expect(page).toHaveURL(`/o/${acme.slug}/p/PRM/backlog`);
+  const backlogRows = page.getByRole('list', { name: 'Бэклог' }).getByRole('listitem');
+  // Three epics and twelve issues.
+  await expect(backlogRows).toHaveCount(15);
+  await expect(backlogRows.first()).toContainText('Расписание занятий');
+  await expect(backlogRows.filter({ hasText: 'PRM-4' })).toContainText(
+    'Настроить базу данных занятий',
+  );
+  await expect(backlogRows.last()).toContainText('Собрать отзывы о занятии');
+  await expect(
+    page.getByRole('navigation', { name: 'Организация' }).getByRole('link', { name: /Пример/ }),
+  ).toBeVisible();
+
+  await page.getByRole('button', { name: 'Создать спринт' }).click();
+  const newSprint = page.getByRole('dialog', { name: 'Новый спринт' });
+  await newSprint.getByRole('button', { name: 'Создать' }).click();
+  await expect(newSprint).toBeHidden();
+  const sprint = page.getByRole('region', { name: /^Спринт 1 / });
+  const sprintRows = page.getByRole('list', { name: 'Спринт 1' }).getByRole('listitem');
+
+  await page.getByRole('button', { name: 'Действия с задачей PRM-4' }).click();
+  await page.getByRole('menuitem', { name: 'Переместить в «Спринт 1»' }).click();
+  await expect(sprintRows).toHaveText([/PRM-4/]);
+  await page.getByRole('button', { name: 'Действия с задачей PRM-5' }).click();
+  await page.getByRole('menuitem', { name: 'Переместить в «Спринт 1»' }).click();
+  await expect(sprintRows).toHaveText([/PRM-4/, /PRM-5/]);
+
+  await sprint.getByRole('button', { name: 'Начать спринт' }).click();
+  const start = page.getByRole('dialog', { name: 'Начать «Спринт 1»' });
+  await expect(start.getByText('2 задачи · 8 SP')).toBeVisible();
+  await start.getByLabel('Цель спринта').fill('Открыть запись на занятия');
+  await start.getByRole('button', { name: 'Начать спринт' }).click();
+  await expect(start).toBeHidden();
+
+  await page.reload();
+  await expect(sprint.getByText('Активный')).toBeVisible();
+  await expect(sprint.getByText('Открыть запись на занятия')).toBeVisible();
+  await expect(sprintRows).toHaveText([/PRM-4/, /PRM-5/]);
+  await expect(backlogRows).toHaveCount(13);
 });
 
 test('the home of an organization shows nothing of another organization of the same user', async ({
