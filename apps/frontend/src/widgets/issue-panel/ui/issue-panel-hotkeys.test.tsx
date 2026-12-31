@@ -312,6 +312,25 @@ describe('Esc in another dialog over the card', () => {
   });
 });
 
+describe('a fast Esc in the delete confirmation', () => {
+  it('does not close the card', async () => {
+    const { panel, router } = await openCard();
+    // Radix takes `Esc` away from the card only one render after the confirmation opens.
+    const confirmation = document.createElement('div');
+    confirmation.setAttribute('role', 'alertdialog');
+    const cancel = document.createElement('button');
+    confirmation.append(cancel);
+    document.body.append(confirmation);
+    cancel.focus();
+
+    await userEvent.keyboard('{Escape}');
+
+    expect(panel).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(PATH);
+    confirmation.remove();
+  });
+});
+
 describe('IssuePanel key hints', () => {
   it('shows a Lead the letter of the copy button and of five properties', async () => {
     const { panel } = await openCard();

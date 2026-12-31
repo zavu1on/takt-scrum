@@ -469,6 +469,7 @@ describe('organizations in the command palette', () => {
 
     await userEvent.type(await field(), 'beta{Enter}');
     await waitFor(() => expect(router.state.location.pathname).toBe('/o/beta'));
+    await waitFor(() => expect(mainArea()).toHaveFocus());
     await pressPalette();
 
     await waitFor(async () => expect(names(await group('Проекты'))).toEqual(['BETБета-проект']));
@@ -512,6 +513,8 @@ describe('a new issue from the command palette', () => {
 
     const dialog = await screen.findByRole('dialog', { name: 'Выберите проект' });
     expect(paletteDialog()).not.toBeInTheDocument();
+    await settle();
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
     await userEvent.click(await within(dialog).findByRole('option', { name: /Takt/ }));
 
     expect(await newIssueField()).toHaveFocus();
@@ -811,5 +814,329 @@ describe('messages of the search in the command palette', () => {
     );
     expect(within(await palette()).getByRole('option', { name: 'Отчёты' })).toBeInTheDocument();
     expect(await nothing()).not.toBeInTheDocument();
+  });
+});
+
+const mainArea = () => screen.getByRole('main');
+const inside = (element: HTMLElement) =>
+  waitFor(() => expect(element).toContainElement(document.activeElement as HTMLElement));
+/** Lets the closing of the palette finish, so it cannot move the focus later. */
+const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+
+describe('the focus after a move from the command palette', () => {
+  const card = makeIssueDetail({ key: 'TKT-1', title: 'Форма входа' });
+  const found = makeSearchResult({ key: 'TKT-1', title: 'Форма входа' });
+
+  it('goes to the main area of another page', async () => {
+    const { router } = openAt('/o/acme/p/TKT/board');
+    await pressPalette();
+
+    await userEvent.click(within(await palette()).getByRole('option', { name: 'Бэклог' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/o/acme/p/TKT/backlog'));
+    await waitFor(() => expect(mainArea()).toHaveFocus());
+  });
+
+  it('goes to the main area when the chosen page is already open', async () => {
+    openAt('/o/acme/p/TKT/board');
+    await screen.findByRole('heading', { name: 'Спринт 1' });
+    await pressPalette();
+
+    await userEvent.click(within(await palette()).getByRole('option', { name: 'Доска' }));
+
+    await waitFor(() => expect(mainArea()).toHaveFocus());
+  });
+
+  const sprintTitle = () => screen.findByRole('heading', { name: 'Спринт 1' });
+
+  it('is not taken by the main area on a click on plain text', async () => {
+    openAt('/o/acme/p/TKT/board');
+
+    await userEvent.click(await sprintTitle());
+
+    expect(document.body).toHaveFocus();
+  });
+
+  it('leaves the main area on a click on plain text after a move', async () => {
+    openAt('/o/acme/p/TKT/board');
+    await sprintTitle();
+    await pressPalette();
+    await userEvent.click(within(await palette()).getByRole('option', { name: 'Доска' }));
+    await waitFor(() => expect(mainArea()).toHaveFocus());
+
+    await userEvent.click(await sprintTitle());
+
+    expect(document.body).toHaveFocus();
+    expect(mainArea()).not.toHaveAttribute('tabindex');
+  });
+
+  it('returns to the main area when the palette opened from it closes', async () => {
+    openAt('/o/acme/p/TKT/board');
+    await sprintTitle();
+    await pressPalette();
+    await userEvent.click(within(await palette()).getByRole('option', { name: 'Доска' }));
+    await waitFor(() => expect(mainArea()).toHaveFocus());
+
+    await userEvent.keyboard('{Control>}k{/Control}');
+    await field();
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() => expect(mainArea()).toHaveFocus());
+  });
+
+  it('stays in the card of the chosen issue', async () => {
+    openAt('/o/acme/p/TKT/board');
+    server.use(issueSearchIs([found]), issueDetailIs(card));
+    await pressPalette();
+    await userEvent.type(await field(), 'tkt-1');
+    await issueRow('TKT-1');
+
+    await userEvent.keyboard('{Enter}');
+
+    const panel = await screen.findByRole('dialog', { name: /TKT-1/ });
+    await inside(panel);
+    await settle();
+    expect(panel).toContainElement(document.activeElement as HTMLElement);
+  });
+
+  it('goes into the card when the chosen issue is already open', async () => {
+    server.use(issueSearchIs([found]), issueDetailIs(card));
+    openAt('/o/acme/p/TKT/issues/TKT-1');
+    server.use(issueDetailIs(card));
+    const panel = await screen.findByRole('dialog', { name: /TKT-1/ });
+    await within(panel).findByRole('heading', { level: 2, name: 'Форма входа' });
+    await pressPalette();
+    server.use(issueSearchIs([found]));
+    await userEvent.type(await field(), 'tkt-1');
+    await issueRow('TKT-1');
+
+    await userEvent.keyboard('{Enter}');
+
+    await settle();
+    expect(panel).toContainElement(document.activeElement as HTMLElement);
+  });
+});
+
+/** The field must name the chosen row for a screen reader. */
+const expectNamedRow = () =>
+  waitFor(async () => {
+    const row = await selected();
+    expect(row.id).not.toBe('');
+    expect(await field()).toHaveAttribute('aria-activedescendant', row.id);
+    expect(within(await palette()).getByRole('listbox')).toHaveAttribute(
+      'aria-activedescendant',
+      row.id,
+    );
+  });
+
+describe('the chosen row of the command palette for a screen reader', () => {
+  it('is named right after opening', async () => {
+    openAt('/o/acme/p/TKT/board');
+    await pressPalette();
+    await newIssueCommand();
+
+    expect(await selected()).toHaveTextContent('Новая задача');
+    await expectNamedRow();
+  });
+
+  it('is named after the arrows and then a text', async () => {
+    openAt('/o/acme/p/TKT/board');
+    server.use(issueSearchIs([]));
+    await pressPalette();
+    await newIssueCommand();
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}');
+    await expectNamedRow();
+
+    await userEvent.type(await field(), 'н');
+
+    expect(await selected()).toHaveTextContent('Новая задача');
+    await expectNamedRow();
+  });
+
+  it('is named when the projects and the issues arrive later', async () => {
+    openAt('/o/acme');
+    let answer: (() => void) | undefined;
+    server.use(
+      http.get('*/api/organizations/:orgId/projects', async () => {
+        await delay(50);
+        return HttpResponse.json([tkt]);
+      }),
+      http.get('*/api/organizations/:orgId/issues/search', async () => {
+        await new Promise<void>((resolve) => (answer = resolve));
+        return HttpResponse.json([TKT_2]);
+      }),
+    );
+    await pressPalette();
+    await userEvent.type(await field(), 'tkt');
+    await waitFor(() => expect(answer).toBeDefined());
+    await within(await palette()).findByRole('option', { name: /Takt/ });
+    await expectNamedRow();
+
+    answer!();
+    await issueRow('TKT-2');
+
+    await expectNamedRow();
+  });
+});
+
+describe('the scroll of the command palette', () => {
+  it('returns to the top when the text changes', async () => {
+    openAt('/o/acme');
+    await pressPalette();
+    await themeCommand('Светлая тема');
+    const list = within(await palette()).getByRole('listbox');
+    list.scrollTop = 120;
+
+    await userEvent.type(await field(), 'т');
+
+    expect(list.scrollTop).toBe(0);
+  });
+});
+
+/**
+ * jsdom has no animations, so the content of a dialog leaves at once. With its own animation name
+ * for each state Radix keeps the closed content, like a browser does for 100 ms.
+ */
+function animateDialogs() {
+  const real = window.getComputedStyle.bind(window);
+  vi.stubGlobal('CSS', { escape: (value: string) => value });
+  return vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
+    const styles = real(element, pseudo);
+    if (element.getAttribute('data-slot') !== 'dialog-content') return styles;
+    return new Proxy(styles, {
+      get(target, property) {
+        if (property === 'animationName') {
+          return element.getAttribute('data-state') === 'closed' ? 'exit' : 'enter';
+        }
+        const value = Reflect.get(target, property) as unknown;
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+  });
+}
+
+const closingContent = () =>
+  document.querySelector<HTMLElement>('[data-slot="dialog-content"][data-state="closed"]');
+
+async function finishClosing() {
+  const content = closingContent()!;
+  const end = Object.assign(new Event('animationend'), { animationName: 'exit' });
+  act(() => void content.dispatchEvent(end));
+  await settle();
+  expect(content).not.toBeInTheDocument();
+}
+
+const ctrlK = () => userEvent.keyboard('{Control>}k{/Control}');
+
+describe('the command palette while it closes', () => {
+  let animation: ReturnType<typeof animateDialogs>;
+  beforeEach(() => {
+    animation = animateDialogs();
+  });
+  afterEach(() => {
+    animation.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
+  it.each(['Enter', 'click'])('does not run a command again on a second %s', async (second) => {
+    const { router } = openAt('/o/acme/p/TKT/board');
+    await screen.findByRole('heading', { name: 'Спринт 1' });
+    await pressPalette();
+    const row = within(await palette()).getByRole('option', { name: 'Отчёты' });
+    const visits: string[] = [];
+    const unsubscribe = router.subscribe((state) => {
+      if (state.navigation.state === 'idle') visits.push(state.location.key);
+    });
+    await userEvent.type(await field(), 'отч{Enter}');
+    expect(closingContent()).toContainElement(document.activeElement as HTMLElement);
+    await settle();
+    const moves = new Set(visits).size;
+
+    if (second === 'Enter') await userEvent.keyboard('{Enter}');
+    else fireEvent.click(row.isConnected ? row : within(closingContent()!).getByRole('option'));
+    await settle();
+
+    expect(new Set(visits).size).toBe(moves);
+    unsubscribe();
+  });
+
+  it('opens again on Ctrl+K with an empty field and the first row chosen', async () => {
+    openAt('/o/acme/p/TKT/backlog');
+    const tab = await screen.findByRole('link', { name: 'Доска' });
+    await trigger();
+    tab.focus();
+    await ctrlK();
+    await newIssueCommand();
+    await userEvent.type(await field(), 'тема');
+    await userEvent.keyboard('{ArrowDown}');
+    await ctrlK();
+    expect(closingContent()).toContainElement(document.activeElement as HTMLElement);
+
+    await ctrlK();
+
+    expect(closingContent()).not.toBeInTheDocument();
+    expect(await field()).toHaveValue('');
+    expect(await field()).toHaveFocus();
+    await waitFor(async () => expect(await selected()).toHaveTextContent('Новая задача'));
+
+    // The element from before the first opening is still the one to return to.
+    await userEvent.keyboard('{Escape}');
+    await finishClosing();
+    expect(tab).toHaveFocus();
+  });
+
+  it('saves a chosen theme once when it opens again', async () => {
+    openAt('/o/acme/projects');
+    let saved = 0;
+    server.use(
+      http.patch('*/api/me', () => {
+        saved += 1;
+        return HttpResponse.json(makeUser({ name: 'Анна', theme: 'dark' }));
+      }),
+      ...profileWith('light'),
+    );
+    await pressPalette();
+    await userEvent.click(await themeCommand('Тёмная тема'));
+
+    await ctrlK();
+
+    await waitFor(() => expect(saved).toBe(1));
+    expect(await field()).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    await finishClosing();
+    expect(saved).toBe(1);
+  });
+
+  it('drops a chosen «Новая задача» when it opens again', async () => {
+    const { router } = openAt('/o/acme/p/TKT/board');
+    await pressPalette();
+    await newIssueCommand();
+    await userEvent.keyboard('{Enter}');
+
+    await ctrlK();
+    expect(await field()).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    await finishClosing();
+
+    expect(router.state.location.pathname).toBe('/o/acme/p/TKT/board');
+    expect(screen.queryByRole('textbox', { name: 'Новая задача' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the main area to return to after a move', async () => {
+    const { router } = openAt('/o/acme/p/TKT/board');
+    const tab = await screen.findByRole('link', { name: 'Доска' });
+    await trigger();
+    tab.focus();
+    await ctrlK();
+    await userEvent.type(await field(), 'отч{Enter}');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/o/acme/p/TKT/reports'));
+
+    await ctrlK();
+    expect(closingContent()).not.toBeInTheDocument();
+    expect(await field()).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    await finishClosing();
+
+    expect(mainArea()).toHaveFocus();
   });
 });

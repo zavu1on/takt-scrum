@@ -70,6 +70,7 @@ export function usePaletteCommands(
           run: onNewIssue,
           // The dialog «Выберите проект» remembers this element, not one of the closed palette.
           returnsFocus: true,
+          opensOverPage: true,
         },
       ]
     : [];

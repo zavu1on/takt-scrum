@@ -1,5 +1,5 @@
 import type { IssueSearchResult } from '@takt/contracts';
-import { useState, type KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { IssueResultRow, useIssueSearch } from '@/features/search-issues';
@@ -14,6 +14,31 @@ interface PaletteCommandsProps {
   onNewIssue?: () => void;
   /** Closes the palette and runs the chosen command. */
   onChoose: (action: PaletteAction) => void;
+}
+
+/**
+ * Keeps `aria-activedescendant` on the chosen row. cmdk sets it only when it changes the choice
+ * itself, not through the `value` prop, so the DOM is watched.
+ */
+function nameChosenRow(root: HTMLElement | null) {
+  if (!root) return;
+  const sync = () => {
+    const id = root.querySelector('[role="option"][aria-selected="true"]')?.id ?? null;
+    for (const owner of root.querySelectorAll('[role="combobox"], [role="listbox"]')) {
+      // The check stops the observer from seeing its own writes again and again.
+      if (owner.getAttribute('aria-activedescendant') === id) continue;
+      if (id) owner.setAttribute('aria-activedescendant', id);
+      else owner.removeAttribute('aria-activedescendant');
+    }
+  };
+  const observer = new MutationObserver(sync);
+  observer.observe(root, {
+    subtree: true,
+    childList: true,
+    attributeFilter: ['aria-selected', 'aria-activedescendant'],
+  });
+  sync();
+  return () => observer.disconnect();
 }
 
 /** The field, the commands and the found issues. It mounts with the dialog, so the field starts empty. */
@@ -33,6 +58,7 @@ export function PaletteCommands({
   const [text, setText] = useState('');
   const [selected, setSelected] = useState('');
   const navigate = useNavigate();
+  const listRef = useRef<HTMLDivElement>(null);
   const found = filterCommands(commands, text);
   const hasText = text.trim() !== '';
   const search = useIssueSearch(text);
@@ -52,7 +78,10 @@ export function PaletteCommands({
     if (!search.isCurrent) return;
     onChoose({
       run: () =>
-        void navigate(`/o/${organization.slug}/p/${issue.project.key}/issues/${issue.key}`),
+        // The card may be open already, then nothing else tells it to take the focus.
+        void navigate(`/o/${organization.slug}/p/${issue.project.key}/issues/${issue.key}`, {
+          state: { focusCard: true },
+        }),
     });
   }
 
@@ -69,6 +98,7 @@ export function PaletteCommands({
 
   return (
     <Command
+      ref={nameChosenRow}
       label={t('title')}
       shouldFilter={false}
       // Without it cmdk takes `Ctrl+K` as «previous row».
@@ -85,9 +115,10 @@ export function PaletteCommands({
           setText(value);
           // The first row of the new list is chosen, also when the old choice is still in it.
           setSelected('');
+          if (listRef.current) listRef.current.scrollTop = 0;
         }}
       />
-      <CommandList className="mt-1 max-h-[min(24rem,calc(100dvh-8rem))]">
+      <CommandList ref={listRef} className="mt-1 max-h-[min(24rem,calc(100dvh-8rem))]">
         {COMMAND_GROUPS.map((group) => {
           if (group === 'projects' && projectsPending) {
             return (

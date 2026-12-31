@@ -23,12 +23,14 @@ export interface PaletteCommand {
   run: () => void;
   /** The focus goes back where it was before the palette, and the command runs after that. */
   returnsFocus?: boolean;
+  /** The command opens a field or a dialog on the page, so it cannot run under the palette. */
+  opensOverPage?: boolean;
   /** Set only for a choice between options: whether this one is current. */
   checked?: boolean;
 }
 
 /** What runs when a row of the palette is chosen, a command or a found issue. */
-export type PaletteAction = Pick<PaletteCommand, 'run' | 'returnsFocus'>;
+export type PaletteAction = Pick<PaletteCommand, 'run' | 'returnsFocus' | 'opensOverPage'>;
 
 /** How many projects show before the user types, so the groups below stay near. */
 const PROJECTS_WITHOUT_TEXT = 5;

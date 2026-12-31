@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Outlet } from 'react-router';
 import { EmailVerification } from '@/features/email-verification';
 import { HotkeysProvider } from '@/shared/lib/hotkeys';
@@ -11,10 +11,11 @@ import { OrgSidebarProvider, OrgSidebarTrigger } from '@/widgets/org-sidebar';
 /** Layout of the signed-in pages: the header, the email verification banner and the page. */
 export function AppLayout() {
   const [cheatSheetOpen, setCheatSheetOpen] = useState(false);
+  const mainRef = useRef<HTMLElement>(null);
   return (
     <HotkeysProvider>
       <OrgSidebarProvider>
-        <CommandPaletteProvider>
+        <CommandPaletteProvider mainRef={mainRef}>
           <AppHeader
             leading={<OrgSidebarTrigger />}
             actions={
@@ -26,7 +27,8 @@ export function AppLayout() {
             onOpenHotkeys={() => setCheatSheetOpen(true)}
           />
           <EmailVerification />
-          <main>
+          {/* The palette gives it the focus after a move, so it has no outline of its own. */}
+          <main ref={mainRef} className="outline-none">
             <Outlet />
           </main>
         </CommandPaletteProvider>

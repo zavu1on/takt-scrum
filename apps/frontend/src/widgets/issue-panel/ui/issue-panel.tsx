@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { useEffect, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useLocation } from 'react-router';
 import { IssueTypeIcon, issueDetailQuery } from '@/entities/issue';
 import { ApiRequestError } from '@/shared/api/http';
 import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
@@ -84,6 +85,13 @@ export function IssuePanel({
     focusPanel();
   }, [issue, hasCard]);
 
+  // A move to the card from the command palette asks for the focus, also when the card is open.
+  const { key: visit, state } = useLocation();
+  const focusAsked = (state as { focusCard?: boolean } | null)?.focusCard === true;
+  useEffect(() => {
+    if (focusAsked) focusPanel();
+  }, [visit, focusAsked]);
+
   const cardKey = card?.key;
   useEffect(() => {
     if (cardKey && cardKey !== issueKey) onKeyResolved?.(cardKey);
@@ -152,7 +160,10 @@ export function IssuePanel({
           event.preventDefault();
           // A dialog opened over the card takes `Esc` away from it only after one more render.
           // Until then this handler still gets the `Esc` pressed in that dialog.
-          const dialog = event.target instanceof Element && event.target.closest('[role="dialog"]');
+          // The delete confirmation is an `alertdialog`.
+          const dialog =
+            event.target instanceof Element &&
+            event.target.closest('[role="dialog"], [role="alertdialog"]');
           if (dialog && dialog !== contentRef.current) return;
           // An `Esc` in the header search only leaves the field. Radix calls this handler only when
           // the card is the top layer, so the list of results is already hidden by then.
