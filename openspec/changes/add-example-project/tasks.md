@@ -2,7 +2,7 @@
 
 ## 1. [contracts] Запрос и ответ примера
 
-- [ ] 1.1 [contracts] Добавить в `projects` схемы `createExampleProjectRequestSchema` и `exampleProjectResponseSchema` по design D4: строгий объект с языком `ru` или `en` и ответ с ключом проекта (covers example-project: Неизвестный язык). `verify: pnpm --filter @takt/contracts test && pnpm --filter @takt/contracts build && pnpm typecheck`
+- [x] 1.1 [contracts] Добавить в `projects` схемы `createExampleProjectRequestSchema` и `exampleProjectResponseSchema` по design D4: строгий объект с языком `ru` или `en` и ответ с ключом проекта (covers example-project: Неизвестный язык). `verify: pnpm --filter @takt/contracts test && pnpm --filter @takt/contracts build && pnpm typecheck`
 
 ## 2. [backend] Создание проекта «Пример»
 

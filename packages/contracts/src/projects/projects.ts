@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { localeSchema } from '../auth/auth.js';
 import { storableTextSchema } from '../common/storable-text.js';
 import { transliterate } from '../common/transliteration.js';
 
@@ -110,6 +111,12 @@ export const createProjectRequestSchema = z.strictObject({
   defaultSprintDays: sprintLengthSchema.optional(),
 });
 export type CreateProjectRequest = z.infer<typeof createProjectRequestSchema>;
+
+export const createExampleProjectRequestSchema = z.strictObject({ locale: localeSchema });
+export type CreateExampleProjectRequest = z.infer<typeof createExampleProjectRequestSchema>;
+
+export const exampleProjectResponseSchema = z.object({ key: projectKeySchema });
+export type ExampleProjectResponse = z.infer<typeof exampleProjectResponseSchema>;
 
 export const projectSummarySchema = z.object({
   id: z.uuid(),
