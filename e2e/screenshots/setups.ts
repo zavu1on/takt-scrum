@@ -1737,7 +1737,10 @@ export const screenshotSetups: Record<string, ScreenshotSetup> = {
   /** Active sprint of the demo project MOB with the Pulse and the team digest. */
   'demo-sprint': async (page, path) => {
     await signInToDemo(page);
-    return openLoaded(page, path, page.getByRole('region', { name: 'Дайджест команды' }));
+    await page.goto(path);
+    await expect(page.getByRole('region', { name: 'Дайджест команды' })).toBeVisible();
+    // `/sprints/active` redirects, so the hash goes to the final address to avoid a reload.
+    return `${new URL(page.url()).pathname}#shot`;
   },
 
   /** Hotkey cheat sheet over the demo board, opened with `?`. */
