@@ -52,6 +52,12 @@ export function CommandPalette({ organization, projectKey, onNewIssue }: Command
         }}
         // The dispatcher is silent under a dialog, so the second press is caught here.
         onKeyDown={(event) => {
+          // Radix closes the dialog on `Esc`, but not right after it opens over the card of an
+          // issue: its listener may not be attached yet, or the card has prevented the default.
+          if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
+            setOpen(false);
+            return;
+          }
           if (!matchesHotkey(event.nativeEvent, 'mod+k', { allowRepeat: true })) return;
           // A held key repeats. The browser must not take it, and it must not close the palette.
           event.preventDefault();

@@ -292,6 +292,26 @@ const hints = (panel: HTMLElement) =>
     return `${name} ${hint.textContent}`;
   });
 
+describe('Esc in another dialog over the card', () => {
+  // Radix takes `Esc` away from the card only one render after a new dialog joins the layers. A
+  // dialog outside of Radix keeps the card in that state.
+  it('does not close the card', async () => {
+    const { panel, router } = await openCard();
+    const other = document.createElement('div');
+    other.setAttribute('role', 'dialog');
+    const field = document.createElement('input');
+    other.append(field);
+    document.body.append(other);
+    field.focus();
+
+    await userEvent.keyboard('{Escape}');
+
+    expect(panel).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(PATH);
+    other.remove();
+  });
+});
+
 describe('IssuePanel key hints', () => {
   it('shows a Lead the letter of the copy button and of five properties', async () => {
     const { panel } = await openCard();

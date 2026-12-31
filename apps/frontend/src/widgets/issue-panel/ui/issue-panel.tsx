@@ -150,6 +150,10 @@ export function IssuePanel({
         onInteractOutside={(event) => event.preventDefault()}
         onEscapeKeyDown={(event) => {
           event.preventDefault();
+          // A dialog opened over the card takes `Esc` away from it only after one more render.
+          // Until then this handler still gets the `Esc` pressed in that dialog.
+          const dialog = event.target instanceof Element && event.target.closest('[role="dialog"]');
+          if (dialog && dialog !== contentRef.current) return;
           // An `Esc` in the header search only leaves the field. Radix calls this handler only when
           // the card is the top layer, so the list of results is already hidden by then.
           if (event.target instanceof Element && event.target.closest('[data-header-search]')) {

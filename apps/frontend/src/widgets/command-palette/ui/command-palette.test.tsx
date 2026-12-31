@@ -283,6 +283,27 @@ describe('closing the command palette', () => {
     expect(router.state.location.pathname).toBe('/o/acme/p/TKT/board/issues/TKT-1');
   });
 
+  // Right after it opens, the card under the palette can still take `Esc` and prevent its default,
+  // so the layer of the palette does not close it.
+  it('closes on an Esc whose default is already prevented and gives the focus back', async () => {
+    openAt('/o/acme/p/TKT/backlog');
+    const tab = await screen.findByRole('link', { name: 'Доска' });
+    await trigger();
+    tab.focus();
+    await userEvent.keyboard('{Control>}k{/Control}');
+    await field();
+    const prevent = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') event.preventDefault();
+    };
+    window.addEventListener('keydown', prevent, { capture: true });
+
+    await userEvent.keyboard('{Escape}');
+    window.removeEventListener('keydown', prevent, { capture: true });
+
+    expect(paletteDialog()).not.toBeInTheDocument();
+    await waitFor(() => expect(tab).toHaveFocus());
+  });
+
   it('closes on the second Ctrl+K and opens again with an empty field', async () => {
     openAt('/o/acme/p/TKT/backlog');
     await pressPalette();
