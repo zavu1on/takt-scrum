@@ -1354,6 +1354,71 @@ for (const width of WIDTHS) {
   });
 }
 
+for (const width of WIDTHS) {
+  test(`command palette with long names fits the window at ${width}px`, async ({
+    createAccount,
+    verifyEmail,
+    createOrganization,
+    createProject,
+    createIssue,
+  }) => {
+    const anna = await createAccount('Анна');
+    await verifyEmail(anna);
+    const acme = await createOrganization(anna, 'Acme');
+    await createOrganization(anna, `Beta${'сверхдлинная'.repeat(5)}`);
+    const longName = `Takt${'сверхдлинный'.repeat(5)}`.slice(0, 60);
+    const takt = await createProject(anna, acme, { name: longName, key: 'TKT' });
+    const longTitle = `Очень длинное название задачи ${'сверхдлинное'.repeat(12)} без пробелов в конце`;
+    await createIssue(anna, acme, takt, { type: 'bug', title: longTitle });
+
+    const height = 800;
+    const page = await anna.openPage();
+    await page.setViewportSize({ width, height });
+    await page.goto(`/o/${acme.slug}`);
+    await expect(page.getByRole('heading', { name: 'Acme' })).toBeVisible();
+    const button = page.getByRole('banner').getByRole('button', { name: 'Командная палитра' });
+    await expect(button).toBeInViewport({ ratio: 1 });
+    // The hint with the keys shows from 1024px.
+    await expect(button.getByText('Ctrl K')).toBeVisible({ visible: width >= 1024 });
+    await expectNoHorizontalScroll(page);
+
+    await button.click();
+    const palette = page.getByRole('dialog', { name: 'Командная палитра' });
+    const expectPaletteFits = async () => {
+      await expectInsideWidth(palette, width);
+      const box = await palette.boundingBox();
+      expect(box!.y).toBeGreaterThanOrEqual(0);
+      expect(box!.y + box!.height).toBeLessThanOrEqual(height);
+      await expectNoInnerHorizontalScroll(palette);
+      await expectNoHorizontalScroll(page);
+    };
+    await expect(palette.getByRole('option', { name: /TKT/ })).toBeVisible();
+    await expect(palette.getByRole('option', { name: /^Beta/ })).toBeAttached();
+    await expectPaletteFits();
+
+    await palette.getByRole('combobox').fill('название');
+    await expect(palette.getByRole('option', { name: /^TKT-1 / })).toBeVisible();
+    await expectPaletteFits();
+  });
+}
+
+test('the header keeps the search field next to the palette button on a wide screen', async ({
+  createAccount,
+  verifyEmail,
+  createOrganization,
+}) => {
+  const anna = await createAccount('Анна');
+  await verifyEmail(anna);
+  const acme = await createOrganization(anna, 'Acme');
+
+  const page = await anna.openPage();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`/o/${acme.slug}/projects`);
+  const header = page.getByRole('banner');
+  await expect(header.getByRole('combobox', { name: 'Поиск задач' })).toBeVisible();
+  await expect(header.getByRole('button', { name: 'Командная палитра' })).toContainText('Ctrl K');
+});
+
 test('new project dialog fits a phone and keeps the Create button visible', async ({
   createAccount,
   verifyEmail,

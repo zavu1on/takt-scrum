@@ -368,6 +368,7 @@ test('Esc в поиске при открытой карточке возвра�
   await page.keyboard.press('Escape');
   await expect(title).toBeFocused();
   await expect(card(page)).toBeVisible();
+  await expect(searchField(page)).toHaveValue('вход');
   await expect(page).toHaveURL(`/o/${acme.slug}/p/TKT/issues/TKT-1`);
 
   await page.keyboard.press('Escape');
@@ -479,6 +480,7 @@ test('Открытие клавишей: шпаргалка называет в�
   await expect(
     sheet.getByRole('list', { name: 'Любая страница организации' }).getByRole('listitem'),
   ).toHaveText([
+    /^Командная палитра\s*Ctrl\s*K$/,
     /^Новая задача\s*N$/,
     /^Поиск задач\s*\/$/,
     /^Переключатель организаций\s*O$/,
@@ -553,7 +555,7 @@ test('Ввод текста: символы клавиш остаются в п�
   await expect(newIssueField(page)).toBeHidden();
 });
 
-test('Отключение, Выбор после перезагрузки, Включение обратно', async ({
+test('Отключение, Палитра с отключёнными клавишами, Выбор после перезагрузки, Включение обратно', async ({
   createAccount,
   verifyEmail,
   createOrganization,
@@ -575,6 +577,7 @@ test('Отключение, Выбор после перезагрузки, Вк
   await test.step('Отключение', async () => {
     await page.keyboard.press('?');
     await expect(enabled).toBeChecked();
+    await expect(enabled).toHaveAccessibleDescription('Командная палитра (Ctrl K) работает всегда');
     await enabled.click();
     await expect(enabled).not.toBeChecked();
     await page.keyboard.press('Escape');
@@ -584,6 +587,14 @@ test('Отключение, Выбор после перезагрузки, Вк
     await expect(newIssueField(page)).toBeHidden();
     await expect(sheet).toBeHidden();
     await expect(page).toHaveURL(`/o/${acme.slug}/p/TKT/backlog`);
+  });
+
+  await test.step('Палитра с отключёнными клавишами', async () => {
+    const palette = page.getByRole('dialog', { name: 'Командная палитра' });
+    await page.keyboard.press('Control+k');
+    await expect(palette.getByRole('combobox')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(palette).toBeHidden();
   });
 
   await test.step('Выбор после перезагрузки', async () => {

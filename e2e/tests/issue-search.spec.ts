@@ -32,6 +32,8 @@ test('the header search finds issues of the current organization and opens them'
   await wb.click();
   await expect(page).toHaveURL(`/o/${acme.slug}/p/WEB/issues/WEB-1`);
   await expect(page.getByRole('dialog', { name: /WEB-1/ })).toBeVisible();
+  await expect(search).toHaveValue('');
+  await expect(wb).toBeHidden();
 
   await search.fill('TKT-1');
   await expect(page.getByRole('option', { name: /^TKT-1 / })).toBeVisible();
