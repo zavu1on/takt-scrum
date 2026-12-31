@@ -1,6 +1,6 @@
 // Only the build drops modules that a page does not use, so this is not a test of the dev server.
 import { readdirSync, readFileSync } from 'node:fs';
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../fixtures';
 
 const assets = new URL('../../apps/frontend/dist/assets/', import.meta.url);
 

@@ -1,7 +1,8 @@
 import { createServer } from 'node:net';
-import { chromium, expect, test, type Locator, type Page } from '@playwright/test';
+import { chromium, type Locator, type Page } from '@playwright/test';
 import lighthouse, { desktopConfig } from 'lighthouse';
 import { OLEG } from '../demo/account';
+import { expect, test } from '../fixtures';
 import {
   lighthouseReport,
   type LighthouseRun,

@@ -121,12 +121,12 @@ for (const variant of VARIANTS) {
     await check(
       'wizard: colleagues',
       `/onboarding/new/${acme.slug}/colleagues`,
-      page.getByRole('heading', { level: 1 }),
+      heading(page, 'Пригласите коллег'),
     );
     await check(
       'wizard: first project',
       `/onboarding/new/${acme.slug}/project`,
-      page.getByRole('heading', { level: 1 }),
+      heading(page, 'Первый проект'),
     );
 
     const newPage = await newcomer.openPage();
