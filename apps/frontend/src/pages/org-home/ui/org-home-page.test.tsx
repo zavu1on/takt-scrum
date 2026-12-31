@@ -128,6 +128,31 @@ async function closeFromHomeAndReturn(user: UserEvent) {
   await user.click(screen.getByRole('link', { name: 'Главная' }));
 }
 
+/** The example request that stays unanswered until `answer` is called. */
+function heldExample() {
+  const example = makeProject({ key: 'PRM', name: 'Пример' });
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const sent = { requests: 0, answer: () => release() };
+  server.use(
+    http.post('*/api/organizations/:orgId/projects/example', async () => {
+      sent.requests += 1;
+      await gate;
+      server.use(projectsAre([example]));
+      return HttpResponse.json({ key: 'PRM' }, { status: 201 });
+    }),
+    // What the backlog of the example reads, if the answer takes the user there.
+    projectDetailIs(example),
+    projectVisitsAccepted(),
+    backlogIs([]),
+    labelsAre([]),
+    projectMembersAre([]),
+  );
+  return sent;
+}
+
 describe('OrgHomePage', () => {
   afterEach(() => vi.useRealTimers());
 
@@ -170,7 +195,10 @@ describe('OrgHomePage', () => {
     );
     const user = userEvent.setup();
     // The client of the app keeps the empty list fresh, so only an invalidation reads it again.
-    const { router } = renderWithProviders('/o/acme', { queryClient: createQueryClient() });
+    const { router } = renderWithProviders('/o/acme', {
+      queryClient: createQueryClient(),
+      strict: true,
+    });
 
     await user.click(await screen.findByRole('button', { name: 'Загрузить пример' }));
 
@@ -222,6 +250,70 @@ describe('OrgHomePage', () => {
     await user.click(button);
 
     expect(requests).toBe(1);
+  });
+
+  it('leaves the user where they went before the example was ready', async () => {
+    onTestFinished(setViewportWidth(1280));
+    signedIn({ projects: [] });
+    const example = heldExample();
+    const user = userEvent.setup();
+    // The client of the app keeps the empty list fresh, so only an invalidation reads it again.
+    const { router } = renderWithProviders('/o/acme', {
+      queryClient: createQueryClient(),
+      strict: true,
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'Загрузить пример' }));
+    await waitFor(() => expect(example.requests).toBe(1));
+    await act(() => router.navigate('/o/acme/settings/members'));
+    act(() => example.answer());
+
+    const sidebar = await screen.findByRole('navigation', { name: 'Организация' });
+    expect(await within(sidebar).findByRole('link', { name: /Пример/ })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/o/acme/settings/members');
+  });
+
+  it('does not let the user create a project while the example is being created', async () => {
+    signedIn({ projects: [] });
+    const example = heldExample();
+    const user = userEvent.setup();
+    open();
+
+    await user.click(await screen.findByRole('button', { name: 'Загрузить пример' }));
+    await waitFor(() => expect(example.requests).toBe(1));
+
+    const home = within(screen.getByRole('main'));
+    expect(home.getByRole('button', { name: 'Создать проект' })).toBeDisabled();
+  });
+
+  it('keeps the button disabled for a user who left and returned before the answer', async () => {
+    onTestFinished(setViewportWidth(1280));
+    signedIn({ projects: [] });
+    const example = heldExample();
+    const user = userEvent.setup();
+    const { router } = renderWithProviders('/o/acme', {
+      queryClient: createQueryClient(),
+      strict: true,
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'Загрузить пример' }));
+    await waitFor(() => expect(example.requests).toBe(1));
+    await act(() => router.navigate('/o/acme/settings/members'));
+    await act(() => router.navigate('/o/acme'));
+
+    const button = await screen.findByRole('button', { name: 'Загрузить пример' });
+    expect(button).toBeDisabled();
+    const home = within(screen.getByRole('main'));
+    expect(home.getByRole('button', { name: 'Создать проект' })).toBeDisabled();
+    await user.click(button);
+    expect(example.requests).toBe(1);
+
+    // The home was mounted anew, so the answer brings its sections instead of the backlog.
+    act(() => example.answer());
+
+    expect(await screen.findByRole('region', { name: 'Мои задачи' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Загрузить пример' })).not.toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/o/acme');
   });
 
   it('keeps the user on the home and lets them try again after a server error', async () => {

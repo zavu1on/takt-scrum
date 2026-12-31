@@ -4,7 +4,8 @@ import {
   type ExampleProjectResponse,
   type MyOrganizationsResponse,
 } from '@takt/contracts';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
@@ -12,15 +13,31 @@ import { organizationKeys } from '@/entities/organization';
 import { projectKeys } from '@/entities/project';
 import { apiFetch, ApiRequestError } from '@/shared/api/http';
 
+const loadKey = (organizationId: string) => ['load-example-project', organizationId];
+
+/** Tells that the example of the organization is being created, also after the home was left. */
+export function useIsLoadingExampleProject(organizationId: string): boolean {
+  return useIsMutating({ mutationKey: loadKey(organizationId) }) > 0;
+}
+
 /**
- * Sends `POST /api/organizations/:orgId/projects/example` and opens the backlog of the new project.
- * The mutation stays pending until both are done.
+ * Sends `POST /api/organizations/:orgId/projects/example` and opens the backlog of the new project,
+ * but only if the caller is still on the screen. The mutation stays pending until that is done.
  */
 export function useLoadExampleProject(organization: MyOrganizationsResponse[number]) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { t } = useTranslation(['organizations', 'projects']);
+  // `onSuccess` runs even after unmount, and the user may be busy elsewhere by then.
+  const isMounted = useRef(false);
+  useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
   return useMutation<ExampleProjectResponse, Error, CreateExampleProjectRequest>({
+    mutationKey: loadKey(organization.id),
     mutationFn: (request) =>
       apiFetch(`/organizations/${organization.id}/projects/example`, {
         method: 'POST',
@@ -29,7 +46,7 @@ export function useLoadExampleProject(organization: MyOrganizationsResponse[numb
       }),
     onSuccess: async ({ key }) => {
       // Navigate first: the fresh list would replace the empty state with the home sections.
-      await navigate(`/o/${organization.slug}/p/${key}/backlog`);
+      if (isMounted.current) await navigate(`/o/${organization.slug}/p/${key}/backlog`);
       await queryClient.invalidateQueries({ queryKey: projectKeys.all(organization.id) });
     },
     onError: (error) => {
