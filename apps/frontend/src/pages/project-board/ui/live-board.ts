@@ -27,7 +27,7 @@ import { makeUser, meAs } from '@/test/users';
 
 const acme = makeOrganizationItem({ name: 'Acme', slug: 'acme' });
 const tkt = makeProject({ key: 'TKT', name: 'Takt' });
-const BOARD_URL = '*/api/organizations/:orgId/projects/:key/board';
+export const BOARD_URL = '*/api/organizations/:orgId/projects/:key/board';
 
 export const form = () => makeBoardIssue({ key: 'TKT-1', title: 'Форма входа', status: 'todo' });
 
@@ -37,7 +37,7 @@ export function signedInBoard(
   access: ProjectAccess = LEAD_ACCESS,
 ) {
   const sprint = makeSprint({ name: 'Спринт 1', number: 1, status: 'active' });
-  const served = { issues, reads: 0 };
+  const served = { sprint, issues, reads: 0 };
   server.use(
     meAs(makeUser()),
     organizationsAre([acme]),

@@ -60,6 +60,7 @@ export function ProjectBoardPage() {
     projectKey,
     kind: 'board',
     enabled: Boolean(board.data),
+    queryKey: issueKeys.board(organizationId, projectKey),
     onChange: () =>
       void queryClient.invalidateQueries({
         queryKey: issueKeys.board(organizationId, projectKey),

@@ -3,8 +3,9 @@ import { focusManager, QueryClient } from '@tanstack/react-query';
 import type { BoardIssue } from '@takt/contracts';
 import { onTestFinished, vi } from 'vitest';
 import { liveEventSources } from '@/test/event-source';
+import { holdReads } from '@/test/held-reads';
 import { makeBoardIssue } from '@/test/issues';
-import { cardIn, column, form, openBoard, signedInBoard, stream } from './live-board';
+import { BOARD_URL, cardIn, column, form, openBoard, signedInBoard, stream } from './live-board';
 
 const moved = (issue: BoardIssue, status: BoardIssue['status']) => ({ ...issue, status });
 
@@ -167,6 +168,106 @@ describe('ProjectBoardPage: signals during own actions', () => {
     await waitFor(() => expect(cardIn('Done', 'Форма входа')).toBeInTheDocument());
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(served.reads).toBe(reads + 1);
+  });
+
+  it('waits for a read that still runs when the own actions have ended', async () => {
+    const served = signedInBoard();
+    const queryClient = streamOnlyClient();
+    const source = await openBoard(served, queryClient);
+    const held = holdBoardReads(served);
+    const reads = served.reads;
+    source.send({ kind: 'board' });
+    await waitFor(() => expect(served.reads).toBe(reads + 1));
+    let finish!: () => void;
+    const action = queryClient
+      .getMutationCache()
+      .build(queryClient, { mutationFn: () => new Promise<void>((resolve) => (finish = resolve)) });
+    const done = action.execute(undefined);
+    await waitFor(() => expect(finish).toBeDefined());
+
+    served.issues = [moved(served.issues[0]!, 'done')];
+    source.send({ kind: 'board' });
+    await act(async () => {
+      finish();
+      await done;
+    });
+    await pause();
+    expect(served.reads).toBe(reads + 1);
+
+    held.answer();
+    await waitFor(() => expect(served.reads).toBe(reads + 2));
+    held.answer();
+    await waitFor(() => expect(cardIn('Done', 'Форма входа')).toBeInTheDocument());
+  });
+});
+
+const pause = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+/** Holds back every following read of the board. */
+const holdBoardReads = (served: ReturnType<typeof signedInBoard>) =>
+  holdReads(BOARD_URL, served, () => ({ sprint: served.sprint, issues: served.issues }));
+
+describe('ProjectBoardPage: a burst of messages', () => {
+  it('lets the running read end and reads once more after it', async () => {
+    const served = signedInBoard();
+    const source = await openBoard(served);
+    const held = holdBoardReads(served);
+    const reads = served.reads;
+
+    served.issues = [moved(served.issues[0]!, 'in_progress')];
+    source.send({ kind: 'board' });
+    await waitFor(() => expect(served.reads).toBe(reads + 1));
+
+    served.issues = [moved(served.issues[0]!, 'done')];
+    for (let message = 0; message < 3; message += 1) {
+      source.send({ kind: 'board' });
+      await pause();
+    }
+    expect(served.reads).toBe(reads + 1);
+
+    // The first answer reaches the screen, so its read was not cancelled.
+    held.answer();
+    await waitFor(() => expect(cardIn('In Progress', 'Форма входа')).toBeInTheDocument());
+    await waitFor(() => expect(served.reads).toBe(reads + 2));
+
+    held.answer();
+    await waitFor(() => expect(cardIn('Done', 'Форма входа')).toBeInTheDocument());
+    await pause();
+    expect(served.reads).toBe(reads + 2);
+  });
+
+  it('reads at once for the first message when nothing is running', async () => {
+    const served = signedInBoard();
+    const source = await openBoard(served);
+    await pause();
+    const held = holdBoardReads(served);
+    const reads = served.reads;
+
+    source.send({ kind: 'board' });
+    await pause();
+
+    expect(served.reads).toBe(reads + 1);
+    held.answer();
+  });
+
+  it('reads again after a read that has failed', async () => {
+    const served = signedInBoard();
+    const source = await openBoard(served);
+    const held = holdBoardReads(served);
+    const reads = served.reads;
+
+    source.send({ kind: 'board' });
+    await waitFor(() => expect(served.reads).toBe(reads + 1));
+    served.issues = [moved(served.issues[0]!, 'done')];
+    source.send({ kind: 'board' });
+    await pause();
+    held.fail();
+
+    await waitFor(() => expect(served.reads).toBe(reads + 2));
+    held.answer();
+    await waitFor(() => expect(cardIn('Done', 'Форма входа')).toBeInTheDocument());
+    await pause();
+    expect(served.reads).toBe(reads + 2);
   });
 });
 

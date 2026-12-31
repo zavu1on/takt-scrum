@@ -5,6 +5,7 @@ import type { RetroCard } from '@takt/contracts';
 import { http, HttpResponse } from 'msw';
 import { onTestFinished, vi } from 'vitest';
 import { liveEventSources } from '@/test/event-source';
+import { holdReads } from '@/test/held-reads';
 import {
   makeOrganizationDetail,
   makeOrganizationItem,
@@ -99,6 +100,36 @@ describe('ProjectRetroPage: cards of other members', () => {
     source.send({ kind: 'retro' });
     await waitFor(() => expect(cards('Что мешало')).toHaveLength(0), { timeout: 1000 });
     expect(within(column('Что мешало')).getByText('Карточек пока нет')).toBeInTheDocument();
+  });
+});
+
+describe('ProjectRetroPage: a burst of messages', () => {
+  it('lets the running read end and reads once more after it', async () => {
+    const served = signedIn();
+    const source = await openRetro(served);
+    const held = holdReads(RETRO_URL, served, () => makeRetro({ cards: served.cards }));
+    const reads = served.reads;
+
+    served.cards = [makeRetroCard({ text: 'Долгие сборки' })];
+    source.send({ kind: 'retro' });
+    await waitFor(() => expect(served.reads).toBe(reads + 1));
+
+    served.cards = [makeRetroCard({ text: 'Мало тестов' })];
+    for (let message = 0; message < 3; message += 1) {
+      source.send({ kind: 'retro' });
+      await pause();
+    }
+    expect(served.reads).toBe(reads + 1);
+
+    // The first answer reaches the screen, so its read was not cancelled.
+    held.answer();
+    await waitFor(() => expect(cards('Что мешало')[0]).toHaveTextContent('Долгие сборки'));
+    await waitFor(() => expect(served.reads).toBe(reads + 2));
+
+    held.answer();
+    await waitFor(() => expect(cards('Что мешало')[0]).toHaveTextContent('Мало тестов'));
+    await pause();
+    expect(served.reads).toBe(reads + 2);
   });
 });
 

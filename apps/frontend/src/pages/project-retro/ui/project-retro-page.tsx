@@ -70,6 +70,7 @@ export function ProjectRetroPage() {
     projectKey,
     kind: 'retro',
     enabled: Boolean(retro.data),
+    queryKey: retroKeys.board(organization?.id ?? '', projectKey, sprintNumber),
     onChange: () =>
       void queryClient.invalidateQueries({
         queryKey: retroKeys.board(organization?.id ?? '', projectKey, sprintNumber),
